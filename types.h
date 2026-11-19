@@ -16,6 +16,9 @@
         #define uECC_PLATFORM uECC_msp430
     #elif defined(__XC8) && defined(_PIC18) /* PIC18 with Microchip XC8 */
         #define uECC_PLATFORM uECC_pic18
+    #elif defined(__XC16__) && !defined(__dsPIC33A__) /* 16-bit PICs (PIC24, dsPIC30, dsPIC33) with
+                                                         XC16 or XC-DSC (dsPIC33A is a 32-bit core) */
+        #define uECC_PLATFORM uECC_pic24
     #elif defined(__aarch64__)
         #define uECC_PLATFORM uECC_arm64
     #elif defined(__i386__) || defined(_M_IX86) || defined(_X86_) || defined(__I86__)
@@ -40,7 +43,7 @@
 #ifndef uECC_WORD_SIZE
     #if uECC_PLATFORM == uECC_avr || uECC_PLATFORM == uECC_pic18
         #define uECC_WORD_SIZE 1
-    #elif (uECC_PLATFORM == uECC_msp430) || defined(__MSP430__)
+    #elif (uECC_PLATFORM == uECC_msp430) || defined(__MSP430__) || (uECC_PLATFORM == uECC_pic24)
         #define uECC_WORD_SIZE 2
     #elif (uECC_PLATFORM == uECC_x86_64 || uECC_PLATFORM == uECC_arm64)
         #define uECC_WORD_SIZE 8
@@ -70,6 +73,12 @@
     #pragma message ("uECC_WORD_SIZE must be 1 for PIC18")
     #undef uECC_WORD_SIZE
     #define uECC_WORD_SIZE 1
+#endif
+
+#if ((uECC_PLATFORM == uECC_pic24) && (uECC_WORD_SIZE != 2))
+    #pragma message ("uECC_WORD_SIZE must be 2 for PIC24 and dsPIC")
+    #undef uECC_WORD_SIZE
+    #define uECC_WORD_SIZE 2
 #endif
 
 #if ((uECC_PLATFORM == uECC_arm || uECC_PLATFORM == uECC_arm_thumb || \

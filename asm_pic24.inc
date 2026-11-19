@@ -1,0 +1,417 @@
+/* Copyright 2026, Kenneth MacKay. Licensed under the BSD 2-clause license. */
+
+#ifndef _UECC_ASM_PIC24_H_
+#define _UECC_ASM_PIC24_H_
+
+/* Assembly for the 16-bit PICs (PIC24F/H/E, dsPIC30F, dsPIC33F/E/C) with XC16 or XC-DSC, as GCC
+   extended inline assembly. Only base instructions common to all these cores are used.
+
+   Calling convention (XC16/XC-DSC): arguments in W0-W7, return value in W0, W0-W7 caller-saved,
+   W8-W13 callee-saved (the compiler saves the ones listed as clobbers), W14 frame pointer, W15 stack
+   pointer. W14 is not used here.
+
+   Loops are closed with CPSEQ (compare and skip, no status change) where the carry must survive
+   the loop control, otherwise with DEC + BRA NZ. All loop counts and branches depend only on
+   num_words, never on the data. Pointers are plain 16-bit data addresses: curve constants are read
+   through the program space visibility window like the C code reads them.
+
+   num_words must be at most uECC_MAX_WORDS; num_words == 0 does nothing. */
+
+#if (uECC_OPTIMIZATION_LEVEL >= 1)
+
+/* A loop over the words, unrolled twice: body is executed once per word while ptr != end (the
+   body advances ptr by one word). bytes = 2 * num_words: if num_words is odd, the loop is entered
+   at the second copy. BTSC, CPSEQ and BRA don't change the status flags, so the carry survives
+   from word to word. Uses the local labels 1, 2 and 3. */
+#define uECC_PIC24_LOOP2(bytes, ptr, end, body) \
+    "btsc " bytes ", #1 \n\t" \
+    "bra 2f \n\t" \
+    "bra 3f \n\t" \
+    "1: \n\t" \
+    body \
+    "2: \n\t" \
+    body \
+    "3: \n\t" \
+    "cpseq " ptr ", " end " \n\t" \
+    "bra 1b \n\t"
+
+/* At level 3 and up, uECC_vli_mult / uECC_vli_square call unrolled code
+   (asm_pic24_mult_square.inc) for every enabled curve size (10, 12, 14 and 16 words for secp160r1,
+   secp192r1, secp224r1 and secp256r1/secp256k1), selected by uECC_PIC24_UNROLL(n), and the looped
+   versions below for other sizes. */
+#if (uECC_OPTIMIZATION_LEVEL >= 3)
+    #define uECC_PIC24_LOOPED(name) static void vli_##name##_loop
+#else
+    #define uECC_PIC24_LOOPED(name) uECC_VLI_API void uECC_vli_##name
+#endif
+#if (uECC_OPTIMIZATION_LEVEL >= 3)
+    #define uECC_PIC24_UNROLL(n) \
+        (((n) == 10 && uECC_SUPPORTS_secp160r1) || ((n) == 12 && uECC_SUPPORTS_secp192r1) || \
+         ((n) == 14 && uECC_SUPPORTS_secp224r1) || \
+         ((n) == 16 && (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)))
+#else
+    #define uECC_PIC24_UNROLL(n) 0
+#endif
+
+/* Computes result = left + right, returning carry. Can modify in place. */
+__attribute__((noinline))
+uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
+                                      const uECC_word_t *left,
+                                      const uECC_word_t *right,
+                                      wordcount_t num_words) {
+    register uECC_word_t *w0 __asm__("w0") = result;
+    register const uECC_word_t *w1 __asm__("w1") = left;
+    register const uECC_word_t *w2 __asm__("w2") = right;
+    register uint16_t w3 __asm__("w3") = (uint16_t)(uint8_t)num_words;
+    __asm__ volatile (
+        "add w3, w3, w5 \n\t"           /* w5 = 2 * num_words */
+        "add w0, w5, w3 \n\t"           /* w3 = result + num_words */
+        "bclr SR, #0 \n\t"              /* C = 0 */
+        uECC_PIC24_LOOP2("w5", "w0", "w3",
+            "mov [w1++], w4 \n\t"
+            "addc w4, [w2++], [w0++] \n\t")
+        "mov #0, w0 \n\t"
+        "addc w0, #0, w0 \n\t"          /* w0 = carry */
+        : "+r" (w0), "+r" (w1), "+r" (w2), "+r" (w3)
+        :
+        : "w4", "w5", "cc", "memory"
+    );
+    return (uECC_word_t)(uintptr_t)w0;
+}
+#define asm_add 1
+
+/* Computes result = left - right, returning borrow. Can modify in place. */
+__attribute__((noinline))
+uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
+                                      const uECC_word_t *left,
+                                      const uECC_word_t *right,
+                                      wordcount_t num_words) {
+    register uECC_word_t *w0 __asm__("w0") = result;
+    register const uECC_word_t *w1 __asm__("w1") = left;
+    register const uECC_word_t *w2 __asm__("w2") = right;
+    register uint16_t w3 __asm__("w3") = (uint16_t)(uint8_t)num_words;
+    __asm__ volatile (
+        "add w3, w3, w5 \n\t"
+        "add w0, w5, w3 \n\t"           /* w3 = result + num_words */
+        "bset SR, #0 \n\t"              /* C = 1 (no borrow) */
+        uECC_PIC24_LOOP2("w5", "w0", "w3",
+            "mov [w1++], w4 \n\t"
+            "subb w4, [w2++], [w0++] \n\t")
+        "mov #0, w0 \n\t"
+        "addc w0, #0, w0 \n\t"
+        "xor w0, #1, w0 \n\t"           /* w0 = borrow = !C */
+        : "+r" (w0), "+r" (w1), "+r" (w2), "+r" (w3)
+        :
+        : "w4", "w5", "cc", "memory"
+    );
+    return (uECC_word_t)(uintptr_t)w0;
+}
+#define asm_sub 1
+
+/* Computes vli = vli >> 1, from the top word down with the carry chain (RRC). */
+__attribute__((noinline))
+uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
+    register uECC_word_t *w0 __asm__("w0") = vli;
+    register uint16_t w1 __asm__("w1") = (uint16_t)(uint8_t)num_words;
+    __asm__ volatile (
+        "add w1, w1, w2 \n\t"           /* w2 = 2 * num_words */
+        "add w0, w2, w1 \n\t"
+        "dec2 w1, w1 \n\t"              /* w1 = &vli[num_words - 1] */
+        "sub w0, #2, w0 \n\t"           /* w0 = &vli[-1] (end) */
+        "bclr SR, #0 \n\t"
+        uECC_PIC24_LOOP2("w2", "w1", "w0",
+            "rrc [w1], [w1--] \n\t")
+        : "+r" (w0), "+r" (w1)
+        :
+        : "w2", "cc", "memory"
+    );
+}
+#define asm_rshift1 1
+
+/* Computes result = left * right (result must not overlap left or right). Product scanning:
+   column k accumulates left[i] * right[k - i] (MUL.UU) into the 48-bit accumulator W9:W8:W7,
+   stores W7 and shifts the accumulator down one word. W1/W2 are the first left/right words of
+   the column (W11 ascends from W1, W12 descends from W2), W10 the number of products in the
+   column, W3 = &right[num_words - 1]. The product loop is unrolled twice; an odd count enters
+   it at the second product. */
+__attribute__((noinline))
+uECC_PIC24_LOOPED(mult)(uECC_word_t *result,
+                        const uECC_word_t *left,
+                        const uECC_word_t *right,
+                        wordcount_t num_words) {
+    register uECC_word_t *w0 __asm__("w0") = result;
+    register const uECC_word_t *w1 __asm__("w1") = left;
+    register const uECC_word_t *w2 __asm__("w2") = right;
+    register uint16_t w3 __asm__("w3") = (uint16_t)(uint8_t)num_words;
+    __asm__ volatile (
+        "cp0 w3 \n\t"
+        "bra z, 9f \n\t"
+        "add w3, w3, w3 \n\t"
+        "add w2, w3, w3 \n\t"
+        "dec2 w3, w3 \n\t"              /* w3 = &right[num_words - 1] */
+        "mov #0, w7 \n\t"
+        "mov #0, w8 \n\t"
+        "mov #0, w9 \n\t"
+        "mov #1, w10 \n\t"
+        "1: \n\t"
+        "mov w1, w11 \n\t"
+        "mov w2, w12 \n\t"
+        "lsr w10, w13 \n\t"             /* w13 = count / 2, C = count & 1 */
+        "bra nc, 2f \n\t"
+        "inc w13, w13 \n\t"
+        "bra 3f \n\t"
+        "2: \n\t"
+        "mov [w11++], w4 \n\t"
+        "mul.uu w4, [w12--], w4 \n\t"
+        "add w7, w4, w7 \n\t"
+        "addc w8, w5, w8 \n\t"
+        "addc w9, #0, w9 \n\t"
+        "3: \n\t"
+        "mov [w11++], w4 \n\t"
+        "mul.uu w4, [w12--], w4 \n\t"
+        "add w7, w4, w7 \n\t"
+        "addc w8, w5, w8 \n\t"
+        "addc w9, #0, w9 \n\t"
+        "dec w13, w13 \n\t"
+        "bra nz, 2b \n\t"
+        "mov w7, [w0++] \n\t"
+        "mov w8, w7 \n\t"
+        "mov w9, w8 \n\t"
+        "mov #0, w9 \n\t"
+        /* Next column: one more product until right[num_words - 1] is reached, then one fewer. */
+        "cp w2, w3 \n\t"
+        "bra z, 4f \n\t"
+        "inc2 w2, w2 \n\t"
+        "inc w10, w10 \n\t"
+        "bra 1b \n\t"
+        "4: \n\t"
+        "inc2 w1, w1 \n\t"
+        "dec w10, w10 \n\t"
+        "bra nz, 1b \n\t"
+        "mov w7, [w0] \n\t"
+        "9: \n\t"
+        : "+r" (w0), "+r" (w1), "+r" (w2), "+r" (w3)
+        :
+        : "w4", "w5", "w7", "w8", "w9", "w10", "w11", "w12", "w13", "cc", "memory"
+    );
+}
+#if (uECC_OPTIMIZATION_LEVEL < 3)
+#define asm_mult 1
+#endif
+
+#if uECC_SQUARE_FUNC
+/* Computes result = left^2 (result must not overlap left). Product scanning as in
+   uECC_vli_mult: the cross products left[i] * left[j] (i < j, W10 ascending from W1, W11
+   descending from W2, while W10 < W11) of a column are summed in W6:W13:W12, which is doubled
+   and added to the accumulator together with the square left[k/2]^2 for even k (W10 == W11). */
+__attribute__((noinline))
+uECC_PIC24_LOOPED(square)(uECC_word_t *result,
+                          const uECC_word_t *left,
+                          wordcount_t num_words) {
+    register uECC_word_t *w0 __asm__("w0") = result;
+    register const uECC_word_t *w1 __asm__("w1") = left;
+    register uint16_t w2 __asm__("w2") = (uint16_t)(uint8_t)num_words;
+    __asm__ volatile (
+        "cp0 w2 \n\t"
+        "bra z, 9f \n\t"
+        "add w2, w2, w3 \n\t"
+        "add w1, w3, w3 \n\t"
+        "dec2 w3, w3 \n\t"              /* w3 = &left[num_words - 1] */
+        "mov w1, w2 \n\t"               /* w1/w2 = first/last word of the column */
+        "mov #0, w7 \n\t"
+        "mov #0, w8 \n\t"
+        "mov #0, w9 \n\t"
+        "1: \n\t"
+        "mov w1, w10 \n\t"
+        "mov w2, w11 \n\t"
+        "mov #0, w12 \n\t"
+        "mov #0, w13 \n\t"
+        "mov #0, w6 \n\t"
+        "bra 3f \n\t"
+        "2: \n\t"
+        "mov [w10++], w4 \n\t"
+        "mul.uu w4, [w11--], w4 \n\t"
+        "add w12, w4, w12 \n\t"
+        "addc w13, w5, w13 \n\t"
+        "addc w6, #0, w6 \n\t"
+        "3: \n\t"
+        "cp w10, w11 \n\t"
+        "bra ltu, 2b \n\t"
+        "bra nz, 5f \n\t"               /* odd column: no square term */
+        "mov [w10], w4 \n\t"
+        "mul.uu w4, w4, w4 \n\t"
+        "add w7, w4, w7 \n\t"
+        "addc w8, w5, w8 \n\t"
+        "addc w9, #0, w9 \n\t"
+        "5: \n\t"
+        "sl w12, w12 \n\t"              /* cross sum * 2 */
+        "rlc w13, w13 \n\t"
+        "rlc w6, w6 \n\t"
+        "add w7, w12, w7 \n\t"
+        "addc w8, w13, w8 \n\t"
+        "addc w9, w6, w9 \n\t"
+        "mov w7, [w0++] \n\t"
+        "mov w8, w7 \n\t"
+        "mov w9, w8 \n\t"
+        "mov #0, w9 \n\t"
+        "cp w2, w3 \n\t"
+        "bra z, 4f \n\t"
+        "inc2 w2, w2 \n\t"
+        "bra 1b \n\t"
+        "4: \n\t"
+        "cp w1, w3 \n\t"
+        "bra z, 6f \n\t"
+        "inc2 w1, w1 \n\t"
+        "bra 1b \n\t"
+        "6: \n\t"
+        "mov w7, [w0] \n\t"
+        "9: \n\t"
+        : "+r" (w0), "+r" (w1), "+r" (w2)
+        :
+        : "w3", "w4", "w5", "w6", "w7", "w8", "w9", "w10", "w11", "w12", "w13", "cc", "memory"
+    );
+}
+#if (uECC_OPTIMIZATION_LEVEL < 3)
+#define asm_square 1
+#endif
+#endif /* uECC_SQUARE_FUNC */
+
+/* Computes result = (left + right) % mod, constant time (left, right < mod; result may alias
+   left and/or right but not mod). Three passes: result = left + right (carry c); the borrow b of
+   result - mod (not stored); result -= mod & M, M = 0xFFFF if c or !b, else 0. */
+__attribute__((noinline))
+uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  const uECC_word_t *right,
+                                  const uECC_word_t *mod,
+                                  wordcount_t num_words) {
+    register uECC_word_t *w0 __asm__("w0") = result;
+    register const uECC_word_t *w1 __asm__("w1") = left;
+    register const uECC_word_t *w2 __asm__("w2") = right;
+    register const uECC_word_t *w3 __asm__("w3") = mod;
+    register uint16_t w4 __asm__("w4") = (uint16_t)(uint8_t)num_words;
+    __asm__ volatile (
+        "add w4, w4, w4 \n\t"
+        "mov w0, w5 \n\t"               /* w5 = result */
+        "add w0, w4, w6 \n\t"           /* w6 = result + num_words (end) */
+        "bclr SR, #0 \n\t"
+        uECC_PIC24_LOOP2("w4", "w0", "w6",
+            "mov [w1++], w7 \n\t"
+            "addc w7, [w2++], [w0++] \n\t")
+        "mov #0, w7 \n\t"
+        "addc w7, #0, w7 \n\t"          /* w7 = c */
+        "mov w5, w0 \n\t"
+        "mov w3, w1 \n\t"               /* w1 = mod */
+        "bset SR, #0 \n\t"
+        uECC_PIC24_LOOP2("w4", "w0", "w6",
+            "mov [w0++], w2 \n\t"
+            "subb w2, [w3++], w2 \n\t")
+        "mov #0, w2 \n\t"
+        "addc w2, #0, w2 \n\t"          /* w2 = !b */
+        "ior w2, w7, w2 \n\t"
+        "neg w2, w2 \n\t"               /* w2 = M */
+        "mov w5, w0 \n\t"
+        "bset SR, #0 \n\t"
+        uECC_PIC24_LOOP2("w4", "w0", "w6",
+            "mov [w1++], w7 \n\t"
+            "and w7, w2, w7 \n\t"       /* (AND doesn't change C) */
+            "subbr w7, [w0], [w0++] \n\t") /* result[i] -= mod[i] & M */
+        : "+r" (w0), "+r" (w1), "+r" (w2), "+r" (w3), "+r" (w4)
+        :
+        : "w5", "w6", "w7", "cc", "memory"
+    );
+}
+#define asm_modAdd 1
+
+/* Computes result = (left - right) % mod, constant time (left, right < mod; result may alias
+   left and/or right but not mod). Two passes: result = left - right (borrow b); result +=
+   mod & M, M = 0xFFFF if b, else 0. */
+__attribute__((noinline))
+uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  const uECC_word_t *right,
+                                  const uECC_word_t *mod,
+                                  wordcount_t num_words) {
+    register uECC_word_t *w0 __asm__("w0") = result;
+    register const uECC_word_t *w1 __asm__("w1") = left;
+    register const uECC_word_t *w2 __asm__("w2") = right;
+    register const uECC_word_t *w3 __asm__("w3") = mod;
+    register uint16_t w4 __asm__("w4") = (uint16_t)(uint8_t)num_words;
+    __asm__ volatile (
+        "add w4, w4, w4 \n\t"
+        "mov w0, w5 \n\t"
+        "add w0, w4, w6 \n\t"
+        "bset SR, #0 \n\t"
+        uECC_PIC24_LOOP2("w4", "w0", "w6",
+            "mov [w1++], w7 \n\t"
+            "subb w7, [w2++], [w0++] \n\t")
+        "mov #0, w2 \n\t"
+        "subb w2, #0, w2 \n\t"          /* w2 = M = -b */
+        "mov w5, w0 \n\t"
+        "bclr SR, #0 \n\t"
+        uECC_PIC24_LOOP2("w4", "w0", "w6",
+            "mov [w3++], w7 \n\t"
+            "and w7, w2, w7 \n\t"
+            "addc w7, [w0], [w0++] \n\t")  /* result[i] += mod[i] & M */
+        : "+r" (w0), "+r" (w1), "+r" (w2), "+r" (w3), "+r" (w4)
+        :
+        : "w5", "w6", "w7", "cc", "memory"
+    );
+}
+#define asm_modSub 1
+
+#if (uECC_OPTIMIZATION_LEVEL >= 3)
+#include "asm_pic24_mult_square.inc"
+
+/* Computes result = left * right: unrolled code for the generated sizes, else the loop. The
+   branches depend only on num_words. */
+uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
+                                const uECC_word_t *left,
+                                const uECC_word_t *right,
+                                wordcount_t num_words) {
+#if uECC_PIC24_MULT_16
+    if (num_words == 16) { vli_mult_16(result, left, right); return; }
+#endif
+#if uECC_PIC24_MULT_14
+    if (num_words == 14) { vli_mult_14(result, left, right); return; }
+#endif
+#if uECC_PIC24_MULT_12
+    if (num_words == 12) { vli_mult_12(result, left, right); return; }
+#endif
+#if uECC_PIC24_MULT_10
+    if (num_words == 10) { vli_mult_10(result, left, right); return; }
+#endif
+    vli_mult_loop(result, left, right, num_words);
+}
+#define asm_mult 1
+
+#if uECC_SQUARE_FUNC
+/* Computes result = left^2: unrolled code for the generated sizes, else the loop. */
+uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  wordcount_t num_words) {
+#if uECC_PIC24_SQUARE_16
+    if (num_words == 16) { vli_square_16(result, left); return; }
+#endif
+#if uECC_PIC24_SQUARE_14
+    if (num_words == 14) { vli_square_14(result, left); return; }
+#endif
+#if uECC_PIC24_SQUARE_12
+    if (num_words == 12) { vli_square_12(result, left); return; }
+#endif
+#if uECC_PIC24_SQUARE_10
+    if (num_words == 10) { vli_square_10(result, left); return; }
+#endif
+    vli_square_loop(result, left, num_words);
+}
+#define asm_square 1
+#endif /* uECC_SQUARE_FUNC */
+#endif /* (uECC_OPTIMIZATION_LEVEL >= 3) */
+
+#if (uECC_OPTIMIZATION_LEVEL >= 2)
+    #include "asm_pic24_mmod.inc"
+#endif
+
+#endif /* (uECC_OPTIMIZATION_LEVEL >= 1) */
+
+#endif /* _UECC_ASM_PIC24_H_ */

@@ -9,7 +9,7 @@ Features
 --------
 
  * Resistant to known side-channel attacks.
- * Written in C, with optional inline assembly for AVR, ARM, Thumb, MSP430 and PIC18 platforms.
+ * Written in C, with optional inline assembly for AVR, ARM, Thumb, MSP430, PIC18 and 16-bit PIC (PIC24 and dsPIC) platforms.
  * Supports 8, 32, and 64-bit architectures.
  * Small code size.
  * No dynamic memory allocation.
@@ -39,12 +39,15 @@ See uECC.h for documentation for each function.
  * **1** - Adds curve-specific fast reductions written in C. On non-ARM platforms, also adds Montgomery multiplication for the ECDSA arithmetic mod n and, on 16-bit, 32-bit and 64-bit platforms, constant-time (safegcd) modular inversion. On ARM, level 1 favors code size: it keeps the generic mod n arithmetic and the binary extended Euclidean inversion, uses smaller (variable-time) C reductions, and on Thumb-1 uses a compact assembly multiply.
    * On MSP430 and MSP430X, adds assembly loops for addition, subtraction, right shift, multiplication and squaring (product scanning with the hardware multiplier, on 32-bit digits with MPY32, or constant-time software multiplication).
    * On PIC18, adds assembly loops for addition, subtraction, right shift, multiplication and squaring (product scanning with the 8x8 hardware multiplier).
+   * On 16-bit PICs (PIC24 and dsPIC), adds assembly loops for addition, subtraction, right shift, multiplication and squaring (product scanning with the 16x16 hardware multiplier).
  * **2** - On AVR, adds unrolled assembly addition/subtraction and constant-time assembly reductions. On ARM, adds constant-time assembly reductions and Montgomery multiplication mod n; on Thumb-2 and ARM it also adds constant-time (safegcd) inversion and unrolled assembly addition/subtraction and right shift.
    * On MSP430, adds unrolled assembly addition, subtraction and right shift, and constant-time assembly reductions.
    * On PIC18, adds constant-time assembly reductions (looped for secp256k1, to save about 2 KB of code; unrolled at levels 3 and 4).
+   * On 16-bit PICs, adds constant-time assembly reductions.
  * **3** - Adds unrolled assembly multiplication and squaring on AVR, Thumb-2 and ARM. On Thumb-1, adds unrolled assembly addition/subtraction and right shift.
    * On MSP430, adds assembly multiplication for each curve size: unrolled product scanning with the hardware multiplier (16-bit digits with MPY16; 32-bit digits with MPY32; squaring computes the cross products once), or Karatsuba multiplication with software multiplication.
    * On PIC18, adds assembly multiplication with a fully unrolled inner loop (squaring is unchanged).
+   * On 16-bit PICs, adds fully unrolled assembly multiplication and squaring for each enabled curve size (about 11 KB more code than level 2 with all curves enabled, or 4 KB with one 256-bit curve; with `uECC_SQUARE_FUNC`, about 17.5 KB and 6.4 KB more). Level 4 is the same as level 3.
  * **4** - Adds size-specialized assembly multiplication and squaring. On Thumb-2 and ARM, also inlines addition/subtraction and uses fused constant-time modular addition/subtraction. On AVR, uses fully unrolled multi-level Karatsuba multiplication for 192 and 256-bit curves (instead of 1-level Karatsuba with a shared sub-multiply).
    * On MSP430 without a hardware multiplier, unrolls the software multiplication loops.
    * On PIC18, uses Karatsuba multiplication and squaring with fully unrolled half-size products for each enabled curve size (about 17 KB more code than level 3 with all curves enabled, or 6 KB with one 256-bit curve; about 4 KB more with `uECC_SQUARE_FUNC`).
@@ -68,7 +71,7 @@ See uECC.h for documentation for each function.
    | Level 0 | 670 bytes (810 large) | 840 bytes (970 large) |
 
    Add the stack needed by your own code (including buffers passed to uECC) and by interrupt handlers. Devices with 512 bytes of RAM or less are too small.
- * PIC18 is supported with Microchip's XC8 compiler (tested with XC8 v3.10 at `-O2`, the highest level of its free edition, on PIC18F57Q84, PIC18F47K42 and PIC18F46K22) and is detected automatically. Notes:
+ * PIC18 is supported with Microchip's XC8 compiler (tested with XC8 v3.10 at `-O2`, the highest level of its free edition, in simulation on PIC18F57Q84, PIC18F47K42 and PIC18F46K22) and is detected automatically. Notes:
    * Use XC8's default compiled stack or `-mstack=hybrid`. `-mstack=reentrant` is not supported (some uECC functions need more than the 128-byte limit for a reentrant stack frame).
    * Do not call uECC functions from interrupt handlers: XC8 does not know which registers the assembly uses, and the compiled stack is not reentrant.
    * As on AVR, modular inversion uses the variable-time binary extended Euclidean algorithm by default (`uECC_SAFEGCD` 0; the random initial Z value hides its timing when an RNG function is set). Define `uECC_SAFEGCD` as 2 for constant-time inversion: for secp256r1 at level 4, ECDH, signing and verification take 10%, 19% and 25% longer, with about 4.5 KB more code and 230 bytes more RAM.
@@ -85,4 +88,17 @@ See uECC.h for documentation for each function.
      | 4 | 960 B RAM, 17.8 KB code | 1230 B RAM, 22.3 KB code | 1260 B RAM, 40.0 KB code |
 
      Devices with less than 2 KB of RAM are too small for the 256-bit curves.
+ * 16-bit PICs (PIC24F/H/E, dsPIC30F and dsPIC33F/E/C) are supported with Microchip's XC16 compiler (tested with XC16 v2.10 at `-O2`, the highest level of its free edition) and XC-DSC compiler (tested with XC-DSC v4.00, dsPIC33 only), and are detected automatically. dsPIC33A devices have a 32-bit core and use the generic C code. Tested in simulation on PIC24FJ1024GB610, PIC24HJ256GP610A, dsPIC33EP512MU810 and dsPIC33CK256MP508. Notes:
+   * uECC reads the curve parameters through the compiler's default mapping of constant data into data space (program space visibility), like any other `const` data, so do not change the PSV/EDS page registers (PSVPAG or DSRPAG) while a uECC function runs (interrupt handlers that change them must restore them, as the compilers' `auto_psv` handlers do).
+   * On devices with extended data space (more than about 30 KB of RAM, e.g. dsPIC33EP512MU810), XC16 and XC-DSC warn "Taking the address of ... may require an extended pointer" for uECC's local arrays. The warnings are harmless as long as the stack and the buffers passed to uECC are in the first 32 KB of RAM (the linker's default for the stack); compile with `-mno-eds-warn` to suppress them.
+   * The uECC functions need the following amount of stack (peak over `uECC_make_key()`, `uECC_shared_secret()`, `uECC_sign()` and `uECC_verify()`, with or without `uECC_SQUARE_FUNC`; the largest enabled curve determines the usage; XC-DSC in parentheses) and code (XC16 on a PIC24FJ1024GB610, without `uECC_SQUARE_FUNC`; XC-DSC code is 5-10% larger). Static RAM is 2 bytes.
+
+     | Level | secp160r1 only | secp256r1 only | All 5 curves |
+     |---|---|---|---|
+     | 0 | 720 (730) B stack, 11.3 KB code | 890 (910) B stack, 11.4 KB code | 890 (910) B stack, 14.1 KB code |
+     | 1 | 700 (740) B stack, 13.1 KB code | 810 (860) B stack, 13.3 KB code | 810 (860) B stack, 17.1 KB code |
+     | 2 | 700 (740) B stack, 13.0 KB code | 810 (860) B stack, 13.7 KB code | 810 (860) B stack, 18.5 KB code |
+     | 3, 4 | 700 (740) B stack, 14.7 KB code | 810 (860) B stack, 17.7 KB code | 810 (860) B stack, 29.3 KB code |
+
+     Add the stack needed by your own code (including buffers passed to uECC) and by interrupt handlers.
  * When building for Windows, you will need to link in the `advapi32.lib` system library.
