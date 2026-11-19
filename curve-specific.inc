@@ -9,6 +9,47 @@
 #define num_bytes_secp256r1 32
 #define num_bytes_secp256k1 32
 
+/* A curve and its prime p, for use in curve-specific code. On PIC18 these refer to the RAM copy of
+   the curve parameters (see load_curve() in uECC.c), which holds this curve whenever its
+   curve-specific functions run. */
+#if (uECC_PLATFORM == uECC_pic18)
+    #define CURVE_PTR(curve) (&g_curve_ram)
+#else
+    #define CURVE_PTR(curve) (&curve_##curve)
+#endif
+#define CURVE_P(curve) (CURVE_PTR(curve)->p)
+
+/* The curve structures point to these functions through CURVE_FN(). On PIC18, XC8 v3.10 can
+   allocate local variables of a function that is called through a pointer on top of its own
+   parameters, so there the structures point to wrappers without local variables (defined with
+   the *_WRAPPER macros below) that call the real functions directly. */
+#if (uECC_PLATFORM == uECC_pic18)
+    #define CURVE_FN(fn) (&fn##_indirect)
+    #define DOUBLE_JACOBIAN_WRAPPER(fn) \
+        static void fn##_indirect(uECC_word_t *X1, uECC_word_t *Y1, uECC_word_t *Z1, \
+                                  uECC_Curve curve) { \
+            fn(X1, Y1, Z1, curve); \
+        }
+    #define MOD_SQRT_WRAPPER(fn) \
+        static void fn##_indirect(uECC_word_t *a, uECC_Curve curve) { \
+            fn(a, curve); \
+        }
+    #define X_SIDE_WRAPPER(fn) \
+        static void fn##_indirect(uECC_word_t *result, const uECC_word_t *x, uECC_Curve curve) { \
+            fn(result, x, curve); \
+        }
+    #define MMOD_FAST_WRAPPER(fn) \
+        static void fn##_indirect(uECC_word_t *result, uECC_word_t *product) { \
+            fn(result, product); \
+        }
+#else
+    #define CURVE_FN(fn) (&fn)
+    #define DOUBLE_JACOBIAN_WRAPPER(fn)
+    #define MOD_SQRT_WRAPPER(fn)
+    #define X_SIDE_WRAPPER(fn)
+    #define MMOD_FAST_WRAPPER(fn)
+#endif
+
 #if (uECC_WORD_SIZE == 1)
 
 #define num_words_secp160r1 20
@@ -115,6 +156,8 @@ static void x_side_default(uECC_word_t *result, const uECC_word_t *x, uECC_Curve
     uECC_vli_modMult_fast(result, result, x, curve);                       /* r = x^3 - 3x */
     uECC_vli_modAdd(result, result, curve->b, curve->p, num_words); /* r = x^3 - 3x + b */
 }
+DOUBLE_JACOBIAN_WRAPPER(double_jacobian_default)
+X_SIDE_WRAPPER(x_side_default)
 #endif /* uECC_SUPPORTS_secp... */
 
 #if uECC_SUPPORT_COMPRESSED_POINT
@@ -138,6 +181,7 @@ static void mod_sqrt_default(uECC_word_t *a, uECC_Curve curve) {
     }
     uECC_vli_set(a, l_result, num_words);
 }
+MOD_SQRT_WRAPPER(mod_sqrt_default)
 #endif /* uECC_SUPPORTS_secp... */
 #endif /* uECC_SUPPORT_COMPRESSED_POINT */
 
@@ -371,6 +415,10 @@ static void vli_mmod_fold_select16(uint16_t *r, int32_t c, const int8_t *digits,
 static void vli_mmod_fast_secp160r1(uECC_word_t *result, uECC_word_t *product);
 #endif
 
+#if (uECC_OPTIMIZATION_LEVEL > 0)
+MMOD_FAST_WRAPPER(vli_mmod_fast_secp160r1)
+#endif
+
 static const struct uECC_Curve_t curve_secp160r1 = {
     num_words_secp160r1,
     num_bytes_secp160r1,
@@ -391,13 +439,13 @@ static const struct uECC_Curve_t curve_secp160r1 = {
     { BYTES_TO_WORDS_8(45, FA, 65, C5, AD, D4, D4, 81),
         BYTES_TO_WORDS_8(9F, F8, AC, 65, 8B, 7A, BD, 54),
         BYTES_TO_WORDS_4(FC, BE, 97, 1C) },
-    &double_jacobian_default,
+    CURVE_FN(double_jacobian_default),
 #if uECC_SUPPORT_COMPRESSED_POINT
-    &mod_sqrt_default,
+    CURVE_FN(mod_sqrt_default),
 #endif
-    &x_side_default,
+    CURVE_FN(x_side_default),
 #if (uECC_OPTIMIZATION_LEVEL > 0)
-    &vli_mmod_fast_secp160r1
+    CURVE_FN(vli_mmod_fast_secp160r1)
 #endif
 };
 
@@ -422,10 +470,10 @@ static void vli_mmod_fast_secp160r1(uECC_word_t *result, uECC_word_t *product) {
 
     while (carry > 0) {
         --carry;
-        uECC_vli_sub(result, result, curve_secp160r1.p, num_words_secp160r1);
+        uECC_vli_sub(result, result, CURVE_P(secp160r1), num_words_secp160r1);
     }
-    if (uECC_vli_cmp_unsafe(result, curve_secp160r1.p, num_words_secp160r1) > 0) {
-        uECC_vli_sub(result, result, curve_secp160r1.p, num_words_secp160r1);
+    if (uECC_vli_cmp_unsafe(result, CURVE_P(secp160r1), num_words_secp160r1) > 0) {
+        uECC_vli_sub(result, result, CURVE_P(secp160r1), num_words_secp160r1);
     }
 }
 static void omega_mult_secp160r1(uint32_t *result, const uint32_t *right) {
@@ -472,8 +520,8 @@ static void vli_mmod_fast_secp160r1(uECC_word_t *result, uECC_word_t *product) {
     omega_mult_secp160r1(product, tmp + num_words_secp160r1 - 1); /* Rq*c */
     uECC_vli_add(result, result, product, num_words_secp160r1); /* (C1, r) = r + Rq*c */
 
-    while (uECC_vli_cmp_unsafe(result, curve_secp160r1.p, num_words_secp160r1) > 0) {
-        uECC_vli_sub(result, result, curve_secp160r1.p, num_words_secp160r1);
+    while (uECC_vli_cmp_unsafe(result, CURVE_P(secp160r1), num_words_secp160r1) > 0) {
+        uECC_vli_sub(result, result, CURVE_P(secp160r1), num_words_secp160r1);
     }
 }
 
@@ -532,7 +580,7 @@ static void vli_mmod_fast_secp160r1(uint32_t *result, uint32_t *product) {
    hi * 2^15 shifted up 1 word. */
 static void vli_mmod_fast_secp160r1(uint16_t *result, uint16_t *product) {
     const uint16_t *hi = product + 10;
-    const uint16_t *p = curve_secp160r1.p;
+    const uint16_t *p = CURVE_P(secp160r1);
     uint16_t c[2];
     uint32_t acc;
     int32_t cmp = 0;
@@ -571,18 +619,20 @@ static void vli_mmod_fast_secp160r1(uint16_t *result, uint16_t *product) {
     vli_mmod_select16(result, (int16_t)acc, (int16_t)cmp, p, 10);
 }
 #else /* uECC_WORD_SIZE == 1 */
-/* Byte i of x * 2^7 (x has n bytes, i in [0, n]). */
-#define SHL7_SECP160R1(x, i, n) \
-    ((uint8_t)(((i) < (n) ? (x)[i] << 7 : 0) | ((i) > 0 ? (x)[(i) - 1] >> 1 : 0)))
-
-/* Same approach as the 32-bit version, one byte column at a time: hi * 2^31 is
-   hi * 2^7 shifted up 3 bytes. */
+/* Same approach as the 32-bit version, one byte column at a time: hi * 2^31 is hi * 2^7
+   shifted up 3 bytes, and byte j of x * 2^7 is (x[j] << 7) | (x[j - 1] >> 1), where 'prev'
+   carries x[j - 1] from one column to the next. (The loop bodies avoid conditional
+   expressions: XC8 v3.10 at -O2 placed a temporary for one on top of the live 'result'
+   pointer.) */
 static void vli_mmod_fast_secp160r1(uint8_t *result, uint8_t *product) {
     const uint8_t *hi = product + 20;
-    const uint8_t *p = curve_secp160r1.p;
-    uint8_t c[4];
+    const uint8_t *p = CURVE_P(secp160r1);
+    uint8_t c[8];  /* carry word (bytes 0-3, rest zero) */
+    uint8_t s[8];  /* c * 2^31 (bytes 3-7) */
     uint16_t acc = 0;
     int16_t cmp = 0;
+    uint8_t prev = 0;
+    uint8_t x;
     uint8_t b;
 
     /* result = lo + hi + hi * 2^31 (2^160 = 2^31 + 1 (mod p)); carry -> c. */
@@ -592,25 +642,38 @@ static void vli_mmod_fast_secp160r1(uint8_t *result, uint8_t *product) {
         acc >>= 8;
     }
     for (b = 3; b < 20; ++b) {
-        acc += product[b] + hi[b] + SHL7_SECP160R1(hi, b - 3, 20);
+        x = hi[b - 3];
+        acc += product[b] + hi[b] + (uint8_t)((x << 7) | (prev >> 1));
+        prev = x;
         result[b] = (uint8_t)acc;
         acc >>= 8;
     }
-    for (b = 20; b < 24; ++b) {
-        acc += SHL7_SECP160R1(hi, b - 3, 20);
-        c[b - 20] = (uint8_t)acc;
+    for (b = 0; b < 3; ++b) {
+        x = hi[b + 17];
+        acc += (uint8_t)((x << 7) | (prev >> 1));
+        prev = x;
+        c[b] = (uint8_t)acc;
         acc >>= 8;
     }
+    c[3] = (uint8_t)(acc + (prev >> 1));
 
     /* Fold the carry the same way, tracking the borrow of r - p. */
+    prev = 0;
+    for (b = 0; b < 3; ++b) {
+        s[b] = 0;
+        c[b + 4] = 0;
+    }
+    for (b = 0; b < 4; ++b) {
+        s[b + 3] = (uint8_t)((c[b] << 7) | (prev >> 1));
+        prev = c[b];
+    }
+    s[7] = (uint8_t)(prev >> 1);
+    c[7] = 0;
     acc = 0;
     for (b = 0; b < 20; ++b) {
         acc += result[b];
-        if (b < 4) {
-            acc += c[b];
-        }
-        if (b >= 3 && b < 8) {
-            acc += SHL7_SECP160R1(c, b - 3, 4);
+        if (b < 8) {
+            acc += c[b] + s[b];
         }
         result[b] = (uint8_t)acc;
         acc >>= 8;
@@ -629,6 +692,10 @@ static void vli_mmod_fast_secp160r1(uint8_t *result, uint8_t *product) {
 
 #if (uECC_OPTIMIZATION_LEVEL > 0)
 static void vli_mmod_fast_secp192r1(uECC_word_t *result, uECC_word_t *product);
+#endif
+
+#if (uECC_OPTIMIZATION_LEVEL > 0)
+MMOD_FAST_WRAPPER(vli_mmod_fast_secp192r1)
 #endif
 
 static const struct uECC_Curve_t curve_secp192r1 = {
@@ -651,13 +718,13 @@ static const struct uECC_Curve_t curve_secp192r1 = {
     { BYTES_TO_WORDS_8(B1, B9, 46, C1, EC, DE, B8, FE),
         BYTES_TO_WORDS_8(49, 30, 24, 72, AB, E9, A7, 0F),
         BYTES_TO_WORDS_8(E7, 80, 9C, E5, 19, 05, 21, 64) },
-    &double_jacobian_default,
+    CURVE_FN(double_jacobian_default),
 #if uECC_SUPPORT_COMPRESSED_POINT
-    &mod_sqrt_default,
+    CURVE_FN(mod_sqrt_default),
 #endif
-    &x_side_default,
+    CURVE_FN(x_side_default),
 #if (uECC_OPTIMIZATION_LEVEL > 0)
-    &vli_mmod_fast_secp192r1
+    CURVE_FN(vli_mmod_fast_secp192r1)
 #endif
 };
 
@@ -686,8 +753,8 @@ static void vli_mmod_fast_secp192r1(uint32_t *result, uint32_t *product) {
     tmp[4] = tmp[5] = 0;
     carry += uECC_vli_add(result, result, tmp, num_words_secp192r1);
 
-    while (carry || uECC_vli_cmp_unsafe(curve_secp192r1.p, result, num_words_secp192r1) != 1) {
-        carry -= uECC_vli_sub(result, result, curve_secp192r1.p, num_words_secp192r1);
+    while (carry || uECC_vli_cmp_unsafe(CURVE_P(secp192r1), result, num_words_secp192r1) != 1) {
+        carry -= uECC_vli_sub(result, result, CURVE_P(secp192r1), num_words_secp192r1);
     }
 }
 #define asm_mmod_fast_secp192r1 1 /* skip the constant-time C version below */
@@ -708,7 +775,7 @@ static void vli_mmod_fast_secp192r1(uECC_word_t *result, uECC_word_t *product) {
         4, 2, 0xFF,
         5, 3, 0xFF };
     static const int8_t digits[] = { 1, 0, 1, 0, 0, 0 }; /* 2^192 = 2^64 + 1 */
-    MMOD_NIST(result, product, terms, digits, curve_secp192r1.p, num_words_secp192r1);
+    MMOD_NIST(result, product, terms, digits, CURVE_P(secp192r1), num_words_secp192r1);
 }
 #elif uECC_WORD_SIZE == 4
 /* r += c * (2^64 + 1), where 2^192 = 2^64 + 1 (mod p). Returns the carry. */
@@ -765,8 +832,8 @@ static void vli_mmod_fast_secp192r1(uint64_t *result, uint64_t *product) {
     tmp[2] = 0;
     carry += uECC_vli_add(result, result, tmp, num_words_secp192r1);
 
-    while (carry || uECC_vli_cmp_unsafe(curve_secp192r1.p, result, num_words_secp192r1) != 1) {
-        carry -= uECC_vli_sub(result, result, curve_secp192r1.p, num_words_secp192r1);
+    while (carry || uECC_vli_cmp_unsafe(CURVE_P(secp192r1), result, num_words_secp192r1) != 1) {
+        carry -= uECC_vli_sub(result, result, CURVE_P(secp192r1), num_words_secp192r1);
     }
 }
 #endif /* uECC_WORD_SIZE */
@@ -781,6 +848,13 @@ static void mod_sqrt_secp224r1(uECC_word_t *a, uECC_Curve curve);
 #endif
 #if (uECC_OPTIMIZATION_LEVEL > 0)
 static void vli_mmod_fast_secp224r1(uECC_word_t *result, uECC_word_t *product);
+#endif
+
+#if (uECC_OPTIMIZATION_LEVEL > 0)
+MMOD_FAST_WRAPPER(vli_mmod_fast_secp224r1)
+#endif
+#if uECC_SUPPORT_COMPRESSED_POINT
+MOD_SQRT_WRAPPER(mod_sqrt_secp224r1)
 #endif
 
 static const struct uECC_Curve_t curve_secp224r1 = {
@@ -808,13 +882,13 @@ static const struct uECC_Curve_t curve_secp224r1 = {
         BYTES_TO_WORDS_8(BA, D8, BF, D7, B7, B0, 44, 50),
         BYTES_TO_WORDS_8(56, 32, 41, F5, AB, B3, 04, 0C),
         BYTES_TO_WORDS_4(85, 0A, 05, B4) },
-    &double_jacobian_default,
+    CURVE_FN(double_jacobian_default),
 #if uECC_SUPPORT_COMPRESSED_POINT
-    &mod_sqrt_secp224r1,
+    CURVE_FN(mod_sqrt_secp224r1),
 #endif
-    &x_side_default,
+    CURVE_FN(x_side_default),
 #if (uECC_OPTIMIZATION_LEVEL > 0)
-    &vli_mmod_fast_secp224r1
+    CURVE_FN(vli_mmod_fast_secp224r1)
 #endif
 };
 
@@ -831,13 +905,13 @@ static void mod_sqrt_secp224r1_rs(uECC_word_t *d1,
                                   const uECC_word_t *f0) {
     uECC_word_t t[num_words_secp224r1];
 
-    uECC_vli_modSquare_fast(t, d0, &curve_secp224r1);                    /* t <-- d0 ^ 2 */
-    uECC_vli_modMult_fast(e1, d0, e0, &curve_secp224r1);                 /* e1 <-- d0 * e0 */
-    uECC_vli_modAdd(d1, t, f0, curve_secp224r1.p, num_words_secp224r1);  /* d1 <-- t  + f0 */
-    uECC_vli_modAdd(e1, e1, e1, curve_secp224r1.p, num_words_secp224r1); /* e1 <-- e1 + e1 */
-    uECC_vli_modMult_fast(f1, t, f0, &curve_secp224r1);                  /* f1 <-- t  * f0 */
-    uECC_vli_modAdd(f1, f1, f1, curve_secp224r1.p, num_words_secp224r1); /* f1 <-- f1 + f1 */
-    uECC_vli_modAdd(f1, f1, f1, curve_secp224r1.p, num_words_secp224r1); /* f1 <-- f1 + f1 */
+    uECC_vli_modSquare_fast(t, d0, CURVE_PTR(secp224r1));                    /* t <-- d0 ^ 2 */
+    uECC_vli_modMult_fast(e1, d0, e0, CURVE_PTR(secp224r1));                 /* e1 <-- d0 * e0 */
+    uECC_vli_modAdd(d1, t, f0, CURVE_P(secp224r1), num_words_secp224r1);  /* d1 <-- t  + f0 */
+    uECC_vli_modAdd(e1, e1, e1, CURVE_P(secp224r1), num_words_secp224r1); /* e1 <-- e1 + e1 */
+    uECC_vli_modMult_fast(f1, t, f0, CURVE_PTR(secp224r1));                  /* f1 <-- t  * f0 */
+    uECC_vli_modAdd(f1, f1, f1, CURVE_P(secp224r1), num_words_secp224r1); /* f1 <-- f1 + f1 */
+    uECC_vli_modAdd(f1, f1, f1, CURVE_P(secp224r1), num_words_secp224r1); /* f1 <-- f1 + f1 */
 }
 
 /* Routine 3.2.5 RSS;  from http://www.nsa.gov/ia/_files/nist-routines.pdf */
@@ -870,19 +944,19 @@ static void mod_sqrt_secp224r1_rm(uECC_word_t *d2,
     uECC_word_t t1[num_words_secp224r1];
     uECC_word_t t2[num_words_secp224r1];
 
-    uECC_vli_modMult_fast(t1, e0, e1, &curve_secp224r1); /* t1 <-- e0 * e1 */
-    uECC_vli_modMult_fast(t1, t1, c, &curve_secp224r1);  /* t1 <-- t1 * c */
+    uECC_vli_modMult_fast(t1, e0, e1, CURVE_PTR(secp224r1)); /* t1 <-- e0 * e1 */
+    uECC_vli_modMult_fast(t1, t1, c, CURVE_PTR(secp224r1));  /* t1 <-- t1 * c */
     /* t1 <-- p  - t1 */
-    uECC_vli_modSub(t1, curve_secp224r1.p, t1, curve_secp224r1.p, num_words_secp224r1);
-    uECC_vli_modMult_fast(t2, d0, d1, &curve_secp224r1);                 /* t2 <-- d0 * d1 */
-    uECC_vli_modAdd(t2, t2, t1, curve_secp224r1.p, num_words_secp224r1); /* t2 <-- t2 + t1 */
-    uECC_vli_modMult_fast(t1, d0, e1, &curve_secp224r1);                 /* t1 <-- d0 * e1 */
-    uECC_vli_modMult_fast(e2, d1, e0, &curve_secp224r1);                 /* e2 <-- d1 * e0 */
-    uECC_vli_modAdd(e2, e2, t1, curve_secp224r1.p, num_words_secp224r1); /* e2 <-- e2 + t1 */
-    uECC_vli_modSquare_fast(f2, e2, &curve_secp224r1);                   /* f2 <-- e2^2 */
-    uECC_vli_modMult_fast(f2, f2, c, &curve_secp224r1);                  /* f2 <-- f2 * c */
+    uECC_vli_modSub(t1, CURVE_P(secp224r1), t1, CURVE_P(secp224r1), num_words_secp224r1);
+    uECC_vli_modMult_fast(t2, d0, d1, CURVE_PTR(secp224r1));                 /* t2 <-- d0 * d1 */
+    uECC_vli_modAdd(t2, t2, t1, CURVE_P(secp224r1), num_words_secp224r1); /* t2 <-- t2 + t1 */
+    uECC_vli_modMult_fast(t1, d0, e1, CURVE_PTR(secp224r1));                 /* t1 <-- d0 * e1 */
+    uECC_vli_modMult_fast(e2, d1, e0, CURVE_PTR(secp224r1));                 /* e2 <-- d1 * e0 */
+    uECC_vli_modAdd(e2, e2, t1, CURVE_P(secp224r1), num_words_secp224r1); /* e2 <-- e2 + t1 */
+    uECC_vli_modSquare_fast(f2, e2, CURVE_PTR(secp224r1));                   /* f2 <-- e2^2 */
+    uECC_vli_modMult_fast(f2, f2, c, CURVE_PTR(secp224r1));                  /* f2 <-- f2 * c */
     /* f2 <-- p  - f2 */
-    uECC_vli_modSub(f2, curve_secp224r1.p, f2, curve_secp224r1.p, num_words_secp224r1);
+    uECC_vli_modSub(f2, CURVE_P(secp224r1), f2, CURVE_P(secp224r1), num_words_secp224r1);
     uECC_vli_set(d2, t2, num_words_secp224r1); /* d2 <-- t2 */
 }
 
@@ -900,7 +974,7 @@ static void mod_sqrt_secp224r1_rp(uECC_word_t *d1,
 
     uECC_vli_set(d0, r, num_words_secp224r1); /* d0 <-- r */
     /* f0 <-- p  - c */
-    uECC_vli_modSub(f0, curve_secp224r1.p, c, curve_secp224r1.p, num_words_secp224r1);
+    uECC_vli_modSub(f0, CURVE_P(secp224r1), c, CURVE_P(secp224r1), num_words_secp224r1);
     for (i = 0; i <= 6; i++) {
         mod_sqrt_secp224r1_rss(d1, e1, f1, d0, e0, f0, pow2i); /* RSS (d1,e1,f1,d0,e0,f0,2^i) */
         mod_sqrt_secp224r1_rm(d1, e1, f1, c, d1, e1, d0, e0);  /* RM (d1,e1,f1,c,d1,e1,d0,e0) */
@@ -935,8 +1009,8 @@ static void mod_sqrt_secp224r1(uECC_word_t *a, uECC_Curve curve) {
                 break;
         }
     }
-    uECC_vli_modInv(f1, e0, curve_secp224r1.p, num_words_secp224r1); /* f1 <-- 1 / e0 */
-    uECC_vli_modMult_fast(a, d0, f1, &curve_secp224r1);              /* a  <-- d0 / e0 */
+    uECC_vli_modInv(f1, e0, CURVE_P(secp224r1), num_words_secp224r1); /* f1 <-- 1 / e0 */
+    uECC_vli_modMult_fast(a, d0, f1, CURVE_PTR(secp224r1));              /* a  <-- d0 / e0 */
 }
 #endif /* uECC_SUPPORT_COMPRESSED_POINT */
 
@@ -984,11 +1058,11 @@ static void vli_mmod_fast_secp224r1(uint32_t *result, uint32_t *product)
 
     if (carry < 0) {
         do {
-            carry += uECC_vli_add(result, result, curve_secp224r1.p, num_words_secp224r1);
+            carry += uECC_vli_add(result, result, CURVE_P(secp224r1), num_words_secp224r1);
         } while (carry < 0);
     } else {
-        while (carry || uECC_vli_cmp_unsafe(curve_secp224r1.p, result, num_words_secp224r1) != 1) {
-            carry -= uECC_vli_sub(result, result, curve_secp224r1.p, num_words_secp224r1);
+        while (carry || uECC_vli_cmp_unsafe(CURVE_P(secp224r1), result, num_words_secp224r1) != 1) {
+            carry -= uECC_vli_sub(result, result, CURVE_P(secp224r1), num_words_secp224r1);
         }
     }
 }
@@ -1011,7 +1085,7 @@ static void vli_mmod_fast_secp224r1(uECC_word_t *result, uECC_word_t *product) {
         2, 6, 0x80 | 5, 0xFF,
         3, 0x80 | 6, 0xFF };
     static const int8_t digits[] = { -1, 0, 0, 1, 0, 0, 0 }; /* 2^224 = 2^96 - 1 */
-    MMOD_NIST(result, product, terms, digits, curve_secp224r1.p, num_words_secp224r1);
+    MMOD_NIST(result, product, terms, digits, CURVE_P(secp224r1), num_words_secp224r1);
 }
 #elif uECC_WORD_SIZE == 4
 /* r += c * (2^96 - 1), where 2^224 = 2^96 - 1 (mod p). Returns the carry. */
@@ -1091,11 +1165,11 @@ static void vli_mmod_fast_secp224r1(uint64_t *result, uint64_t *product)
 
     if (carry < 0) {
         do {
-            carry += uECC_vli_add(result, result, curve_secp224r1.p, num_words_secp224r1);
+            carry += uECC_vli_add(result, result, CURVE_P(secp224r1), num_words_secp224r1);
         } while (carry < 0);
     } else {
-        while (uECC_vli_cmp_unsafe(curve_secp224r1.p, result, num_words_secp224r1) != 1) {
-            uECC_vli_sub(result, result, curve_secp224r1.p, num_words_secp224r1);
+        while (uECC_vli_cmp_unsafe(CURVE_P(secp224r1), result, num_words_secp224r1) != 1) {
+            uECC_vli_sub(result, result, CURVE_P(secp224r1), num_words_secp224r1);
         }
     }
 }
@@ -1108,6 +1182,10 @@ static void vli_mmod_fast_secp224r1(uint64_t *result, uint64_t *product)
 
 #if (uECC_OPTIMIZATION_LEVEL > 0)
 static void vli_mmod_fast_secp256r1(uECC_word_t *result, uECC_word_t *product);
+#endif
+
+#if (uECC_OPTIMIZATION_LEVEL > 0)
+MMOD_FAST_WRAPPER(vli_mmod_fast_secp256r1)
 #endif
 
 static const struct uECC_Curve_t curve_secp256r1 = {
@@ -1135,13 +1213,13 @@ static const struct uECC_Curve_t curve_secp256r1 = {
         BYTES_TO_WORDS_8(F6, B0, 53, CC, B0, 06, 1D, 65),
         BYTES_TO_WORDS_8(BC, 86, 98, 76, 55, BD, EB, B3),
         BYTES_TO_WORDS_8(E7, 93, 3A, AA, D8, 35, C6, 5A) },
-    &double_jacobian_default,
+    CURVE_FN(double_jacobian_default),
 #if uECC_SUPPORT_COMPRESSED_POINT
-    &mod_sqrt_default,
+    CURVE_FN(mod_sqrt_default),
 #endif
-    &x_side_default,
+    CURVE_FN(x_side_default),
 #if (uECC_OPTIMIZATION_LEVEL > 0)
-    &vli_mmod_fast_secp256r1
+    CURVE_FN(vli_mmod_fast_secp256r1)
 #endif
 };
 
@@ -1239,11 +1317,11 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
 
     if (carry < 0) {
         do {
-            carry += uECC_vli_add(result, result, curve_secp256r1.p, num_words_secp256r1);
+            carry += uECC_vli_add(result, result, CURVE_P(secp256r1), num_words_secp256r1);
         } while (carry < 0);
     } else {
-        while (carry || uECC_vli_cmp_unsafe(curve_secp256r1.p, result, num_words_secp256r1) != 1) {
-            carry -= uECC_vli_sub(result, result, curve_secp256r1.p, num_words_secp256r1);
+        while (carry || uECC_vli_cmp_unsafe(CURVE_P(secp256r1), result, num_words_secp256r1) != 1) {
+            carry -= uECC_vli_sub(result, result, CURVE_P(secp256r1), num_words_secp256r1);
         }
     }
 }
@@ -1268,7 +1346,7 @@ static void vli_mmod_fast_secp256r1(uECC_word_t *result, uECC_word_t *product) {
         7, 7, 7, 0, 0x80 | 2, 0x80 | 3, 0x80 | 4, 0x80 | 5, 0xFF };
     /* 2^256 = 2^224 - 2^192 - 2^96 + 1 */
     static const int8_t digits[] = { 1, 0, 0, -1, 0, 0, -1, 1 };
-    MMOD_NIST(result, product, terms, digits, curve_secp256r1.p, num_words_secp256r1);
+    MMOD_NIST(result, product, terms, digits, CURVE_P(secp256r1), num_words_secp256r1);
 }
 #elif uECC_WORD_SIZE == 4
 /* r += c * (2^224 - 2^192 - 2^96 + 1), where 2^256 = 2^224 - 2^192 - 2^96 + 1
@@ -1382,11 +1460,11 @@ static void vli_mmod_fast_secp256r1(uint64_t *result, uint64_t *product) {
 
     if (carry < 0) {
         do {
-            carry += uECC_vli_add(result, result, curve_secp256r1.p, num_words_secp256r1);
+            carry += uECC_vli_add(result, result, CURVE_P(secp256r1), num_words_secp256r1);
         } while (carry < 0);
     } else {
-        while (carry || uECC_vli_cmp_unsafe(curve_secp256r1.p, result, num_words_secp256r1) != 1) {
-            carry -= uECC_vli_sub(result, result, curve_secp256r1.p, num_words_secp256r1);
+        while (carry || uECC_vli_cmp_unsafe(CURVE_P(secp256r1), result, num_words_secp256r1) != 1) {
+            carry -= uECC_vli_sub(result, result, CURVE_P(secp256r1), num_words_secp256r1);
         }
     }
 }
@@ -1405,6 +1483,12 @@ static void x_side_secp256k1(uECC_word_t *result, const uECC_word_t *x, uECC_Cur
 #if (uECC_OPTIMIZATION_LEVEL > 0)
 static void vli_mmod_fast_secp256k1(uECC_word_t *result, uECC_word_t *product);
 #endif
+
+#if (uECC_OPTIMIZATION_LEVEL > 0)
+MMOD_FAST_WRAPPER(vli_mmod_fast_secp256k1)
+#endif
+DOUBLE_JACOBIAN_WRAPPER(double_jacobian_secp256k1)
+X_SIDE_WRAPPER(x_side_secp256k1)
 
 static const struct uECC_Curve_t curve_secp256k1 = {
     num_words_secp256k1,
@@ -1431,13 +1515,13 @@ static const struct uECC_Curve_t curve_secp256k1 = {
         BYTES_TO_WORDS_8(00, 00, 00, 00, 00, 00, 00, 00),
         BYTES_TO_WORDS_8(00, 00, 00, 00, 00, 00, 00, 00),
         BYTES_TO_WORDS_8(00, 00, 00, 00, 00, 00, 00, 00) },
-    &double_jacobian_secp256k1,
+    CURVE_FN(double_jacobian_secp256k1),
 #if uECC_SUPPORT_COMPRESSED_POINT
-    &mod_sqrt_default,
+    CURVE_FN(mod_sqrt_default),
 #endif
-    &x_side_secp256k1,
+    CURVE_FN(x_side_secp256k1),
 #if (uECC_OPTIMIZATION_LEVEL > 0)
-    &vli_mmod_fast_secp256k1
+    CURVE_FN(vli_mmod_fast_secp256k1)
 #endif
 };
 
@@ -1509,10 +1593,10 @@ static void vli_mmod_fast_secp256k1(uECC_word_t *result, uECC_word_t *product) {
 
     while (carry > 0) {
         --carry;
-        uECC_vli_sub(result, result, curve_secp256k1.p, num_words_secp256k1);
+        uECC_vli_sub(result, result, CURVE_P(secp256k1), num_words_secp256k1);
     }
-    if (uECC_vli_cmp_unsafe(result, curve_secp256k1.p, num_words_secp256k1) > 0) {
-        uECC_vli_sub(result, result, curve_secp256k1.p, num_words_secp256k1);
+    if (uECC_vli_cmp_unsafe(result, CURVE_P(secp256k1), num_words_secp256k1) > 0) {
+        uECC_vli_sub(result, result, CURVE_P(secp256k1), num_words_secp256k1);
     }
 }
 
@@ -1588,7 +1672,7 @@ static void vli_mmod_fast_secp256k1(uint32_t *result, uint32_t *product) {
 
 static void vli_mmod_fast_secp256k1(uint8_t *result, uint8_t *product) {
     const uint8_t *hi = product + 32;
-    const uint8_t *p = curve_secp256k1.p;
+    const uint8_t *p = CURVE_P(secp256k1);
     uint8_t c[5];
     uint16_t acc = 0;
     int16_t cmp = 0;
@@ -1634,7 +1718,7 @@ static void vli_mmod_fast_secp256k1(uint8_t *result, uint8_t *product) {
 /* Same approach as the 8-bit version, one 16-bit column at a time. */
 static void vli_mmod_fast_secp256k1(uint16_t *result, uint16_t *product) {
     const uint16_t *hi = product + 16;
-    const uint16_t *p = curve_secp256k1.p;
+    const uint16_t *p = CURVE_P(secp256k1);
     uint16_t c[3];
     uint32_t acc = 0;
     int32_t cmp = 0;
@@ -1684,10 +1768,10 @@ static void vli_mmod_fast_secp256k1(uECC_word_t *result, uECC_word_t *product) {
 
     while (carry > 0) {
         --carry;
-        uECC_vli_sub(result, result, curve_secp256k1.p, num_words_secp256k1);
+        uECC_vli_sub(result, result, CURVE_P(secp256k1), num_words_secp256k1);
     }
-    if (uECC_vli_cmp_unsafe(result, curve_secp256k1.p, num_words_secp256k1) > 0) {
-        uECC_vli_sub(result, result, curve_secp256k1.p, num_words_secp256k1);
+    if (uECC_vli_cmp_unsafe(result, CURVE_P(secp256k1), num_words_secp256k1) > 0) {
+        uECC_vli_sub(result, result, CURVE_P(secp256k1), num_words_secp256k1);
     }
 }
 

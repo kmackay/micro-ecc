@@ -17,6 +17,7 @@ Possible values for uECC_PLATFORM are defined below: */
 #define uECC_arm64      6
 #define uECC_avr        7
 #define uECC_msp430     8
+#define uECC_pic18      9
 
 /* If desired, you can define uECC_WORD_SIZE as appropriate for your platform (1, 2, 4, or 8
 bytes). If uECC_WORD_SIZE is not explicitly defined then it will be automatically set based on
@@ -52,6 +53,9 @@ is 2. */
 
 /* MSP430 and MSP430X (CPUX; small and large memory models, selected with the compiler
 options) use the same platform, uECC_msp430, with assembly code. */
+
+/* PIC18 with Microchip's XC8 compiler uses the platform uECC_pic18, with assembly code. See
+README.md for the requirements (XC8 stack model, interrupts, RAM pointers with uECC_vli.h). */
 
 /* uECC_MSP430_HWMULT - MSP430 only: selects how uECC multiplies (the assembly multiplication,
    reductions and inversion helpers, and the multiplications in the C code that can involve
@@ -168,6 +172,10 @@ return 1 if the random data was generated, or 0 if the random data could not be 
 
 On platforms where there is no predefined RNG function (eg embedded platforms), this must
 be called before uECC_make_key() or uECC_sign() are used.
+
+On PIC18 with XC8, the RNG function should not have local variables of its own (it can call
+another function that does the work): XC8 v3.10 can place the local variables of a function that
+is called through a function pointer on top of its parameters.
 
 Inputs:
     rng_function - The function that will be used to generate random bytes.

@@ -142,6 +142,9 @@ unsigned uECC_curve_num_n_words(uECC_Curve curve);
 unsigned uECC_curve_num_n_bytes(uECC_Curve curve);
 unsigned uECC_curve_num_n_bits(uECC_Curve curve);
 
+/* On PIC18, these return pointers into a RAM copy of the curve parameters, which stay valid until
+   a uECC function is called with a different curve. Also on PIC18, all uECC_word_t pointers
+   passed to the functions in this file must point to RAM. */
 const uECC_word_t *uECC_curve_p(uECC_Curve curve);
 const uECC_word_t *uECC_curve_n(uECC_Curve curve);
 const uECC_word_t *uECC_curve_G(uECC_Curve curve);

@@ -1,0 +1,458 @@
+/* Copyright 2026, Kenneth MacKay. Licensed under the BSD 2-clause license. */
+
+#ifndef _UECC_ASM_PIC18_H_
+#define _UECC_ASM_PIC18_H_
+
+/* PIC18 assembly for Microchip XC8, as in-line assembly (__asm statements).
+
+   Calling convention: XC8 passes arguments through its compiled stack (or the software stack with
+   -mstack=reentrant), whose layout in-line assembly can't name reliably. So each C function below
+   stores its arguments into the static structure uECC_pic18_g (pointers as 16-bit data addresses,
+   sizes as bytes), and the assembly reads them from there, works with its own scratch bytes in the
+   same structure, and leaves any return value in it for the C code to return. XC8 links objects
+   smaller than a bank within one bank, so after one banksel every field is reached with banked
+   addressing. This is checked when linking (see uECC_PIC18_CHECK_BANK), and the field offsets
+   used by the assembly are checked against the structure's size (XC8 doesn't pad structures).
+
+   num_words must be at most uECC_MAX_WORDS, as for the C versions (larger values could make the
+   level 3 computed jump leave its block). num_words == 0 does nothing.
+
+   Registers: XC8 doesn't scan in-line assembly for register use. It resets its bank tracking
+   after in-line assembly, but callers still assume that BSR is preserved by these functions (see
+   uECC_PIC18_ENTER), so BSR is saved on entry and restored before returning. The assembly
+   changes W, STATUS and
+   PRODH:PRODL; each function also uses them in C (uECC_PIC18_USES_REGS), so that XC8's register
+   usage analysis (for callers and interrupt context saving) includes them. The assembly saves and restores every FSR it uses, since with -mstack=reentrant
+   (or hybrid) FSR1 is the software stack pointer and FSR2 may be a frame pointer. (An interrupt
+   in between is fine: XC8's interrupt code loads its own stack pointer and restores FSR1
+   afterwards.) TBLPTR is not used, since all pointers are RAM pointers (see load_curve() in
+   uECC.c). At level 3 and up, PCLATH and PCLATU are used for computed jumps and are restored
+   afterwards.
+
+   Data addresses are loaded into the FSRs with movf/movwf through W, and the assembly doesn't use
+   movff at all: movff has 12-bit addresses, which can't reach all of RAM or (for example on the
+   K42) the SFRs on parts with 14-bit data addresses.
+
+   Silicon errata: on parts with the FETCH erratum (_ERRATA_TYPES & ERRATA_FETCH), a word of
+   0FFFFh follows every return (uECC_PIC18_RETURN), as XC8 does for its own code.
+
+   Constant time: there are no branches or memory accesses that depend on the data, only on the
+   (public) lengths. */
+
+/* S14_MAC / S14_MUL_LO for the safegcd inversion (uECC_SAFEGCD == 2; see uECC.c), at every
+   level: XC8 (without speed optimizations) compiles the default 16x16 multiplies to a
+   shift-and-add helper (__lmul / __wmul) whose time depends on the multiplier. These use only
+   8x8 products, which XC8 compiles to the hardware multiplier (mulwf), so their time is fixed. */
+#if (uECC_SAFEGCD == 2) && !defined(S14_MAC)
+static uint16_t uECC_pic18_mul8(uint8_t a, uint8_t b) {
+    return (uint16_t)((uint16_t)a * b);
+}
+
+/* Signed 16x16 -> 32-bit product: the unsigned product, minus (b << 16) if a < 0 and minus
+   (a << 16) if b < 0 (modulo 2^32), with masks instead of branches. */
+static int32_t uECC_pic18_s14_mul(int16_t a, int16_t b) {
+    uint16_t ua = (uint16_t)a, ub = (uint16_t)b;
+    uint8_t a0 = (uint8_t)ua, a1 = (uint8_t)(ua >> 8), b0 = (uint8_t)ub, b1 = (uint8_t)(ub >> 8);
+    uint16_t ma = (uint16_t)(0u - (ua >> 15)), mb = (uint16_t)(0u - (ub >> 15));
+    uint32_t p = uECC_pic18_mul8(a0, b0);
+    p += ((uint32_t)uECC_pic18_mul8(a1, b0) + uECC_pic18_mul8(a0, b1)) << 8;
+    p += (uint32_t)uECC_pic18_mul8(a1, b1) << 16;
+    p -= (uint32_t)(uint16_t)((ub & ma) + (ua & mb)) << 16;
+    return (int32_t)p;
+}
+
+/* Low 16 bits of a 16x16-bit product. */
+static uint16_t uECC_pic18_s14_mul_lo(uint16_t a, uint16_t b) {
+    uint8_t a0 = (uint8_t)a, a1 = (uint8_t)(a >> 8), b0 = (uint8_t)b, b1 = (uint8_t)(b >> 8);
+    uint8_t mid = (uint8_t)(uECC_pic18_mul8(a1, b0) + uECC_pic18_mul8(a0, b1));
+    return (uint16_t)(uECC_pic18_mul8(a0, b0) + ((uint16_t)mid << 8));
+}
+
+#define S14_MAC(acc, a, b) ((acc) += uECC_pic18_s14_mul((int16_t)(a), (int16_t)(b)))
+#define S14_MUL_LO(a, b) uECC_pic18_s14_mul_lo((uint16_t)(a), (uint16_t)(b))
+#endif /* (uECC_SAFEGCD == 2) && !defined(S14_MAC) */
+
+#if (uECC_OPTIMIZATION_LEVEL >= 1)
+
+#include <xc.h> /* PRODL */
+
+static volatile struct {
+    uint16_t result;  /* offset 0 */
+    uint16_t left;    /* offset 2 */
+    uint16_t right;   /* offset 4 */
+    uint8_t num;      /* offset 6 */
+    uint8_t ret;      /* offset 7 */
+    uint8_t scratch[19];
+#if (uECC_OPTIMIZATION_LEVEL >= 2)
+    uint8_t mm_r[37];             /* offset 27: fast reduction result (asm_pic18_mmod.inc) */
+    uint8_t mm_h[uECC_MAX_WORDS]; /* offset 64: copy of the high half of the product */
+#endif
+} uECC_pic18_g;
+
+#define uECC_PIC18_STR2(a) #a
+#define uECC_PIC18_STR(a) uECC_PIC18_STR2(a)
+
+/* The size of uECC_pic18_g, and a check that XC8 didn't pad it (the assembly uses the offsets
+   below). */
+#if (uECC_OPTIMIZATION_LEVEL >= 2)
+    #define uECC_PIC18_G_SIZE "64+" uECC_PIC18_STR(uECC_MAX_WORDS)
+    typedef char uECC_pic18_g_check[(sizeof(uECC_pic18_g) == 64 + uECC_MAX_WORDS) ? 1 : -1];
+#else
+    #define uECC_PIC18_G_SIZE "27"
+    typedef char uECC_pic18_g_check[(sizeof(uECC_pic18_g) == 27) ? 1 : -1];
+#endif
+
+/* Fails the link ("fixup overflow") unless the size bytes from sym lie in one 256-byte bank: the
+   literal is 0 if they do and at least 256 otherwise. (sym and size must be + and - expressions:
+   the assembler evaluates operators from left to right.) It executes as movlw 0. */
+#define uECC_PIC18_CHECK_BANK(sym, size) \
+    "movlw (high(" sym "+" size "-1)-high(" sym "))*256 \n"
+
+/* Makes XC8's register usage analysis for the calling function include W, STATUS and
+   PRODH:PRODL, which the assembly changes (XC8 doesn't scan in-line assembly). It writes a
+   scratch byte (CNT), between uECC_PIC18_ENTER and the main assembly statement. */
+#define uECC_PIC18_USES_REGS() (uECC_pic18_g.scratch[12] = (uint8_t)(uECC_pic18_g.num * 3u))
+
+/* return, followed by a word of 0FFFFh on parts with the FETCH erratum (ERRATA_FETCH in XC8's
+   errata.h), as XC8 does after its own returns. */
+#if defined(_ERRATA_TYPES) && (_ERRATA_TYPES & (1L << 14))
+    #define uECC_PIC18_RETURN "return \n" "dw 0FFFFh \n"
+#else
+    #define uECC_PIC18_RETURN "return \n"
+#endif
+
+/* Operand for byte off of uECC_pic18_g, with banked addressing. */
+/* (The offsets must be plain numbers: the assembler evaluates "a+b*c" as "(a+b)*c".) */
+#define uECC_PIC18_G(off) "(_uECC_pic18_g+" #off ")&0ffh"
+#define uECC_PIC18_RES   uECC_PIC18_G(0)
+#define uECC_PIC18_RES1  uECC_PIC18_G(1)
+#define uECC_PIC18_LEFT  uECC_PIC18_G(2)
+#define uECC_PIC18_LEFT1 uECC_PIC18_G(3)
+#define uECC_PIC18_RIGHT  uECC_PIC18_G(4)
+#define uECC_PIC18_RIGHT1 uECC_PIC18_G(5)
+#define uECC_PIC18_NUM   uECC_PIC18_G(6)
+#define uECC_PIC18_RET   uECC_PIC18_G(7)
+#define uECC_PIC18_SAVE0L uECC_PIC18_G(8)  /* saved FSRs */
+#define uECC_PIC18_SAVE0H uECC_PIC18_G(9)
+#define uECC_PIC18_SAVE1L uECC_PIC18_G(10)
+#define uECC_PIC18_SAVE1H uECC_PIC18_G(11)
+#define uECC_PIC18_SAVE2L uECC_PIC18_G(12)
+#define uECC_PIC18_SAVE2H uECC_PIC18_G(13)
+#define uECC_PIC18_C0    uECC_PIC18_G(14)  /* column accumulator */
+#define uECC_PIC18_C1    uECC_PIC18_G(15)
+#define uECC_PIC18_C2    uECC_PIC18_G(16)
+#define uECC_PIC18_T0    uECC_PIC18_G(17)  /* square: sum of the column's cross products */
+#define uECC_PIC18_T1    uECC_PIC18_G(18)
+#define uECC_PIC18_T2    uECC_PIC18_G(19)
+#define uECC_PIC18_CNT   uECC_PIC18_G(20)  /* inner loop count */
+#define uECC_PIC18_KCNT  uECC_PIC18_G(21)  /* column loop count */
+#define uECC_PIC18_LEN   uECC_PIC18_G(22)  /* products in the current column */
+#define uECC_PIC18_DIAG  uECC_PIC18_G(23)  /* square: bit 0 set if the column has a square term */
+#define uECC_PIC18_SAVEBSR uECC_PIC18_G(24)
+#define uECC_PIC18_SAVEPCLATH uECC_PIC18_G(25)  /* level 3 and up */
+#define uECC_PIC18_SAVEPCLATU uECC_PIC18_G(26)
+
+/* uECC_PIC18_ENTER, the first statement of each function, saves BSR and selects the bank of
+   uECC_pic18_g; uECC_PIC18_LEAVE, at the end of the last assembly statement, restores BSR. So
+   BSR is the same when the function returns as when it was called, whatever the C code in
+   between does: XC8 can assume that a call to these functions leaves BSR unchanged (it doesn't
+   look into in-line assembly) and access banked variables right after the call without
+   selecting the bank again. The main assembly statement starts with uECC_PIC18_BANKSEL. */
+#define uECC_PIC18_BANKSEL "banksel _uECC_pic18_g \n"
+#define uECC_PIC18_ENTER \
+    uECC_PIC18_CHECK_BANK("_uECC_pic18_g", uECC_PIC18_G_SIZE) \
+    "movf bsr,w,c \n" \
+    "banksel _uECC_pic18_g \n" \
+    "movwf " uECC_PIC18_SAVEBSR ",b \n"
+#define uECC_PIC18_LEAVE \
+    "movf " uECC_PIC18_SAVEBSR ",w,b \n" \
+    "movwf bsr,c \n"
+
+/* Save / restore FSRn, or load it from a 16-bit field. */
+#define uECC_PIC18_SAVE_FSR(n) \
+    "movf fsr" #n "l,w,c \n" \
+    "movwf " uECC_PIC18_SAVE##n##L ",b \n" \
+    "movf fsr" #n "h,w,c \n" \
+    "movwf " uECC_PIC18_SAVE##n##H ",b \n"
+#define uECC_PIC18_RESTORE_FSR(n) \
+    "movf " uECC_PIC18_SAVE##n##L ",w,b \n" \
+    "movwf fsr" #n "l,c \n" \
+    "movf " uECC_PIC18_SAVE##n##H ",w,b \n" \
+    "movwf fsr" #n "h,c \n"
+#define uECC_PIC18_LOAD_FSR(n, lo, hi) \
+    "movf " lo ",w,b \n" \
+    "movwf fsr" #n "l,c \n" \
+    "movf " hi ",w,b \n" \
+    "movwf fsr" #n "h,c \n"
+
+/* Computes result = left + right, returning carry. Can modify in place.
+   6 cycles per byte (DECFSZ and BRA leave the carry alone). */
+uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
+                                      const uECC_word_t *left,
+                                      const uECC_word_t *right,
+                                      wordcount_t num_words) {
+    __asm(uECC_PIC18_ENTER);
+    uECC_pic18_g.result = (uint16_t)result;
+    uECC_pic18_g.left = (uint16_t)left;
+    uECC_pic18_g.right = (uint16_t)right;
+    uECC_pic18_g.num = (uint8_t)num_words;
+    uECC_PIC18_USES_REGS();
+    __asm(
+        uECC_PIC18_BANKSEL
+        uECC_PIC18_SAVE_FSR(0)
+        uECC_PIC18_SAVE_FSR(1)
+        uECC_PIC18_SAVE_FSR(2)
+        uECC_PIC18_LOAD_FSR(0, uECC_PIC18_LEFT, uECC_PIC18_LEFT1)
+        uECC_PIC18_LOAD_FSR(1, uECC_PIC18_RIGHT, uECC_PIC18_RIGHT1)
+        uECC_PIC18_LOAD_FSR(2, uECC_PIC18_RES, uECC_PIC18_RES1)
+        "clrf " uECC_PIC18_RET ",b \n"
+        "movf " uECC_PIC18_NUM ",f,b \n"
+        "bz uecc_pic18_add_exit \n"      /* num_words == 0: return 0 */
+        "bcf status,0,c \n"
+        "uecc_pic18_add_loop: \n"
+        "movf postinc0,w,c \n"
+        "addwfc postinc1,w,c \n"
+        "movwf postinc2,c \n"
+        "decfsz " uECC_PIC18_NUM ",f,b \n"
+        "bra uecc_pic18_add_loop \n"
+        "clrf " uECC_PIC18_RET ",b \n"
+        "rlcf " uECC_PIC18_RET ",f,b \n"   /* ret = carry */
+        "uecc_pic18_add_exit: \n"
+        "movf " uECC_PIC18_RET ",w,b \n"  /* returned through PRODL (see below) */
+        "movwf prodl,c \n"
+        uECC_PIC18_RESTORE_FSR(0)
+        uECC_PIC18_RESTORE_FSR(1)
+        uECC_PIC18_RESTORE_FSR(2)
+        uECC_PIC18_LEAVE
+    );
+    return PRODL; /* reading uECC_pic18_g here would select its bank after BSR was restored */
+}
+#define asm_add 1
+
+/* Computes result = left - right, returning borrow. Can modify in place. */
+uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
+                                      const uECC_word_t *left,
+                                      const uECC_word_t *right,
+                                      wordcount_t num_words) {
+    __asm(uECC_PIC18_ENTER);
+    uECC_pic18_g.result = (uint16_t)result;
+    uECC_pic18_g.left = (uint16_t)left;
+    uECC_pic18_g.right = (uint16_t)right;
+    uECC_pic18_g.num = (uint8_t)num_words;
+    uECC_PIC18_USES_REGS();
+    __asm(
+        uECC_PIC18_BANKSEL
+        uECC_PIC18_SAVE_FSR(0)
+        uECC_PIC18_SAVE_FSR(1)
+        uECC_PIC18_SAVE_FSR(2)
+        uECC_PIC18_LOAD_FSR(0, uECC_PIC18_LEFT, uECC_PIC18_LEFT1)
+        uECC_PIC18_LOAD_FSR(1, uECC_PIC18_RIGHT, uECC_PIC18_RIGHT1)
+        uECC_PIC18_LOAD_FSR(2, uECC_PIC18_RES, uECC_PIC18_RES1)
+        "clrf " uECC_PIC18_RET ",b \n"
+        "movf " uECC_PIC18_NUM ",f,b \n"
+        "bz uecc_pic18_sub_exit \n"      /* num_words == 0: return 0 */
+        "bsf status,0,c \n"                /* C = 1: no borrow */
+        "uecc_pic18_sub_loop: \n"
+        "movf postinc1,w,c \n"
+        "subwfb postinc0,w,c \n"           /* W = left - right - borrow */
+        "movwf postinc2,c \n"
+        "decfsz " uECC_PIC18_NUM ",f,b \n"
+        "bra uecc_pic18_sub_loop \n"
+        "clrf " uECC_PIC18_RET ",b \n"
+        "rlcf " uECC_PIC18_RET ",f,b \n"   /* ret = C = !borrow */
+        "movlw 1 \n"
+        "xorwf " uECC_PIC18_RET ",f,b \n"
+        "uecc_pic18_sub_exit: \n"
+        "movf " uECC_PIC18_RET ",w,b \n"  /* returned through PRODL (see below) */
+        "movwf prodl,c \n"
+        uECC_PIC18_RESTORE_FSR(0)
+        uECC_PIC18_RESTORE_FSR(1)
+        uECC_PIC18_RESTORE_FSR(2)
+        uECC_PIC18_LEAVE
+    );
+    return PRODL; /* reading uECC_pic18_g here would select its bank after BSR was restored */
+}
+#define asm_sub 1
+
+/* Computes vli = vli >> 1, from the top byte down. 4 cycles per byte. */
+uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
+    __asm(uECC_PIC18_ENTER);
+    uECC_pic18_g.left = (uint16_t)vli;
+    uECC_pic18_g.num = (uint8_t)num_words;
+    uECC_PIC18_USES_REGS();
+    __asm(
+        uECC_PIC18_BANKSEL
+        uECC_PIC18_SAVE_FSR(0)
+        "movf " uECC_PIC18_NUM ",f,b \n"
+        "bz uecc_pic18_rshift1_exit \n"
+        "decf " uECC_PIC18_NUM ",w,b \n"   /* FSR0 = &vli[num_words - 1] */
+        "addwf " uECC_PIC18_LEFT ",w,b \n"
+        "movwf fsr0l,c \n"
+        "movlw 0 \n"
+        "addwfc " uECC_PIC18_LEFT1 ",w,b \n"
+        "movwf fsr0h,c \n"
+        "bcf status,0,c \n"
+        "uecc_pic18_rshift1_loop: \n"
+        "rrcf postdec0,f,c \n"
+        "decfsz " uECC_PIC18_NUM ",f,b \n"
+        "bra uecc_pic18_rshift1_loop \n"
+        "uecc_pic18_rshift1_exit: \n"
+        uECC_PIC18_RESTORE_FSR(0)
+        uECC_PIC18_LEAVE
+    );
+}
+#define asm_rshift1 1
+
+/* ---- Modular addition and subtraction (constant time) ----
+   mod is stored in scratch bytes 14-15 (MOD); CC holds the carry of the sum, M the mask, HALF
+   and ODD num_words / 2 and num_words & 1. */
+#define uECC_PIC18_MOD   uECC_PIC18_G(14)
+#define uECC_PIC18_MOD1  uECC_PIC18_G(15)
+#define uECC_PIC18_CC    uECC_PIC18_G(16)
+#define uECC_PIC18_M     uECC_PIC18_G(17)
+#define uECC_PIC18_HALF  uECC_PIC18_G(18)
+#define uECC_PIC18_ODD   uECC_PIC18_G(19)
+
+/* Stores the arguments of uECC_vli_modAdd / uECC_vli_modSub. */
+#define uECC_PIC18_STORE_MODARGS() \
+    uECC_pic18_g.result = (uint16_t)result; \
+    uECC_pic18_g.left = (uint16_t)left; \
+    uECC_pic18_g.right = (uint16_t)right; \
+    uECC_pic18_g.scratch[6] = (uint8_t)(uint16_t)mod; \
+    uECC_pic18_g.scratch[7] = (uint8_t)((uint16_t)mod >> 8); \
+    uECC_pic18_g.num = (uint8_t)num_words
+
+/* Start of the asm: returns for num_words == 0, sets HALF and ODD, and loads FSR0 = left,
+   FSR1 = right, FSR2 = result. */
+#define uECC_PIC18_MOD_START(exit) \
+    uECC_PIC18_BANKSEL \
+    uECC_PIC18_SAVE_FSR(0) \
+    uECC_PIC18_SAVE_FSR(1) \
+    uECC_PIC18_SAVE_FSR(2) \
+    "movf " uECC_PIC18_NUM ",f,b \n" \
+    "bz " exit " \n"                         /* num_words == 0: nothing to do */ \
+    "clrf " uECC_PIC18_ODD ",b \n" \
+    "bcf status,0,c \n" \
+    "rrcf " uECC_PIC18_NUM ",w,b \n" \
+    "movwf " uECC_PIC18_HALF ",b \n" \
+    "rlcf " uECC_PIC18_ODD ",f,b \n" \
+    uECC_PIC18_LOAD_FSR(0, uECC_PIC18_LEFT, uECC_PIC18_LEFT1) \
+    uECC_PIC18_LOAD_FSR(1, uECC_PIC18_RIGHT, uECC_PIC18_RIGHT1) \
+    uECC_PIC18_LOAD_FSR(2, uECC_PIC18_RES, uECC_PIC18_RES1)
+
+/* FSR0 = mod, FSR2 = result, for a pass over result and mod (flags unchanged). */
+#define uECC_PIC18_MOD_FSRS \
+    uECC_PIC18_LOAD_FSR(0, uECC_PIC18_MOD, uECC_PIC18_MOD1) \
+    uECC_PIC18_LOAD_FSR(2, uECC_PIC18_RES, uECC_PIC18_RES1)
+
+/* body (which keeps the carry chain in C) num_words times: once if num_words is odd, then a
+   loop of two. Nothing here changes C. */
+#define uECC_PIC18_MOD_LOOP(label, body) \
+    "movf " uECC_PIC18_HALF ",w,b \n" \
+    "movwf " uECC_PIC18_CNT ",b \n" \
+    "btfss " uECC_PIC18_ODD ",0,b \n" \
+    "bra " label "_even \n" \
+    body \
+    label "_even: \n" \
+    "movf " uECC_PIC18_CNT ",f,b \n" \
+    "bz " label "_done \n" \
+    label ": \n" \
+    body \
+    body \
+    "decfsz " uECC_PIC18_CNT ",f,b \n" \
+    "bra " label " \n" \
+    label "_done: \n"
+
+#define uECC_PIC18_MOD_RETURN(exit) \
+    exit ": \n" \
+    uECC_PIC18_RESTORE_FSR(0) \
+    uECC_PIC18_RESTORE_FSR(1) \
+    uECC_PIC18_RESTORE_FSR(2) \
+    uECC_PIC18_LEAVE
+
+/* Computes result = (left + right) % mod.
+   Assumes that left < mod and right < mod, and that result does not overlap mod.
+   Three passes: result = left + right (carry c); the borrow b of result - mod (read only);
+   result -= mod & M, where M = 0xFF if c or !b. About 12.5 cycles per byte. */
+uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  const uECC_word_t *right,
+                                  const uECC_word_t *mod,
+                                  wordcount_t num_words) {
+    __asm(uECC_PIC18_ENTER);
+    uECC_PIC18_STORE_MODARGS();
+    uECC_PIC18_USES_REGS();
+    __asm(
+        uECC_PIC18_MOD_START("uecc_pic18_modadd_exit")
+        "bcf status,0,c \n"
+        uECC_PIC18_MOD_LOOP("uecc_pic18_modadd_l1",      /* result = left + right */
+            "movf postinc0,w,c \n"
+            "addwfc postinc1,w,c \n"
+            "movwf postinc2,c \n")
+        "clrf " uECC_PIC18_CC ",b \n"
+        "rlcf " uECC_PIC18_CC ",f,b \n"    /* CC = carry */
+        uECC_PIC18_MOD_FSRS
+        "bsf status,0,c \n"
+        uECC_PIC18_MOD_LOOP("uecc_pic18_modadd_l2",      /* C = !borrow of result - mod */
+            "movf postinc0,w,c \n"
+            "subwfb postinc2,w,c \n")
+        "clrf " uECC_PIC18_M ",b \n"
+        "rlcf " uECC_PIC18_M ",f,b \n"
+        "movf " uECC_PIC18_CC ",w,b \n"
+        "iorwf " uECC_PIC18_M ",f,b \n"
+        "negf " uECC_PIC18_M ",b \n"        /* M = 0xFF if carry or result >= mod */
+        uECC_PIC18_MOD_FSRS
+        "bsf status,0,c \n"
+        uECC_PIC18_MOD_LOOP("uecc_pic18_modadd_l3",      /* result -= mod & M */
+            "movf postinc0,w,c \n"
+            "andwf " uECC_PIC18_M ",w,b \n"
+            "subwfb postinc2,f,c \n")
+        uECC_PIC18_MOD_RETURN("uecc_pic18_modadd_exit")
+    );
+}
+#define asm_modAdd 1
+
+/* Computes result = (left - right) % mod.
+   Assumes that left < mod and right < mod, and that result does not overlap mod.
+   Two passes: result = left - right (borrow b); result += mod & M, where M = 0xFF if b.
+   About 9 cycles per byte. */
+uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  const uECC_word_t *right,
+                                  const uECC_word_t *mod,
+                                  wordcount_t num_words) {
+    __asm(uECC_PIC18_ENTER);
+    uECC_PIC18_STORE_MODARGS();
+    uECC_PIC18_USES_REGS();
+    __asm(
+        uECC_PIC18_MOD_START("uecc_pic18_modsub_exit")
+        "bsf status,0,c \n"
+        uECC_PIC18_MOD_LOOP("uecc_pic18_modsub_l1",      /* result = left - right */
+            "movf postinc1,w,c \n"
+            "subwfb postinc0,w,c \n"
+            "movwf postinc2,c \n")
+        "clrf " uECC_PIC18_M ",b \n"
+        "rlcf " uECC_PIC18_M ",f,b \n"
+        "decf " uECC_PIC18_M ",f,b \n"      /* M = 0xFF if borrow */
+        uECC_PIC18_MOD_FSRS
+        "bcf status,0,c \n"
+        uECC_PIC18_MOD_LOOP("uecc_pic18_modsub_l2",      /* result += mod & M */
+            "movf postinc0,w,c \n"
+            "andwf " uECC_PIC18_M ",w,b \n"
+            "addwfc postinc2,f,c \n")
+        uECC_PIC18_MOD_RETURN("uecc_pic18_modsub_exit")
+    );
+}
+#define asm_modSub 1
+
+#include "asm_pic18_mult_square.inc"
+
+#if (uECC_OPTIMIZATION_LEVEL >= 2)
+/* The generated reductions use the offsets of mm_r and mm_h (27 and 64; XC8 doesn't pad
+   structures, and its offsetof isn't a constant expression, so this isn't checked here). */
+    #include "asm_pic18_mmod.inc"
+#endif
+
+#endif /* (uECC_OPTIMIZATION_LEVEL >= 1) */
+
+#endif /* _UECC_ASM_PIC18_H_ */

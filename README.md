@@ -9,7 +9,7 @@ Features
 --------
 
  * Resistant to known side-channel attacks.
- * Written in C, with optional GCC inline assembly for AVR, ARM and Thumb platforms.
+ * Written in C, with optional inline assembly for AVR, ARM, Thumb, MSP430 and PIC18 platforms.
  * Supports 8, 32, and 64-bit architectures.
  * Small code size.
  * No dynamic memory allocation.
@@ -38,12 +38,16 @@ See uECC.h for documentation for each function.
  * **0** - Smallest code. Uses generic (bit-by-bit) modular reduction for all arithmetic; unusably slow for most applications.
  * **1** - Adds curve-specific fast reductions written in C. On non-ARM platforms, also adds Montgomery multiplication for the ECDSA arithmetic mod n and, on 16-bit, 32-bit and 64-bit platforms, constant-time (safegcd) modular inversion. On ARM, level 1 favors code size: it keeps the generic mod n arithmetic and the binary extended Euclidean inversion, uses smaller (variable-time) C reductions, and on Thumb-1 uses a compact assembly multiply.
    * On MSP430 and MSP430X, adds assembly loops for addition, subtraction, right shift, multiplication and squaring (product scanning with the hardware multiplier, on 32-bit digits with MPY32, or constant-time software multiplication).
+   * On PIC18, adds assembly loops for addition, subtraction, right shift, multiplication and squaring (product scanning with the 8x8 hardware multiplier).
  * **2** - On AVR, adds unrolled assembly addition/subtraction and constant-time assembly reductions. On ARM, adds constant-time assembly reductions and Montgomery multiplication mod n; on Thumb-2 and ARM it also adds constant-time (safegcd) inversion and unrolled assembly addition/subtraction and right shift.
    * On MSP430, adds unrolled assembly addition, subtraction and right shift, and constant-time assembly reductions.
+   * On PIC18, adds constant-time assembly reductions (looped for secp256k1, to save about 2 KB of code; unrolled at levels 3 and 4).
  * **3** - Adds unrolled assembly multiplication and squaring on AVR, Thumb-2 and ARM. On Thumb-1, adds unrolled assembly addition/subtraction and right shift.
    * On MSP430, adds assembly multiplication for each curve size: unrolled product scanning with the hardware multiplier (16-bit digits with MPY16; 32-bit digits with MPY32; squaring computes the cross products once), or Karatsuba multiplication with software multiplication.
+   * On PIC18, adds assembly multiplication with a fully unrolled inner loop (squaring is unchanged).
  * **4** - Adds size-specialized assembly multiplication and squaring. On Thumb-2 and ARM, also inlines addition/subtraction and uses fused constant-time modular addition/subtraction. On AVR, uses fully unrolled multi-level Karatsuba multiplication for 192 and 256-bit curves (instead of 1-level Karatsuba with a shared sub-multiply).
    * On MSP430 without a hardware multiplier, unrolls the software multiplication loops.
+   * On PIC18, uses Karatsuba multiplication and squaring with fully unrolled half-size products for each enabled curve size (about 17 KB more code than level 3 with all curves enabled, or 6 KB with one 256-bit curve; about 4 KB more with `uECC_SQUARE_FUNC`).
 
 ### Compilation Notes ###
 
@@ -64,4 +68,21 @@ See uECC.h for documentation for each function.
    | Level 0 | 670 bytes (810 large) | 840 bytes (970 large) |
 
    Add the stack needed by your own code (including buffers passed to uECC) and by interrupt handlers. Devices with 512 bytes of RAM or less are too small.
+ * PIC18 is supported with Microchip's XC8 compiler (tested with XC8 v3.10 at `-O2`, the highest level of its free edition, on PIC18F57Q84, PIC18F47K42 and PIC18F46K22) and is detected automatically. Notes:
+   * Use XC8's default compiled stack or `-mstack=hybrid`. `-mstack=reentrant` is not supported (some uECC functions need more than the 128-byte limit for a reentrant stack frame).
+   * Do not call uECC functions from interrupt handlers: XC8 does not know which registers the assembly uses, and the compiled stack is not reentrant.
+   * As on AVR, modular inversion uses the variable-time binary extended Euclidean algorithm by default (`uECC_SAFEGCD` 0; the random initial Z value hides its timing when an RNG function is set). Define `uECC_SAFEGCD` as 2 for constant-time inversion: for secp256r1 at level 4, ECDH, signing and verification take 10%, 19% and 25% longer, with about 4.5 KB more code and 230 bytes more RAM.
+   * Each uECC function copies the curve parameters to RAM (and the assembly only reads RAM), so with the VLI functions in uECC_vli.h, all `uECC_word_t` pointers must point to RAM.
+   * XC8 v3.10 can place the local variables of a function that is called through a function pointer on top of the function's own parameters. uECC works around this for its own function pointers, but the RNG function passed to `uECC_set_rng()` is also called through a pointer, so keep it free of local variables (for example, make it call another function that does the work).
+   * The uECC functions need the following amount of RAM, including their part of XC8's compiled stack and the RAM copy of the curve (peak over `uECC_make_key()`, `uECC_shared_secret()`, `uECC_sign()` and `uECC_verify()`; the largest value measured on a PIC18F57Q84 and a PIC18F46K22, with and without `uECC_SQUARE_FUNC`, since XC8's allocation varies a little), and code (PIC18F57Q84, without `uECC_SQUARE_FUNC`):
+
+     | Level | secp160r1 only | secp256r1 only | All 5 curves |
+     |---|---|---|---|
+     | 0 | 810 B RAM, 13.8 KB code | 1190 B RAM, 13.8 KB code | 1220 B RAM, 15.3 KB code |
+     | 1 | 800 B RAM, 14.9 KB code | 1150 B RAM, 15.5 KB code | 1180 B RAM, 19.4 KB code |
+     | 2 | 800 B RAM, 14.8 KB code | 1060 B RAM, 16.0 KB code | 1090 B RAM, 20.8 KB code |
+     | 3 | 800 B RAM, 15.1 KB code | 1060 B RAM, 16.5 KB code | 1090 B RAM, 23.2 KB code |
+     | 4 | 960 B RAM, 17.8 KB code | 1230 B RAM, 22.3 KB code | 1260 B RAM, 40.0 KB code |
+
+     Devices with less than 2 KB of RAM are too small for the 256-bit curves.
  * When building for Windows, you will need to link in the `advapi32.lib` system library.
