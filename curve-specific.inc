@@ -127,12 +127,18 @@ static void double_jacobian_default(uECC_word_t * X1,
 
     uECC_vli_modAdd(Z1, X1, X1, curve->p, num_words); /* t3 = 2*(x1^2 - z1^4) */
     uECC_vli_modAdd(X1, X1, Z1, curve->p, num_words); /* t1 = 3*(x1^2 - z1^4) */
-    if (uECC_vli_testBit(X1, 0)) {
-        uECC_word_t l_carry = uECC_vli_add(X1, X1, curve->p, num_words);
+    {
+        uECC_word_t l_carry = uECC_vli_add(Z1, X1, curve->p, num_words);
+        uECC_word_t odd_mask = (uECC_word_t)0 - (X1[0] & 1);
+        unsigned i, nw_u = (unsigned)num_words;
+#if defined(__GNUC__)
+        __asm__ volatile ("" : "+g" (odd_mask));
+#endif
+        for (i = 0; i < nw_u; ++i) {
+            X1[i] ^= (X1[i] ^ Z1[i]) & odd_mask;
+        }
         uECC_vli_rshift1(X1, num_words);
-        X1[num_words - 1] |= l_carry << (uECC_WORD_BITS - 1);
-    } else {
-        uECC_vli_rshift1(X1, num_words);
+        X1[num_words - 1] |= (l_carry & odd_mask) << (uECC_WORD_BITS - 1);
     }
     /* t1 = 3/2*(x1^2 - z1^4) = B */
 
@@ -1571,12 +1577,18 @@ static void double_jacobian_secp256k1(uECC_word_t * X1,
 
     uECC_vli_modAdd(Y1, X1, X1, curve->p, num_words_secp256k1); /* t2 = 2*x1^2 */
     uECC_vli_modAdd(Y1, Y1, X1, curve->p, num_words_secp256k1); /* t2 = 3*x1^2 */
-    if (uECC_vli_testBit(Y1, 0)) {
-        uECC_word_t carry = uECC_vli_add(Y1, Y1, curve->p, num_words_secp256k1);
+    {
+        uECC_word_t carry = uECC_vli_add(X1, Y1, curve->p, num_words_secp256k1);
+        uECC_word_t odd_mask = (uECC_word_t)0 - (Y1[0] & 1);
+        unsigned i;
+#if defined(__GNUC__)
+        __asm__ volatile ("" : "+g" (odd_mask));
+#endif
+        for (i = 0; i < (unsigned)num_words_secp256k1; ++i) {
+            Y1[i] ^= (Y1[i] ^ X1[i]) & odd_mask;
+        }
         uECC_vli_rshift1(Y1, num_words_secp256k1);
-        Y1[num_words_secp256k1 - 1] |= carry << (uECC_WORD_BITS - 1);
-    } else {
-        uECC_vli_rshift1(Y1, num_words_secp256k1);
+        Y1[num_words_secp256k1 - 1] |= (carry & odd_mask) << (uECC_WORD_BITS - 1);
     }
     /* t2 = 3/2*(x1^2) = B */
 

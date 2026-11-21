@@ -58,6 +58,24 @@ If not defined, defaults to 0 at optimization levels 0-2, 1 at level 3, and 2 at
     #endif
 #endif
 
+/* uECC_MULT_WINDOW - Selects the constant-time variable-base scalar multiplication algorithm
+   used by uECC_shared_secret() (and uECC_make_key()/uECC_sign() when uECC_FIXED_BASE_COMB is 0):
+   0 - Co-Z Montgomery ladder (smallest code size and stack/RAM).
+   3 - 3-bit regular signed-digit windowed Jacobian (stores {3P, 5P, 7P} in RAM via one batch
+       inversion; ~7-14% faster secp256r1 ECDH / ~14-20% faster secp256k1 ECDH,
+       ~180-270 bytes more stack/RAM than 0; fits within MSP430 770 B stack and PIC18 2 KB RAM).
+   4 - 4-bit regular signed-digit windowed Jacobian (stores {3P..15P} in RAM via one batch
+       inversion; ~8-20% faster secp256r1 ECDH / ~18-28% faster secp256k1 ECDH, similar code size
+       to 3, ~560-650 bytes more stack/RAM than 0).
+If not defined, defaults to 0 at optimization levels 0-2 and 3 at levels 3-4. */
+#ifndef uECC_MULT_WINDOW
+    #if (uECC_OPTIMIZATION_LEVEL >= 3)
+        #define uECC_MULT_WINDOW 3
+    #else
+        #define uECC_MULT_WINDOW 0
+    #endif
+#endif
+
 /* uECC_VERIFY_METHOD - Selects the multi-scalar multiplication algorithm in uECC_verify():
    0 - binary Shamir's trick with {G, Q, G+Q} (smallest code size and stack/RAM).
    1 - Solinas Joint Sparse Form with {G, Q, G+Q, G-Q} (~12-18% faster verification,
