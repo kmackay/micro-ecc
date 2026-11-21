@@ -2564,6 +2564,141 @@ static bitcount_t smax(bitcount_t a, bitcount_t b) {
     return (a > b ? a : b);
 }
 
+#if uECC_VERIFY_JSF
+/* Encode non-negative (u1, u2) into Solinas Joint Sparse Form (joint density 0.5).
+   Each column j is packed as a 4-bit code in jsf[j >> 1]:
+     bits 0..2: point index (0=none, 1=G, 2=Q, 3=G+Q, 4=G-Q)
+     bit 3:     1 if the selected point is negated, 0 otherwise.
+   Returns the number of columns (at most max(bits(u1), bits(u2)) + 1). */
+static bitcount_t jsf_encode(uint8_t *jsf,
+                             const uECC_word_t *u1,
+                             const uECC_word_t *u2,
+                             bitcount_t num_n_bits,
+                             wordcount_t num_n_words) {
+    const uECC_word_t *u[2];
+    bitcount_t max_bits = smax(uECC_vli_numBits(u1, num_n_words),
+                               uECC_vli_numBits(u2, num_n_words));
+    bitcount_t j = 0;
+    uint8_t d[2] = {0, 0};
+    uint8_t w[2];
+    int k;
+
+    u[0] = u1;
+    u[1] = u2;
+    for (k = 0; k < 2; ++k) {
+        w[k] = (uint8_t)((!!uECC_vli_testBit(u[k], 0)) |
+                         ((!!uECC_vli_testBit(u[k], 1)) << 1));
+    }
+
+    while (j < max_bits || d[0] || d[1]) {
+        uint8_t m[2];
+        int8_t s[2];
+        uint8_t code;
+
+        for (k = 0; k < 2; ++k) {
+            if (j + 2 < num_n_bits && uECC_vli_testBit(u[k], j + 2)) {
+                w[k] |= 4;
+            }
+            m[k] = (uint8_t)(w[k] + d[k]);
+        }
+        for (k = 0; k < 2; ++k) {
+            int8_t sk = 0;
+            if (m[k] & 1) {
+                sk = (m[k] & 2) ? -1 : 1;
+                if (((m[k] & 7) == 3 || (m[k] & 7) == 5) && ((m[1 - k] & 3) == 2)) {
+                    sk = (int8_t)-sk;
+                }
+            }
+            s[k] = sk;
+            d[k] = (uint8_t)((int)((w[k] & 1) + d[k]) - sk) >> 1;
+            w[k] >>= 1;
+        }
+
+        code = (uint8_t)(s[0] ? (s[1] ? (s[0] == s[1] ? 3 : 4) : 1) : (s[1] ? 2 : 0));
+        if (s[0] < 0 || (s[0] == 0 && s[1] < 0)) {
+            code |= 8;
+        }
+        if (j & 1) {
+            jsf[j >> 1] |= (uint8_t)(code << 4);
+        } else {
+            jsf[j >> 1] = code;
+        }
+        ++j;
+    }
+    return j;
+}
+
+/* Computes (rx, *, z) = u1*G + u2*Q in Jacobian coordinates using JSF.
+   Kept separate from uECC_verify() so its stack frame (including jsf[]) does not
+   overlap with uECC_vli_modInv(). Sets z = 0 if the result is the point at infinity. */
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static void EccPoint_double_mult_jsf(uECC_word_t *rx,
+                                     uECC_word_t *z,
+                                     const uECC_word_t *u1,
+                                     const uECC_word_t *u2,
+                                     const uECC_word_t *Q,
+                                     const uECC_word_t *sum,
+                                     const uECC_word_t *diff,
+                                     uECC_Curve curve) {
+    uECC_word_t ry[uECC_MAX_WORDS];
+    uECC_word_t tx[uECC_MAX_WORDS];
+    uECC_word_t ty[uECC_MAX_WORDS];
+    uECC_word_t tz[uECC_MAX_WORDS];
+    uint8_t jsf[(uECC_MAX_WORDS * uECC_WORD_BITS) / 2 + 1];
+    const uECC_word_t *points[5];
+    wordcount_t num_words = curve->num_words;
+    wordcount_t num_n_words = (wordcount_t)BITS_TO_WORDS(curve->num_n_bits);
+    bitcount_t i;
+
+    points[0] = 0;
+    points[1] = curve->G;
+    points[2] = Q;
+    points[3] = sum;
+    points[4] = diff;
+
+    i = jsf_encode(jsf, u1, u2, curve->num_n_bits, num_n_words);
+    uECC_vli_clear(z, num_words); /* Start at point at infinity (Z = 0). */
+
+    while (--i >= 0) {
+        uint8_t code = (i & 1) ? (uint8_t)(jsf[i >> 1] >> 4)
+                               : (uint8_t)(jsf[i >> 1] & 0x0F);
+        const uECC_word_t *point = points[code & 7];
+
+        curve->double_jacobian(rx, ry, z, curve);
+
+        if (point) {
+            uECC_vli_set(tx, point, num_words);
+            if ((code & 8) && !uECC_vli_isZero(point + num_words, num_words)) {
+                uECC_vli_sub(ty, curve->p, point + num_words, num_words);
+            } else {
+                uECC_vli_set(ty, point + num_words, num_words);
+            }
+
+            if (uECC_vli_isZero(z, num_words)) {
+                uECC_vli_set(rx, tx, num_words);
+                uECC_vli_set(ry, ty, num_words);
+                z[0] = 1;
+            } else {
+                apply_z(tx, ty, z, curve);
+                uECC_vli_modSub(tz, rx, tx, curve->p, num_words); /* Z = x2 - x1 */
+                if (uECC_vli_isZero(tz, num_words)) {
+                    if (uECC_vli_equal(ry, ty, num_words)) {
+                        curve->double_jacobian(rx, ry, z, curve);
+                    } else {
+                        uECC_vli_clear(z, num_words); /* R + (-R) = O */
+                    }
+                } else {
+                    XYcZ_add(tx, ty, rx, ry, tx, curve);
+                    uECC_vli_modMult_fast(z, z, tz, curve);
+                }
+            }
+        }
+    }
+}
+#endif /* uECC_VERIFY_JSF */
+
 int uECC_verify(const uint8_t *public_key,
                 const uint8_t *message_hash,
                 unsigned hash_size,
@@ -2574,6 +2709,9 @@ int uECC_verify(const uint8_t *public_key,
     uECC_word_t z[uECC_MAX_WORDS];
     uECC_word_t sum[uECC_MAX_WORDS * 2];
     uECC_word_t rx[uECC_MAX_WORDS];
+#if uECC_VERIFY_JSF
+    uECC_word_t diff[uECC_MAX_WORDS * 2];
+#else
     uECC_word_t ry[uECC_MAX_WORDS];
     uECC_word_t tx[uECC_MAX_WORDS];
     uECC_word_t ty[uECC_MAX_WORDS];
@@ -2582,6 +2720,7 @@ int uECC_verify(const uint8_t *public_key,
     const uECC_word_t *point;
     bitcount_t num_bits;
     bitcount_t i;
+#endif
 #if uECC_LE_DIRECT
     uECC_word_t *_public = (uECC_word_t *)public_key;
 #else
@@ -2627,6 +2766,40 @@ int uECC_verify(const uint8_t *public_key,
     uECC_vli_modMult(u2, r, z, curve->n, num_n_words);  /* u2 = r/s */
 #endif
 
+#if uECC_VERIFY_JSF
+    if (uECC_vli_equal(_public, curve->G, num_words)) {
+        /* Q == +G or Q == -G: collapse u1*G + u2*Q into u1'*G so x_Q - x_G != 0. */
+        if (uECC_vli_equal(_public + num_words, curve->G + num_words, num_words)) {
+            uECC_vli_modAdd(u1, u1, u2, curve->n, num_n_words);
+        } else {
+            uECC_vli_sub(z, curve->p, curve->G + num_words, num_words);
+            if (!uECC_vli_equal(_public + num_words, z, num_words)) {
+                return 0;
+            }
+            uECC_vli_modSub(u1, u1, u2, curve->n, num_n_words);
+        }
+        uECC_vli_clear(u2, num_n_words);
+        if (uECC_vli_isZero(u1, num_n_words)) {
+            return 0;
+        }
+    } else {
+        /* Calculate sum = G + Q and diff = G - Q sharing Z = x_Q - x_G (one modInv). */
+        uECC_vli_set(sum, _public, num_words);
+        uECC_vli_set(sum + num_words, _public + num_words, num_words);
+        uECC_vli_set(diff, curve->G, num_words);
+        uECC_vli_set(diff + num_words, curve->G + num_words, num_words);
+        uECC_vli_modSub(z, sum, diff, curve->p, num_words); /* z = x_Q - x_G */
+        XYcZ_addC(diff, diff + num_words, sum, sum + num_words, z, curve);
+        uECC_vli_modInv(z, z, curve->p, num_words); /* z = 1 / (x_Q - x_G) */
+        apply_z(sum, sum + num_words, z, curve);    /* sum = G + Q */
+        apply_z(diff, diff + num_words, z, curve);  /* diff = G - Q */
+    }
+
+    EccPoint_double_mult_jsf(rx, z, u1, u2, _public, sum, diff, curve);
+
+    uECC_vli_modInv(z, z, curve->p, num_words); /* Z = 1/Z */
+    apply_z(rx, u1, z, curve);                  /* u1 is unused scratch for Y */
+#else
     /* Calculate sum = G + Q. */
     uECC_vli_set(sum, _public, num_words);
     uECC_vli_set(sum + num_words, _public + num_words, num_words);
@@ -2671,6 +2844,7 @@ int uECC_verify(const uint8_t *public_key,
 
     uECC_vli_modInv(z, z, curve->p, num_words); /* Z = 1/Z */
     apply_z(rx, ry, z, curve);
+#endif
 
     /* v = x1 (mod n) */
     if (uECC_vli_cmp_unsafe(curve->n, rx, num_n_words) != 1) {

@@ -44,11 +44,29 @@ faster somewhat faster, but increases the code size. */
 
 /* uECC_FIXED_BASE_COMB - Precomputed signed fixed-base comb for G (speeds up uECC_make_key,
    uECC_compute_public_key and uECC_sign by ~2.5-3.5x in constant time):
-   0 - disabled (default; uses general EccPoint_mult, smallest code size).
+   0 - disabled (uses general EccPoint_mult, smallest code size).
    1 - 1-table 8-point signed comb (320-512 bytes ROM per enabled curve).
-   2 - 2-table 16-point signed comb (640-1024 bytes ROM per enabled curve). */
+   2 - 2-table 16-point signed comb (640-1024 bytes ROM per enabled curve).
+If not defined, defaults to 0 at optimization levels 0-2, 1 at level 3, and 2 at level 4. */
 #ifndef uECC_FIXED_BASE_COMB
-    #define uECC_FIXED_BASE_COMB 0
+    #if (uECC_OPTIMIZATION_LEVEL >= 4)
+        #define uECC_FIXED_BASE_COMB 2
+    #elif (uECC_OPTIMIZATION_LEVEL >= 3)
+        #define uECC_FIXED_BASE_COMB 1
+    #else
+        #define uECC_FIXED_BASE_COMB 0
+    #endif
+#endif
+
+/* uECC_VERIFY_JSF - If enabled (defined as nonzero), uECC_verify() uses Solinas Joint Sparse Form
+   with {G, Q, G+Q, G-Q} (~15-18% faster verification, with ~0.6-2 KB more code and ~130-190 bytes
+   more stack/RAM). If not defined, defaults to 1 at optimization levels 3-4 and 0 at levels 0-2. */
+#ifndef uECC_VERIFY_JSF
+    #if (uECC_OPTIMIZATION_LEVEL >= 3)
+        #define uECC_VERIFY_JSF 1
+    #else
+        #define uECC_VERIFY_JSF 0
+    #endif
 #endif
 
 /* uECC_SAFEGCD - Selects the modular inversion (uECC_vli_modInv()) implementation:
