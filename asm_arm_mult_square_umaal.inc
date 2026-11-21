@@ -385,63 +385,36 @@
    FAST_MULT_ASM_6 (label 60); nw = 5, 7, 8 share the 5-column pass 1 for rows
    a[0..4], then branch. Every path ends at local label 1, which the caller
    defines. */
-#define FAST_MULT_ASM_LEVEL3 \
-    "cmp   r3, #6 \n\t" \
-    "beq   60f \n\t" \
-    /* Rows a[0..4] with b[0..4]; right and num_words are saved on the stack. */ \
-    "push  {r2, r3} \n\t" \
-    "ldmia r2, {r3, r4, r5, r6, r7} \n\t" \
-    "ldr   r2, [r1], #4 \n\t" \
-    "umull r8, r9, r3, r2 \n\t" \
-    "str   r8, [r0], #4 \n\t" \
-    "movs  r10, #0 \n\t" \
-    "umaal r9, r10, r4, r2 \n\t" \
-    "movs  r11, #0 \n\t" \
-    "umaal r10, r11, r5, r2 \n\t" \
-    "movs  r12, #0 \n\t" \
-    "umaal r11, r12, r6, r2 \n\t" \
-    "movs  lr, #0 \n\t" \
-    "umaal r12, lr, r7, r2 \n\t" \
-    "ldr   r2, [r1], #4 \n\t" \
-    "movs  r8, #0 \n\t" \
-    "umaal r8, r9, r3, r2 \n\t" \
-    "str   r8, [r0], #4 \n\t" \
-    "umaal r9, r10, r4, r2 \n\t" \
-    "umaal r10, r11, r5, r2 \n\t" \
-    "umaal r11, r12, r6, r2 \n\t" \
-    "umaal r12, lr, r7, r2 \n\t" \
-    "ldr   r2, [r1], #4 \n\t" \
-    "movs  r8, #0 \n\t" \
-    "umaal r8, r9, r3, r2 \n\t" \
-    "str   r8, [r0], #4 \n\t" \
-    "umaal r9, r10, r4, r2 \n\t" \
-    "umaal r10, r11, r5, r2 \n\t" \
-    "umaal r11, r12, r6, r2 \n\t" \
-    "umaal r12, lr, r7, r2 \n\t" \
-    "ldr   r2, [r1], #4 \n\t" \
-    "movs  r8, #0 \n\t" \
-    "umaal r8, r9, r3, r2 \n\t" \
-    "str   r8, [r0], #4 \n\t" \
-    "umaal r9, r10, r4, r2 \n\t" \
-    "umaal r10, r11, r5, r2 \n\t" \
-    "umaal r11, r12, r6, r2 \n\t" \
-    "umaal r12, lr, r7, r2 \n\t" \
-    "ldr   r2, [r1], #4 \n\t" \
-    "movs  r8, #0 \n\t" \
-    "umaal r8, r9, r3, r2 \n\t" \
-    "str   r8, [r0], #4 \n\t" \
-    "umaal r9, r10, r4, r2 \n\t" \
-    "umaal r10, r11, r5, r2 \n\t" \
-    "umaal r11, r12, r6, r2 \n\t" \
-    "umaal r12, lr, r7, r2 \n\t" \
-    /* nw = 5: store the top 5 columns. */ \
+#if uECC_ARM_NEED_6
+#define _M3U_DISPATCH_6 "cmp   r3, #6 \n\t" "beq   60f \n\t"
+#define _M3U_TAIL_6     "60: \n\t" FAST_MULT_ASM_6
+#else
+#define _M3U_DISPATCH_6 ""
+#define _M3U_TAIL_6     ""
+#endif
+
+#if uECC_ARM_NEED_5
+  #if (uECC_ARM_NEED_7 || uECC_ARM_NEED_8)
+    #define _M3U_NW5 \
     "ldr   r8, [sp, #4] \n\t" \
     "cmp   r8, #5 \n\t" \
     "bne   70f \n\t" \
     "stmia r0!, {r9, r10, r11, r12, lr} \n\t" \
     "add   sp, sp, #8 \n\t" \
     "b     1f \n\t" \
-    "70: \n\t" \
+    "70: \n\t"
+  #else
+    #define _M3U_NW5 \
+    "stmia r0!, {r9, r10, r11, r12, lr} \n\t" \
+    "add   sp, sp, #8 \n\t" \
+    "b     1f \n\t"
+  #endif
+#else
+#define _M3U_NW5 ""
+#endif
+
+#if (uECC_ARM_NEED_7 || uECC_ARM_NEED_8)
+#define _M3U_ROW5 \
     /* nw = 7, 8: row a[5]. */ \
     "ldr   r2, [r1], #4 \n\t" \
     "movs  r8, #0 \n\t" \
@@ -450,10 +423,21 @@
     "umaal r9, r10, r4, r2 \n\t" \
     "umaal r10, r11, r5, r2 \n\t" \
     "umaal r11, r12, r6, r2 \n\t" \
-    "umaal r12, lr, r7, r2 \n\t" \
-    "ldr   r8, [sp, #4] \n\t" \
-    "cmp   r8, #7 \n\t" \
-    "beq   75f \n\t" \
+    "umaal r12, lr, r7, r2 \n\t"
+#else
+#define _M3U_ROW5 ""
+#endif
+
+#if (uECC_ARM_NEED_7 && uECC_ARM_NEED_8)
+#define _M3U_CMP_7 "ldr   r8, [sp, #4] \n\t" "cmp   r8, #7 \n\t" "beq   75f \n\t"
+#define _M3U_LBL_7 "75: \n\t"
+#else
+#define _M3U_CMP_7 ""
+#define _M3U_LBL_7 ""
+#endif
+
+#if uECC_ARM_NEED_8
+#define _M3U_NW8 \
     /* nw = 8: continue as FAST_MULT_ASM_8 from row a[6]. */ \
     "ldr   r2, [r1], #4 \n\t" \
     "movs  r8, #0 \n\t" \
@@ -520,8 +504,14 @@
     "umaal r11, lr, r6, r2 \n\t" \
     "umaal r12, lr, r7, r2 \n\t" \
     "stmia r0!, {r10, r11, r12, lr} \n\t" \
-    "b     1f \n\t" \
-    "75: \n\t" \
+    "b     1f \n\t"
+#else
+#define _M3U_NW8 ""
+#endif
+
+#if uECC_ARM_NEED_7
+#define _M3U_NW7 \
+    _M3U_LBL_7 \
     /* nw = 7: continue as FAST_MULT_ASM_7 from row a[6]. */ \
     "ldr   r2, [r1], #-24 \n\t" \
     "movs  r8, #0 \n\t" \
@@ -565,9 +555,65 @@
     "umaal r6, r7, r5, r2 \n\t" \
     "str   r8, [r0], #4 \n\t" \
     "stmia r0!, {r6, r7} \n\t" \
-    "b     1f \n\t" \
-    "60: \n\t" \
-    FAST_MULT_ASM_6
+    "b     1f \n\t"
+#else
+#define _M3U_NW7 ""
+#endif
+
+#define FAST_MULT_ASM_LEVEL3 \
+    _M3U_DISPATCH_6 \
+    /* Rows a[0..4] with b[0..4]; right and num_words are saved on the stack. */ \
+    "push  {r2, r3} \n\t" \
+    "ldmia r2, {r3, r4, r5, r6, r7} \n\t" \
+    "ldr   r2, [r1], #4 \n\t" \
+    "umull r8, r9, r3, r2 \n\t" \
+    "str   r8, [r0], #4 \n\t" \
+    "movs  r10, #0 \n\t" \
+    "umaal r9, r10, r4, r2 \n\t" \
+    "movs  r11, #0 \n\t" \
+    "umaal r10, r11, r5, r2 \n\t" \
+    "movs  r12, #0 \n\t" \
+    "umaal r11, r12, r6, r2 \n\t" \
+    "movs  lr, #0 \n\t" \
+    "umaal r12, lr, r7, r2 \n\t" \
+    "ldr   r2, [r1], #4 \n\t" \
+    "movs  r8, #0 \n\t" \
+    "umaal r8, r9, r3, r2 \n\t" \
+    "str   r8, [r0], #4 \n\t" \
+    "umaal r9, r10, r4, r2 \n\t" \
+    "umaal r10, r11, r5, r2 \n\t" \
+    "umaal r11, r12, r6, r2 \n\t" \
+    "umaal r12, lr, r7, r2 \n\t" \
+    "ldr   r2, [r1], #4 \n\t" \
+    "movs  r8, #0 \n\t" \
+    "umaal r8, r9, r3, r2 \n\t" \
+    "str   r8, [r0], #4 \n\t" \
+    "umaal r9, r10, r4, r2 \n\t" \
+    "umaal r10, r11, r5, r2 \n\t" \
+    "umaal r11, r12, r6, r2 \n\t" \
+    "umaal r12, lr, r7, r2 \n\t" \
+    "ldr   r2, [r1], #4 \n\t" \
+    "movs  r8, #0 \n\t" \
+    "umaal r8, r9, r3, r2 \n\t" \
+    "str   r8, [r0], #4 \n\t" \
+    "umaal r9, r10, r4, r2 \n\t" \
+    "umaal r10, r11, r5, r2 \n\t" \
+    "umaal r11, r12, r6, r2 \n\t" \
+    "umaal r12, lr, r7, r2 \n\t" \
+    "ldr   r2, [r1], #4 \n\t" \
+    "movs  r8, #0 \n\t" \
+    "umaal r8, r9, r3, r2 \n\t" \
+    "str   r8, [r0], #4 \n\t" \
+    "umaal r9, r10, r4, r2 \n\t" \
+    "umaal r10, r11, r5, r2 \n\t" \
+    "umaal r11, r12, r6, r2 \n\t" \
+    "umaal r12, lr, r7, r2 \n\t" \
+    _M3U_NW5 \
+    _M3U_ROW5 \
+    _M3U_CMP_7 \
+    _M3U_NW8 \
+    _M3U_NW7 \
+    _M3U_TAIL_6
 
 /* ---- Level 4 Standalone Squaring Macros ---- */
 
@@ -895,41 +941,8 @@
 /* Level 3: a single macro for all sizes (num_words in r2, moved to r7). Shares
    columns 0..3 and the a[0..4] products, then branches by size. Every path ends
    at local label 1, which the caller defines. */
-#define FAST_SQUARE_ASM_LEVEL3 \
-    "mov   r7, r2 \n\t" \
-    "ldmia r1!, {r2, r3, r4, r5, r6} \n\t" \
-    /* Columns 0..3 and the products among a[0..4] (shared by all sizes). */ \
-    "umull r9, r10, r2, r3 \n\t" \
-    "umull r11, r12, r2, r2 \n\t" \
-    "movs  r8, #0 \n\t" \
-    "adds  r9, r9, r9 \n\t" \
-    "adc   r8, r8, #0 \n\t" \
-    "adds  r12, r12, r9 \n\t" \
-    "adc   r8, r8, #0 \n\t" \
-    "stmia r0!, {r11, r12} \n\t" \
-    "movs  r11, #0 \n\t" \
-    "umaal r10, r11, r2, r4 \n\t" \
-    "movs  r9, #0 \n\t" \
-    "umaal r11, r9, r3, r4 \n\t" \
-    "movs  r12, #0 \n\t" \
-    "umaal r11, r12, r2, r5 \n\t" \
-    "adds  r10, r10, r10 \n\t" \
-    "umaal r10, r8, r3, r3 \n\t" \
-    "adcs  r11, r11, r11 \n\t" \
-    "movs  lr, #0 \n\t" \
-    "adc   lr, lr, #0 \n\t" \
-    "adds  r11, r11, r8 \n\t" \
-    "adc   r8, lr, #0 \n\t" \
-    "stmia r0!, {r10, r11} \n\t" \
-    "umaal r9, r12, r3, r5 \n\t" \
-    "movs  r10, #0 \n\t" \
-    "umaal r10, r12, r4, r5 \n\t" \
-    "movs  r11, #0 \n\t" \
-    "umaal r9,  r11, r2, r6 \n\t" \
-    "umaal r10, r11, r3, r6 \n\t" \
-    "umaal r11, r12, r4, r6 \n\t" \
-    "movs  lr, #0 \n\t" \
-    "umaal r12, lr, r5, r6 \n\t" \
+#if uECC_ARM_NEED_5
+#define _S3U_NW5 \
     "cmp   r7, #5 \n\t" \
     "bne   60f \n\t" \
     /* nw = 5: double columns 4..8 and add a[2..4]^2. */ \
@@ -951,7 +964,14 @@
     "stmia r0!, {r9, r10, r11, r12, lr} \n\t" \
     "str   r3, [r0] \n\t" \
     "b     1f \n\t" \
-    "60: \n\t" \
+    "60: \n\t"
+#else
+#define _S3U_NW5 ""
+#endif
+
+#if uECC_ARM_NEED_6
+  #if (uECC_ARM_NEED_7 || uECC_ARM_NEED_8)
+    #define _S3U_NW6 \
     "cmp   r7, #6 \n\t" \
     "bne   70f \n\t" \
     /* nw = 6: add row a[5] * a[0..4], double columns 4..10 and add a[2..5]^2. */ \
@@ -986,7 +1006,49 @@
     "stmia r0!, {r9, r10, r11, r12, lr} \n\t" \
     "stmia r0!, {r1, r2, r3} \n\t" \
     "b     1f \n\t" \
-    "70: \n\t" \
+    "70: \n\t"
+  #else
+    #define _S3U_NW6 \
+    /* nw = 6: add row a[5] * a[0..4], double columns 4..10 and add a[2..5]^2. */ \
+    "ldr   r7, [r1] \n\t" \
+    "movs  r1, #0 \n\t" \
+    "umaal r10, r1, r2, r7 \n\t" \
+    "umaal r11, r1, r3, r7 \n\t" \
+    "umaal r12, r1, r4, r7 \n\t" \
+    "umaal lr,  r1, r5, r7 \n\t" \
+    "movs  r2, #0 \n\t" \
+    "umaal r1,  r2, r6, r7 \n\t" \
+    "adds  r9,  r9,  r9 \n\t" \
+    "adcs  r10, r10, r10 \n\t" \
+    "adcs  r11, r11, r11 \n\t" \
+    "adcs  r12, r12, r12 \n\t" \
+    "adcs  lr,  lr,  lr \n\t" \
+    "adcs  r1,  r1,  r1 \n\t" \
+    "adcs  r2,  r2,  r2 \n\t" \
+    "movs  r3, #0 \n\t" \
+    "adc   r3,  r3, #0 \n\t" \
+    "umaal r9,  r8, r4, r4 \n\t" \
+    "adds  r10, r10, r8 \n\t" \
+    "umull r4,  r8, r5, r5 \n\t" \
+    "adcs  r11, r11, r4 \n\t" \
+    "adcs  r12, r12, r8 \n\t" \
+    "umull r4,  r8, r6, r6 \n\t" \
+    "adcs  lr,  lr,  r4 \n\t" \
+    "adcs  r1,  r1,  r8 \n\t" \
+    "umull r4,  r8, r7, r7 \n\t" \
+    "adcs  r2,  r2,  r4 \n\t" \
+    "adc   r3,  r3,  r8 \n\t" \
+    "stmia r0!, {r9, r10, r11, r12, lr} \n\t" \
+    "stmia r0!, {r1, r2, r3} \n\t" \
+    "b     1f \n\t"
+  #endif
+#else
+#define _S3U_NW6 ""
+#endif
+
+#if uECC_ARM_NEED_7
+  #if uECC_ARM_NEED_8
+    #define _S3U_NW7 \
     "cmp   r7, #7 \n\t" \
     "bne   80f \n\t" \
     /* nw = 7: finalize columns 4, 5, add the a[5], a[6] products, then double */ \
@@ -1040,7 +1102,67 @@
     "stmia r0!, {r9, r10} \n\t" \
     "stmia r0!, {r2, r3, r4} \n\t" \
     "b     1f \n\t" \
-    "80: \n\t" \
+    "80: \n\t"
+  #else
+    #define _S3U_NW7 \
+    /* nw = 7: finalize columns 4, 5, add the a[5], a[6] products, then double */ \
+    /* and add a[3..6]^2. */ \
+    "adds  r9,  r9,  r9 \n\t" \
+    "umaal r9,  r8, r4, r4 \n\t" \
+    "str   r9, [r0], #4 \n\t" \
+    "ldmia r1, {r1, r7} \n\t" \
+    "mov   r9, #0 \n\t" \
+    "umaal r10, r9, r2, r1 \n\t" \
+    "umaal r11, r9, r2, r7 \n\t" \
+    "adcs  r10, r10, r10 \n\t" \
+    "movs  r2, #0 \n\t" \
+    "adc   r2,  r2, #0 \n\t" \
+    "adds  r10, r10, r8 \n\t" \
+    "adc   r8,  r2, #0 \n\t" \
+    "str   r10, [r0], #4 \n\t" \
+    "movs  r10, #0 \n\t" \
+    "umaal r11, r10, r3, r1 \n\t" \
+    "umaal r12, r9,  r4, r1 \n\t" \
+    "umaal r12, r10, r3, r7 \n\t" \
+    "umaal lr,  r9,  r5, r1 \n\t" \
+    "umaal lr,  r10, r4, r7 \n\t" \
+    "umaal r9,  r10, r6, r1 \n\t" \
+    "movs  r2, #0 \n\t" \
+    "umaal r9,  r2,  r5, r7 \n\t" \
+    "umaal r10, r2,  r6, r7 \n\t" \
+    "movs  r3, #0 \n\t" \
+    "umaal r2,  r3,  r1, r7 \n\t" \
+    "adds  r11, r11, r11 \n\t" \
+    "adcs  r12, r12, r12 \n\t" \
+    "adcs  lr,  lr,  lr \n\t" \
+    "adcs  r9,  r9,  r9 \n\t" \
+    "adcs  r10, r10, r10 \n\t" \
+    "adcs  r2,  r2,  r2 \n\t" \
+    "adcs  r3,  r3,  r3 \n\t" \
+    "movs  r4, #0 \n\t" \
+    "adc   r4,  r4, #0 \n\t" \
+    "umaal r11, r8, r5, r5 \n\t" \
+    "adds  r12, r12, r8 \n\t" \
+    "umull r5,  r8, r6, r6 \n\t" \
+    "adcs  lr,  lr,  r5 \n\t" \
+    "adcs  r9,  r9,  r8 \n\t" \
+    "umull r5,  r8, r1, r1 \n\t" \
+    "adcs  r10, r10, r5 \n\t" \
+    "adcs  r2,  r2,  r8 \n\t" \
+    "umull r5,  r8, r7, r7 \n\t" \
+    "adcs  r3,  r3,  r5 \n\t" \
+    "adc   r4,  r4,  r8 \n\t" \
+    "stmia r0!, {r11, r12, lr} \n\t" \
+    "stmia r0!, {r9, r10} \n\t" \
+    "stmia r0!, {r2, r3, r4} \n\t" \
+    "b     1f \n\t"
+  #endif
+#else
+#define _S3U_NW7 ""
+#endif
+
+#if uECC_ARM_NEED_8
+#define _S3U_NW8 \
     /* nw = 8: continue as FAST_SQUARE_ASM_8 from column 4. */ \
     "ldr   r7, [r1], #4 \n\t" \
     "adds  r9,  r9,  r9 \n\t" \
@@ -1111,5 +1233,48 @@
     "stmia r0!, {r2, r9} \n\t" \
     "stmia r0!, {r3, r11, r12} \n\t" \
     "stmia r0!, {r4, r5} \n\t"
+#else
+#define _S3U_NW8 ""
+#endif
+
+#define FAST_SQUARE_ASM_LEVEL3 \
+    "mov   r7, r2 \n\t" \
+    "ldmia r1!, {r2, r3, r4, r5, r6} \n\t" \
+    /* Columns 0..3 and the products among a[0..4] (shared by all sizes). */ \
+    "umull r9, r10, r2, r3 \n\t" \
+    "umull r11, r12, r2, r2 \n\t" \
+    "movs  r8, #0 \n\t" \
+    "adds  r9, r9, r9 \n\t" \
+    "adc   r8, r8, #0 \n\t" \
+    "adds  r12, r12, r9 \n\t" \
+    "adc   r8, r8, #0 \n\t" \
+    "stmia r0!, {r11, r12} \n\t" \
+    "movs  r11, #0 \n\t" \
+    "umaal r10, r11, r2, r4 \n\t" \
+    "movs  r9, #0 \n\t" \
+    "umaal r11, r9, r3, r4 \n\t" \
+    "movs  r12, #0 \n\t" \
+    "umaal r11, r12, r2, r5 \n\t" \
+    "adds  r10, r10, r10 \n\t" \
+    "umaal r10, r8, r3, r3 \n\t" \
+    "adcs  r11, r11, r11 \n\t" \
+    "movs  lr, #0 \n\t" \
+    "adc   lr, lr, #0 \n\t" \
+    "adds  r11, r11, r8 \n\t" \
+    "adc   r8, lr, #0 \n\t" \
+    "stmia r0!, {r10, r11} \n\t" \
+    "umaal r9, r12, r3, r5 \n\t" \
+    "movs  r10, #0 \n\t" \
+    "umaal r10, r12, r4, r5 \n\t" \
+    "movs  r11, #0 \n\t" \
+    "umaal r9,  r11, r2, r6 \n\t" \
+    "umaal r10, r11, r3, r6 \n\t" \
+    "umaal r11, r12, r4, r6 \n\t" \
+    "movs  lr, #0 \n\t" \
+    "umaal r12, lr, r5, r6 \n\t" \
+    _S3U_NW5 \
+    _S3U_NW6 \
+    _S3U_NW7 \
+    _S3U_NW8
 
 #endif /* _UECC_ASM_ARM_MULT_SQUARE_UMAAL_H_ */

@@ -2223,23 +2223,91 @@
 /* Level 3: a single macro for all sizes (num_words in r3, moved to r14). Shares
    pass 1 as far as possible, then branches to a size-specific tail. Every path
    ends at local label 1, which the caller defines. */
-#define FAST_MULT_ASM_LEVEL3 \
-    "push  {r2} \n\t" \
-    "mov   r14, r3 \n\t" \
-    "ldmia r2, {r2, r3, r4, r5} \n\t" \
-    M3_PASS1_ROW0 \
-    M3_ROW_PASS1_R6(r8, r9, r10, r7) \
-    M3_ROW_PASS1_R6(r9, r10, r7, r8) \
-    M3_ROW_PASS1_R6(r10, r7, r8, r9) \
-    M3_ROW_PASS1_R6(r7, r8, r9, r10) \
-    "cmp   r14, #5 \n\t" \
-    "beq   50f \n\t" \
-    M3_ROW_PASS1_R6(r8, r9, r10, r7) \
-    "cmp   r14, #6 \n\t" \
-    "beq   60f \n\t" \
-    M3_ROW_PASS1_R6(r9, r10, r7, r8) \
-    "cmp   r14, #7 \n\t" \
-    "beq   70f \n\t" \
+#if uECC_ARM_NEED_5
+#define _M3_CMP_5 "cmp   r14, #5 \n\t" "beq   50f \n\t"
+#define _M3_TAIL_5 \
+    /* nw = 5: column 4 was stored by the shared rows; reload it and add a[0..4] * b[4]. */ \
+    "50: \n\t" \
+    "pop   {r2} \n\t" \
+    "ldr   r14, [r2, #16] \n\t" \
+    "ldr   r11, [r0, #-4]! \n\t" \
+    "sub   r1, r1, #20 \n\t" \
+    "ldmia r1, {r1, r3, r4, r5, r6} \n\t" \
+    "umull r2, r12, r1, r14 \n\t" \
+    "adds  r11, r11, r2 \n\t" \
+    "str   r11, [r0], #4 \n\t" \
+    "adcs  r8, r8, r12 \n\t" \
+    "umull r2, r12, r4, r14 \n\t" \
+    "adcs  r9, r9, r2 \n\t" \
+    "adcs  r10, r10, r12 \n\t" \
+    "umull r2, r11, r6, r14 \n\t" \
+    "adcs  r7, r7, r2 \n\t" \
+    "adc   r11, r11, #0 \n\t" \
+    "umull r1, r2, r3, r14 \n\t" \
+    "adds  r8, r8, r1 \n\t" \
+    "adcs  r9, r9, r2 \n\t" \
+    "umull r1, r2, r5, r14 \n\t" \
+    "adcs  r10, r10, r1 \n\t" \
+    "adcs  r7, r7, r2 \n\t" \
+    "adc   r11, r11, #0 \n\t" \
+    "stmia r0!, {r8, r9, r10} \n\t" \
+    "stmia r0, {r7, r11} \n\t" \
+    "b     1f \n\t"
+#else
+#define _M3_CMP_5  ""
+#define _M3_TAIL_5 ""
+#endif
+
+#if uECC_ARM_NEED_6
+  #if (uECC_ARM_NEED_7 || uECC_ARM_NEED_8)
+    #define _M3_CMP_6 "cmp   r14, #6 \n\t" "beq   60f \n\t"
+  #else
+    #define _M3_CMP_6 "b     60f \n\t"
+  #endif
+#define _M3_TAIL_6 \
+    /* nw = 6: reload stored columns 4, 5 and run pass 2 with b4, b5. */ \
+    "60: \n\t" \
+    "pop   {r2} \n\t" \
+    "ldr   r3, [r2, #20] \n\t" \
+    "ldr   r2, [r2, #16] \n\t" \
+    "sub   r1, r1, #24 \n\t" \
+    "ldmdb r0!, {r6, r11} \n\t" \
+    "ldr   r14, [r1], #4 \n\t" \
+    "umull r4, r5, r14, r2 \n\t" \
+    "adds  r4, r4, r6 \n\t" \
+    "str   r4, [r0], #4 \n\t" \
+    "umull r4, r6, r14, r3 \n\t" \
+    "adcs  r5, r5, r4 \n\t" \
+    "adc   r4, r6, #0 \n\t" \
+    "mov   r6, r7 \n\t" \
+    M3_PASS2_2COL_REG(r5, r4, r11) \
+    M3_PASS2_2COL_REG(r4, r5, r9) \
+    M3_PASS2_2COL_REG(r5, r4, r10) \
+    M3_PASS2_2COL_REG(r4, r5, r6) \
+    M3_PASS2_2COL_REG(r5, r4, r8) \
+    "stmia r0, {r4, r5} \n\t" \
+    "b     1f \n\t"
+#else
+#define _M3_CMP_6  ""
+#define _M3_TAIL_6 ""
+#endif
+
+#if (uECC_ARM_NEED_7 || uECC_ARM_NEED_8)
+#define _M3_ROW6 M3_ROW_PASS1_R6(r9, r10, r7, r8)
+#else
+#define _M3_ROW6 ""
+#endif
+
+#if (uECC_ARM_NEED_7 && uECC_ARM_NEED_8)
+#define _M3_CMP_7 "cmp   r14, #7 \n\t" "beq   70f \n\t"
+#define _M3_LBL_7 "70: \n\t"
+#else
+#define _M3_CMP_7 ""
+#define _M3_LBL_7 ""
+#endif
+
+#if uECC_ARM_NEED_8
+#define _M3_NW8 \
     /* nw == 8 */ \
     M3_ROW_PASS1_R6(r10, r7, r8, r9) \
     "stmia r0, {r7, r8, r9, r10} \n\t" \
@@ -2268,58 +2336,15 @@
     M3_ROW_PASS2_MEM(r9, r10, r7, r8) \
     M3_ROW_PASS2_MEM(r10, r7, r8, r9) \
     "stmia r0, {r7, r8, r9, r10} \n\t" \
-    "b     1f \n\t" \
-    /* nw = 5: column 4 was stored by the shared rows; reload it and add a[0..4] * b[4]. */ \
-    "50: \n\t" \
-    "pop   {r2} \n\t" \
-    "ldr   r14, [r2, #16] \n\t" \
-    "ldr   r11, [r0, #-4]! \n\t" \
-    "sub   r1, r1, #20 \n\t" \
-    "ldmia r1, {r1, r3, r4, r5, r6} \n\t" \
-    "umull r2, r12, r1, r14 \n\t" \
-    "adds  r11, r11, r2 \n\t" \
-    "str   r11, [r0], #4 \n\t" \
-    "adcs  r8, r8, r12 \n\t" \
-    "umull r2, r12, r4, r14 \n\t" \
-    "adcs  r9, r9, r2 \n\t" \
-    "adcs  r10, r10, r12 \n\t" \
-    "umull r2, r11, r6, r14 \n\t" \
-    "adcs  r7, r7, r2 \n\t" \
-    "adc   r11, r11, #0 \n\t" \
-    "umull r1, r2, r3, r14 \n\t" \
-    "adds  r8, r8, r1 \n\t" \
-    "adcs  r9, r9, r2 \n\t" \
-    "umull r1, r2, r5, r14 \n\t" \
-    "adcs  r10, r10, r1 \n\t" \
-    "adcs  r7, r7, r2 \n\t" \
-    "adc   r11, r11, #0 \n\t" \
-    "stmia r0!, {r8, r9, r10} \n\t" \
-    "stmia r0, {r7, r11} \n\t" \
-    "b     1f \n\t" \
-    /* nw = 6: reload stored columns 4, 5 and run pass 2 with b4, b5. */ \
-    "60: \n\t" \
-    "pop   {r2} \n\t" \
-    "ldr   r3, [r2, #20] \n\t" \
-    "ldr   r2, [r2, #16] \n\t" \
-    "sub   r1, r1, #24 \n\t" \
-    "ldmdb r0!, {r6, r11} \n\t" \
-    "ldr   r14, [r1], #4 \n\t" \
-    "umull r4, r5, r14, r2 \n\t" \
-    "adds  r4, r4, r6 \n\t" \
-    "str   r4, [r0], #4 \n\t" \
-    "umull r4, r6, r14, r3 \n\t" \
-    "adcs  r5, r5, r4 \n\t" \
-    "adc   r4, r6, #0 \n\t" \
-    "mov   r6, r7 \n\t" \
-    M3_PASS2_2COL_REG(r5, r4, r11) \
-    M3_PASS2_2COL_REG(r4, r5, r9) \
-    M3_PASS2_2COL_REG(r5, r4, r10) \
-    M3_PASS2_2COL_REG(r4, r5, r6) \
-    M3_PASS2_2COL_REG(r5, r4, r8) \
-    "stmia r0, {r4, r5} \n\t" \
-    "b     1f \n\t" \
+    "b     1f \n\t"
+#else
+#define _M3_NW8 ""
+#endif
+
+#if uECC_ARM_NEED_7
+#define _M3_NW7 \
+    _M3_LBL_7 \
     /* nw = 7: same as FAST_MULT_ASM_7. */ \
-    "70: \n\t" \
     "str   r10, [r0] \n\t" \
     "str   r7, [r0, #4] \n\t" \
     "sub   r0, r0, #12 \n\t" \
@@ -2343,7 +2368,30 @@
     M3_PASS2_3COL_MEM(r6, r7, r10) \
     M3_PASS2_3COL_REG(r7, r10, r6, r8) \
     M3_PASS2_3COL_REG(r10, r6, r7, r9) \
-    "stmia r0, {r6, r7, r10} \n\t"
+    "stmia r0, {r6, r7, r10} \n\t" \
+    "b     1f \n\t"
+#else
+#define _M3_NW7 ""
+#endif
+
+#define FAST_MULT_ASM_LEVEL3 \
+    "push  {r2} \n\t" \
+    "mov   r14, r3 \n\t" \
+    "ldmia r2, {r2, r3, r4, r5} \n\t" \
+    M3_PASS1_ROW0 \
+    M3_ROW_PASS1_R6(r8, r9, r10, r7) \
+    M3_ROW_PASS1_R6(r9, r10, r7, r8) \
+    M3_ROW_PASS1_R6(r10, r7, r8, r9) \
+    M3_ROW_PASS1_R6(r7, r8, r9, r10) \
+    _M3_CMP_5 \
+    M3_ROW_PASS1_R6(r8, r9, r10, r7) \
+    _M3_CMP_6 \
+    _M3_ROW6 \
+    _M3_CMP_7 \
+    _M3_NW8 \
+    _M3_NW7 \
+    _M3_TAIL_5 \
+    _M3_TAIL_6
 
 /* ---- Level 4 Standalone & Level 3 Shared-Prefix Squaring Macros ---- */
 
@@ -2646,147 +2694,68 @@
 /* Level 3: a single macro for all sizes (num_words in r2, kept on the stack).
    Shares step 1, the pass-1 rows and (for nw = 7, 8) the first doubling half.
    Every path ends at local label 1, which the caller defines. */
-#define FAST_SQUARE_ASM_LEVEL3 \
-    "push  {r2} \n\t" \
-    M3_SQR_STEP1 \
-    "ldr   r14, [sp] \n\t" \
-    "cmp   r14, #5 \n\t" \
-    "beq   50f \n\t" \
-    M3_ROW_PASS1_R6(r8, r9, r10, r7) \
-    M3_ROW_PASS1_R6(r9, r10, r7, r8) \
-    "ldr   r14, [sp] \n\t" \
-    "cmp   r14, #6 \n\t" \
-    "beq   60f \n\t" \
-    M3_ROW_PASS1_R6(r10, r7, r8, r9) \
-    "ldr   r14, [sp] \n\t" \
-    "cmp   r14, #7 \n\t" \
-    "beq   70f \n\t" \
-    /* nw == 8 */ \
-    M3_ROW_PASS1_R6(r7, r8, r9, r10) \
-    "str   r8, [r0], #4 \n\t" \
-    "ldmdb r1, {r2, r3, r4, r5} \n\t" \
-    "umull r6, r8, r2, r3 \n\t" \
-    "adds  r6, r6, r9 \n\t" \
-    "adcs  r8, r8, r10 \n\t" \
-    "umull r9, r10, r2, r5 \n\t" \
-    "adcs  r9, r9, r7 \n\t" \
-    "umull r11, r12, r4, r5 \n\t" \
-    "adcs  r10, r10, #0 \n\t" \
-    "adcs  r11, r11, #0 \n\t" \
-    "adc   r12, r12, #0 \n\t" \
-    "umull r7, r14, r2, r4 \n\t" \
-    "adds  r8, r8, r7 \n\t" \
+#if uECC_ARM_NEED_5
+#define _S3_CMP_5 "ldr   r14, [sp] \n\t" "cmp   r14, #5 \n\t" "beq   50f \n\t"
+#define _S3_TAIL_5 \
+    "50: \n\t" \
+    /* nw = 5: same as FAST_SQUARE_ASM_5, reusing the num_words slot to save a[4]. */ \
+    "ldr   r6, [r1] \n\t" \
+    "str   r6, [sp] \n\t" \
+    "mov   r11, r7 \n\t" \
+    "umull r1, r12, r6, r2 \n\t" \
+    "adds  r7, r8, r1 \n\t" \
+    "adcs  r8, r9, r12 \n\t" \
+    "umull r1, r12, r6, r4 \n\t" \
+    "adcs  r9, r10, r1 \n\t" \
+    "adcs  r10, r11, r12 \n\t" \
+    "umull r1, r11, r6, r5 \n\t" \
+    "adc   r11, r11, #0 \n\t" \
+    "umull r12, r14, r3, r6 \n\t" \
+    "adds  r8, r8, r12 \n\t" \
     "adcs  r9, r9, r14 \n\t" \
-    "umull r7, r14, r3, r5 \n\t" \
-    "adcs  r10, r10, r7 \n\t" \
-    "adcs  r11, r11, r14 \n\t" \
-    "adc   r12, r12, #0 \n\t" \
-    "umull r7, r14, r3, r4 \n\t" \
-    "adds  r9, r9, r7 \n\t" \
-    "adcs  r10, r10, r14 \n\t" \
-    "adcs  r11, r11, #0 \n\t" \
-    "adc   r12, r12, #0 \n\t" \
-    "stmia r0, {r6, r8, r9, r10, r11, r12} \n\t" \
-    "sub   r0, r0, #36 \n\t" \
-    "sub   r1, r1, #32 \n\t" \
-    "b     78f \n\t" \
-    /* nw = 7: products among a[4..6], then join the nw = 8 path. */ \
-    "70: \n\t" \
-    "ldmdb r1, {r2, r3, r4} \n\t" \
-    "umull r11, r12, r2, r3 \n\t" \
-    "adds  r9, r9, r11 \n\t" \
-    "adcs  r10, r10, r12 \n\t" \
-    "umull r11, r12, r3, r4 \n\t" \
-    "adcs  r11, r11, #0 \n\t" \
-    "adc   r12, r12, #0 \n\t" \
-    "umull r5, r14, r2, r4 \n\t" \
-    "adds  r10, r10, r5 \n\t" \
-    "adcs  r11, r11, r14 \n\t" \
-    "adc   r12, r12, #0 \n\t" \
-    "stmia r0, {r7, r8, r9, r10, r11, r12} \n\t" \
-    "sub   r0, r0, #28 \n\t" \
-    "sub   r1, r1, #28 \n\t" \
-    /* nw = 7, 8: result[0..7] = 2 * columns 1..7 + a[0..3]^2; carry in r2. */ \
-    "78: \n\t" \
-    "ldmia r1!, {r2, r3, r4, r5} \n\t" \
-    "add   r14, r0, #4 \n\t" \
-    "ldmia r14, {r6, r7, r8, r9, r10, r11, r12} \n\t" \
-    "umull r2, r14, r2, r2 \n\t" \
-    "str   r2, [r0], #4 \n\t" \
+    "adcs  r10, r10, r1 \n\t" \
+    "adc   r11, r11, #0 \n\t" \
+    "umull r6, r2, r2, r2 \n\t" \
+    "str   r6, [r0, #-16] \n\t" \
+    "ldmdb r0!, {r6, r12, r14} \n\t" \
+    "movs  r1, #0 \n\t" \
     "adds  r6, r6, r6 \n\t" \
+    "adcs  r12, r12, r12 \n\t" \
+    "adcs  r14, r14, r14 \n\t" \
     "adcs  r7, r7, r7 \n\t" \
     "adcs  r8, r8, r8 \n\t" \
     "adcs  r9, r9, r9 \n\t" \
     "adcs  r10, r10, r10 \n\t" \
     "adcs  r11, r11, r11 \n\t" \
-    "adcs  r12, r12, r12 \n\t" \
-    "mov   r2, #0 \n\t" \
-    "adc   r2, r2, #0 \n\t" \
-    "adds  r6, r6, r14 \n\t" \
-    "umull r3, r14, r3, r3 \n\t" \
-    "adcs  r7, r7, r3 \n\t" \
-    "adcs  r8, r8, r14 \n\t" \
-    "umull r4, r14, r4, r4 \n\t" \
-    "adcs  r9, r9, r4 \n\t" \
-    "adcs  r10, r10, r14 \n\t" \
-    "umull r5, r14, r5, r5 \n\t" \
-    "adcs  r11, r11, r5 \n\t" \
-    "adcs  r12, r12, r14 \n\t" \
-    "adc   r2, r2, #0 \n\t" \
-    "stmia r0!, {r6, r7, r8, r9, r10, r11, r12} \n\t" \
-    "pop   {r14} \n\t" \
-    "cmp   r14, #7 \n\t" \
-    "beq   79f \n\t" \
-    /* nw = 8: result[8..15]. */ \
-    "ldmia r1, {r1, r3, r4, r5} \n\t" \
-    "ldmia r0, {r6, r7, r8, r9, r10, r11, r12} \n\t" \
-    "umull r1, r14, r1, r1 \n\t" \
-    "add   r1, r1, r2 \n\t" \
-    "adds  r6, r6, r6 \n\t" \
-    "adcs  r7, r7, r7 \n\t" \
-    "adcs  r8, r8, r8 \n\t" \
-    "adcs  r9, r9, r9 \n\t" \
-    "adcs  r10, r10, r10 \n\t" \
-    "adcs  r11, r11, r11 \n\t" \
-    "adcs  r12, r12, r12 \n\t" \
-    "mov   r2, #0 \n\t" \
-    "adc   r2, r2, #0 \n\t" \
-    "adds  r6, r6, r1 \n\t" \
-    "adcs  r7, r7, r14 \n\t" \
-    "umull r3, r14, r3, r3 \n\t" \
-    "adcs  r8, r8, r3 \n\t" \
-    "adcs  r9, r9, r14 \n\t" \
-    "umull r4, r14, r4, r4 \n\t" \
-    "adcs  r10, r10, r4 \n\t" \
-    "adcs  r11, r11, r14 \n\t" \
-    "umull r5, r14, r5, r5 \n\t" \
-    "adcs  r12, r12, r5 \n\t" \
-    "adc   r14, r14, r2 \n\t" \
-    "stmia r0, {r6, r7, r8, r9, r10, r11, r12, r14} \n\t" \
-    "b     1f \n\t" \
-    "79: \n\t" \
-    /* nw = 7: result[8..13]. */ \
-    "ldmia r1, {r1, r3, r4} \n\t" \
-    "ldmia r0, {r6, r7, r8, r9, r10} \n\t" \
-    "umull r1, r14, r1, r1 \n\t" \
-    "add   r1, r1, r2 \n\t" \
-    "adds  r6, r6, r6 \n\t" \
-    "adcs  r7, r7, r7 \n\t" \
-    "adcs  r8, r8, r8 \n\t" \
-    "adcs  r9, r9, r9 \n\t" \
-    "adcs  r10, r10, r10 \n\t" \
-    "mov   r2, #0 \n\t" \
-    "adc   r2, r2, #0 \n\t" \
-    "adds  r6, r6, r1 \n\t" \
-    "adcs  r7, r7, r14 \n\t" \
-    "umull r3, r14, r3, r3 \n\t" \
-    "adcs  r8, r8, r3 \n\t" \
-    "adcs  r9, r9, r14 \n\t" \
-    "umull r4, r11, r4, r4 \n\t" \
-    "adcs  r10, r10, r4 \n\t" \
-    "adc   r11, r11, r2 \n\t" \
-    "stmia r0, {r6, r7, r8, r9, r10, r11} \n\t" \
-    "b     1f \n\t" \
+    "adc   r1, r1, #0 \n\t" \
+    "adds  r6, r6, r2 \n\t" \
+    "umull r2, r3, r3, r3 \n\t" \
+    "adcs  r12, r12, r2 \n\t" \
+    "adcs  r14, r14, r3 \n\t" \
+    "stmia r0!, {r6, r12, r14} \n\t" \
+    "umull r2, r4, r4, r4 \n\t" \
+    "adcs  r7, r7, r2 \n\t" \
+    "adcs  r8, r8, r4 \n\t" \
+    "umull r2, r5, r5, r5 \n\t" \
+    "adcs  r9, r9, r2 \n\t" \
+    "adcs  r10, r10, r5 \n\t" \
+    "pop   {r3} \n\t" \
+    "umull r2, r12, r3, r3 \n\t" \
+    "adcs  r11, r11, r2 \n\t" \
+    "adc   r12, r12, r1 \n\t" \
+    "stmia r0, {r7, r8, r9, r10, r11, r12} \n\t"
+#else
+#define _S3_CMP_5  ""
+#define _S3_TAIL_5 ""
+#endif
+
+#if uECC_ARM_NEED_6
+  #if (uECC_ARM_NEED_7 || uECC_ARM_NEED_8)
+    #define _S3_CMP_6 "ldr   r14, [sp] \n\t" "cmp   r14, #6 \n\t" "beq   60f \n\t"
+  #else
+    #define _S3_CMP_6 "b     60f \n\t"
+  #endif
+#define _S3_TAIL_6 \
     "60: \n\t" \
     /* nw = 6: drop the saved num_words; same as FAST_SQUARE_ASM_6. */ \
     "add   sp, sp, #4 \n\t" \
@@ -2836,54 +2805,188 @@
     "adcs  r10, r10, r4 \n\t" \
     "adc   r11, r11, r2 \n\t" \
     "stmia r0, {r6, r7, r8, r9, r10, r11} \n\t" \
-    "b     1f \n\t" \
-    "50: \n\t" \
-    /* nw = 5: same as FAST_SQUARE_ASM_5, reusing the num_words slot to save a[4]. */ \
-    "ldr   r6, [r1] \n\t" \
-    "str   r6, [sp] \n\t" \
-    "mov   r11, r7 \n\t" \
-    "umull r1, r12, r6, r2 \n\t" \
-    "adds  r7, r8, r1 \n\t" \
-    "adcs  r8, r9, r12 \n\t" \
-    "umull r1, r12, r6, r4 \n\t" \
-    "adcs  r9, r10, r1 \n\t" \
-    "adcs  r10, r11, r12 \n\t" \
-    "umull r1, r11, r6, r5 \n\t" \
-    "adc   r11, r11, #0 \n\t" \
-    "umull r12, r14, r3, r6 \n\t" \
-    "adds  r8, r8, r12 \n\t" \
+    "b     1f \n\t"
+#else
+#define _S3_CMP_6  ""
+#define _S3_TAIL_6 ""
+#endif
+
+#if (uECC_ARM_NEED_7 || uECC_ARM_NEED_8)
+  #if (uECC_ARM_NEED_7 && uECC_ARM_NEED_8)
+    #define _S3_CMP_7 "ldr   r14, [sp] \n\t" "cmp   r14, #7 \n\t" "beq   70f \n\t"
+    #define _S3_B_78  "b     78f \n\t"
+    #define _S3_LBL_70 "70: \n\t"
+    #define _S3_LBL_78 "78: \n\t"
+    #define _S3_CMP_79 "cmp   r14, #7 \n\t" "beq   79f \n\t"
+    #define _S3_LBL_79 "79: \n\t"
+  #else
+    #define _S3_CMP_7  ""
+    #define _S3_B_78   ""
+    #define _S3_LBL_70 ""
+    #define _S3_LBL_78 ""
+    #define _S3_CMP_79 ""
+    #define _S3_LBL_79 ""
+  #endif
+  #if uECC_ARM_NEED_8
+    #define _S3_NW8_TOP \
+    /* nw == 8 */ \
+    M3_ROW_PASS1_R6(r7, r8, r9, r10) \
+    "str   r8, [r0], #4 \n\t" \
+    "ldmdb r1, {r2, r3, r4, r5} \n\t" \
+    "umull r6, r8, r2, r3 \n\t" \
+    "adds  r6, r6, r9 \n\t" \
+    "adcs  r8, r8, r10 \n\t" \
+    "umull r9, r10, r2, r5 \n\t" \
+    "adcs  r9, r9, r7 \n\t" \
+    "umull r11, r12, r4, r5 \n\t" \
+    "adcs  r10, r10, #0 \n\t" \
+    "adcs  r11, r11, #0 \n\t" \
+    "adc   r12, r12, #0 \n\t" \
+    "umull r7, r14, r2, r4 \n\t" \
+    "adds  r8, r8, r7 \n\t" \
     "adcs  r9, r9, r14 \n\t" \
-    "adcs  r10, r10, r1 \n\t" \
-    "adc   r11, r11, #0 \n\t" \
-    "umull r6, r2, r2, r2 \n\t" \
-    "str   r6, [r0, #-16] \n\t" \
-    "ldmdb r0!, {r6, r12, r14} \n\t" \
-    "movs  r1, #0 \n\t" \
+    "umull r7, r14, r3, r5 \n\t" \
+    "adcs  r10, r10, r7 \n\t" \
+    "adcs  r11, r11, r14 \n\t" \
+    "adc   r12, r12, #0 \n\t" \
+    "umull r7, r14, r3, r4 \n\t" \
+    "adds  r9, r9, r7 \n\t" \
+    "adcs  r10, r10, r14 \n\t" \
+    "adcs  r11, r11, #0 \n\t" \
+    "adc   r12, r12, #0 \n\t" \
+    "stmia r0, {r6, r8, r9, r10, r11, r12} \n\t" \
+    "sub   r0, r0, #36 \n\t" \
+    "sub   r1, r1, #32 \n\t" \
+    _S3_B_78
+    #define _S3_NW8_BOT \
+    /* nw = 8: result[8..15]. */ \
+    "ldmia r1, {r1, r3, r4, r5} \n\t" \
+    "ldmia r0, {r6, r7, r8, r9, r10, r11, r12} \n\t" \
+    "umull r1, r14, r1, r1 \n\t" \
+    "add   r1, r1, r2 \n\t" \
     "adds  r6, r6, r6 \n\t" \
-    "adcs  r12, r12, r12 \n\t" \
-    "adcs  r14, r14, r14 \n\t" \
     "adcs  r7, r7, r7 \n\t" \
     "adcs  r8, r8, r8 \n\t" \
     "adcs  r9, r9, r9 \n\t" \
     "adcs  r10, r10, r10 \n\t" \
     "adcs  r11, r11, r11 \n\t" \
-    "adc   r1, r1, #0 \n\t" \
-    "adds  r6, r6, r2 \n\t" \
-    "umull r2, r3, r3, r3 \n\t" \
-    "adcs  r12, r12, r2 \n\t" \
-    "adcs  r14, r14, r3 \n\t" \
-    "stmia r0!, {r6, r12, r14} \n\t" \
-    "umull r2, r4, r4, r4 \n\t" \
-    "adcs  r7, r7, r2 \n\t" \
-    "adcs  r8, r8, r4 \n\t" \
-    "umull r2, r5, r5, r5 \n\t" \
-    "adcs  r9, r9, r2 \n\t" \
-    "adcs  r10, r10, r5 \n\t" \
-    "pop   {r3} \n\t" \
-    "umull r2, r12, r3, r3 \n\t" \
-    "adcs  r11, r11, r2 \n\t" \
-    "adc   r12, r12, r1 \n\t" \
-    "stmia r0, {r7, r8, r9, r10, r11, r12} \n\t"
+    "adcs  r12, r12, r12 \n\t" \
+    "mov   r2, #0 \n\t" \
+    "adc   r2, r2, #0 \n\t" \
+    "adds  r6, r6, r1 \n\t" \
+    "adcs  r7, r7, r14 \n\t" \
+    "umull r3, r14, r3, r3 \n\t" \
+    "adcs  r8, r8, r3 \n\t" \
+    "adcs  r9, r9, r14 \n\t" \
+    "umull r4, r14, r4, r4 \n\t" \
+    "adcs  r10, r10, r4 \n\t" \
+    "adcs  r11, r11, r14 \n\t" \
+    "umull r5, r14, r5, r5 \n\t" \
+    "adcs  r12, r12, r5 \n\t" \
+    "adc   r14, r14, r2 \n\t" \
+    "stmia r0, {r6, r7, r8, r9, r10, r11, r12, r14} \n\t" \
+    "b     1f \n\t"
+  #else
+    #define _S3_NW8_TOP ""
+    #define _S3_NW8_BOT ""
+  #endif
+  #if uECC_ARM_NEED_7
+    #define _S3_NW7_TOP \
+    _S3_LBL_70 \
+    /* nw = 7: products among a[4..6], then join the nw = 8 path. */ \
+    "ldmdb r1, {r2, r3, r4} \n\t" \
+    "umull r11, r12, r2, r3 \n\t" \
+    "adds  r9, r9, r11 \n\t" \
+    "adcs  r10, r10, r12 \n\t" \
+    "umull r11, r12, r3, r4 \n\t" \
+    "adcs  r11, r11, #0 \n\t" \
+    "adc   r12, r12, #0 \n\t" \
+    "umull r5, r14, r2, r4 \n\t" \
+    "adds  r10, r10, r5 \n\t" \
+    "adcs  r11, r11, r14 \n\t" \
+    "adc   r12, r12, #0 \n\t" \
+    "stmia r0, {r7, r8, r9, r10, r11, r12} \n\t" \
+    "sub   r0, r0, #28 \n\t" \
+    "sub   r1, r1, #28 \n\t"
+    #define _S3_NW7_BOT \
+    _S3_LBL_79 \
+    /* nw = 7: result[8..13]. */ \
+    "ldmia r1, {r1, r3, r4} \n\t" \
+    "ldmia r0, {r6, r7, r8, r9, r10} \n\t" \
+    "umull r1, r14, r1, r1 \n\t" \
+    "add   r1, r1, r2 \n\t" \
+    "adds  r6, r6, r6 \n\t" \
+    "adcs  r7, r7, r7 \n\t" \
+    "adcs  r8, r8, r8 \n\t" \
+    "adcs  r9, r9, r9 \n\t" \
+    "adcs  r10, r10, r10 \n\t" \
+    "mov   r2, #0 \n\t" \
+    "adc   r2, r2, #0 \n\t" \
+    "adds  r6, r6, r1 \n\t" \
+    "adcs  r7, r7, r14 \n\t" \
+    "umull r3, r14, r3, r3 \n\t" \
+    "adcs  r8, r8, r3 \n\t" \
+    "adcs  r9, r9, r14 \n\t" \
+    "umull r4, r11, r4, r4 \n\t" \
+    "adcs  r10, r10, r4 \n\t" \
+    "adc   r11, r11, r2 \n\t" \
+    "stmia r0, {r6, r7, r8, r9, r10, r11} \n\t" \
+    "b     1f \n\t"
+  #else
+    #define _S3_NW7_TOP ""
+    #define _S3_NW7_BOT ""
+  #endif
+#define _S3_78_PART \
+    M3_ROW_PASS1_R6(r10, r7, r8, r9) \
+    _S3_CMP_7 \
+    _S3_NW8_TOP \
+    _S3_NW7_TOP \
+    _S3_LBL_78 \
+    /* nw = 7, 8: result[0..7] = 2 * columns 1..7 + a[0..3]^2; carry in r2. */ \
+    "ldmia r1!, {r2, r3, r4, r5} \n\t" \
+    "add   r14, r0, #4 \n\t" \
+    "ldmia r14, {r6, r7, r8, r9, r10, r11, r12} \n\t" \
+    "umull r2, r14, r2, r2 \n\t" \
+    "str   r2, [r0], #4 \n\t" \
+    "adds  r6, r6, r6 \n\t" \
+    "adcs  r7, r7, r7 \n\t" \
+    "adcs  r8, r8, r8 \n\t" \
+    "adcs  r9, r9, r9 \n\t" \
+    "adcs  r10, r10, r10 \n\t" \
+    "adcs  r11, r11, r11 \n\t" \
+    "adcs  r12, r12, r12 \n\t" \
+    "mov   r2, #0 \n\t" \
+    "adc   r2, r2, #0 \n\t" \
+    "adds  r6, r6, r14 \n\t" \
+    "umull r3, r14, r3, r3 \n\t" \
+    "adcs  r7, r7, r3 \n\t" \
+    "adcs  r8, r8, r14 \n\t" \
+    "umull r4, r14, r4, r4 \n\t" \
+    "adcs  r9, r9, r4 \n\t" \
+    "adcs  r10, r10, r14 \n\t" \
+    "umull r5, r14, r5, r5 \n\t" \
+    "adcs  r11, r11, r5 \n\t" \
+    "adcs  r12, r12, r14 \n\t" \
+    "adc   r2, r2, #0 \n\t" \
+    "stmia r0!, {r6, r7, r8, r9, r10, r11, r12} \n\t" \
+    "pop   {r14} \n\t" \
+    _S3_CMP_79 \
+    _S3_NW8_BOT \
+    _S3_NW7_BOT
+#else
+#define _S3_78_PART ""
+#endif
+
+#define FAST_SQUARE_ASM_LEVEL3 \
+    "push  {r2} \n\t" \
+    M3_SQR_STEP1 \
+    _S3_CMP_5 \
+    M3_ROW_PASS1_R6(r8, r9, r10, r7) \
+    M3_ROW_PASS1_R6(r9, r10, r7, r8) \
+    _S3_CMP_6 \
+    _S3_78_PART \
+    _S3_TAIL_6 \
+    _S3_TAIL_5
 
 #endif /* uECC_PLATFORM == uECC_arm_thumb */
 

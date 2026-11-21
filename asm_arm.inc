@@ -409,13 +409,21 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 
 #if (uECC_PLATFORM != uECC_arm_thumb)
 
+/* Word sizes needed by the enabled curves (secp160r1 needs 5 words for p and
+   6 words for its 161-bit order n). */
+#define uECC_ARM_NEED_5 (uECC_SUPPORTS_secp160r1)
+#define uECC_ARM_NEED_6 (uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1)
+#define uECC_ARM_NEED_7 (uECC_SUPPORTS_secp224r1)
+#define uECC_ARM_NEED_8 (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+#define uECC_ARM_NUM_SIZES (uECC_ARM_NEED_5 + uECC_ARM_NEED_6 + uECC_ARM_NEED_7 + uECC_ARM_NEED_8)
+
 #if uECC_ARM_USE_UMAAL
     #include "asm_arm_mult_square_umaal.inc"
 #else
     #include "asm_arm_mult_square.inc"
 #endif
 
-#if (uECC_OPTIMIZATION_LEVEL == 3)
+#if (uECC_OPTIMIZATION_LEVEL == 3) && (uECC_ARM_NUM_SIZES > 1)
 
 uECC_VLI_API void uECC_vli_mult(uint32_t *result,
                                 const uint32_t *left,
