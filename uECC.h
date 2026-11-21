@@ -19,6 +19,8 @@ Possible values for uECC_PLATFORM are defined below: */
 #define uECC_msp430     8
 #define uECC_pic18      9
 #define uECC_pic24      10
+#define uECC_mips       11
+#define uECC_dspic33a   12
 
 /* If desired, you can define uECC_WORD_SIZE as appropriate for your platform (1, 2, 4, or 8
 bytes). If uECC_WORD_SIZE is not explicitly defined then it will be automatically set based on
@@ -61,6 +63,9 @@ README.md for the requirements (XC8 stack model, interrupts, RAM pointers with u
 /* 16-bit PICs (PIC24, dsPIC30 and dsPIC33, except the 32-bit dsPIC33A) with Microchip's XC16 or
 XC-DSC compiler use the platform uECC_pic24, with assembly code (see README.md). */
 
+/* The dsPIC33A (32-bit DSC core) with Microchip's XC-DSC compiler uses the platform uECC_dspic33a,
+with assembly code (see README.md). */
+
 /* uECC_MSP430_HWMULT - MSP430 only: selects how uECC multiplies (the assembly multiplication,
    reductions and inversion helpers, and the multiplications in the C code that can involve
    secret data):
@@ -98,7 +103,7 @@ translations are required.
 Note that this will *only* work on native little-endian processors and it will treat the uint8_t
 arrays passed into the public API as word arrays, therefore requiring the provided byte arrays
 to be word aligned on architectures that do not support unaligned accesses (for example, 2-byte
-aligned on MSP430, PIC24 and dsPIC, and 4-byte aligned on Cortex-M0).
+aligned on MSP430, PIC24 and dsPIC, and 4-byte aligned on Cortex-M0, MIPS and dsPIC33A).
 IMPORTANT: Keys and signatures generated with uECC_VLI_NATIVE_LITTLE_ENDIAN=1 are incompatible
 with keys and signatures generated with uECC_VLI_NATIVE_LITTLE_ENDIAN=0; all parties must use
 the same endianness. */

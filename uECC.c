@@ -250,6 +250,14 @@ static void uECC_bcopy(uint8_t *dst,
     #include "asm_pic24.inc"
 #endif
 
+#if (uECC_PLATFORM == uECC_mips)
+    #include "asm_mips.inc"
+#endif
+
+#if (uECC_PLATFORM == uECC_dspic33a)
+    #include "asm_dspic33a.inc"
+#endif
+
 /* Word multiplication hooks (the platform asm may define them, e.g. as constant-time
    software multiplies on MSP430 without a hardware multiplier). */
 #ifndef uECC_MUL_WORD

@@ -19,6 +19,13 @@
     #elif defined(__XC16__) && !defined(__dsPIC33A__) /* 16-bit PICs (PIC24, dsPIC30, dsPIC33) with
                                                          XC16 or XC-DSC (dsPIC33A is a 32-bit core) */
         #define uECC_PLATFORM uECC_pic24
+    #elif defined(__XC16__) && defined(__dsPIC33A__) /* dsPIC33A (32-bit DSC core) with XC-DSC */
+        #define uECC_PLATFORM uECC_dspic33a
+    #elif defined(__mips__) && !defined(__mips64) && !defined(__mips16) && \
+        defined(__mips_isa_rev) && (__mips_isa_rev >= 1) && (__mips_isa_rev < 6)
+        /* 32-bit MIPS with HI/LO and MADDU/MUL (MIPS32r1-r5, e.g. PIC32MX/MZ/MK/MM), not MIPS16;
+           MIPS I/II (__mips_isa_rev 0) use the generic C code */
+        #define uECC_PLATFORM uECC_mips
     #elif defined(__aarch64__)
         #define uECC_PLATFORM uECC_arm64
     #elif defined(__i386__) || defined(_M_IX86) || defined(_X86_) || defined(__I86__)
@@ -33,7 +40,10 @@
 #ifndef uECC_ARM_USE_UMAAL
     #if (uECC_PLATFORM == uECC_arm) && (__ARM_ARCH >= 6)
         #define uECC_ARM_USE_UMAAL 1
-    #elif (uECC_PLATFORM == uECC_arm_thumb2) && (__ARM_ARCH >= 6) && !__ARM_ARCH_7M__
+    #elif (uECC_PLATFORM == uECC_arm_thumb2) && (__ARM_ARCH >= 6) && !__ARM_ARCH_7M__ && \
+        (!defined(__ARM_ARCH_PROFILE) || (__ARM_ARCH_PROFILE != 'M') || defined(__ARM_FEATURE_DSP))
+        /* On M-profile cores, UMAAL is part of the DSP extension (Cortex-M4/M7, and Cortex-M33/M55
+           with DSP; not Cortex-M3 or Cortex-M33 without DSP). */
         #define uECC_ARM_USE_UMAAL 1
     #else
         #define uECC_ARM_USE_UMAAL 0
@@ -79,6 +89,12 @@
     #pragma message ("uECC_WORD_SIZE must be 2 for PIC24 and dsPIC")
     #undef uECC_WORD_SIZE
     #define uECC_WORD_SIZE 2
+#endif
+
+#if ((uECC_PLATFORM == uECC_dspic33a) && (uECC_WORD_SIZE != 4))
+    #pragma message ("uECC_WORD_SIZE must be 4 for dsPIC33A")
+    #undef uECC_WORD_SIZE
+    #define uECC_WORD_SIZE 4
 #endif
 
 #if ((uECC_PLATFORM == uECC_arm || uECC_PLATFORM == uECC_arm_thumb || \

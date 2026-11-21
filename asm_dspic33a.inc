@@ -1,0 +1,397 @@
+/* Copyright 2026, Kenneth MacKay. Licensed under the BSD 2-clause license. */
+
+#ifndef _UECC_ASM_DSPIC33A_H_
+#define _UECC_ASM_DSPIC33A_H_
+
+/* Assembly for the dsPIC33A (32-bit DSC core, dsPIC33AK) with XC-DSC, as GCC extended inline
+   assembly.
+
+   Calling convention (XC-DSC, dsPIC33A): arguments in W0-W7, return value in W0, W0-W7
+   caller-saved, W8-W13 callee-saved (the compiler saves the ones listed as clobbers), W14 frame
+   pointer, W15 stack pointer. W14 and W15 are not used here.
+
+   Constant time: loop counts and branches depend only on num_words, never on the data. The
+   32x32->64-bit multiply (MULUU.d into a W register pair) takes one cycle whatever the operands,
+   and the multi-precision code doesn't use the DSP accumulators. Loops are closed with DTB
+   (decrement and branch, which doesn't change the status flags) so that the carry survives from
+   word to word.
+
+   Timing notes: an instruction that uses a W register as an address pointer right after an
+   instruction that wrote that register (directly or as a pre/post-modified destination pointer)
+   stalls for a cycle; the code below avoids that pattern where it is cheap to do so.
+
+   num_words must be at most uECC_MAX_WORDS; num_words == 0 does nothing. */
+
+/* (a < b) as 0 or 1 for the C code (Montgomery multiplication), without a branch (XC-DSC compiles
+   the comparison to a conditional branch): the borrow of a - b. */
+static __inline__ __attribute__((always_inline)) uint32_t uECC_dspic33a_lt(uint32_t a, uint32_t b) {
+    uint32_t r;
+    __asm__ (
+        "sub.l %1, %2, %0 \n\t"         /* C = !borrow */
+        "subb.l %0, %0, %0 \n\t"        /* r = -borrow */
+        "lsr.l %0, #31, %0 \n\t"
+        : "=r" (r)
+        : "r" (a), "r" (b)
+        : "cc"
+    );
+    return r;
+}
+#define uECC_WORD_LT(a, b) uECC_dspic33a_lt((a), (b))
+
+#if (uECC_OPTIMIZATION_LEVEL >= 1)
+
+/* At level 3 and up, uECC_vli_mult, uECC_vli_square, uECC_vli_modAdd and uECC_vli_modSub call
+   fully unrolled code (asm_dspic33a_mult_square.inc) for every enabled curve size (5, 6, 7 and 8
+   words for secp160r1, secp192r1, secp224r1 and secp256r1/secp256k1), and the loops below for other
+   lengths. */
+#if (uECC_OPTIMIZATION_LEVEL >= 3)
+    #define uECC_DSPIC33A_LOOPED(name) static void vli_##name##_loop
+#else
+    #define uECC_DSPIC33A_LOOPED(name) uECC_VLI_API void uECC_vli_##name
+#endif
+
+/* Computes result = left + right, returning carry. Can modify in place. */
+__attribute__((noinline))
+uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
+                                      const uECC_word_t *left,
+                                      const uECC_word_t *right,
+                                      wordcount_t num_words) {
+    register uECC_word_t *w0 __asm__("w0") = result;
+    register const uECC_word_t *w1 __asm__("w1") = left;
+    register const uECC_word_t *w2 __asm__("w2") = right;
+    register uint32_t w3 __asm__("w3") = (uint32_t)(uint8_t)num_words;
+    __asm__ volatile (
+        "add.l w3, #0, w3 \n\t"         /* C = 0, Z = (num_words == 0) */
+        "bra z, 2f \n\t"
+        "1: \n\t"
+        "mov.l [w1++], w4 \n\t"
+        "addc.l w4, [w2++], [w0++] \n\t"
+        "dtb w3, 1b \n\t"
+        "2: \n\t"
+        "addc.l w3, #0, w0 \n\t"        /* w3 = 0: w0 = carry (0 if num_words == 0) */
+        : "+r" (w0), "+r" (w1), "+r" (w2), "+r" (w3)
+        :
+        : "w4", "cc", "memory"
+    );
+    return (uECC_word_t)(uintptr_t)w0;
+}
+#define asm_add 1
+
+/* Computes result = left - right, returning borrow. Can modify in place. */
+__attribute__((noinline))
+uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
+                                      const uECC_word_t *left,
+                                      const uECC_word_t *right,
+                                      wordcount_t num_words) {
+    register uECC_word_t *w0 __asm__("w0") = result;
+    register const uECC_word_t *w1 __asm__("w1") = left;
+    register const uECC_word_t *w2 __asm__("w2") = right;
+    register uint32_t w3 __asm__("w3") = (uint32_t)(uint8_t)num_words;
+    __asm__ volatile (
+        "sub.l w3, #0, w4 \n\t"         /* C = 1 (no borrow) */
+        "cp0.l w3 \n\t"                 /* (C stays 1) */
+        "bra z, 2f \n\t"
+        "1: \n\t"
+        "mov.l [w1++], w4 \n\t"
+        "subb.l w4, [w2++], [w0++] \n\t"
+        "dtb w3, 1b \n\t"
+        "2: \n\t"
+        "addc.l w3, #0, w0 \n\t"        /* w0 = C = !borrow */
+        "xor.l w0, #1, w0 \n\t"
+        : "+r" (w0), "+r" (w1), "+r" (w2), "+r" (w3)
+        :
+        : "w4", "cc", "memory"
+    );
+    return (uECC_word_t)(uintptr_t)w0;
+}
+#define asm_sub 1
+
+/* Computes vli = vli >> 1, from the top word down with the carry chain (RRC). */
+__attribute__((noinline))
+uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
+    register uECC_word_t *w0 __asm__("w0") = vli;
+    register uint32_t w1 __asm__("w1") = (uint32_t)(uint8_t)num_words;
+    __asm__ volatile (
+        "cp0.l w1 \n\t"
+        "bra z, 2f \n\t"
+        "sl.l w1, #2, w2 \n\t"
+        "add.l w0, w2, w0 \n\t"
+        "sub.l w0, #4, w0 \n\t"         /* w0 = &vli[num_words - 1] */
+        "add.l w2, #0, w2 \n\t"         /* C = 0 */
+        "1: \n\t"
+        "rrc.l [w0], [w0--] \n\t"
+        "dtb w1, 1b \n\t"
+        "2: \n\t"
+        : "+r" (w0), "+r" (w1)
+        :
+        : "w2", "cc", "memory"
+    );
+}
+#define asm_rshift1 1
+
+/* Computes result = left * right (result must not overlap left or right). Product scanning:
+   column k accumulates left[i] * right[k - i] (MULUU.d into W7:W6) in the 96-bit accumulator
+   W10:W9:W8, stores W8 and shifts the accumulator down one word. W1/W2 are the first left/right
+   words of the column (W11 ascends from W1, W12 descends from W2), W5 the number of products in
+   the column, W3 = &right[num_words - 1]. The product loop is unrolled twice; an odd count enters
+   it at the second product. */
+__attribute__((noinline))
+uECC_DSPIC33A_LOOPED(mult)(uECC_word_t *result,
+                           const uECC_word_t *left,
+                           const uECC_word_t *right,
+                           wordcount_t num_words) {
+    register uECC_word_t *w0 __asm__("w0") = result;
+    register const uECC_word_t *w1 __asm__("w1") = left;
+    register const uECC_word_t *w2 __asm__("w2") = right;
+    register uint32_t w3 __asm__("w3") = (uint32_t)(uint8_t)num_words;
+    __asm__ volatile (
+        "cp0.l w3 \n\t"
+        "bra z, 9f \n\t"
+        "sl.l w3, #2, w3 \n\t"
+        "add.l w2, w3, w3 \n\t"
+        "sub.l w3, #4, w3 \n\t"         /* w3 = &right[num_words - 1] */
+        "clr.l w8 \n\t"
+        "clr.l w9 \n\t"
+        "clr.l w10 \n\t"
+        "movs.l #1, w5 \n\t"
+        "1: \n\t"
+        "mov.l w1, w11 \n\t"
+        "mov.l w2, w12 \n\t"
+        "lsr.l w5, w13 \n\t"            /* w13 = count / 2, C = count & 1 (shift by 1) */
+        "bra nc, 2f \n\t"
+        "inc.l w13, w13 \n\t"
+        "bra 3f \n\t"
+        "2: \n\t"
+        "mov.l [w11++], w4 \n\t"
+        "muluu.d w4, [w12--], w6 \n\t"
+        "add.l w6, w8, w8 \n\t"
+        "addc.l w7, w9, w9 \n\t"
+        "addc.l w10, #0, w10 \n\t"
+        "3: \n\t"
+        "mov.l [w11++], w4 \n\t"
+        "muluu.d w4, [w12--], w6 \n\t"
+        "add.l w6, w8, w8 \n\t"
+        "addc.l w7, w9, w9 \n\t"
+        "addc.l w10, #0, w10 \n\t"
+        "dtb w13, 2b \n\t"
+        "mov.l w8, [w0++] \n\t"
+        "mov.l w9, w8 \n\t"
+        "mov.l w10, w9 \n\t"
+        "clr.l w10 \n\t"
+        /* Next column: one more product until right[num_words - 1] is reached, then one fewer. */
+        "cp.l w2, w3 \n\t"
+        "bra z, 4f \n\t"
+        "add.l w2, #4, w2 \n\t"
+        "inc.l w5, w5 \n\t"
+        "bra 1b \n\t"
+        "4: \n\t"
+        "add.l w1, #4, w1 \n\t"
+        "dec.l w5, w5 \n\t"
+        "bra nz, 1b \n\t"
+        "mov.l w8, [w0] \n\t"
+        "9: \n\t"
+        : "+r" (w0), "+r" (w1), "+r" (w2), "+r" (w3)
+        :
+        : "w4", "w5", "w6", "w7", "w8", "w9", "w10", "w11", "w12", "w13", "cc", "memory"
+    );
+}
+#if (uECC_OPTIMIZATION_LEVEL < 3)
+#define asm_mult 1
+#endif
+
+/* Computes result = (left + right) % mod, constant time (left, right < mod; result may alias
+   left and/or right but not mod): result = left + right (carry c), then the borrow b of
+   result - mod (read-only pass), then result -= mod & m with m = -(c | !b). */
+__attribute__((noinline))
+uECC_DSPIC33A_LOOPED(modAdd)(uECC_word_t *result,
+                             const uECC_word_t *left,
+                             const uECC_word_t *right,
+                             const uECC_word_t *mod,
+                             wordcount_t num_words) {
+    register uECC_word_t *w0 __asm__("w0") = result;
+    register const uECC_word_t *w1 __asm__("w1") = left;
+    register const uECC_word_t *w2 __asm__("w2") = right;
+    register const uECC_word_t *w3 __asm__("w3") = mod;
+    register uint32_t w4 __asm__("w4") = (uint32_t)(uint8_t)num_words;
+    __asm__ volatile (
+        "cp0.l w4 \n\t"
+        "bra z, 9f \n\t"
+        "mov.l w0, w5 \n\t"             /* w5 = result */
+        "mov.l w4, w6 \n\t"             /* w6 = num_words */
+        "add.l w4, #0, w4 \n\t"         /* C = 0 */
+        "1: \n\t"
+        "mov.l [w1++], w7 \n\t"
+        "addc.l w7, [w2++], [w0++] \n\t"
+        "dtb w4, 1b \n\t"
+        "addc.l w4, #0, w2 \n\t"        /* w2 = carry */
+        "mov.l w5, w0 \n\t"
+        "mov.l w3, w1 \n\t"
+        "mov.l w6, w4 \n\t"
+        "sub.l w4, #0, w7 \n\t"         /* C = 1 */
+        "2: \n\t"
+        "mov.l [w0++], w7 \n\t"
+        "subb.l w7, [w1++], w7 \n\t"
+        "dtb w4, 2b \n\t"
+        "addc.l w4, #0, w7 \n\t"        /* w7 = !borrow */
+        "ior.l w2, w7, w2 \n\t"
+        "sub.l w4, w2, w2 \n\t"         /* w2 = mask = -(c | !b) */
+        "mov.l w5, w0 \n\t"
+        "mov.l w3, w1 \n\t"
+        "mov.l w6, w4 \n\t"
+        "sub.l w4, #0, w7 \n\t"         /* C = 1 */
+        "3: \n\t"
+        "mov.l [w1++], w7 \n\t"
+        "and.l w7, w2, w7 \n\t"
+        "mov.l [w0], w6 \n\t"
+        "subb.l w6, w7, [w0++] \n\t"
+        "dtb w4, 3b \n\t"
+        "9: \n\t"
+        : "+r" (w0), "+r" (w1), "+r" (w2), "+r" (w3), "+r" (w4)
+        :
+        : "w5", "w6", "w7", "cc", "memory"
+    );
+}
+#if (uECC_OPTIMIZATION_LEVEL < 3)
+#define asm_modAdd 1
+#endif
+
+/* Computes result = (left - right) % mod, constant time (left, right < mod; result may alias
+   left and/or right but not mod): result = left - right (borrow b), then result += mod & -b. */
+__attribute__((noinline))
+uECC_DSPIC33A_LOOPED(modSub)(uECC_word_t *result,
+                             const uECC_word_t *left,
+                             const uECC_word_t *right,
+                             const uECC_word_t *mod,
+                             wordcount_t num_words) {
+    register uECC_word_t *w0 __asm__("w0") = result;
+    register const uECC_word_t *w1 __asm__("w1") = left;
+    register const uECC_word_t *w2 __asm__("w2") = right;
+    register const uECC_word_t *w3 __asm__("w3") = mod;
+    register uint32_t w4 __asm__("w4") = (uint32_t)(uint8_t)num_words;
+    __asm__ volatile (
+        "cp0.l w4 \n\t"
+        "bra z, 9f \n\t"
+        "mov.l w0, w5 \n\t"             /* w5 = result */
+        "mov.l w4, w6 \n\t"             /* w6 = num_words */
+        "sub.l w4, #0, w7 \n\t"         /* C = 1 */
+        "1: \n\t"
+        "mov.l [w1++], w7 \n\t"
+        "subb.l w7, [w2++], [w0++] \n\t"
+        "dtb w4, 1b \n\t"
+        "addc.l w4, #0, w2 \n\t"        /* w2 = !borrow */
+        "sub.l w2, #1, w2 \n\t"         /* w2 = mask = -borrow */
+        "mov.l w5, w0 \n\t"
+        "mov.l w6, w4 \n\t"
+        "add.l w4, #0, w7 \n\t"         /* C = 0 */
+        "2: \n\t"
+        "mov.l [w3++], w7 \n\t"
+        "and.l w7, w2, w7 \n\t"
+        "mov.l [w0], w6 \n\t"
+        "addc.l w6, w7, [w0++] \n\t"
+        "dtb w4, 2b \n\t"
+        "9: \n\t"
+        : "+r" (w0), "+r" (w1), "+r" (w2), "+r" (w3), "+r" (w4)
+        :
+        : "w5", "w6", "w7", "cc", "memory"
+    );
+}
+#if (uECC_OPTIMIZATION_LEVEL < 3)
+#define asm_modSub 1
+#endif
+
+#if uECC_SQUARE_FUNC && (uECC_OPTIMIZATION_LEVEL < 3)
+/* Computes result = left^2 (result must not overlap left), with the multiplication (a looped
+   squaring with the doubled cross products isn't faster here). */
+uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  wordcount_t num_words) {
+    uECC_vli_mult(result, left, left, num_words);
+}
+#define asm_square 1
+#endif
+
+#if (uECC_OPTIMIZATION_LEVEL >= 3)
+#include "asm_dspic33a_mult_square.inc"
+
+#define uECC_DSPIC33A_DISPATCH(call8, call7, call6, call5) \
+    uECC_DSPIC33A_D8(call8) uECC_DSPIC33A_D7(call7) uECC_DSPIC33A_D6(call6) uECC_DSPIC33A_D5(call5)
+#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+    #define uECC_DSPIC33A_D8(call) if (num_words == 8) { call; return; }
+#else
+    #define uECC_DSPIC33A_D8(call)
+#endif
+#if uECC_SUPPORTS_secp224r1
+    #define uECC_DSPIC33A_D7(call) if (num_words == 7) { call; return; }
+#else
+    #define uECC_DSPIC33A_D7(call)
+#endif
+#if uECC_SUPPORTS_secp192r1
+    #define uECC_DSPIC33A_D6(call) if (num_words == 6) { call; return; }
+#else
+    #define uECC_DSPIC33A_D6(call)
+#endif
+#if uECC_SUPPORTS_secp160r1
+    #define uECC_DSPIC33A_D5(call) if (num_words == 5) { call; return; }
+#else
+    #define uECC_DSPIC33A_D5(call)
+#endif
+
+/* Computes result = left * right (result must not overlap left or right). */
+uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
+                                const uECC_word_t *left,
+                                const uECC_word_t *right,
+                                wordcount_t num_words) {
+    uECC_DSPIC33A_DISPATCH(vli_mult_8(result, left, right), vli_mult_7(result, left, right),
+                           vli_mult_6(result, left, right), vli_mult_5(result, left, right))
+    vli_mult_loop(result, left, right, num_words);
+}
+#define asm_mult 1
+
+#if uECC_SQUARE_FUNC
+/* Computes result = left^2 (result must not overlap left). */
+uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  wordcount_t num_words) {
+    uECC_DSPIC33A_DISPATCH(vli_square_8(result, left), vli_square_7(result, left),
+                           vli_square_6(result, left), vli_square_5(result, left))
+    vli_mult_loop(result, left, left, num_words);
+}
+#define asm_square 1
+#endif
+
+/* Computes result = (left + right) % mod, constant time (see above). */
+uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  const uECC_word_t *right,
+                                  const uECC_word_t *mod,
+                                  wordcount_t num_words) {
+    uECC_DSPIC33A_DISPATCH(vli_modAdd_8(result, left, right, mod),
+                           vli_modAdd_7(result, left, right, mod),
+                           vli_modAdd_6(result, left, right, mod),
+                           vli_modAdd_5(result, left, right, mod))
+    vli_modAdd_loop(result, left, right, mod, num_words);
+}
+#define asm_modAdd 1
+
+/* Computes result = (left - right) % mod, constant time (see above). */
+uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  const uECC_word_t *right,
+                                  const uECC_word_t *mod,
+                                  wordcount_t num_words) {
+    uECC_DSPIC33A_DISPATCH(vli_modSub_8(result, left, right, mod),
+                           vli_modSub_7(result, left, right, mod),
+                           vli_modSub_6(result, left, right, mod),
+                           vli_modSub_5(result, left, right, mod))
+    vli_modSub_loop(result, left, right, mod, num_words);
+}
+#define asm_modSub 1
+#endif /* (uECC_OPTIMIZATION_LEVEL >= 3) */
+
+#if (uECC_OPTIMIZATION_LEVEL >= 2)
+#include "asm_dspic33a_mmod.inc"
+#endif
+
+#endif /* (uECC_OPTIMIZATION_LEVEL >= 1) */
+
+#endif /* _UECC_ASM_DSPIC33A_H_ */
