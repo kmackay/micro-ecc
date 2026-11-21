@@ -97,6 +97,8 @@
 
 #endif /* uECC_WORD_SIZE */
 
+#include "comb_tables.inc"
+
 #if uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1 || \
     uECC_SUPPORTS_secp224r1 || uECC_SUPPORTS_secp256r1
 static void double_jacobian_default(uECC_word_t * X1,
@@ -439,6 +441,10 @@ static const struct uECC_Curve_t curve_secp160r1 = {
     { BYTES_TO_WORDS_8(45, FA, 65, C5, AD, D4, D4, 81),
         BYTES_TO_WORDS_8(9F, F8, AC, 65, 8B, 7A, BD, 54),
         BYTES_TO_WORDS_4(FC, BE, 97, 1C) },
+    #if uECC_FIXED_BASE_COMB
+    comb_G_secp160r1,
+    42,
+#endif
     CURVE_FN(double_jacobian_default),
 #if uECC_SUPPORT_COMPRESSED_POINT
     CURVE_FN(mod_sqrt_default),
@@ -718,6 +724,10 @@ static const struct uECC_Curve_t curve_secp192r1 = {
     { BYTES_TO_WORDS_8(B1, B9, 46, C1, EC, DE, B8, FE),
         BYTES_TO_WORDS_8(49, 30, 24, 72, AB, E9, A7, 0F),
         BYTES_TO_WORDS_8(E7, 80, 9C, E5, 19, 05, 21, 64) },
+    #if uECC_FIXED_BASE_COMB
+    comb_G_secp192r1,
+    48,
+#endif
     CURVE_FN(double_jacobian_default),
 #if uECC_SUPPORT_COMPRESSED_POINT
     CURVE_FN(mod_sqrt_default),
@@ -882,6 +892,10 @@ static const struct uECC_Curve_t curve_secp224r1 = {
         BYTES_TO_WORDS_8(BA, D8, BF, D7, B7, B0, 44, 50),
         BYTES_TO_WORDS_8(56, 32, 41, F5, AB, B3, 04, 0C),
         BYTES_TO_WORDS_4(85, 0A, 05, B4) },
+    #if uECC_FIXED_BASE_COMB
+    comb_G_secp224r1,
+    56,
+#endif
     CURVE_FN(double_jacobian_default),
 #if uECC_SUPPORT_COMPRESSED_POINT
     CURVE_FN(mod_sqrt_secp224r1),
@@ -1213,6 +1227,10 @@ static const struct uECC_Curve_t curve_secp256r1 = {
         BYTES_TO_WORDS_8(F6, B0, 53, CC, B0, 06, 1D, 65),
         BYTES_TO_WORDS_8(BC, 86, 98, 76, 55, BD, EB, B3),
         BYTES_TO_WORDS_8(E7, 93, 3A, AA, D8, 35, C6, 5A) },
+    #if uECC_FIXED_BASE_COMB
+    comb_G_secp256r1,
+    64,
+#endif
     CURVE_FN(double_jacobian_default),
 #if uECC_SUPPORT_COMPRESSED_POINT
     CURVE_FN(mod_sqrt_default),
@@ -1515,6 +1533,10 @@ static const struct uECC_Curve_t curve_secp256k1 = {
         BYTES_TO_WORDS_8(00, 00, 00, 00, 00, 00, 00, 00),
         BYTES_TO_WORDS_8(00, 00, 00, 00, 00, 00, 00, 00),
         BYTES_TO_WORDS_8(00, 00, 00, 00, 00, 00, 00, 00) },
+    #if uECC_FIXED_BASE_COMB
+    comb_G_secp256k1,
+    64,
+#endif
     CURVE_FN(double_jacobian_secp256k1),
 #if uECC_SUPPORT_COMPRESSED_POINT
     CURVE_FN(mod_sqrt_default),

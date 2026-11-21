@@ -42,6 +42,15 @@ faster somewhat faster, but increases the code size. */
     #define uECC_SQUARE_FUNC 0
 #endif
 
+/* uECC_FIXED_BASE_COMB - Precomputed signed fixed-base comb for G (speeds up uECC_make_key,
+   uECC_compute_public_key and uECC_sign by ~2.5-3.5x in constant time):
+   0 - disabled (default; uses general EccPoint_mult, smallest code size).
+   1 - 1-table 8-point signed comb (320-512 bytes ROM per enabled curve).
+   2 - 2-table 16-point signed comb (640-1024 bytes ROM per enabled curve). */
+#ifndef uECC_FIXED_BASE_COMB
+    #define uECC_FIXED_BASE_COMB 0
+#endif
+
 /* uECC_SAFEGCD - Selects the modular inversion (uECC_vli_modInv()) implementation:
    0 - binary extended Euclidean algorithm (variable-time).
    1 - constant-time safegcd with signed 30-bit limbs (needs a fast 32x32->64-bit
