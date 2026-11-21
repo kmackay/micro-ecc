@@ -72,6 +72,12 @@ static uint16_t uECC_pic18_s14_mul_lo(uint16_t a, uint16_t b) {
 #define S14_MUL_LO(a, b) uECC_pic18_s14_mul_lo((uint16_t)(a), (uint16_t)(b))
 #endif /* (uECC_SAFEGCD == 2) && !defined(S14_MAC) */
 
+/* (a < b) as 0 or 1 for the C code (Montgomery multiplication), without a branch: the borrow of
+   a - b, taken from the high byte of the 16-bit difference. XC8 compiles the C comparison to
+   skips and jumps whose paths don't take the same time. */
+#define uECC_WORD_LT(a, b) \
+    ((uECC_word_t)((uint8_t)((uint16_t)((uint16_t)(a) - (uint16_t)(b)) >> 8) & 1u))
+
 #if (uECC_OPTIMIZATION_LEVEL >= 1)
 
 #include <xc.h> /* PRODL */

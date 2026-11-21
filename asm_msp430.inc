@@ -101,6 +101,23 @@ static inline uint32_t uECC_msp430_mul16(uint16_t a, uint16_t b) {
 #define S14_MUL_LO(a, b) ((uint16_t)uECC_msp430_mul16((a), (b)))
 #endif
 
+/* (a < b) as 0 or 1 for the C code (Montgomery multiplication), without a branch: the borrow of
+   a - b. GCC compiles the C comparison to a jump over an instruction, which makes one path a cycle
+   longer. */
+static inline __attribute__((always_inline)) uint16_t uECC_msp430_lt(uint16_t a, uint16_t b) {
+    uint16_t r;
+    __asm__ (
+        "cmp %2, %1 \n\t"              /* a - b: C = !borrow */
+        "subc %0, %0 \n\t"             /* r = C - 1 = -borrow */
+        "and #1, %0 \n\t"
+        : "=&r" (r)
+        : "r" (a), "r" (b)
+        : "cc"
+    );
+    return r;
+}
+#define uECC_WORD_LT(a, b) uECC_msp430_lt((a), (b))
+
 #if (uECC_OPTIMIZATION_LEVEL >= 1)
 
 #define uECC_MSP430_STR2(a) #a

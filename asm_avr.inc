@@ -3,6 +3,23 @@
 #ifndef _UECC_ASM_AVR_H_
 #define _UECC_ASM_AVR_H_
 
+/* (a < b) as 0 or 1 for the C code (Montgomery multiplication), without a branch: the borrow of
+   a - b. avr-gcc compiles the C comparison to a branch over an instruction (both paths take the
+   same time, but the executed path depends on the data). */
+static inline __attribute__((always_inline)) uint8_t uECC_avr_lt(uint8_t a, uint8_t b) {
+    uint8_t r;
+    __asm__ (
+        "cp %1, %2 \n\t"               /* C = borrow of a - b */
+        "sbc %0, %0 \n\t"              /* r = -borrow */
+        "neg %0 \n\t"
+        : "=&r" (r)
+        : "r" (a), "r" (b)
+        : "cc"
+    );
+    return r;
+}
+#define uECC_WORD_LT(a, b) uECC_avr_lt((a), (b))
+
 #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
     #define uECC_MIN_WORDS 32
 #endif

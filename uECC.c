@@ -258,6 +258,10 @@ static void uECC_bcopy(uint8_t *dst,
 #ifndef uECC_MUL_WORD_LO
     #define uECC_MUL_WORD_LO(a, b) ((uECC_word_t)((0u + (a)) * (b))) /* low word */
 #endif
+/* (a < b) as 0 or 1 for words a, b (the platform asm may define it without a branch). */
+#ifndef uECC_WORD_LT
+    #define uECC_WORD_LT(a, b) ((a) < (b))
+#endif
 
 #if default_RNG_defined
 static uECC_RNG_Function g_rng_function = &default_RNG;
@@ -733,7 +737,7 @@ static void vli_montStep(uECC_word_t *t,
         t[j - 1] = vli_mac(m, mod[j], t[j], &carry);
     }
     t[num_words - 1] = t[num_words] + carry;
-    t[num_words] = (t[num_words - 1] < carry);
+    t[num_words] = uECC_WORD_LT(t[num_words - 1], carry);
 }
 
 /* result = t (num_words + 1 words, t < 2 * mod) reduced mod mod, in constant time. */
@@ -771,7 +775,7 @@ static void vli_montMult(uECC_word_t *result,
             t[j] = vli_mac(left[i], right[j], t[j], &carry);
         }
         t[num_words] += carry;
-        top = (t[num_words] < carry);
+        top = uECC_WORD_LT(t[num_words], carry);
         /* t = (t + m * mod) / 2^w; the carry out of t[num_words] becomes the new
            top word. */
         vli_montStep(t, mod, inv, num_words);

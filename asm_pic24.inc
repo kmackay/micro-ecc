@@ -17,6 +17,23 @@
 
    num_words must be at most uECC_MAX_WORDS; num_words == 0 does nothing. */
 
+/* (a < b) as 0 or 1 for the C code (Montgomery multiplication), without a branch: the borrow of
+   a - b. XC16 compiles the C comparison to a conditional branch, whose timing depends on the
+   result on dsPIC33E and dsPIC33C. */
+static __inline__ __attribute__((always_inline)) uint16_t uECC_pic24_lt(uint16_t a, uint16_t b) {
+    uint16_t r;
+    __asm__ (
+        "sub %1, %2, %0 \n\t"           /* C = !borrow */
+        "subb %0, %0, %0 \n\t"          /* r = -borrow */
+        "lsr %0, #15, %0 \n\t"
+        : "=&r" (r)
+        : "r" (a), "r" (b)
+        : "cc"
+    );
+    return r;
+}
+#define uECC_WORD_LT(a, b) uECC_pic24_lt((a), (b))
+
 #if (uECC_OPTIMIZATION_LEVEL >= 1)
 
 /* A loop over the words, unrolled twice: body is executed once per word while ptr != end (the
