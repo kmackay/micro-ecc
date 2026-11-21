@@ -58,15 +58,32 @@ If not defined, defaults to 0 at optimization levels 0-2, 1 at level 3, and 2 at
     #endif
 #endif
 
-/* uECC_VERIFY_JSF - If enabled (defined as nonzero), uECC_verify() uses Solinas Joint Sparse Form
-   with {G, Q, G+Q, G-Q} (~15-18% faster verification, with ~0.6-2 KB more code and ~130-190 bytes
-   more stack/RAM). If not defined, defaults to 1 at optimization levels 3-4 and 0 at levels 0-2. */
-#ifndef uECC_VERIFY_JSF
+/* uECC_VERIFY_METHOD - Selects the multi-scalar multiplication algorithm in uECC_verify():
+   0 - binary Shamir's trick with {G, Q, G+Q} (smallest code size and stack/RAM).
+   1 - Solinas Joint Sparse Form with {G, Q, G+Q, G-Q} (~12-18% faster verification,
+       ~0.6-1.8 KB more code, ~130-190 bytes more stack/RAM than method 0).
+   2 - interleaved 4-bit wNAF with {1,3,5,7}G and {1,3,5,7}Q (~17-24% faster verification,
+       ~0.2-1.0 KB more code than method 1, 0 ROM tables, ~500-600 bytes more stack/RAM
+       than method 0).
+If not defined, defaults to 0 at optimization levels 0-2 and 1 at levels 3-4. */
+#ifndef uECC_VERIFY_METHOD
     #if (uECC_OPTIMIZATION_LEVEL >= 3)
-        #define uECC_VERIFY_JSF 1
+        #define uECC_VERIFY_METHOD 1
     #else
-        #define uECC_VERIFY_JSF 0
+        #define uECC_VERIFY_METHOD 0
     #endif
+#endif
+
+/* uECC_SECP256K1_GLV - If enabled (defined as nonzero) and uECC_SUPPORTS_secp256k1 is enabled,
+   uECC_verify() uses the secp256k1 GLV endomorphism to halve point doublings from 255 to 128:
+   - With uECC_VERIFY_METHOD 0 or 1: 2x JSF (~1.41-1.71x faster than method 0; ~900-1050 B more
+     stack/RAM than method 0).
+   - With uECC_VERIFY_METHOD 2: 4x 4-bit wNAF (~1.57-1.88x faster than method 0; ~800-850 B more
+     stack/RAM than method 0, and slightly smaller code than GLV + method 1).
+   Adds ~1.6-5.5 KB code (depending on architecture and whether other curves are enabled) plus
+   192 B of constants in ROM/PROGMEM. Disabled (0) by default. */
+#ifndef uECC_SECP256K1_GLV
+    #define uECC_SECP256K1_GLV 0
 #endif
 
 /* uECC_SAFEGCD - Selects the modular inversion (uECC_vli_modInv()) implementation:
