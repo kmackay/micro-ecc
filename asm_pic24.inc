@@ -69,10 +69,22 @@ static __inline__ __attribute__((always_inline)) uint16_t uECC_pic24_lt(uint16_t
 #else
     #define uECC_PIC24_UNROLL(n) 0
 #endif
+#define uECC_PIC24_UNROLL_L4(n) ((uECC_OPTIMIZATION_LEVEL >= 4) && uECC_PIC24_UNROLL(n))
+#if (uECC_OPTIMIZATION_LEVEL >= 4)
+    #define uECC_PIC24_ADD_LOOP    static uECC_word_t vli_add_loop
+    #define uECC_PIC24_SUB_LOOP    static uECC_word_t vli_sub_loop
+    #define uECC_PIC24_MODADD_LOOP static void vli_modAdd_loop
+    #define uECC_PIC24_MODSUB_LOOP static void vli_modSub_loop
+#else
+    #define uECC_PIC24_ADD_LOOP    uECC_VLI_API uECC_word_t uECC_vli_add
+    #define uECC_PIC24_SUB_LOOP    uECC_VLI_API uECC_word_t uECC_vli_sub
+    #define uECC_PIC24_MODADD_LOOP uECC_VLI_API void uECC_vli_modAdd
+    #define uECC_PIC24_MODSUB_LOOP uECC_VLI_API void uECC_vli_modSub
+#endif
 
 /* Computes result = left + right, returning carry. Can modify in place. */
 __attribute__((noinline))
-uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
+uECC_PIC24_ADD_LOOP(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
@@ -99,7 +111,7 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
 
 /* Computes result = left - right, returning borrow. Can modify in place. */
 __attribute__((noinline))
-uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
+uECC_PIC24_SUB_LOOP(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
@@ -125,22 +137,23 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 }
 #define asm_sub 1
 
-/* Computes vli = vli >> 1, from the top word down with the carry chain (RRC). */
+/* Computes vli = vli >> 1, from the top word down with REPEAT + RRC. */
 __attribute__((noinline))
 uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
     register uECC_word_t *w0 __asm__("w0") = vli;
     register uint16_t w1 __asm__("w1") = (uint16_t)(uint8_t)num_words;
     __asm__ volatile (
-        "add w1, w1, w2 \n\t"           /* w2 = 2 * num_words */
-        "add w0, w2, w1 \n\t"
-        "dec2 w1, w1 \n\t"              /* w1 = &vli[num_words - 1] */
-        "sub w0, #2, w0 \n\t"           /* w0 = &vli[-1] (end) */
+        "sub w1, #1, w1 \n\t"           /* w1 = num_words - 1; C = (num_words != 0) */
+        "bra nc, 9f \n\t"
+        "add w0, w1, w0 \n\t"
+        "add w0, w1, w0 \n\t"           /* w0 = &vli[num_words - 1] */
         "bclr SR, #0 \n\t"
-        uECC_PIC24_LOOP2("w2", "w1", "w0",
-            "rrc [w1], [w1--] \n\t")
+        "repeat w1 \n\t"
+        "rrc [w0], [w0--] \n\t"
+        "9: \n\t"
         : "+r" (w0), "+r" (w1)
         :
-        : "w2", "cc", "memory"
+        : "cc", "memory"
     );
 }
 #define asm_rshift1 1
@@ -297,7 +310,7 @@ uECC_PIC24_LOOPED(square)(uECC_word_t *result,
    left and/or right but not mod). Three passes: result = left + right (carry c); the borrow b of
    result - mod (not stored); result -= mod & M, M = 0xFFFF if c or !b, else 0. */
 __attribute__((noinline))
-uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
+uECC_PIC24_MODADD_LOOP(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
@@ -344,7 +357,7 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
    left and/or right but not mod). Two passes: result = left - right (borrow b); result +=
    mod & M, M = 0xFFFF if b, else 0. */
 __attribute__((noinline))
-uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
+uECC_PIC24_MODSUB_LOOP(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
@@ -424,6 +437,92 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 #define asm_square 1
 #endif /* uECC_SQUARE_FUNC */
 #endif /* (uECC_OPTIMIZATION_LEVEL >= 3) */
+
+#if (uECC_OPTIMIZATION_LEVEL >= 4)
+#include "asm_pic24_modaddsub.inc"
+
+__attribute__((noinline))
+uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
+                                      const uECC_word_t *left,
+                                      const uECC_word_t *right,
+                                      wordcount_t num_words) {
+#if uECC_PIC24_L4_16
+    if (num_words == 16) { return vli_add_16(result, left, right); }
+#endif
+#if uECC_PIC24_L4_14
+    if (num_words == 14) { return vli_add_14(result, left, right); }
+#endif
+#if uECC_PIC24_L4_12
+    if (num_words == 12) { return vli_add_12(result, left, right); }
+#endif
+#if uECC_PIC24_L4_10
+    if (num_words == 10) { return vli_add_10(result, left, right); }
+#endif
+    return vli_add_loop(result, left, right, num_words);
+}
+
+__attribute__((noinline))
+uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
+                                      const uECC_word_t *left,
+                                      const uECC_word_t *right,
+                                      wordcount_t num_words) {
+#if uECC_PIC24_L4_16
+    if (num_words == 16) { return vli_sub_16(result, left, right); }
+#endif
+#if uECC_PIC24_L4_14
+    if (num_words == 14) { return vli_sub_14(result, left, right); }
+#endif
+#if uECC_PIC24_L4_12
+    if (num_words == 12) { return vli_sub_12(result, left, right); }
+#endif
+#if uECC_PIC24_L4_10
+    if (num_words == 10) { return vli_sub_10(result, left, right); }
+#endif
+    return vli_sub_loop(result, left, right, num_words);
+}
+
+__attribute__((noinline))
+uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  const uECC_word_t *right,
+                                  const uECC_word_t *mod,
+                                  wordcount_t num_words) {
+#if uECC_PIC24_L4_16
+    if (num_words == 16) { vli_modAdd_16(result, left, right, mod); return; }
+#endif
+#if uECC_PIC24_L4_14
+    if (num_words == 14) { vli_modAdd_14(result, left, right, mod); return; }
+#endif
+#if uECC_PIC24_L4_12
+    if (num_words == 12) { vli_modAdd_12(result, left, right, mod); return; }
+#endif
+#if uECC_PIC24_L4_10
+    if (num_words == 10) { vli_modAdd_10(result, left, right, mod); return; }
+#endif
+    vli_modAdd_loop(result, left, right, mod, num_words);
+}
+
+__attribute__((noinline))
+uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  const uECC_word_t *right,
+                                  const uECC_word_t *mod,
+                                  wordcount_t num_words) {
+#if uECC_PIC24_L4_16
+    if (num_words == 16) { vli_modSub_16(result, left, right, mod); return; }
+#endif
+#if uECC_PIC24_L4_14
+    if (num_words == 14) { vli_modSub_14(result, left, right, mod); return; }
+#endif
+#if uECC_PIC24_L4_12
+    if (num_words == 12) { vli_modSub_12(result, left, right, mod); return; }
+#endif
+#if uECC_PIC24_L4_10
+    if (num_words == 10) { vli_modSub_10(result, left, right, mod); return; }
+#endif
+    vli_modSub_loop(result, left, right, mod, num_words);
+}
+#endif /* (uECC_OPTIMIZATION_LEVEL >= 4) */
 
 #if (uECC_OPTIMIZATION_LEVEL >= 2)
     #include "asm_pic24_mmod.inc"
