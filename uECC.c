@@ -1245,7 +1245,7 @@ uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
                                                   enough for any input < 2^256 */
 #define S14_SHRINK_FG ((uECC_OPTIMIZATION_LEVEL >= 3) && \
     ((uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_pic24) || \
-     (uECC_PLATFORM == uECC_avr)))
+     (uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18)))
 
 /* acc += a * b, for int32_t acc and int16_t a, b. */
 #ifndef S14_MAC

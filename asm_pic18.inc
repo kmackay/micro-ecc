@@ -43,7 +43,7 @@
    level: XC8 (without speed optimizations) compiles the default 16x16 multiplies to a
    shift-and-add helper (__lmul / __wmul) whose time depends on the multiplier. These use only
    8x8 products, which XC8 compiles to the hardware multiplier (mulwf), so their time is fixed. */
-#if (uECC_SAFEGCD == 2) && !defined(S14_MAC)
+#if (uECC_SAFEGCD == 2) && (uECC_OPTIMIZATION_LEVEL == 0) && !defined(S14_MAC)
 static uint16_t uECC_pic18_mul8(uint8_t a, uint8_t b) {
     return (uint16_t)((uint16_t)a * b);
 }
@@ -92,6 +92,8 @@ static volatile struct {
 #if (uECC_OPTIMIZATION_LEVEL >= 2)
     uint8_t mm_r[37];             /* offset 27: fast reduction result (asm_pic18_mmod.inc) */
     uint8_t mm_h[uECC_MAX_WORDS]; /* offset 64: copy of the high half of the product */
+#elif (uECC_SAFEGCD == 2)
+    uint8_t s14_s[14];            /* offset 27..40: safegcd scratch (asm_pic18_safegcd.inc) */
 #endif
 } uECC_pic18_g;
 
@@ -103,6 +105,9 @@ static volatile struct {
 #if (uECC_OPTIMIZATION_LEVEL >= 2)
     #define uECC_PIC18_G_SIZE "64+" uECC_PIC18_STR(uECC_MAX_WORDS)
     typedef char uECC_pic18_g_check[(sizeof(uECC_pic18_g) == 64 + uECC_MAX_WORDS) ? 1 : -1];
+#elif (uECC_SAFEGCD == 2)
+    #define uECC_PIC18_G_SIZE "41"
+    typedef char uECC_pic18_g_check[(sizeof(uECC_pic18_g) == 41) ? 1 : -1];
 #else
     #define uECC_PIC18_G_SIZE "27"
     typedef char uECC_pic18_g_check[(sizeof(uECC_pic18_g) == 27) ? 1 : -1];
@@ -533,6 +538,10 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
 /* The generated reductions use the offsets of mm_r and mm_h (27 and 64; XC8 doesn't pad
    structures, and its offsetof isn't a constant expression, so this isn't checked here). */
     #include "asm_pic18_mmod.inc"
+#endif
+
+#if (uECC_SAFEGCD == 2)
+    #include "asm_pic18_safegcd.inc"
 #endif
 
 #endif /* (uECC_OPTIMIZATION_LEVEL >= 1) */
