@@ -117,6 +117,17 @@ If not defined, defaults to 0 at optimization levels 0-2 and 1 at levels 3-4. */
     #endif
 #endif
 
+/* uECC_CONSTANT_TIME - If enabled (defined as nonzero), all operations on secret data
+   (uECC_shared_secret, uECC_make_key, uECC_compute_public_key, and the secret inputs of
+   uECC_sign) execute in constant time at optimization levels >= 1 on supported embedded
+   architectures (ARM, AVR, MSP430, PIC18, PIC24/dsPIC, dsPIC33A, MIPS32).
+   Defaults to 0, where low-level primitives such as modular addition/subtraction and
+   modular inversion use the fastest/smallest variable-time implementations where
+   beneficial (high-level scalar multiplication remains constant-time). */
+#ifndef uECC_CONSTANT_TIME
+    #define uECC_CONSTANT_TIME 0
+#endif
+
 /* uECC_SAFEGCD - Selects the modular inversion (uECC_vli_modInv()) implementation:
    0 - binary extended Euclidean algorithm (variable-time).
    1 - constant-time safegcd with signed 30-bit limbs (needs a fast 32x32->64-bit

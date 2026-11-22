@@ -97,6 +97,31 @@ def modadd(n):
     return lines
 
 
+
+def modsub_vt(n):
+    lines = pass1(n, "sub")
+    lines += [("bcs 1f", "No borrow: skip adding mod."),
+              "/* result += mod (ldm leaves carry intact). */"]
+    lines += mod_pass(n, "add", free_after(n, []))
+    lines += ["1:", f"stmia r0, {rl(R(n))}"]
+    return lines
+
+def modadd_vt(n):
+    c = "r12"
+    lines = pass1(n, "add")
+    lines += [(f"sbc {c}, {c}, {c}", "c = carry - 1 (0 if the add carried)."),
+              "/* result -= mod. */"]
+    temps = free_after(n, [c])
+    lines += mod_pass(n, "sub", temps)
+    lines += [("bcs 1f", "No borrow (sum >= mod): done."),
+              (f"cmp {c}, #0", "Did the add carry (sum >= 2^(32*n) > mod)?"),
+              ("beq 1f", "Carried: result = sum - mod is already reduced."),
+              (f"sub r3, r3, #{4 * n}", "Rewind r3 to mod."),
+              "/* result += mod (ldm leaves carry intact). */"]
+    lines += mod_pass(n, "add", free_after(n, []))
+    lines += ["1:", f"stmia r0, {rl(R(n))}"]
+    return lines
+
 def asm_block(lines, indent="        "):
     res = [f'{indent}__asm__ volatile (', f'{indent}    ".syntax unified \\n\\t"']
     for l in lines:
@@ -162,7 +187,16 @@ COMMENT_SUB = ("/* Computes result = (left - right) % mod in constant time: resu
                "   right, then (mod & -borrow) is added back.\n"
                "   Assumes that left < mod and right < mod, and that result does not overlap\n"
                "   mod. */")
+emit("#if uECC_CONSTANT_TIME")
 func("modAdd", modadd, COMMENT_ADD)
 func("modSub", modsub, COMMENT_SUB)
+emit("#else /* !uECC_CONSTANT_TIME */")
+COMMENT_ADD_VT = ("/* Computes result = (left + right) % mod (variable-time, fused in registers):\n"
+                  "   skips adding mod back when left + right >= mod. */")
+COMMENT_SUB_VT = ("/* Computes result = (left - right) % mod (variable-time, fused in registers):\n"
+                  "   skips adding mod when left >= right. */")
+func("modAdd", modadd_vt, COMMENT_ADD_VT)
+func("modSub", modsub_vt, COMMENT_SUB_VT)
+emit("#endif /* uECC_CONSTANT_TIME */")
 emit("#endif /* _UECC_ASM_ARM_MODADDSUB_H_ */")
 open(sys.argv[1], "w").write("\n".join(out) + "\n")

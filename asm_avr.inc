@@ -354,6 +354,341 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 }
 #define asm_sub 1
 
+#if (uECC_OPTIMIZATION_LEVEL >= 4)
+
+/* Unrolled byte-chain size dispatch (preserves the carry flag across branches).
+   Matches uECC_vli_add / uECC_vli_sub, using a read-only extra = num_words - MIN_WORDS
+   register in the generic multi-size case so multi-pass functions can reuse it. */
+#if (uECC_MAX_WORDS == uECC_MIN_WORDS)
+#define AVR_MOD_CHAIN(first_op, cont_op, tag) \
+    first_op \
+    REPEAT(DEC(uECC_MAX_WORDS), cont_op)
+#elif (uECC_MIN_WORDS == 20) && (uECC_MAX_WORDS == 21)
+#define AVR_MOD_CHAIN(first_op, cont_op, tag) \
+    first_op \
+    REPEAT(19, cont_op) \
+    "sbrs %[num], 0 \n\t" \
+    "rjmp " tag "_done_%= \n\t" \
+    cont_op \
+    tag "_done_%=: \n\t"
+#elif (uECC_MIN_WORDS == 20) && (uECC_MAX_WORDS == 32)
+#define AVR_MOD_CHAIN(first_op, cont_op, tag) \
+    first_op \
+    REPEAT(19, cont_op) \
+    "sbrc %[num], 5 \n\t" \
+    "rjmp " tag "_at20_%= \n\t" \
+    "sbrs %[num], 3 \n\t" \
+    "rjmp " tag "_d2021_%= \n\t" \
+    "sbrc %[num], 2 \n\t" \
+    "rjmp " tag "_at24_%= \n\t" \
+    "rjmp " tag "_at28_%= \n\t" \
+    tag "_d2021_%=: \n\t" \
+    "sbrs %[num], 0 \n\t" \
+    "rjmp " tag "_done_%= \n\t" \
+    "rjmp " tag "_at31_%= \n\t" \
+    tag "_at20_%=: \n\t" \
+    REPEAT(4, cont_op) \
+    tag "_at24_%=: \n\t" \
+    REPEAT(4, cont_op) \
+    tag "_at28_%=: \n\t" \
+    REPEAT(3, cont_op) \
+    tag "_at31_%=: \n\t" \
+    cont_op \
+    tag "_done_%=: \n\t"
+#else
+#define AVR_MOD_NEEDS_EXTRA 1
+#if (uECC_MAX_WORDS - uECC_MIN_WORDS) >= 8
+#define AVR_MOD_TAIL8(cont_op, tag) \
+    "sbrs %[extra], 3 \n\t" \
+    "rjmp " tag "_s8_%= \n\t" \
+    REPEAT(8, cont_op) \
+    tag "_s8_%=: \n\t"
+#else
+#define AVR_MOD_TAIL8(cont_op, tag)
+#endif
+#if (uECC_MAX_WORDS - uECC_MIN_WORDS) >= 4
+#define AVR_MOD_TAIL4(cont_op, tag) \
+    "sbrs %[extra], 2 \n\t" \
+    "rjmp " tag "_s4_%= \n\t" \
+    REPEAT(4, cont_op) \
+    tag "_s4_%=: \n\t"
+#else
+#define AVR_MOD_TAIL4(cont_op, tag)
+#endif
+#if (uECC_MAX_WORDS - uECC_MIN_WORDS) >= 2
+#define AVR_MOD_TAIL2(cont_op, tag) \
+    "sbrs %[extra], 1 \n\t" \
+    "rjmp " tag "_s2_%= \n\t" \
+    REPEAT(2, cont_op) \
+    tag "_s2_%=: \n\t"
+#else
+#define AVR_MOD_TAIL2(cont_op, tag)
+#endif
+#if (uECC_MAX_WORDS - uECC_MIN_WORDS) >= 1
+#define AVR_MOD_TAIL1(cont_op, tag) \
+    "sbrs %[extra], 0 \n\t" \
+    "rjmp " tag "_s1_%= \n\t" \
+    cont_op \
+    tag "_s1_%=: \n\t"
+#else
+#define AVR_MOD_TAIL1(cont_op, tag)
+#endif
+#define AVR_MOD_CHAIN(first_op, cont_op, tag) \
+    first_op \
+    REPEAT(DEC(uECC_MIN_WORDS), cont_op) \
+    AVR_MOD_TAIL8(cont_op, tag) \
+    AVR_MOD_TAIL4(cont_op, tag) \
+    AVR_MOD_TAIL2(cont_op, tag) \
+    AVR_MOD_TAIL1(cont_op, tag)
+#endif
+
+#if uECC_CONSTANT_TIME
+/* Constant-time unrolled modAdd and modSub at level 4. AVR `and` preserves the
+   carry flag C, so masked add/adc and sub/sbc chains need zero carry save/restore
+   and zero stack space. */
+#define AVR_MOD_P1_ADD_FIRST \
+    "ld %[a], x+ \n\t" \
+    "ld %[b], y+ \n\t" \
+    "add %[a], %[b] \n\t" \
+    "st z+, %[a] \n\t"
+#define AVR_MOD_P1_ADC_BYTE \
+    "ld %[a], x+ \n\t" \
+    "ld %[b], y+ \n\t" \
+    "adc %[a], %[b] \n\t" \
+    "st z+, %[a] \n\t"
+#define AVR_MOD_P1_SUB_FIRST \
+    "ld %[a], x+ \n\t" \
+    "ld %[b], y+ \n\t" \
+    "sub %[a], %[b] \n\t" \
+    "st z+, %[a] \n\t"
+#define AVR_MOD_P1_SBC_BYTE \
+    "ld %[a], x+ \n\t" \
+    "ld %[b], y+ \n\t" \
+    "sbc %[a], %[b] \n\t" \
+    "st z+, %[a] \n\t"
+#define AVR_MOD_CP_FIRST \
+    "ld %[a], x+ \n\t" \
+    "ld %[b], y+ \n\t" \
+    "cp %[a], %[b] \n\t"
+#define AVR_MOD_CPC_BYTE \
+    "ld %[a], x+ \n\t" \
+    "ld %[b], y+ \n\t" \
+    "cpc %[a], %[b] \n\t"
+#define AVR_MOD_CT_ADD_FIRST \
+    "ld %[a], z \n\t" \
+    "ld %[b], y+ \n\t" \
+    "and %[b], %[mask] \n\t" \
+    "add %[a], %[b] \n\t" \
+    "st z+, %[a] \n\t"
+#define AVR_MOD_CT_ADC_BYTE \
+    "ld %[a], z \n\t" \
+    "ld %[b], y+ \n\t" \
+    "and %[b], %[mask] \n\t" \
+    "adc %[a], %[b] \n\t" \
+    "st z+, %[a] \n\t"
+#define AVR_MOD_CT_SUB_FIRST \
+    "ld %[a], z \n\t" \
+    "ld %[b], y+ \n\t" \
+    "and %[b], %[mask] \n\t" \
+    "sub %[a], %[b] \n\t" \
+    "st z+, %[a] \n\t"
+#define AVR_MOD_CT_SBC_BYTE \
+    "ld %[a], z \n\t" \
+    "ld %[b], y+ \n\t" \
+    "and %[b], %[mask] \n\t" \
+    "sbc %[a], %[b] \n\t" \
+    "st z+, %[a] \n\t"
+
+__attribute__((noinline))
+uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  const uECC_word_t *right,
+                                  const uECC_word_t *mod,
+                                  wordcount_t num_words) {
+    uint8_t a, b, mask, cmask;
+#ifdef AVR_MOD_NEEDS_EXTRA
+    uint8_t extra = (uint8_t)((uint8_t)num_words - uECC_MIN_WORDS);
+#endif
+    __asm__ volatile (
+        AVR_MOD_CHAIN(AVR_MOD_P1_ADD_FIRST, AVR_MOD_P1_ADC_BYTE, "p1")
+        "mov %[cmask], __zero_reg__ \n\t"
+        "sbc %[cmask], __zero_reg__ \n\t" /* 0xFF if carry, 0x00 if no carry */
+        "sub r30, %[num] \n\t"
+        "sbc r31, __zero_reg__ \n\t"      /* Z = &result[0] */
+        "movw r26, r30 \n\t"              /* X = &result[0] */
+        "movw r28, %[mod] \n\t"           /* Y = &mod[0] */
+        AVR_MOD_CHAIN(AVR_MOD_CP_FIRST, AVR_MOD_CPC_BYTE, "p2")
+        "mov %[mask], __zero_reg__ \n\t"
+        "sbc %[mask], __zero_reg__ \n\t"  /* 0xFF if result < mod, 0x00 if result >= mod */
+        "com %[mask] \n\t"                /* 0xFF if result >= mod, 0x00 if result < mod */
+        "or %[mask], %[cmask] \n\t"       /* 0xFF if subtract mod, 0x00 otherwise */
+        "movw r28, %[mod] \n\t"           /* Y = &mod[0]; Z is still &result[0] */
+        AVR_MOD_CHAIN(AVR_MOD_CT_SUB_FIRST, AVR_MOD_CT_SBC_BYTE, "p3")
+        : "+z" (result), "+x" (left), "+y" (right),
+          [a] "=&r" (a), [b] "=&r" (b), [mask] "=&r" (mask), [cmask] "=&r" (cmask)
+        : [mod] "r" (mod), [num] "r" ((uint8_t)num_words)
+#ifdef AVR_MOD_NEEDS_EXTRA
+          , [extra] "r" (extra)
+#endif
+        : "cc", "memory"
+    );
+}
+#define asm_modAdd 1
+
+__attribute__((noinline))
+uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  const uECC_word_t *right,
+                                  const uECC_word_t *mod,
+                                  wordcount_t num_words) {
+    uint8_t a, b, mask;
+#ifdef AVR_MOD_NEEDS_EXTRA
+    uint8_t extra = (uint8_t)((uint8_t)num_words - uECC_MIN_WORDS);
+#endif
+    __asm__ volatile (
+        AVR_MOD_CHAIN(AVR_MOD_P1_SUB_FIRST, AVR_MOD_P1_SBC_BYTE, "p1")
+        "mov %[mask], __zero_reg__ \n\t"
+        "sbc %[mask], __zero_reg__ \n\t"  /* 0xFF if borrow, 0x00 otherwise */
+        "sub r30, %[num] \n\t"
+        "sbc r31, __zero_reg__ \n\t"      /* Z = &result[0] */
+        "movw r28, %[mod] \n\t"           /* Y = &mod[0] */
+        AVR_MOD_CHAIN(AVR_MOD_CT_ADD_FIRST, AVR_MOD_CT_ADC_BYTE, "p2")
+        : "+z" (result), "+x" (left), "+y" (right),
+          [a] "=&r" (a), [b] "=&r" (b), [mask] "=&r" (mask)
+        : [mod] "r" (mod), [num] "r" ((uint8_t)num_words)
+#ifdef AVR_MOD_NEEDS_EXTRA
+          , [extra] "r" (extra)
+#endif
+        : "cc", "memory"
+    );
+}
+#define asm_modSub 1
+
+#else /* !uECC_CONSTANT_TIME */
+/* Fast early-branching unrolled modAdd and modSub at level 4: Pass 2 is skipped
+   entirely when no reduction is needed, and modAdd compares MSB-down exiting on
+   the first non-equal byte. */
+#define AVR_MOD_P1_ADD_FIRST \
+    "ld %[a], x+ \n\t" \
+    "ld %[b], y+ \n\t" \
+    "add %[a], %[b] \n\t" \
+    "st z+, %[a] \n\t"
+#define AVR_MOD_P1_ADC_BYTE \
+    "ld %[a], x+ \n\t" \
+    "ld %[b], y+ \n\t" \
+    "adc %[a], %[b] \n\t" \
+    "st z+, %[a] \n\t"
+#define AVR_MOD_P1_SUB_FIRST \
+    "ld %[a], x+ \n\t" \
+    "ld %[b], y+ \n\t" \
+    "sub %[a], %[b] \n\t" \
+    "st z+, %[a] \n\t"
+#define AVR_MOD_P1_SBC_BYTE \
+    "ld %[a], x+ \n\t" \
+    "ld %[b], y+ \n\t" \
+    "sbc %[a], %[b] \n\t" \
+    "st z+, %[a] \n\t"
+#define AVR_MOD_VT_ADD_FIRST \
+    "ld %[a], z \n\t" \
+    "ld %[b], y+ \n\t" \
+    "add %[a], %[b] \n\t" \
+    "st z+, %[a] \n\t"
+#define AVR_MOD_VT_ADC_BYTE \
+    "ld %[a], z \n\t" \
+    "ld %[b], y+ \n\t" \
+    "adc %[a], %[b] \n\t" \
+    "st z+, %[a] \n\t"
+#define AVR_MOD_VT_SUB_FIRST \
+    "ld %[a], z \n\t" \
+    "ld %[b], y+ \n\t" \
+    "sub %[a], %[b] \n\t" \
+    "st z+, %[a] \n\t"
+#define AVR_MOD_VT_SBC_BYTE \
+    "ld %[a], z \n\t" \
+    "ld %[b], y+ \n\t" \
+    "sbc %[a], %[b] \n\t" \
+    "st z+, %[a] \n\t"
+
+__attribute__((noinline))
+uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  const uECC_word_t *right,
+                                  const uECC_word_t *mod,
+                                  wordcount_t num_words) {
+    uint8_t a, b, cnt;
+#ifdef AVR_MOD_NEEDS_EXTRA
+    uint8_t extra = (uint8_t)((uint8_t)num_words - uECC_MIN_WORDS);
+#endif
+    __asm__ volatile (
+        AVR_MOD_CHAIN(AVR_MOD_P1_ADD_FIRST, AVR_MOD_P1_ADC_BYTE, "p1")
+        "brcs vt_sub_%= \n\t"             /* carry -> subtract mod */
+        "movw r26, r30 \n\t"              /* X = &result[num_words] */
+        "movw r28, %[mod] \n\t"
+        "add r28, %[num] \n\t"
+        "adc r29, __zero_reg__ \n\t"      /* Y = &mod[num_words] */
+        "mov %[cnt], %[num] \n\t"
+        "vt_cmp_%=: \n\t"
+        "ld %[a], -x \n\t"
+        "ld %[b], -y \n\t"
+        "cp %[a], %[b] \n\t"              /* result[i] - mod[i] */
+        "brlo vt_exit_%= \n\t"            /* result < mod -> done */
+        "brne vt_sub_%= \n\t"             /* result > mod -> subtract mod */
+        "dec %[cnt] \n\t"
+        "brne vt_cmp_%= \n\t"
+        "rjmp vt_sub_%= \n\t"             /* result == mod -> subtract mod */
+        "vt_exit_%=: \n\t"
+        "rjmp vt_done_%= \n\t"
+        "vt_sub_%=: \n\t"
+        "sub r30, %[num] \n\t"
+        "sbc r31, __zero_reg__ \n\t"      /* Z = &result[0] */
+        "movw r28, %[mod] \n\t"           /* Y = &mod[0] */
+        AVR_MOD_CHAIN(AVR_MOD_VT_SUB_FIRST, AVR_MOD_VT_SBC_BYTE, "p2")
+        "vt_done_%=: \n\t"
+        : "+z" (result), "+x" (left), "+y" (right),
+          [a] "=&r" (a), [b] "=&r" (b), [cnt] "=&r" (cnt)
+        : [mod] "r" (mod), [num] "r" ((uint8_t)num_words)
+#ifdef AVR_MOD_NEEDS_EXTRA
+          , [extra] "r" (extra)
+#endif
+        : "cc", "memory"
+    );
+}
+#define asm_modAdd 1
+
+__attribute__((noinline))
+uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  const uECC_word_t *right,
+                                  const uECC_word_t *mod,
+                                  wordcount_t num_words) {
+    uint8_t a, b;
+#ifdef AVR_MOD_NEEDS_EXTRA
+    uint8_t extra = (uint8_t)((uint8_t)num_words - uECC_MIN_WORDS);
+#endif
+    __asm__ volatile (
+        AVR_MOD_CHAIN(AVR_MOD_P1_SUB_FIRST, AVR_MOD_P1_SBC_BYTE, "p1")
+        "brcs vt_add_%= \n\t"
+        "rjmp vt_done_%= \n\t"
+        "vt_add_%=: \n\t"
+        "sub r30, %[num] \n\t"
+        "sbc r31, __zero_reg__ \n\t"      /* Z = &result[0] */
+        "movw r28, %[mod] \n\t"           /* Y = &mod[0] */
+        AVR_MOD_CHAIN(AVR_MOD_VT_ADD_FIRST, AVR_MOD_VT_ADC_BYTE, "p2")
+        "vt_done_%=: \n\t"
+        : "+z" (result), "+x" (left), "+y" (right),
+          [a] "=&r" (a), [b] "=&r" (b)
+        : [mod] "r" (mod), [num] "r" ((uint8_t)num_words)
+#ifdef AVR_MOD_NEEDS_EXTRA
+          , [extra] "r" (extra)
+#endif
+        : "cc", "memory"
+    );
+}
+#define asm_modSub 1
+
+#endif /* uECC_CONSTANT_TIME */
+#endif /* (uECC_OPTIMIZATION_LEVEL >= 4) */
+
 #if (uECC_OPTIMIZATION_LEVEL >= 3)
 
 /* Constant-time multiply and square (asm_avr_mult_square.inc):

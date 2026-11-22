@@ -25,6 +25,7 @@
    on the operands whatever the compiler would have scheduled (XC32 emits MUL, or MULT/MADD
    followed directly by MFLO, with a secret 32-bit rt operand). The safegcd option 1 (30-bit
    limbs, the default) uses the assembly matrix updates of asm_mips_safegcd.inc. */
+#if uECC_CONSTANT_TIME
 static __inline__ __attribute__((always_inline))
 uint64_t uECC_mips_mul_word(uint32_t a, uint32_t b) {
     uint32_t lo, hi;
@@ -77,6 +78,7 @@ int32_t uECC_mips_mac(int32_t acc, int32_t a, int32_t b) {
 #define uECC_MUL_WORD_LO(a, b) uECC_mips_mul_lo((a), (b))
 #define S14_MAC(acc, a, b) ((acc) = uECC_mips_mac((acc), (int32_t)(a), (int32_t)(b)))
 #define S14_MUL_LO(a, b) uECC_mips_mul_lo((uint32_t)(b), (uint32_t)(a)) /* public a as rt */
+#endif /* uECC_CONSTANT_TIME */
 
 /* The safegcd inversion with 30-bit limbs uses assembly matrix updates. */
 #if (uECC_SAFEGCD == 1)
@@ -408,6 +410,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 /* Computes result = (left + right) % mod, constant time (left, right < mod; result may alias
    left and/or right but not mod): result = left + right (carry c), then the borrow b of
    result - mod (read-only pass), then result -= mod & m with m = -(c | !b). */
+#if uECC_CONSTANT_TIME
 __attribute__((noinline))
 uECC_MIPS_MODADD_LOOP(uECC_word_t *result,
                                   const uECC_word_t *left,
@@ -518,6 +521,62 @@ uECC_MIPS_MODSUB_LOOP(uECC_word_t *result,
     );
 }
 #define asm_modSub 1
+#else /* !uECC_CONSTANT_TIME */
+__attribute__((noinline))
+uECC_MIPS_MODADD_LOOP(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  const uECC_word_t *right,
+                                  const uECC_word_t *mod,
+                                  wordcount_t num_words) {
+    uECC_word_t c;
+    wordcount_t i;
+    if (num_words <= 0) {
+        return;
+    }
+#if (uECC_OPTIMIZATION_LEVEL >= 4)
+    c = vli_add_loop(result, left, right, num_words);
+#else
+    c = uECC_vli_add(result, left, right, num_words);
+#endif
+    if (!c) {
+        for (i = num_words - 1; i >= 0; --i) {
+            if (result[i] < mod[i]) {
+                return;
+            }
+            if (result[i] > mod[i]) {
+                break;
+            }
+        }
+    }
+#if (uECC_OPTIMIZATION_LEVEL >= 4)
+    vli_sub_loop(result, result, mod, num_words);
+#else
+    uECC_vli_sub(result, result, mod, num_words);
+#endif
+}
+#define asm_modAdd 1
+
+__attribute__((noinline))
+uECC_MIPS_MODSUB_LOOP(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  const uECC_word_t *right,
+                                  const uECC_word_t *mod,
+                                  wordcount_t num_words) {
+    if (num_words <= 0) {
+        return;
+    }
+#if (uECC_OPTIMIZATION_LEVEL >= 4)
+    if (vli_sub_loop(result, left, right, num_words)) {
+        vli_add_loop(result, result, mod, num_words);
+    }
+#else
+    if (uECC_vli_sub(result, left, right, num_words)) {
+        uECC_vli_add(result, result, mod, num_words);
+    }
+#endif
+}
+#define asm_modSub 1
+#endif /* uECC_CONSTANT_TIME */
 
 #if (uECC_OPTIMIZATION_LEVEL >= 4)
 #include "asm_mips_modaddsub.inc"

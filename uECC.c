@@ -82,8 +82,8 @@
    reductions, the generic mod-n multiplication (uECC_vli_modMult) and the binary
    extended Euclidean inversion. Levels >= 2 use the constant-time assembly
    reductions, Montgomery multiplication mod n and (on Thumb-2 / ARM) safegcd. */
-#if (uECC_OPTIMIZATION_LEVEL == 1) && (uECC_PLATFORM == uECC_arm || \
-    uECC_PLATFORM == uECC_arm_thumb || uECC_PLATFORM == uECC_arm_thumb2)
+#if (uECC_OPTIMIZATION_LEVEL == 1) && !uECC_CONSTANT_TIME && \
+    (uECC_PLATFORM == uECC_arm || uECC_PLATFORM == uECC_arm_thumb || uECC_PLATFORM == uECC_arm_thumb2)
     #define uECC_ARM_COMPACT_L1 1
 #else
     #define uECC_ARM_COMPACT_L1 0
@@ -91,13 +91,22 @@
 
 /* Default modular inversion implementation (see uECC_SAFEGCD in uECC.h). */
 #ifndef uECC_SAFEGCD
-    #if (uECC_OPTIMIZATION_LEVEL == 0) || uECC_ARM_COMPACT_L1 || (uECC_WORD_SIZE == 1) || \
-        (uECC_PLATFORM == uECC_arm_thumb)
+    #if (uECC_OPTIMIZATION_LEVEL == 0)
         #define uECC_SAFEGCD 0
-    #elif (uECC_WORD_SIZE == 2)
-        #define uECC_SAFEGCD 2
+    #elif uECC_CONSTANT_TIME
+        #if (uECC_WORD_SIZE == 1) || (uECC_WORD_SIZE == 2) || (uECC_PLATFORM == uECC_arm_thumb)
+            #define uECC_SAFEGCD 2
+        #else
+            #define uECC_SAFEGCD 1
+        #endif
     #else
-        #define uECC_SAFEGCD 1
+        #if uECC_ARM_COMPACT_L1 || (uECC_WORD_SIZE == 1) || (uECC_PLATFORM == uECC_arm_thumb)
+            #define uECC_SAFEGCD 0
+        #elif (uECC_WORD_SIZE == 2)
+            #define uECC_SAFEGCD 2
+        #else
+            #define uECC_SAFEGCD 1
+        #endif
     #endif
 #endif
 
@@ -672,11 +681,25 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
+#if uECC_CONSTANT_TIME && (uECC_OPTIMIZATION_LEVEL > 0)
+    uECC_word_t tmp[uECC_MAX_WORDS];
+    uECC_word_t carry = uECC_vli_add(result, left, right, num_words);
+    uECC_word_t borrow = uECC_vli_sub(tmp, result, mod, num_words);
+    uECC_word_t mask = (uECC_word_t)0 - (uECC_word_t)(carry | (borrow ^ 1));
+    wordcount_t i;
+#if defined(__GNUC__)
+    __asm__ volatile ("" : "+r" (mask));
+#endif
+    for (i = 0; i < num_words; ++i) {
+        result[i] ^= (result[i] ^ tmp[i]) & mask;
+    }
+#else
     uECC_word_t carry = uECC_vli_add(result, left, right, num_words);
     if (carry || uECC_vli_cmp_unsafe(mod, result, num_words) != 1) {
         /* result > mod (result = mod + remainder), so subtract mod to get remainder. */
         uECC_vli_sub(result, result, mod, num_words);
     }
+#endif
 }
 #endif /* !asm_modAdd */
 
@@ -688,12 +711,26 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
+#if uECC_CONSTANT_TIME && (uECC_OPTIMIZATION_LEVEL > 0)
+    uECC_word_t tmp[uECC_MAX_WORDS];
+    uECC_word_t borrow = uECC_vli_sub(result, left, right, num_words);
+    uECC_word_t mask = (uECC_word_t)0 - borrow;
+    wordcount_t i;
+    uECC_vli_add(tmp, result, mod, num_words);
+#if defined(__GNUC__)
+    __asm__ volatile ("" : "+r" (mask));
+#endif
+    for (i = 0; i < num_words; ++i) {
+        result[i] ^= (result[i] ^ tmp[i]) & mask;
+    }
+#else
     uECC_word_t l_borrow = uECC_vli_sub(result, left, right, num_words);
     if (l_borrow) {
         /* In this case, result == -diff == (max int) - diff. Since -x % d == d - x,
            we can get the correct result from result + mod (with overflow). */
         uECC_vli_add(result, result, mod, num_words);
     }
+#endif
 }
 #endif /* !asm_modSub */
 
@@ -2906,8 +2943,16 @@ static int uECC_sign_with_k_internal(const uint8_t *private_key,
     uECC_vli_modAdd(s, tmp, s, curve->n, num_n_words); /* s = e + r*d */
     uECC_vli_modMult(s, s, k, curve->n, num_n_words);  /* s = (e + r*d) / k */
 #endif
-    if (uECC_vli_numBits(s, num_n_words) > (bitcount_t)curve->num_bytes * 8) {
-        return 0;
+    if (curve->num_n_bits > (bitcount_t)curve->num_bytes * 8) {
+        bitcount_t max_bits = (bitcount_t)curve->num_bytes * 8;
+        wordcount_t w = (wordcount_t)(max_bits >> uECC_WORD_BITS_SHIFT);
+        uECC_word_t overflow = s[w] >> (max_bits & uECC_WORD_BITS_MASK);
+        while (++w < num_n_words) {
+            overflow |= s[w];
+        }
+        if (overflow) {
+            return 0;
+        }
     }
     vli_toBytes(signature + curve->num_bytes, curve->num_bytes, s);
     return 1;

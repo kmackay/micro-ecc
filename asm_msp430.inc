@@ -893,6 +893,7 @@ uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
 #define asm_rshift1 1
 
 #if (uECC_OPTIMIZATION_LEVEL >= 4)
+#if uECC_CONSTANT_TIME
 /* Constant-time unrolled modAdd and modSub at level 4 using bic (which preserves the carry
    flag C, so masked addc/subc needs zero carry save/restore). Uses the same computed-entry
    .rept chains as uECC_vli_add / uECC_vli_sub, in both small and large memory models. */
@@ -1112,6 +1113,221 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
 #endif
 }
 #define asm_modSub 1
+#else /* !uECC_CONSTANT_TIME */
+/* Fast early-branching unrolled modAdd and modSub at level 4: Pass 2 is 4 bytes / 5 cycles
+   per word (direct @r15+ -> X(r12)) and skipped entirely when no reduction is needed. */
+#if !uECC_MSP430_LARGE
+#define uECC_MSP430_MOD_VT_CHAIN(op) \
+    ".set .Luecc_off, 0 \n\t" \
+    ".rept " uECC_MSP430_STR(uECC_MAX_WORDS) " \n\t" \
+    op " @r15+, .Luecc_off(r12) \n\t" \
+    ".set .Luecc_off, .Luecc_off + 2 \n\t" \
+    ".endr \n\t"
+#else
+#define uECC_MSP430_MOD_VT_CHAIN(op) \
+    ".set .Luecc_off, -2 * " uECC_MSP430_STR(uECC_MAX_WORDS) " \n\t" \
+    ".rept " uECC_MSP430_STR(uECC_MAX_WORDS) " \n\t" \
+    op " @r15+, .Luecc_off(r12) \n\t" \
+    ".set .Luecc_off, .Luecc_off + 2 \n\t" \
+    ".endr \n\t"
+#endif
+
+__attribute__((noinline))
+uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  const uECC_word_t *right,
+                                  const uECC_word_t *mod,
+                                  wordcount_t num_words) {
+#if uECC_MSP430_ONE_SIZE
+    register uECC_word_t *r12 __asm__("r12") = result;
+    register const uECC_word_t *r13 __asm__("r13") = left;
+    register const uECC_word_t *r14 __asm__("r14") = right;
+    register const uECC_word_t *r15 __asm__("r15") = mod;
+    (void)num_words;
+    __asm__ volatile (
+#if uECC_MSP430_LARGE
+        "adda #2 * " uECC_MSP430_STR(uECC_MAX_WORDS) ", r12 \n\t"
+#endif
+        "clrc \n\t"
+        uECC_MSP430_ADDSUB_CHAIN("addc")
+        "jc 3f \n\t"                      /* carry -> subtract mod */
+        uECC_MSP430_MOVA " r12, r13 \n\t"
+#if !uECC_MSP430_LARGE
+        "add #2 * " uECC_MSP430_STR(uECC_MAX_WORDS) ", r13 \n\t"
+#endif
+        uECC_MSP430_MOVA " r15, r14 \n\t"
+        uECC_MSP430_ADDA " #2 * " uECC_MSP430_STR(uECC_MAX_WORDS) ", r14 \n\t"
+        "mov #" uECC_MSP430_STR(uECC_MAX_WORDS) ", r11 \n\t"
+        "2: \n\t"
+#if !uECC_MSP430_LARGE
+        "decd r13 \n\t"
+        "decd r14 \n\t"
+#else
+        "suba #2, r13 \n\t"
+        "suba #2, r14 \n\t"
+#endif
+        "cmp @r14, 0(r13) \n\t"           /* result[i] - mod[i] */
+        "jlo 4f \n\t"                     /* result < mod -> done */
+        "jne 3f \n\t"                     /* result > mod -> subtract mod */
+        "dec r11 \n\t"
+        "jnz 2b \n\t"
+        "3: \n\t"
+        "setc \n\t"
+        uECC_MSP430_MOD_VT_CHAIN("subc")
+        "4: \n\t"
+        : "+r" (r12), "+r" (r13), "+r" (r14), "+r" (r15)
+        :
+        : "r11", "cc", "memory"
+    );
+#else
+    register uECC_word_t *r12 __asm__("r12") = result;
+    register const uECC_word_t *r13 __asm__("r13") = left;
+    register const uECC_word_t *r14 __asm__("r14") = right;
+    register const uECC_word_t *r15 __asm__("r15") = mod;
+    uint16_t skip = (uint16_t)(uECC_MAX_WORDS - (uint8_t)num_words);
+    __asm__ volatile (
+        "mov %[sk], r10 \n\t"             /* r10 = skip */
+#if !uECC_MSP430_LARGE
+        "mov r10, r11 \n\t"
+        "rla r11 \n\t"
+        "sub r11, r12 \n\t"               /* r12 = result - 2 * skip */
+        "rla r11 \n\t"
+        "rla r11 \n\t"                    /* 8 * skip */
+        "add #1f, r11 \n\t"
+        "clrc \n\t"
+        "br r11 \n\t"
+#else
+        "mov #" uECC_MSP430_STR(uECC_MAX_WORDS) ", r11 \n\t"
+        "sub r10, r11 \n\t"               /* r11 = num_words */
+        "rla r11 \n\t"
+        "adda r11, r12 \n\t"              /* r12 = &result[num_words] */
+        "mov r10, r11 \n\t"
+        "rla r11 \n\t"
+        "rla r11 \n\t"
+        "rla r11 \n\t"                    /* 8 * skip */
+        "adda #1f, r11 \n\t"
+        "clrc \n\t"
+        "bra r11 \n\t"
+#endif
+        "1: \n\t"
+        uECC_MSP430_ADDSUB_CHAIN("addc")
+        "jc 3f \n\t"                      /* carry -> subtract mod */
+        uECC_MSP430_MOVA " r12, r13 \n\t"
+#if !uECC_MSP430_LARGE
+        "add #2 * " uECC_MSP430_STR(uECC_MAX_WORDS) ", r13 \n\t"
+#endif
+        "mov #" uECC_MSP430_STR(uECC_MAX_WORDS) ", r11 \n\t"
+        "sub r10, r11 \n\t"               /* r11 = num_words */
+        "mov r11, r14 \n\t"
+        "rla r14 \n\t"                    /* r14 = 2 * num_words (zero-extended in 20-bit) */
+        uECC_MSP430_ADDA " r15, r14 \n\t" /* r14 = &mod[num_words] */
+        "2: \n\t"
+#if !uECC_MSP430_LARGE
+        "decd r13 \n\t"
+        "decd r14 \n\t"
+#else
+        "suba #2, r13 \n\t"
+        "suba #2, r14 \n\t"
+#endif
+        "cmp @r14, 0(r13) \n\t"           /* result[i] - mod[i] */
+        "jlo 5f \n\t"                     /* result < mod -> done */
+        "jne 3f \n\t"                     /* result > mod -> subtract mod */
+        "dec r11 \n\t"
+        "jnz 2b \n\t"
+        "3: \n\t"
+        "mov r10, r11 \n\t"
+        "rla r11 \n\t"
+        "rla r11 \n\t"                    /* 4 * skip */
+        uECC_MSP430_ADDA " #4f, r11 \n\t"
+        "setc \n\t"
+        uECC_MSP430_BR " r11 \n\t"
+        "4: \n\t"
+        uECC_MSP430_MOD_VT_CHAIN("subc")
+        "5: \n\t"
+        : "+r" (r12), "+r" (r13), "+r" (r14), "+r" (r15)
+        : [sk] "r" (skip)
+        : "r10", "r11", "cc", "memory"
+    );
+#endif
+}
+#define asm_modAdd 1
+
+__attribute__((noinline))
+uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  const uECC_word_t *right,
+                                  const uECC_word_t *mod,
+                                  wordcount_t num_words) {
+#if uECC_MSP430_ONE_SIZE
+    register uECC_word_t *r12 __asm__("r12") = result;
+    register const uECC_word_t *r13 __asm__("r13") = left;
+    register const uECC_word_t *r14 __asm__("r14") = right;
+    register const uECC_word_t *r15 __asm__("r15") = mod;
+    (void)num_words;
+    __asm__ volatile (
+#if uECC_MSP430_LARGE
+        "adda #2 * " uECC_MSP430_STR(uECC_MAX_WORDS) ", r12 \n\t"
+#endif
+        "setc \n\t"
+        uECC_MSP430_ADDSUB_CHAIN("subc")
+        "jc 2f \n\t"                      /* C=1 -> no borrow, done */
+        "clrc \n\t"
+        uECC_MSP430_MOD_VT_CHAIN("addc")
+        "2: \n\t"
+        : "+r" (r12), "+r" (r13), "+r" (r14), "+r" (r15)
+        :
+        : "r11", "cc", "memory"
+    );
+#else
+    register uECC_word_t *r12 __asm__("r12") = result;
+    register const uECC_word_t *r13 __asm__("r13") = left;
+    register const uECC_word_t *r14 __asm__("r14") = right;
+    register const uECC_word_t *r15 __asm__("r15") = mod;
+    uint16_t skip = (uint16_t)(uECC_MAX_WORDS - (uint8_t)num_words);
+    __asm__ volatile (
+        "mov %[sk], r10 \n\t"             /* r10 = skip */
+#if !uECC_MSP430_LARGE
+        "mov r10, r11 \n\t"
+        "rla r11 \n\t"
+        "sub r11, r12 \n\t"
+        "rla r11 \n\t"
+        "rla r11 \n\t"
+        "add #1f, r11 \n\t"
+        "setc \n\t"
+        "br r11 \n\t"
+#else
+        "mov #" uECC_MSP430_STR(uECC_MAX_WORDS) ", r11 \n\t"
+        "sub r10, r11 \n\t"
+        "rla r11 \n\t"
+        "adda r11, r12 \n\t"
+        "mov r10, r11 \n\t"
+        "rla r11 \n\t"
+        "rla r11 \n\t"
+        "rla r11 \n\t"
+        "adda #1f, r11 \n\t"
+        "setc \n\t"
+        "bra r11 \n\t"
+#endif
+        "1: \n\t"
+        uECC_MSP430_ADDSUB_CHAIN("subc")
+        "jc 3f \n\t"                      /* C=1 -> no borrow, done */
+        "mov r10, r11 \n\t"
+        "rla r11 \n\t"
+        "rla r11 \n\t"                    /* 4 * skip */
+        uECC_MSP430_ADDA " #2f, r11 \n\t"
+        "clrc \n\t"
+        uECC_MSP430_BR " r11 \n\t"
+        "2: \n\t"
+        uECC_MSP430_MOD_VT_CHAIN("addc")
+        "3: \n\t"
+        : "+r" (r12), "+r" (r13), "+r" (r14), "+r" (r15)
+        : [sk] "r" (skip)
+        : "r10", "r11", "cc", "memory"
+    );
+#endif
+}
+#define asm_modSub 1
+#endif /* uECC_CONSTANT_TIME */
 #endif /* (uECC_OPTIMIZATION_LEVEL >= 4) */
 
 #endif /* (uECC_OPTIMIZATION_LEVEL >= 2) */

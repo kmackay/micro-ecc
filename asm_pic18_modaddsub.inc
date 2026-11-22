@@ -984,6 +984,7 @@
     uECC_PIC18_UNROLLED_RSHIFT1_32 \
     "uecc_pic18_rshift1_loop_entry: \n"
 
+#if uECC_CONSTANT_TIME
 #if uECC_SUPPORTS_secp160r1
 #define uECC_PIC18_UNROLLED_MODADD_20 \
     "uecc_pic18_modadd_20: \n" \
@@ -2640,4 +2641,1310 @@
     uECC_PIC18_UNROLLED_MODSUB_32 \
     "uecc_pic18_modsub_loop_entry: \n"
 
+#else /* !uECC_CONSTANT_TIME */
+#if uECC_SUPPORTS_secp160r1
+#define uECC_PIC18_UNROLLED_MODADD_20 \
+    "uecc_pic18_modadd_20: \n" \
+    "bcf status,0,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "btfsc status,0,c \n" \
+    "goto uecc_pic18_modadd_sub_20 \n" \
+    "movlw 19 \n" \
+    "addwf " uECC_PIC18_RES ",w,b \n" \
+    "movwf fsr2l,c \n" \
+    "movlw 0 \n" \
+    "addwfc " uECC_PIC18_RES1 ",w,b \n" \
+    "movwf fsr2h,c \n" \
+    "movlw 19 \n" \
+    "addwf " uECC_PIC18_MOD ",w,b \n" \
+    "movwf fsr0l,c \n" \
+    "movlw 0 \n" \
+    "addwfc " uECC_PIC18_MOD1 ",w,b \n" \
+    "movwf fsr0h,c \n" \
+    "movlw 20 \n" \
+    "movwf " uECC_PIC18_CNT ",b \n" \
+    "uecc_pic18_modadd_cmp_20: \n" \
+    "movf postdec0,w,c \n" \
+    "subwf postdec2,w,c \n" \
+    "btfss status,0,c \n" \
+    "goto uecc_pic18_modadd_exit \n" \
+    "btfss status,2,c \n" \
+    "goto uecc_pic18_modadd_sub_20 \n" \
+    "decfsz " uECC_PIC18_CNT ",f,b \n" \
+    "bra uecc_pic18_modadd_cmp_20 \n" \
+    "uecc_pic18_modadd_sub_20: \n" \
+    uECC_PIC18_MOD_FSRS \
+    "bsf status,0,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "goto uecc_pic18_modadd_exit \n"
+#define uECC_PIC18_DISP_MODADD_20 \
+    "movf " uECC_PIC18_NUM ",w,b \n" \
+    "xorlw 20 \n" \
+    "btfsc status,2,c \n" \
+    "goto uecc_pic18_modadd_20 \n"
+#else
+#define uECC_PIC18_UNROLLED_MODADD_20
+#define uECC_PIC18_DISP_MODADD_20
+#endif
+#if uECC_SUPPORTS_secp192r1
+#define uECC_PIC18_UNROLLED_MODADD_24 \
+    "uecc_pic18_modadd_24: \n" \
+    "bcf status,0,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "btfsc status,0,c \n" \
+    "goto uecc_pic18_modadd_sub_24 \n" \
+    "movlw 23 \n" \
+    "addwf " uECC_PIC18_RES ",w,b \n" \
+    "movwf fsr2l,c \n" \
+    "movlw 0 \n" \
+    "addwfc " uECC_PIC18_RES1 ",w,b \n" \
+    "movwf fsr2h,c \n" \
+    "movlw 23 \n" \
+    "addwf " uECC_PIC18_MOD ",w,b \n" \
+    "movwf fsr0l,c \n" \
+    "movlw 0 \n" \
+    "addwfc " uECC_PIC18_MOD1 ",w,b \n" \
+    "movwf fsr0h,c \n" \
+    "movlw 24 \n" \
+    "movwf " uECC_PIC18_CNT ",b \n" \
+    "uecc_pic18_modadd_cmp_24: \n" \
+    "movf postdec0,w,c \n" \
+    "subwf postdec2,w,c \n" \
+    "btfss status,0,c \n" \
+    "goto uecc_pic18_modadd_exit \n" \
+    "btfss status,2,c \n" \
+    "goto uecc_pic18_modadd_sub_24 \n" \
+    "decfsz " uECC_PIC18_CNT ",f,b \n" \
+    "bra uecc_pic18_modadd_cmp_24 \n" \
+    "uecc_pic18_modadd_sub_24: \n" \
+    uECC_PIC18_MOD_FSRS \
+    "bsf status,0,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "goto uecc_pic18_modadd_exit \n"
+#define uECC_PIC18_DISP_MODADD_24 \
+    "movf " uECC_PIC18_NUM ",w,b \n" \
+    "xorlw 24 \n" \
+    "btfsc status,2,c \n" \
+    "goto uecc_pic18_modadd_24 \n"
+#else
+#define uECC_PIC18_UNROLLED_MODADD_24
+#define uECC_PIC18_DISP_MODADD_24
+#endif
+#if uECC_SUPPORTS_secp224r1
+#define uECC_PIC18_UNROLLED_MODADD_28 \
+    "uecc_pic18_modadd_28: \n" \
+    "bcf status,0,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "btfsc status,0,c \n" \
+    "goto uecc_pic18_modadd_sub_28 \n" \
+    "movlw 27 \n" \
+    "addwf " uECC_PIC18_RES ",w,b \n" \
+    "movwf fsr2l,c \n" \
+    "movlw 0 \n" \
+    "addwfc " uECC_PIC18_RES1 ",w,b \n" \
+    "movwf fsr2h,c \n" \
+    "movlw 27 \n" \
+    "addwf " uECC_PIC18_MOD ",w,b \n" \
+    "movwf fsr0l,c \n" \
+    "movlw 0 \n" \
+    "addwfc " uECC_PIC18_MOD1 ",w,b \n" \
+    "movwf fsr0h,c \n" \
+    "movlw 28 \n" \
+    "movwf " uECC_PIC18_CNT ",b \n" \
+    "uecc_pic18_modadd_cmp_28: \n" \
+    "movf postdec0,w,c \n" \
+    "subwf postdec2,w,c \n" \
+    "btfss status,0,c \n" \
+    "goto uecc_pic18_modadd_exit \n" \
+    "btfss status,2,c \n" \
+    "goto uecc_pic18_modadd_sub_28 \n" \
+    "decfsz " uECC_PIC18_CNT ",f,b \n" \
+    "bra uecc_pic18_modadd_cmp_28 \n" \
+    "uecc_pic18_modadd_sub_28: \n" \
+    uECC_PIC18_MOD_FSRS \
+    "bsf status,0,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "goto uecc_pic18_modadd_exit \n"
+#define uECC_PIC18_DISP_MODADD_28 \
+    "movf " uECC_PIC18_NUM ",w,b \n" \
+    "xorlw 28 \n" \
+    "btfsc status,2,c \n" \
+    "goto uecc_pic18_modadd_28 \n"
+#else
+#define uECC_PIC18_UNROLLED_MODADD_28
+#define uECC_PIC18_DISP_MODADD_28
+#endif
+#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+#define uECC_PIC18_UNROLLED_MODADD_32 \
+    "uecc_pic18_modadd_32: \n" \
+    "bcf status,0,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc1,w,c \n" \
+    "movwf postinc2,c \n" \
+    "btfsc status,0,c \n" \
+    "goto uecc_pic18_modadd_sub_32 \n" \
+    "movlw 31 \n" \
+    "addwf " uECC_PIC18_RES ",w,b \n" \
+    "movwf fsr2l,c \n" \
+    "movlw 0 \n" \
+    "addwfc " uECC_PIC18_RES1 ",w,b \n" \
+    "movwf fsr2h,c \n" \
+    "movlw 31 \n" \
+    "addwf " uECC_PIC18_MOD ",w,b \n" \
+    "movwf fsr0l,c \n" \
+    "movlw 0 \n" \
+    "addwfc " uECC_PIC18_MOD1 ",w,b \n" \
+    "movwf fsr0h,c \n" \
+    "movlw 32 \n" \
+    "movwf " uECC_PIC18_CNT ",b \n" \
+    "uecc_pic18_modadd_cmp_32: \n" \
+    "movf postdec0,w,c \n" \
+    "subwf postdec2,w,c \n" \
+    "btfss status,0,c \n" \
+    "goto uecc_pic18_modadd_exit \n" \
+    "btfss status,2,c \n" \
+    "goto uecc_pic18_modadd_sub_32 \n" \
+    "decfsz " uECC_PIC18_CNT ",f,b \n" \
+    "bra uecc_pic18_modadd_cmp_32 \n" \
+    "uecc_pic18_modadd_sub_32: \n" \
+    uECC_PIC18_MOD_FSRS \
+    "bsf status,0,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "subwfb postinc2,f,c \n" \
+    "goto uecc_pic18_modadd_exit \n"
+#define uECC_PIC18_DISP_MODADD_32 \
+    "movf " uECC_PIC18_NUM ",w,b \n" \
+    "xorlw 32 \n" \
+    "btfsc status,2,c \n" \
+    "goto uecc_pic18_modadd_32 \n"
+#else
+#define uECC_PIC18_UNROLLED_MODADD_32
+#define uECC_PIC18_DISP_MODADD_32
+#endif
+#define uECC_PIC18_L4_MODADD \
+    uECC_PIC18_DISP_MODADD_20 \
+    uECC_PIC18_DISP_MODADD_24 \
+    uECC_PIC18_DISP_MODADD_28 \
+    uECC_PIC18_DISP_MODADD_32 \
+    "goto uecc_pic18_modadd_loop_entry \n" \
+    uECC_PIC18_UNROLLED_MODADD_20 \
+    uECC_PIC18_UNROLLED_MODADD_24 \
+    uECC_PIC18_UNROLLED_MODADD_28 \
+    uECC_PIC18_UNROLLED_MODADD_32 \
+    "uecc_pic18_modadd_loop_entry: \n"
+
+#if uECC_SUPPORTS_secp160r1
+#define uECC_PIC18_UNROLLED_MODSUB_20 \
+    "uecc_pic18_modsub_20: \n" \
+    "bsf status,0,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "btfsc status,0,c \n" \
+    "goto uecc_pic18_modsub_exit \n" \
+    uECC_PIC18_MOD_FSRS \
+    "bcf status,0,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "goto uecc_pic18_modsub_exit \n"
+#define uECC_PIC18_DISP_MODSUB_20 \
+    "movf " uECC_PIC18_NUM ",w,b \n" \
+    "xorlw 20 \n" \
+    "btfsc status,2,c \n" \
+    "goto uecc_pic18_modsub_20 \n"
+#else
+#define uECC_PIC18_UNROLLED_MODSUB_20
+#define uECC_PIC18_DISP_MODSUB_20
+#endif
+#if uECC_SUPPORTS_secp192r1
+#define uECC_PIC18_UNROLLED_MODSUB_24 \
+    "uecc_pic18_modsub_24: \n" \
+    "bsf status,0,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "btfsc status,0,c \n" \
+    "goto uecc_pic18_modsub_exit \n" \
+    uECC_PIC18_MOD_FSRS \
+    "bcf status,0,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "goto uecc_pic18_modsub_exit \n"
+#define uECC_PIC18_DISP_MODSUB_24 \
+    "movf " uECC_PIC18_NUM ",w,b \n" \
+    "xorlw 24 \n" \
+    "btfsc status,2,c \n" \
+    "goto uecc_pic18_modsub_24 \n"
+#else
+#define uECC_PIC18_UNROLLED_MODSUB_24
+#define uECC_PIC18_DISP_MODSUB_24
+#endif
+#if uECC_SUPPORTS_secp224r1
+#define uECC_PIC18_UNROLLED_MODSUB_28 \
+    "uecc_pic18_modsub_28: \n" \
+    "bsf status,0,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "btfsc status,0,c \n" \
+    "goto uecc_pic18_modsub_exit \n" \
+    uECC_PIC18_MOD_FSRS \
+    "bcf status,0,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "goto uecc_pic18_modsub_exit \n"
+#define uECC_PIC18_DISP_MODSUB_28 \
+    "movf " uECC_PIC18_NUM ",w,b \n" \
+    "xorlw 28 \n" \
+    "btfsc status,2,c \n" \
+    "goto uecc_pic18_modsub_28 \n"
+#else
+#define uECC_PIC18_UNROLLED_MODSUB_28
+#define uECC_PIC18_DISP_MODSUB_28
+#endif
+#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+#define uECC_PIC18_UNROLLED_MODSUB_32 \
+    "uecc_pic18_modsub_32: \n" \
+    "bsf status,0,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "movf postinc1,w,c \n" \
+    "subwfb postinc0,w,c \n" \
+    "movwf postinc2,c \n" \
+    "btfsc status,0,c \n" \
+    "goto uecc_pic18_modsub_exit \n" \
+    uECC_PIC18_MOD_FSRS \
+    "bcf status,0,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "movf postinc0,w,c \n" \
+    "addwfc postinc2,f,c \n" \
+    "goto uecc_pic18_modsub_exit \n"
+#define uECC_PIC18_DISP_MODSUB_32 \
+    "movf " uECC_PIC18_NUM ",w,b \n" \
+    "xorlw 32 \n" \
+    "btfsc status,2,c \n" \
+    "goto uecc_pic18_modsub_32 \n"
+#else
+#define uECC_PIC18_UNROLLED_MODSUB_32
+#define uECC_PIC18_DISP_MODSUB_32
+#endif
+#define uECC_PIC18_L4_MODSUB \
+    uECC_PIC18_DISP_MODSUB_20 \
+    uECC_PIC18_DISP_MODSUB_24 \
+    uECC_PIC18_DISP_MODSUB_28 \
+    uECC_PIC18_DISP_MODSUB_32 \
+    "goto uecc_pic18_modsub_loop_entry \n" \
+    uECC_PIC18_UNROLLED_MODSUB_20 \
+    uECC_PIC18_UNROLLED_MODSUB_24 \
+    uECC_PIC18_UNROLLED_MODSUB_28 \
+    uECC_PIC18_UNROLLED_MODSUB_32 \
+    "uecc_pic18_modsub_loop_entry: \n"
+
+#endif /* uECC_CONSTANT_TIME */
 #endif /* _UECC_ASM_PIC18_MODADDSUB_H_ */

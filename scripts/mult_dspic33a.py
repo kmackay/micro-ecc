@@ -13,7 +13,7 @@ COND = {5: "uECC_SUPPORTS_secp160r1", 6: "uECC_SUPPORTS_secp192r1", 7: "uECC_SUP
         8: "(uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)"}
 
 
-def func(kind, n, args, regs, comment, body):
+def func(kind, n, args, regs, comment, body, max_reg=13):
     emit(comment)
     emit("__attribute__((noinline))")
     emit(f"static void vli_{kind}_{n}({args}) {{")
@@ -28,7 +28,7 @@ def func(kind, n, args, regs, comment, body):
     names = [r.split("__asm__(")[1][1:3].rstrip('"') for r in regs]
     emit("        : " + ", ".join(f'"+r" ({nm})' for nm in names))
     emit("        :")
-    clob = [f'"w{i}"' for i in range(3, 14) if f"w{i}" not in names]
+    clob = [f'"w{i}"' for i in range(3, max_reg + 1) if f"w{i}" not in names]
     emit("        : " + ", ".join(clob) + ', "cc", "memory"')
     emit("    );")
     emit("}")
@@ -189,7 +189,7 @@ def square(n):
 
 # Modular addition / subtraction (constant time; left, right < mod; result may alias left and/or
 # right but not mod), with the intermediate value in W4-W11.
-def modaddsub(n, add):
+def modaddsub_ct(n, add):
     S = [f"w{4 + i}" for i in range(n)]
     T, M = "w12", "w13"
     body = [f"clr.l {M}"]
@@ -220,6 +220,42 @@ def modaddsub(n, add):
           'register const uint32_t *w3 __asm__("w3") = mod;'],
          f"/* result = (left {'+' if add else '-'} right) % mod, {n} words, constant time. */", body)
 
+def modaddsub_vt(n, add):
+    S = [f"w{4 + i}" for i in range(n)]
+    op1 = ("add", "addc") if add else ("sub", "subb")
+    body = ["/* S = left + right (carry c). */" if add else "/* S = left - right (borrow b). */"]
+    for i in range(n):
+        body += [f"mov.l [w1+{4 * i}], {S[i]}", f"{op1[0] if i == 0 else op1[1]}.l {S[i]}, [w2++], {S[i]}"]
+    if add:
+        body += ["bra c, 1f", "/* Compare S vs mod from MSB down (w1 is dead). */"]
+        for i in range(n - 1, -1, -1):
+            off = f"+{4 * i}" if i > 0 else ""
+            body += [f"mov.l [w3{off}], w1", f"cp.l {S[i]}, w1", "bra nc, 2f"]
+            if i > 0:
+                body.append("bra nz, 1f")
+        body.append("1:")
+        for i in range(n):
+            body.append(f"{'sub' if i == 0 else 'subb'}.l {S[i]}, [w3++], [w0++]")
+        body += ["bra 3f", "2:"]
+        for i in range(n):
+            body.append(f"mov.l {S[i]}, [w0++]")
+        body.append("3:")
+    else:
+        body.append("bra c, 1f")
+        for i in range(n):
+            body.append(f"{'add' if i == 0 else 'addc'}.l {S[i]}, [w3++], [w0++]")
+        body += ["bra 2f", "1:"]
+        for i in range(n):
+            body.append(f"mov.l {S[i]}, [w0++]")
+        body.append("2:")
+    name = "modAdd" if add else "modSub"
+    func(name, n, "uint32_t *result, const uint32_t *left, const uint32_t *right, const uint32_t *mod",
+         ['register uint32_t *w0 __asm__("w0") = result;',
+          'register const uint32_t *w1 __asm__("w1") = left;',
+          'register const uint32_t *w2 __asm__("w2") = right;',
+          'register const uint32_t *w3 __asm__("w3") = mod;'],
+         f"/* result = (left {'+' if add else '-'} right) % mod, {n} words, early-branching VT. */", body, max_reg=3 + n)
+
 def main():
     emit("/* Copyright 2026, Kenneth MacKay. Licensed under the BSD 2-clause license. */")
     emit("")
@@ -237,8 +273,13 @@ def main():
         emit("#if uECC_SQUARE_FUNC")
         square(n)
         emit("#endif")
-        modaddsub(n, True)
-        modaddsub(n, False)
+        emit("#if uECC_CONSTANT_TIME")
+        modaddsub_ct(n, True)
+        modaddsub_ct(n, False)
+        emit("#else")
+        modaddsub_vt(n, True)
+        modaddsub_vt(n, False)
+        emit("#endif")
         emit(f"#endif")
         emit("")
     emit("#endif /* _UECC_ASM_DSPIC33A_MULT_SQUARE_H_ */")

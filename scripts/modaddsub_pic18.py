@@ -107,6 +107,60 @@ def gen_modsub_body(n):
     return lines
 
 
+def gen_modadd_vt_body(n):
+    lines = ["bcf status,0,c"]
+    for _ in range(n):
+        lines += ["movf postinc0,w,c", "addwfc postinc1,w,c", "movwf postinc2,c"]
+    lines += [
+        "btfsc status,0,c",
+        f"goto uecc_pic18_modadd_sub_{n}",
+        f"movlw {n - 1}",
+        'addwf " uECC_PIC18_RES ",w,b',
+        "movwf fsr2l,c",
+        "movlw 0",
+        'addwfc " uECC_PIC18_RES1 ",w,b',
+        "movwf fsr2h,c",
+        f"movlw {n - 1}",
+        'addwf " uECC_PIC18_MOD ",w,b',
+        "movwf fsr0l,c",
+        "movlw 0",
+        'addwfc " uECC_PIC18_MOD1 ",w,b',
+        "movwf fsr0h,c",
+        f"movlw {n}",
+        'movwf " uECC_PIC18_CNT ",b',
+        f"uecc_pic18_modadd_cmp_{n}:",
+        "movf postdec0,w,c",
+        "subwf postdec2,w,c",
+        "btfss status,0,c",
+        "goto uecc_pic18_modadd_exit",
+        "btfss status,2,c",
+        f"goto uecc_pic18_modadd_sub_{n}",
+        'decfsz " uECC_PIC18_CNT ",f,b',
+        f"bra uecc_pic18_modadd_cmp_{n}",
+        f"uecc_pic18_modadd_sub_{n}:",
+        "__MOD_FSRS__",
+        "bsf status,0,c",
+    ]
+    for _ in range(n):
+        lines += ["movf postinc0,w,c", "subwfb postinc2,f,c"]
+    lines.append("goto uecc_pic18_modadd_exit")
+    return lines
+
+def gen_modsub_vt_body(n):
+    lines = ["bsf status,0,c"]
+    for _ in range(n):
+        lines += ["movf postinc1,w,c", "subwfb postinc0,w,c", "movwf postinc2,c"]
+    lines += [
+        "btfsc status,0,c",
+        "goto uecc_pic18_modsub_exit",
+        "__MOD_FSRS__",
+        "bcf status,0,c",
+    ]
+    for _ in range(n):
+        lines += ["movf postinc0,w,c", "addwfc postinc2,f,c"]
+    lines.append("goto uecc_pic18_modsub_exit")
+    return lines
+
 def emit_op(out, opname, gen_fn):
     for n, cond in SIZES:
         out.append(f"#if {cond}")
@@ -154,8 +208,13 @@ def main():
     emit_op(out, "add", gen_add_body)
     emit_op(out, "sub", gen_sub_body)
     emit_op(out, "rshift1", gen_rshift1_body)
+    out.append("#if uECC_CONSTANT_TIME")
     emit_op(out, "modadd", gen_modadd_body)
     emit_op(out, "modsub", gen_modsub_body)
+    out.append("#else /* !uECC_CONSTANT_TIME */")
+    emit_op(out, "modadd", gen_modadd_vt_body)
+    emit_op(out, "modsub", gen_modsub_vt_body)
+    out.append("#endif /* uECC_CONSTANT_TIME */")
     out.append("#endif /* _UECC_ASM_PIC18_MODADDSUB_H_ */")
     dst = sys.argv[1]
     with open(dst, "w") as f:

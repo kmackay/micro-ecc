@@ -402,6 +402,7 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
     __asm(uECC_PIC18_ENTER);
     uECC_PIC18_STORE_MODARGS();
     uECC_PIC18_USES_REGS();
+#if uECC_CONSTANT_TIME
     __asm(
         uECC_PIC18_MOD_START("uecc_pic18_modadd_exit", uECC_PIC18_L4_MODADD)
         "bcf status,0,c \n"
@@ -429,6 +430,48 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
             "subwfb postinc2,f,c \n")
         uECC_PIC18_MOD_RETURN("uecc_pic18_modadd_exit")
     );
+#else
+    __asm(
+        uECC_PIC18_MOD_START("uecc_pic18_modadd_exit", uECC_PIC18_L4_MODADD)
+        "bcf status,0,c \n"
+        uECC_PIC18_MOD_LOOP("uecc_pic18_modadd_l1",      /* result = left + right */
+            "movf postinc0,w,c \n"
+            "addwfc postinc1,w,c \n"
+            "movwf postinc2,c \n")
+        "btfsc status,0,c \n"
+        "goto uecc_pic18_modadd_sub \n"
+        "decf " uECC_PIC18_NUM ",w,b \n"
+        "addwf " uECC_PIC18_RES ",w,b \n"
+        "movwf fsr2l,c \n"
+        "movlw 0 \n"
+        "addwfc " uECC_PIC18_RES1 ",w,b \n"
+        "movwf fsr2h,c \n"
+        "decf " uECC_PIC18_NUM ",w,b \n"
+        "addwf " uECC_PIC18_MOD ",w,b \n"
+        "movwf fsr0l,c \n"
+        "movlw 0 \n"
+        "addwfc " uECC_PIC18_MOD1 ",w,b \n"
+        "movwf fsr0h,c \n"
+        "movf " uECC_PIC18_NUM ",w,b \n"
+        "movwf " uECC_PIC18_CNT ",b \n"
+        "uecc_pic18_modadd_cmp: \n"
+        "movf postdec0,w,c \n"
+        "subwf postdec2,w,c \n"
+        "btfss status,0,c \n"
+        "goto uecc_pic18_modadd_exit \n"
+        "btfss status,2,c \n"
+        "goto uecc_pic18_modadd_sub \n"
+        "decfsz " uECC_PIC18_CNT ",f,b \n"
+        "bra uecc_pic18_modadd_cmp \n"
+        "uecc_pic18_modadd_sub: \n"
+        uECC_PIC18_MOD_FSRS
+        "bsf status,0,c \n"
+        uECC_PIC18_MOD_LOOP("uecc_pic18_modadd_l3",      /* result -= mod */
+            "movf postinc0,w,c \n"
+            "subwfb postinc2,f,c \n")
+        uECC_PIC18_MOD_RETURN("uecc_pic18_modadd_exit")
+    );
+#endif
 }
 #define asm_modAdd 1
 
@@ -444,6 +487,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
     __asm(uECC_PIC18_ENTER);
     uECC_PIC18_STORE_MODARGS();
     uECC_PIC18_USES_REGS();
+#if uECC_CONSTANT_TIME
     __asm(
         uECC_PIC18_MOD_START("uecc_pic18_modsub_exit", uECC_PIC18_L4_MODSUB)
         "bsf status,0,c \n"
@@ -462,6 +506,24 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
             "addwfc postinc2,f,c \n")
         uECC_PIC18_MOD_RETURN("uecc_pic18_modsub_exit")
     );
+#else
+    __asm(
+        uECC_PIC18_MOD_START("uecc_pic18_modsub_exit", uECC_PIC18_L4_MODSUB)
+        "bsf status,0,c \n"
+        uECC_PIC18_MOD_LOOP("uecc_pic18_modsub_l1",      /* result = left - right */
+            "movf postinc1,w,c \n"
+            "subwfb postinc0,w,c \n"
+            "movwf postinc2,c \n")
+        "btfsc status,0,c \n"
+        "goto uecc_pic18_modsub_exit \n"
+        uECC_PIC18_MOD_FSRS
+        "bcf status,0,c \n"
+        uECC_PIC18_MOD_LOOP("uecc_pic18_modsub_l2",      /* result += mod */
+            "movf postinc0,w,c \n"
+            "addwfc postinc2,f,c \n")
+        uECC_PIC18_MOD_RETURN("uecc_pic18_modsub_exit")
+    );
+#endif
 }
 #define asm_modSub 1
 

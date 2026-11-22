@@ -213,6 +213,7 @@ uECC_DSPIC33A_LOOPED(modAdd)(uECC_word_t *result,
     register const uECC_word_t *w2 __asm__("w2") = right;
     register const uECC_word_t *w3 __asm__("w3") = mod;
     register uint32_t w4 __asm__("w4") = (uint32_t)(uint8_t)num_words;
+#if uECC_CONSTANT_TIME
     __asm__ volatile (
         "cp0.l w4 \n\t"
         "bra z, 9f \n\t"
@@ -250,6 +251,42 @@ uECC_DSPIC33A_LOOPED(modAdd)(uECC_word_t *result,
         :
         : "w5", "w6", "w7", "cc", "memory"
     );
+#else
+    __asm__ volatile (
+        "cp0.l w4 \n\t"
+        "bra z, 9f \n\t"
+        "mov.l w0, w5 \n\t"             /* w5 = result */
+        "mov.l w4, w6 \n\t"             /* w6 = num_words */
+        "add.l w4, #0, w4 \n\t"         /* C = 0 */
+        "1: \n\t"
+        "mov.l [w1++], w7 \n\t"
+        "addc.l w7, [w2++], [w0++] \n\t"
+        "dtb w4, 1b \n\t"
+        "bra c, 3f \n\t"                /* carry -> subtract mod */
+        "sl.l w6, #2, w7 \n\t"
+        "add.l w3, w7, w1 \n\t"         /* w1 = &mod[num_words] */
+        "mov.l w6, w4 \n\t"
+        "2: \n\t"
+        "mov.l [--w0], w7 \n\t"
+        "mov.l [--w1], w2 \n\t"
+        "cp.l w7, w2 \n\t"              /* result[i] - mod[i] */
+        "bra nc, 9f \n\t"               /* result < mod -> done */
+        "bra nz, 3f \n\t"               /* result > mod -> subtract mod */
+        "dtb w4, 2b \n\t"
+        "3: \n\t"
+        "mov.l w5, w0 \n\t"
+        "mov.l w6, w4 \n\t"
+        "sub.l w4, #0, w7 \n\t"         /* C = 1 */
+        "4: \n\t"
+        "mov.l [w0], w7 \n\t"
+        "subb.l w7, [w3++], [w0++] \n\t"
+        "dtb w4, 4b \n\t"
+        "9: \n\t"
+        : "+r" (w0), "+r" (w1), "+r" (w2), "+r" (w3), "+r" (w4)
+        :
+        : "w5", "w6", "w7", "cc", "memory"
+    );
+#endif
 }
 #if (uECC_OPTIMIZATION_LEVEL < 3)
 #define asm_modAdd 1
@@ -268,6 +305,7 @@ uECC_DSPIC33A_LOOPED(modSub)(uECC_word_t *result,
     register const uECC_word_t *w2 __asm__("w2") = right;
     register const uECC_word_t *w3 __asm__("w3") = mod;
     register uint32_t w4 __asm__("w4") = (uint32_t)(uint8_t)num_words;
+#if uECC_CONSTANT_TIME
     __asm__ volatile (
         "cp0.l w4 \n\t"
         "bra z, 9f \n\t"
@@ -294,6 +332,31 @@ uECC_DSPIC33A_LOOPED(modSub)(uECC_word_t *result,
         :
         : "w5", "w6", "w7", "cc", "memory"
     );
+#else
+    __asm__ volatile (
+        "cp0.l w4 \n\t"
+        "bra z, 9f \n\t"
+        "mov.l w0, w5 \n\t"             /* w5 = result */
+        "mov.l w4, w6 \n\t"             /* w6 = num_words */
+        "sub.l w4, #0, w7 \n\t"         /* C = 1 */
+        "1: \n\t"
+        "mov.l [w1++], w7 \n\t"
+        "subb.l w7, [w2++], [w0++] \n\t"
+        "dtb w4, 1b \n\t"
+        "bra c, 9f \n\t"                /* C=1 -> no borrow, done */
+        "mov.l w5, w0 \n\t"
+        "mov.l w6, w4 \n\t"
+        "add.l w4, #0, w7 \n\t"         /* C = 0 */
+        "2: \n\t"
+        "mov.l [w0], w7 \n\t"
+        "addc.l w7, [w3++], [w0++] \n\t"
+        "dtb w4, 2b \n\t"
+        "9: \n\t"
+        : "+r" (w0), "+r" (w1), "+r" (w2), "+r" (w3), "+r" (w4)
+        :
+        : "w5", "w6", "w7", "cc", "memory"
+    );
+#endif
 }
 #if (uECC_OPTIMIZATION_LEVEL < 3)
 #define asm_modSub 1

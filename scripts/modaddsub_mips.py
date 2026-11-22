@@ -159,6 +159,136 @@ def gen_modsub(n):
     emit("}")
 
 
+def gen_modadd_vt(n):
+    """Fused register-resident early-branching VT modAdd for n words (0 callee-saved regs):
+       Pass 1: R[0..n-1] = left + right, carry out in %[l].
+       If carry, jump to Pass 2 (subtract mod & store). Else MSB-down compare R vs mod:
+       exit on first differing word to either Pass 2 or direct store."""
+    R = [f"r{i}" for i in range(n)]
+    lines = []
+    lines.append("/* Pass 1: R = left + right, carry in %[l]. */")
+    for i in range(n):
+        ri = f"%[{R[i]}]"
+        lines.append(f"lw {ri}, {4 * i}(%[l])")
+        lines.append(f"lw %[b], {4 * i}(%[rt])")
+        if i == 0:
+            lines.append(f"addu {ri}, {ri}, %[b]")
+            lines.append(f"sltu %[c], {ri}, %[b]")
+        else:
+            lines.append(f"addu {ri}, {ri}, %[c]")
+            lines.append(f"sltu %[c], {ri}, %[c]")
+            lines.append(f"addu {ri}, {ri}, %[b]")
+            lines.append(f"sltu %[t], {ri}, %[b]")
+            if i == n - 1:
+                lines.append("or %[l], %[c], %[t]")
+            else:
+                lines.append("or %[c], %[c], %[t]")
+    lines.append("/* Branch on carry or MSB-down compare R vs mod. */")
+    lines.append("bnez %[l], 1f")
+    lines.append(f"lw %[b], {4 * (n - 1)}(%[mod])")
+    for i in range(n - 1, -1, -1):
+        ri = f"%[{R[i]}]"
+        lines.append(f"sltu %[t], {ri}, %[b]")
+        lines.append("bnez %[t], 2f")
+        lines.append("nop")
+        if i > 0:
+            lines.append(f"bne {ri}, %[b], 1f")
+            lines.append(f"lw %[b], {4 * (i - 1)}(%[mod])")
+    lines.append("1:")
+    lines.append("/* Subtract mod and store to res. */")
+    for i in range(n):
+        ri = f"%[{R[i]}]"
+        lines.append(f"lw %[b], {4 * i}(%[mod])")
+        if i == 0:
+            lines.append(f"sltu %[c], {ri}, %[b]")
+            lines.append(f"subu {ri}, {ri}, %[b]")
+            lines.append(f"sw {ri}, {4 * i}(%[res])")
+        elif i < n - 1:
+            lines.append(f"sltu %[t], {ri}, %[b]")
+            lines.append(f"subu {ri}, {ri}, %[b]")
+            lines.append(f"sltu %[a], {ri}, %[c]")
+            lines.append(f"subu {ri}, {ri}, %[c]")
+            lines.append("or %[c], %[t], %[a]")
+            lines.append(f"sw {ri}, {4 * i}(%[res])")
+        else:
+            lines.append(f"subu {ri}, {ri}, %[b]")
+            lines.append(f"subu {ri}, {ri}, %[c]")
+            lines.append("b 3f")
+            lines.append(f"sw {ri}, {4 * i}(%[res])")
+    lines.append("2:")
+    lines.append("/* Store R directly to res. */")
+    for i in range(n):
+        lines.append(f"sw %[{R[i]}], {4 * i}(%[res])")
+    lines.append("3:")
+
+    emit("__attribute__((noinline))")
+    emit(f"static void vli_modAdd_{n}(uECC_word_t *result, const uECC_word_t *left,")
+    emit(f"                         const uECC_word_t *right, const uECC_word_t *mod) {{")
+    emit("    uECC_word_t " + ", ".join(R + ["a", "b", "c", "t"]) + ";")
+    outs = [f'[{r}] "=&r" ({r})' for r in R + ["a", "b", "c", "t"]]
+    outs += ['[l] "+&r" (left)']
+    ins = ['[res] "r" (result)', '[rt] "r" (right)', '[mod] "r" (mod)']
+    emit_asm_block(lines, outs, ins)
+    emit("}")
+
+def gen_modsub_vt(n):
+    """Fused register-resident early-branching VT modSub for n words (0 callee-saved regs):
+       Pass 1: R[0..n-1] = left - right, borrow in %[c].
+       If no borrow, store R directly; else add mod and store."""
+    R = [f"r{i}" for i in range(n)]
+    lines = []
+    lines.append("/* Pass 1: R = left - right, borrow in %[c]. */")
+    for i in range(n):
+        ri = f"%[{R[i]}]"
+        lines.append(f"lw {ri}, {4 * i}(%[l])")
+        lines.append(f"lw %[b], {4 * i}(%[rt])")
+        if i == 0:
+            lines.append(f"sltu %[c], {ri}, %[b]")
+            lines.append(f"subu {ri}, {ri}, %[b]")
+        else:
+            lines.append(f"sltu %[t], {ri}, %[b]")
+            lines.append(f"subu {ri}, {ri}, %[b]")
+            lines.append(f"sltu %[a], {ri}, %[c]")
+            lines.append(f"subu {ri}, {ri}, %[c]")
+            lines.append("or %[c], %[t], %[a]")
+    lines.append("beqz %[c], 1f")
+    lines.append("lw %[b], 0(%[mod])")
+    lines.append("/* Borrow: R += mod, store to res. */")
+    for i in range(n):
+        ri = f"%[{R[i]}]"
+        if i > 0:
+            lines.append(f"lw %[b], {4 * i}(%[mod])")
+        if i == 0:
+            lines.append(f"addu {ri}, {ri}, %[b]")
+            lines.append(f"sltu %[c], {ri}, %[b]")
+            lines.append(f"sw {ri}, {4 * i}(%[res])")
+        elif i < n - 1:
+            lines.append(f"addu {ri}, {ri}, %[c]")
+            lines.append(f"sltu %[c], {ri}, %[c]")
+            lines.append(f"addu {ri}, {ri}, %[b]")
+            lines.append(f"sltu %[t], {ri}, %[b]")
+            lines.append("or %[c], %[c], %[t]")
+            lines.append(f"sw {ri}, {4 * i}(%[res])")
+        else:
+            lines.append(f"addu {ri}, {ri}, %[c]")
+            lines.append(f"addu {ri}, {ri}, %[b]")
+            lines.append("b 2f")
+            lines.append(f"sw {ri}, {4 * i}(%[res])")
+    lines.append("1:")
+    lines.append("/* No borrow: store R directly to res. */")
+    for i in range(n):
+        lines.append(f"sw %[{R[i]}], {4 * i}(%[res])")
+    lines.append("2:")
+
+    emit("__attribute__((noinline))")
+    emit(f"static void vli_modSub_{n}(uECC_word_t *result, const uECC_word_t *left,")
+    emit(f"                         const uECC_word_t *right, const uECC_word_t *mod) {{")
+    emit("    uECC_word_t " + ", ".join(R + ["a", "b", "c", "t"]) + ";")
+    outs = [f'[{r}] "=&r" ({r})' for r in R + ["a", "b", "c", "t"]]
+    ins = ['[res] "r" (result)', '[l] "r" (left)', '[rt] "r" (right)', '[mod] "r" (mod)']
+    emit_asm_block(lines, outs, ins)
+    emit("}")
+
 def gen_add(n):
     lines = []
     for i in range(n):
@@ -238,9 +368,15 @@ emit("#define _UECC_ASM_MIPS_MODADDSUB_H_")
 for n in SIZES:
     emit("")
     emit(f"#if uECC_MIPS_UNROLL_L4({n})")
+    emit("#if uECC_CONSTANT_TIME")
     gen_modadd(n)
     emit("")
     gen_modsub(n)
+    emit("#else")
+    gen_modadd_vt(n)
+    emit("")
+    gen_modsub_vt(n)
+    emit("#endif")
     emit("")
     gen_add(n)
     emit("")

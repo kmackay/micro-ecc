@@ -50,6 +50,45 @@
     #define RESUME_SYNTAX ".syntax divided \n\t"
 #endif
 
+#if (uECC_PLATFORM == uECC_arm_thumb) && (uECC_OPTIMIZATION_LEVEL > 0) && !uECC_ARM_COMPACT_L1
+/* Constant-time 32x32->64-bit unsigned multiply for Thumb-1. Avoids libgcc's
+   __aeabi_lmul, which branches on the middle cross-product carry and does a
+   full 64x64 multiply. Pure ARMv4T Thumb-1 instructions, zero branches. */
+__attribute__((noinline))
+static uint64_t uECC_thumb1_mul_word(uint32_t a, uint32_t b) {
+    register uint32_t r0 __asm__("r0") = a;
+    register uint32_t r1 __asm__("r1") = b;
+    __asm__ volatile (
+        ".syntax unified \n\t"
+        "lsrs r2, r0, #16 \n\t"         /* r2 = a1 */
+        "lsls r0, r0, #16 \n\t"
+        "lsrs r0, r0, #16 \n\t"         /* r0 = a0 */
+        "lsrs r3, r1, #16 \n\t"         /* r3 = b1 */
+        "lsls r1, r1, #16 \n\t"
+        "lsrs r1, r1, #16 \n\t"         /* r1 = b0 */
+        "movs r4, r0 \n\t"
+        "muls r4, r1, r4 \n\t"          /* r4 = a0 * b0 */
+        "muls r0, r3, r0 \n\t"          /* r0 = a0 * b1 */
+        "muls r1, r2, r1 \n\t"          /* r1 = a1 * b0 */
+        "muls r2, r3, r2 \n\t"          /* r2 = a1 * b1 */
+        "lsls r3, r0, #16 \n\t"
+        "lsrs r0, r0, #16 \n\t"
+        "adds r4, r4, r3 \n\t"          /* r4 += (a0 * b1) << 16 */
+        "adcs r2, r2, r0 \n\t"          /* r2 += (a0 * b1) >> 16 + C */
+        "lsls r3, r1, #16 \n\t"
+        "lsrs r1, r1, #16 \n\t"
+        "adds r0, r4, r3 \n\t"          /* r0 = lo */
+        "adcs r1, r1, r2 \n\t"          /* r1 = hi */
+        RESUME_SYNTAX
+        : "+l" (r0), "+l" (r1)
+        :
+        : "r2", "r3", "r4", "cc"
+    );
+    return ((uint64_t)r1 << 32) | r0;
+}
+#define uECC_MUL_WORD(a, b) uECC_thumb1_mul_word((a), (b))
+#endif
+
 #if (uECC_OPTIMIZATION_LEVEL >= 2)
 
 /* Constant-time fully unrolled add/sub. Branches depend only on num_words (the

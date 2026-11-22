@@ -320,6 +320,7 @@ uECC_PIC24_MODADD_LOOP(uECC_word_t *result,
     register const uECC_word_t *w2 __asm__("w2") = right;
     register const uECC_word_t *w3 __asm__("w3") = mod;
     register uint16_t w4 __asm__("w4") = (uint16_t)(uint8_t)num_words;
+#if uECC_CONSTANT_TIME
     __asm__ volatile (
         "add w4, w4, w4 \n\t"
         "mov w0, w5 \n\t"               /* w5 = result */
@@ -350,6 +351,38 @@ uECC_PIC24_MODADD_LOOP(uECC_word_t *result,
         :
         : "w5", "w6", "w7", "cc", "memory"
     );
+#else
+    __asm__ volatile (
+        "cp0 w4 \n\t"
+        "bra z, 9f \n\t"
+        "add w4, w4, w4 \n\t"
+        "mov w0, w5 \n\t"               /* w5 = result */
+        "add w0, w4, w6 \n\t"           /* w6 = result + num_words (end) */
+        "bclr SR, #0 \n\t"
+        uECC_PIC24_LOOP2("w4", "w0", "w6",
+            "mov [w1++], w7 \n\t"
+            "addc w7, [w2++], [w0++] \n\t")
+        "bra c, 5f \n\t"                /* carry -> subtract mod */
+        "add w3, w4, w1 \n\t"           /* w1 = &mod[num_words] */
+        "4: \n\t"
+        "mov [--w0], w7 \n\t"
+        "cp w7, [--w1] \n\t"            /* result[i] - mod[i] */
+        "bra nc, 9f \n\t"               /* result < mod -> done */
+        "bra nz, 5f \n\t"               /* result > mod -> subtract mod */
+        "cp w0, w5 \n\t"
+        "bra nz, 4b \n\t"
+        "5: \n\t"
+        "mov w5, w0 \n\t"
+        "bset SR, #0 \n\t"
+        uECC_PIC24_LOOP2("w4", "w0", "w6",
+            "mov [w3++], w7 \n\t"
+            "subbr w7, [w0], [w0++] \n\t") /* result[i] -= mod[i] */
+        "9: \n\t"
+        : "+r" (w0), "+r" (w1), "+r" (w2), "+r" (w3), "+r" (w4)
+        :
+        : "w5", "w6", "w7", "cc", "memory"
+    );
+#endif
 }
 #define asm_modAdd 1
 
@@ -367,6 +400,7 @@ uECC_PIC24_MODSUB_LOOP(uECC_word_t *result,
     register const uECC_word_t *w2 __asm__("w2") = right;
     register const uECC_word_t *w3 __asm__("w3") = mod;
     register uint16_t w4 __asm__("w4") = (uint16_t)(uint8_t)num_words;
+#if uECC_CONSTANT_TIME
     __asm__ volatile (
         "add w4, w4, w4 \n\t"
         "mov w0, w5 \n\t"
@@ -387,6 +421,27 @@ uECC_PIC24_MODSUB_LOOP(uECC_word_t *result,
         :
         : "w5", "w6", "w7", "cc", "memory"
     );
+#else
+    __asm__ volatile (
+        "add w4, w4, w4 \n\t"
+        "mov w0, w5 \n\t"
+        "add w0, w4, w6 \n\t"
+        "bset SR, #0 \n\t"
+        uECC_PIC24_LOOP2("w4", "w0", "w6",
+            "mov [w1++], w7 \n\t"
+            "subb w7, [w2++], [w0++] \n\t")
+        "bra c, 9f \n\t"                /* C=1 -> no borrow, done */
+        "mov w5, w0 \n\t"
+        "bclr SR, #0 \n\t"
+        uECC_PIC24_LOOP2("w4", "w0", "w6",
+            "mov [w3++], w7 \n\t"
+            "addc w7, [w0], [w0++] \n\t")  /* result[i] += mod[i] */
+        "9: \n\t"
+        : "+r" (w0), "+r" (w1), "+r" (w2), "+r" (w3), "+r" (w4)
+        :
+        : "w5", "w6", "w7", "cc", "memory"
+    );
+#endif
 }
 #define asm_modSub 1
 
