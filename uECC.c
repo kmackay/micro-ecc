@@ -1244,7 +1244,8 @@ uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
 #define S14_BATCHES 43                         /* 43 * 14 = 602 >= 590 divsteps,
                                                   enough for any input < 2^256 */
 #define S14_SHRINK_FG ((uECC_OPTIMIZATION_LEVEL >= 3) && \
-    ((uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_pic24)))
+    ((uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_pic24) || \
+     (uECC_PLATFORM == uECC_avr)))
 
 /* acc += a * b, for int32_t acc and int16_t a, b. */
 #ifndef S14_MAC
