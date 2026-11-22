@@ -16,13 +16,13 @@ ACC = ["w4", "w5", "w6"]                                  # 48-bit column accumu
 # left pointer saved on the stack ([w15-2]). W14 is not used.
 
 def adjust(lines, reg, delta):
-    """reg += delta (bytes, even), in steps of at most 30 (ADD/SUB #lit5)."""
+    """reg += delta (bytes, even), using single-cycle ADD/SUB #lit10, Wn."""
+    if delta == 0:
+        return
     op = "add" if delta > 0 else "sub"
     d = abs(delta)
-    while d > 0:
-        s = min(d, 30)
-        lines.append(f"{op} {reg}, #{s}, {reg}")
-        d -= s
+    assert d <= 1023
+    lines.append(f"{op} #{d}, {reg}")
 
 def blocks(rows, nb_max=len(CACHE)):
     """Splits rows (a count) into balanced blocks of at most nb_max."""
@@ -160,16 +160,16 @@ def square(n):
     nprod = sum(1 for l in g.lines if l.startswith("mul.uu"))
     assert nprod == n * (n - 1) // 2
     L = g.lines
-    L.append("/* result[2n - 1] = 0; result *= 2 (the cross products are counted twice). */")
+    L.append("/* result[2n - 1] = 0; result *= 2 (result[0] is 0, so start at word 1). */")
     g.set_w0(2 * n - 1)
     L.append("clr [w0]")
-    g.set_w0(0)
+    g.set_w0(1)
+    L.append("mov [w15-2], w1")  # fills w0 RAW stall slot before [w0]
     L.append("sl [w0], [w0++]")
-    for _ in range(2 * n - 1):
-        L.append("rlc [w0], [w0++]")
+    L.append(f"repeat #{2 * n - 3}")
+    L.append("rlc [w0], [w0++]")
     g.wptr = 4 * n
     L.append("/* result += left[i]^2 at word 2i (one carry chain). */")
-    L.append("mov [w15-2], w1")
     g.set_w0(0)
     T = ["w4", "w5"]
     L += ["mov [w1], w4", "mul.uu w4, w4, w2"]
