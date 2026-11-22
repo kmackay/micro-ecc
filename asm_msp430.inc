@@ -210,7 +210,7 @@ static inline __attribute__((always_inline)) uint16_t uECC_msp430_lt(uint16_t a,
    and at level 3 and up as the fallback for sizes without unrolled code (which only the
    uECC_ENABLE_VLI_API functions use, e.g. 11 words for the secp160r1 order). */
 
-#if (uECC_OPTIMIZATION_LEVEL >= 3) && (uECC_MSP430_HWMULT != 0)
+#if (uECC_OPTIMIZATION_LEVEL >= 3)
     #define uECC_MSP430_LOOPED(name) static void vli_##name##_loop
     #define uECC_MSP430_LOOPED_SQUARE uECC_ENABLE_VLI_API
 #else
@@ -617,12 +617,12 @@ uECC_MSP430_LOOPED_MULT_NAME(uECC_word_t *result,
 }
 #endif /* uECC_MSP430_LOOPED_MULT */
 
-#if uECC_SQUARE_FUNC
+#if uECC_SQUARE_FUNC && uECC_MSP430_LOOPED_SQUARE
 /* Computes result = left^2 with software multiplies: the cross products left[i] * left[j]
    (i < j) by operand scanning, then result = 2 * result + the square terms, with the
    doubling carry in r12 and the addition carry in r14. */
 __attribute__((noinline))
-uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
+uECC_MSP430_LOOPED(square)(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
     register uECC_word_t *r12 __asm__("r12") = result;
@@ -697,8 +697,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         : "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r15", "cc", "memory"
     );
 }
-#define asm_square 1
-#endif /* uECC_SQUARE_FUNC */
+#endif /* uECC_SQUARE_FUNC && uECC_MSP430_LOOPED_SQUARE */
 
 #endif /* uECC_MSP430_HWMULT */
 
@@ -1122,8 +1121,8 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
 #if (uECC_OPTIMIZATION_LEVEL >= 3)
 
 /* Hardware multiplier: product scanning, unrolled for each curve size.
-   Software multiplication: Karatsuba down to 2..4-word schoolbook leaves (see
-   asm_msp430_mult_square.inc); squaring keeps the looped symmetric version. */
+   Software multiplication & squaring: Karatsuba down to 2..4-word leaves (see
+   asm_msp430_mult_square.inc). */
 #include "asm_msp430_mult_square.inc"
 
 #if (uECC_MSP430_HWMULT == 32)
@@ -1135,8 +1134,10 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
     #define uECC_MSP430_SQUARE(N) uECC_MSP430_SQUARE_##N
 #elif (uECC_OPTIMIZATION_LEVEL >= 4)
     #define uECC_MSP430_MULT(N) uECC_MSP430_SWMULT_UNROLLED_##N
+    #define uECC_MSP430_SQUARE(N) uECC_MSP430_SWSQUARE_UNROLLED_##N
 #else
     #define uECC_MSP430_MULT(N) uECC_MSP430_SWMULT_##N
+    #define uECC_MSP430_SQUARE(N) uECC_MSP430_SWSQUARE_##N
 #endif
 
 /* r4 is saved by hand, since GCC may use it as the frame pointer. */
@@ -1224,7 +1225,7 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 }
 #define asm_mult 1
 
-#if uECC_SQUARE_FUNC && (uECC_MSP430_HWMULT != 0)
+#if uECC_SQUARE_FUNC
 #if uECC_SUPPORTS_secp160r1
 uECC_MSP430_SQUARE_FN(10)
 #endif
@@ -1271,7 +1272,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 #endif
 }
 #define asm_square 1
-#endif /* uECC_SQUARE_FUNC && (uECC_MSP430_HWMULT != 0) */
+#endif /* uECC_SQUARE_FUNC */
 
 #endif /* (uECC_OPTIMIZATION_LEVEL >= 3) */
 

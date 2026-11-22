@@ -421,6 +421,231 @@ def sw_mult(n, unroll):
     return L
 
 
+
+
+def sw_sqr_row_helper(e, w, unroll):
+    """Shared shift-and-add row helper for sw_sqr_leaf (label 300 + w):
+      w == 3: (r8, r9, r10 : r12) = (r5, r6, r7) * r12 + (r8, r9, r10)
+      w == 2: (r8, r9 : r12)      = (r6, r7) * r12 + (r8, r9)
+      w == 1: (r8 : r12)          = (r15 if unroll else r4) * r12 + r8
+    When unroll=True, C carries the next multiplier bit across all 16 steps (saving
+    bit #1, r12 per bit); w == 1 also uses inv/and for 5 cyc/bit (6 cyc/bit looped).
+    Clobbers r13, r14 (and r15 when not unroll)."""
+    if w == 3:
+        mregs, hregs = ["r5", "r6", "r7"], ["r8", "r9", "r10"]
+    elif w == 2:
+        mregs, hregs = ["r6", "r7"], ["r8", "r9"]
+    else:
+        mregs, hregs = (["r15"] if unroll else ["r4"]), ["r8"]
+
+    def step():
+        if not unroll:
+            e("bit #1, r12")
+        e("subc r13, r13")
+        if w == 1:
+            e("and %s, r13" % mregs[0])
+            e("add r13, r8")
+            e("rrc r8")
+            e("rrc r12")
+        else:
+            for i, (mr, hr) in enumerate(zip(mregs, hregs)):
+                e("mov %s, r14" % mr)
+                e("bic r13, r14")
+                e("%s r14, %s" % ("add" if i == 0 else "addc", hr))
+            for hr in reversed(hregs):
+                e("rrc %s" % hr)
+            e("rrc r12")
+
+    e("%d:" % (300 + w))
+    if w == 1:
+        e("inv r12")
+    if unroll:
+        e("rra r12")
+        for _ in range(16):
+            step()
+    else:
+        e("mov #4, r15")
+        e("1:")
+        for _ in range(4):
+            step()
+        e("dec r15")
+        e("jnz 1b")
+    e(RET)
+
+
+def sw_sqr_leaf(e, w, unroll, helpers):
+    """Symmetric w-word software square (w in {2, 3, 4}): r12 = out (2w words),
+    r13 = a (w words). Clobbers r4..r15; uses zero stack frames (r11 holds out).
+    Phase 1 computes the upper triangle U[1..2w-2] with w-1 shrinking rows
+    (1 + ... + (w-1) = w(w-1)/2 word-rows). Phase 2 doubles U and adds a[i]^2."""
+    A = SWA[4 - w:]  # top-aligned: w=4 -> r4..r7, w=3 -> r5..r7, w=2 -> r6..r7
+    e("%d:" % (200 + w))
+    e("%s r12, r11" % MOVA)
+    for i in range(w):
+        e("mov %d(r13), %s" % (2 * i, A[i]))
+
+    # Phase 1: upper triangle rows i = 0 .. w-2, row width k = w - 1 - i
+    for i in range(w - 1):
+        k = w - 1 - i
+        helpers.add(k)
+        if i == 0:
+            for j in range(k):
+                e("clr %s" % SWH[j])
+        else:
+            # Carry-in from previous row (width k+1) sits in SWH[1..k]
+            for j in range(k):
+                e("mov %s, %s" % (SWH[j + 1], SWH[j]))
+        e("mov %s, r12" % A[i])
+        if k == 1:
+            if unroll:
+                e("mov r7, r15")
+                e("%s #301f" % CALL)
+            elif w == 4:
+                # r4 holds a[0] (needed in Phase 2); park it in unused out[0]
+                e("mov r4, 0(r11)")
+                e("mov r7, r4")
+                e("%s #301f" % CALL)
+                e("mov 0(r11), r4")
+            else:
+                e("mov r7, r4")
+                e("%s #301f" % CALL)
+        else:
+            e("%s #%df" % (CALL, 300 + k))
+        e("mov r12, %d(r11)" % (2 * (2 * i + 1)))
+        e("mov r8, %d(r11)" % (2 * (2 * i + 2)))
+
+    # Phase 2: double U[1..2w-2] and add diagonal squares a[0..w-1]^2
+    # r9 = doubling carry (0/1), r10 = addition carry (0/1).
+    helpers.add(1)
+    e("clr r9")
+    e("clr r10")
+    for i in range(w):
+        e("clr r8")
+        e("mov %s, r12" % A[i])
+        if unroll:
+            e("mov %s, r15" % A[i])
+        elif A[i] != "r4":
+            e("mov %s, r4" % A[i])
+        e("%s #301f" % CALL)
+        if i == 0:
+            e("mov r12, 0(r11)")
+            e("mov 2(r11), r13")
+            e("rla r13")
+            e("adc r9")
+            e("add r8, r13")
+            e("adc r10")
+            e("mov r13, 2(r11)")
+        elif i < w - 1:
+            e("mov %d(r11), r13" % (4 * i))
+            e("mov %d(r11), r14" % (4 * i + 2))
+            e("rra r9")
+            e("rlc r13")
+            e("rlc r14")
+            e("adc r9")
+            e("rra r10")
+            e("addc r12, r13")
+            e("addc r8, r14")
+            e("adc r10")
+            e("mov r13, %d(r11)" % (4 * i))
+            e("mov r14, %d(r11)" % (4 * i + 2))
+        else:
+            e("mov %d(r11), r13" % (4 * i))
+            e("rra r9")
+            e("rlc r13")
+            e("adc r9")
+            e("rra r10")
+            e("addc r12, r13")
+            e("addc r9, r8")
+            e("mov r13, %d(r11)" % (4 * i))
+            e("mov r8, %d(r11)" % (4 * i + 2))
+    e(RET)
+
+
+def sw_combine_sqr(e, n, m, h, Z1, SO):
+    """out[m..] += L + H - Z1 (Z1 = |A_l - A_h|^2 >= 0 is always subtracted):
+    Z1 = L - Z1 (r14 = -borrow in {0, -1}), (r14:Z1) += H (now r14 in {0, 1}),
+    then out[m..] += (r14:Z1)."""
+    e("%s %s(r1), r15" % (MOVA, SO))
+    for i in range(2 * m):
+        e("mov %d(r15), r13" % (2 * i))
+        e("%s %d(r1), r13" % ("sub" if i == 0 else "subc", Z1 + 2 * i))
+        e("mov r13, %d(r1)" % (Z1 + 2 * i))
+    e("subc r14, r14")
+    for i in range(2 * h):
+        e("%s %d(r15), %d(r1)" % ("add" if i == 0 else "addc", 4 * m + 2 * i, Z1 + 2 * i))
+    for i in range(2 * h, 2 * m):
+        e("adc %d(r1)" % (Z1 + 2 * i))
+    e("adc r14")
+    for i in range(2 * m):
+        e("%s %d(r1), %d(r15)" % ("add" if i == 0 else "addc", Z1 + 2 * i, 2 * (m + i)))
+    if 3 * m < 2 * n:
+        e("addc r14, %d(r15)" % (2 * 3 * m))
+        for i in range(3 * m + 1, 2 * n):
+            e("adc %d(r15)" % (2 * i))
+
+
+def sw_karatsuba_sqr(e, n, sub):
+    """One subtractive Karatsuba squaring step on n words (m = ceil(n/2), h = n - m).
+    Frame: |A_l - A_h| (m words), Z1 (2m words), saved out and a pointers."""
+    m, h = (n + 1) // 2, n // 2
+    DA, Z1 = 0, 2 * m
+    SO, SA = "(%d)" % (6 * m), "(%d+%s)" % (6 * m, PS)
+    frame = "(%d+2*%s)" % (6 * m, PS)
+    e("%d:" % (100 + n))
+    e("%s #%s, r1" % (SUBA, frame))
+    e("%s r12, %s(r1)" % (MOVA, SO))
+    e("%s r13, %s(r1)" % (MOVA, SA))
+    # L = A_l^2 -> out[0 .. 2m-1]
+    e("%s #%s" % (CALL, sub(m)))
+    # H = A_h^2 -> out[2m .. 2n-1]
+    e("%s %s(r1), r12" % (MOVA, SO))
+    e("%s #%d, r12" % (ADDA, 4 * m))
+    e("%s %s(r1), r13" % (MOVA, SA))
+    e("%s #%d, r13" % (ADDA, 2 * m))
+    e("%s #%s" % (CALL, sub(h)))
+    # DA = |A_l - A_h|
+    e("%s %s(r1), r14" % (MOVA, SA))
+    R = sw_absdiff(e, "r14", m, h, "r12", "r13")
+    for i in range(m):
+        e("mov %s, %d(r1)" % (R[i], DA + 2 * i))
+    # Z1 = |A_l - A_h|^2
+    e("%s r1, r12" % MOVA)
+    e("%s #%d, r12" % (ADDA, Z1))
+    e("%s r1, r13" % MOVA)
+    e("%s #%s" % (CALL, sub(m)))
+    sw_combine_sqr(e, n, m, h, Z1, SO)
+    e("%s #%s, r1" % (ADDA, frame))
+    e(RET)
+
+
+def sw_square(n, unroll):
+    """n-word software square: Karatsuba down to symmetric leaves of at most 4 words."""
+    need = []
+
+    def sub(k):
+        if k not in need:
+            need.append(k)
+        return "%df" % ((200 + k) if k <= 4 else (100 + k))
+
+    L = []
+    e = L.append
+    e("%s #%s" % (CALL, sub(n)))
+    e("%s #99f" % BR)
+    done = 0
+    while done < len(need):
+        k = need[done]
+        done += 1
+        if k > 4:
+            sw_karatsuba_sqr(e, k, sub)
+    helpers = set()
+    for k in sorted([k for k in need if k <= 4], reverse=True):
+        sw_sqr_leaf(e, k, unroll, helpers)
+    for w in sorted(helpers, reverse=True):
+        sw_sqr_row_helper(e, w, unroll)
+    e("99:")
+    return L
+
+
 # ---- MPY32 (uECC_MSP430_HWMULT == 32): product scanning on 32-bit digits ----
 MPY32L, MPY32H = '" uECC_MSP430_MPY32L "', '" uECC_MSP430_MPY32H "'
 MAC32L, MAC32H = '" uECC_MSP430_MAC32L "', '" uECC_MSP430_MAC32H "'
@@ -706,5 +931,7 @@ if __name__ == "__main__":
         s += macro("uECC_MSP430_SQUARE32_%d" % n, square32(n))
         s += macro("uECC_MSP430_SWMULT_%d" % n, sw_mult(n, False))
         s += macro("uECC_MSP430_SWMULT_UNROLLED_%d" % n, sw_mult(n, True))
+        s += macro("uECC_MSP430_SWSQUARE_%d" % n, sw_square(n, False))
+        s += macro("uECC_MSP430_SWSQUARE_UNROLLED_%d" % n, sw_square(n, True))
     with open(sys.argv[1], "w") as f:
         f.write(s)

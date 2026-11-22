@@ -2891,6 +2891,882 @@
     "" uECC_MSP430_RET " \n\t" \
     "99: \n\t" \
 
+#define uECC_MSP430_SWSQUARE_10 \
+    "" uECC_MSP430_CALL " #110f \n\t" \
+    "" uECC_MSP430_BR " #99f \n\t" \
+    "110: \n\t" \
+    "" uECC_MSP430_SUBA " #(30+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_MOVA " r12, (30)(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r13, (30+" uECC_MSP430_PS ")(r1) \n\t" \
+    "" uECC_MSP430_CALL " #105f \n\t" \
+    "" uECC_MSP430_MOVA " (30)(r1), r12 \n\t" \
+    "" uECC_MSP430_ADDA " #20, r12 \n\t" \
+    "" uECC_MSP430_MOVA " (30+" uECC_MSP430_PS ")(r1), r13 \n\t" \
+    "" uECC_MSP430_ADDA " #10, r13 \n\t" \
+    "" uECC_MSP430_CALL " #105f \n\t" \
+    "" uECC_MSP430_MOVA " (30+" uECC_MSP430_PS ")(r1), r14 \n\t" \
+    "mov 0(r14), r4 \n\t" \
+    "sub 10(r14), r4 \n\t" \
+    "mov 2(r14), r5 \n\t" \
+    "subc 12(r14), r5 \n\t" \
+    "mov 4(r14), r6 \n\t" \
+    "subc 14(r14), r6 \n\t" \
+    "mov 6(r14), r7 \n\t" \
+    "subc 16(r14), r7 \n\t" \
+    "mov 8(r14), r8 \n\t" \
+    "subc 18(r14), r8 \n\t" \
+    "subc r12, r12 \n\t" \
+    "xor r12, r4 \n\t" \
+    "xor r12, r5 \n\t" \
+    "xor r12, r6 \n\t" \
+    "xor r12, r7 \n\t" \
+    "xor r12, r8 \n\t" \
+    "mov r12, r13 \n\t" \
+    "rra r13 \n\t" \
+    "adc r4 \n\t" \
+    "adc r5 \n\t" \
+    "adc r6 \n\t" \
+    "adc r7 \n\t" \
+    "adc r8 \n\t" \
+    "mov r4, 0(r1) \n\t" \
+    "mov r5, 2(r1) \n\t" \
+    "mov r6, 4(r1) \n\t" \
+    "mov r7, 6(r1) \n\t" \
+    "mov r8, 8(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r1, r12 \n\t" \
+    "" uECC_MSP430_ADDA " #10, r12 \n\t" \
+    "" uECC_MSP430_MOVA " r1, r13 \n\t" \
+    "" uECC_MSP430_CALL " #105f \n\t" \
+    "" uECC_MSP430_MOVA " (30)(r1), r15 \n\t" \
+    "mov 0(r15), r13 \n\t" \
+    "sub 10(r1), r13 \n\t" \
+    "mov r13, 10(r1) \n\t" \
+    "mov 2(r15), r13 \n\t" \
+    "subc 12(r1), r13 \n\t" \
+    "mov r13, 12(r1) \n\t" \
+    "mov 4(r15), r13 \n\t" \
+    "subc 14(r1), r13 \n\t" \
+    "mov r13, 14(r1) \n\t" \
+    "mov 6(r15), r13 \n\t" \
+    "subc 16(r1), r13 \n\t" \
+    "mov r13, 16(r1) \n\t" \
+    "mov 8(r15), r13 \n\t" \
+    "subc 18(r1), r13 \n\t" \
+    "mov r13, 18(r1) \n\t" \
+    "mov 10(r15), r13 \n\t" \
+    "subc 20(r1), r13 \n\t" \
+    "mov r13, 20(r1) \n\t" \
+    "mov 12(r15), r13 \n\t" \
+    "subc 22(r1), r13 \n\t" \
+    "mov r13, 22(r1) \n\t" \
+    "mov 14(r15), r13 \n\t" \
+    "subc 24(r1), r13 \n\t" \
+    "mov r13, 24(r1) \n\t" \
+    "mov 16(r15), r13 \n\t" \
+    "subc 26(r1), r13 \n\t" \
+    "mov r13, 26(r1) \n\t" \
+    "mov 18(r15), r13 \n\t" \
+    "subc 28(r1), r13 \n\t" \
+    "mov r13, 28(r1) \n\t" \
+    "subc r14, r14 \n\t" \
+    "add 20(r15), 10(r1) \n\t" \
+    "addc 22(r15), 12(r1) \n\t" \
+    "addc 24(r15), 14(r1) \n\t" \
+    "addc 26(r15), 16(r1) \n\t" \
+    "addc 28(r15), 18(r1) \n\t" \
+    "addc 30(r15), 20(r1) \n\t" \
+    "addc 32(r15), 22(r1) \n\t" \
+    "addc 34(r15), 24(r1) \n\t" \
+    "addc 36(r15), 26(r1) \n\t" \
+    "addc 38(r15), 28(r1) \n\t" \
+    "adc r14 \n\t" \
+    "add 10(r1), 10(r15) \n\t" \
+    "addc 12(r1), 12(r15) \n\t" \
+    "addc 14(r1), 14(r15) \n\t" \
+    "addc 16(r1), 16(r15) \n\t" \
+    "addc 18(r1), 18(r15) \n\t" \
+    "addc 20(r1), 20(r15) \n\t" \
+    "addc 22(r1), 22(r15) \n\t" \
+    "addc 24(r1), 24(r15) \n\t" \
+    "addc 26(r1), 26(r15) \n\t" \
+    "addc 28(r1), 28(r15) \n\t" \
+    "addc r14, 30(r15) \n\t" \
+    "adc 32(r15) \n\t" \
+    "adc 34(r15) \n\t" \
+    "adc 36(r15) \n\t" \
+    "adc 38(r15) \n\t" \
+    "" uECC_MSP430_ADDA " #(30+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "105: \n\t" \
+    "" uECC_MSP430_SUBA " #(18+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_MOVA " r12, (18)(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r13, (18+" uECC_MSP430_PS ")(r1) \n\t" \
+    "" uECC_MSP430_CALL " #203f \n\t" \
+    "" uECC_MSP430_MOVA " (18)(r1), r12 \n\t" \
+    "" uECC_MSP430_ADDA " #12, r12 \n\t" \
+    "" uECC_MSP430_MOVA " (18+" uECC_MSP430_PS ")(r1), r13 \n\t" \
+    "" uECC_MSP430_ADDA " #6, r13 \n\t" \
+    "" uECC_MSP430_CALL " #202f \n\t" \
+    "" uECC_MSP430_MOVA " (18+" uECC_MSP430_PS ")(r1), r14 \n\t" \
+    "mov 0(r14), r4 \n\t" \
+    "sub 6(r14), r4 \n\t" \
+    "mov 2(r14), r5 \n\t" \
+    "subc 8(r14), r5 \n\t" \
+    "mov 4(r14), r6 \n\t" \
+    "sbc r6 \n\t" \
+    "subc r12, r12 \n\t" \
+    "xor r12, r4 \n\t" \
+    "xor r12, r5 \n\t" \
+    "xor r12, r6 \n\t" \
+    "mov r12, r13 \n\t" \
+    "rra r13 \n\t" \
+    "adc r4 \n\t" \
+    "adc r5 \n\t" \
+    "adc r6 \n\t" \
+    "mov r4, 0(r1) \n\t" \
+    "mov r5, 2(r1) \n\t" \
+    "mov r6, 4(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r1, r12 \n\t" \
+    "" uECC_MSP430_ADDA " #6, r12 \n\t" \
+    "" uECC_MSP430_MOVA " r1, r13 \n\t" \
+    "" uECC_MSP430_CALL " #203f \n\t" \
+    "" uECC_MSP430_MOVA " (18)(r1), r15 \n\t" \
+    "mov 0(r15), r13 \n\t" \
+    "sub 6(r1), r13 \n\t" \
+    "mov r13, 6(r1) \n\t" \
+    "mov 2(r15), r13 \n\t" \
+    "subc 8(r1), r13 \n\t" \
+    "mov r13, 8(r1) \n\t" \
+    "mov 4(r15), r13 \n\t" \
+    "subc 10(r1), r13 \n\t" \
+    "mov r13, 10(r1) \n\t" \
+    "mov 6(r15), r13 \n\t" \
+    "subc 12(r1), r13 \n\t" \
+    "mov r13, 12(r1) \n\t" \
+    "mov 8(r15), r13 \n\t" \
+    "subc 14(r1), r13 \n\t" \
+    "mov r13, 14(r1) \n\t" \
+    "mov 10(r15), r13 \n\t" \
+    "subc 16(r1), r13 \n\t" \
+    "mov r13, 16(r1) \n\t" \
+    "subc r14, r14 \n\t" \
+    "add 12(r15), 6(r1) \n\t" \
+    "addc 14(r15), 8(r1) \n\t" \
+    "addc 16(r15), 10(r1) \n\t" \
+    "addc 18(r15), 12(r1) \n\t" \
+    "adc 14(r1) \n\t" \
+    "adc 16(r1) \n\t" \
+    "adc r14 \n\t" \
+    "add 6(r1), 6(r15) \n\t" \
+    "addc 8(r1), 8(r15) \n\t" \
+    "addc 10(r1), 10(r15) \n\t" \
+    "addc 12(r1), 12(r15) \n\t" \
+    "addc 14(r1), 14(r15) \n\t" \
+    "addc 16(r1), 16(r15) \n\t" \
+    "addc r14, 18(r15) \n\t" \
+    "" uECC_MSP430_ADDA " #(18+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "203: \n\t" \
+    "" uECC_MSP430_MOVA " r12, r11 \n\t" \
+    "mov 0(r13), r5 \n\t" \
+    "mov 2(r13), r6 \n\t" \
+    "mov 4(r13), r7 \n\t" \
+    "clr r8 \n\t" \
+    "clr r9 \n\t" \
+    "mov r5, r12 \n\t" \
+    "" uECC_MSP430_CALL " #302f \n\t" \
+    "mov r12, 2(r11) \n\t" \
+    "mov r8, 4(r11) \n\t" \
+    "mov r9, r8 \n\t" \
+    "mov r6, r12 \n\t" \
+    "mov r7, r4 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov r12, 6(r11) \n\t" \
+    "mov r8, 8(r11) \n\t" \
+    "clr r9 \n\t" \
+    "clr r10 \n\t" \
+    "clr r8 \n\t" \
+    "mov r5, r12 \n\t" \
+    "mov r5, r4 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov r12, 0(r11) \n\t" \
+    "mov 2(r11), r13 \n\t" \
+    "rla r13 \n\t" \
+    "adc r9 \n\t" \
+    "add r8, r13 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 2(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r6, r12 \n\t" \
+    "mov r6, r4 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 4(r11), r13 \n\t" \
+    "mov 6(r11), r14 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "rlc r14 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r8, r14 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 4(r11) \n\t" \
+    "mov r14, 6(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r7, r12 \n\t" \
+    "mov r7, r4 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 8(r11), r13 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r9, r8 \n\t" \
+    "mov r13, 8(r11) \n\t" \
+    "mov r8, 10(r11) \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "202: \n\t" \
+    "" uECC_MSP430_MOVA " r12, r11 \n\t" \
+    "mov 0(r13), r6 \n\t" \
+    "mov 2(r13), r7 \n\t" \
+    "clr r8 \n\t" \
+    "mov r6, r12 \n\t" \
+    "mov r7, r4 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov r12, 2(r11) \n\t" \
+    "mov r8, 4(r11) \n\t" \
+    "clr r9 \n\t" \
+    "clr r10 \n\t" \
+    "clr r8 \n\t" \
+    "mov r6, r12 \n\t" \
+    "mov r6, r4 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov r12, 0(r11) \n\t" \
+    "mov 2(r11), r13 \n\t" \
+    "rla r13 \n\t" \
+    "adc r9 \n\t" \
+    "add r8, r13 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 2(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r7, r12 \n\t" \
+    "mov r7, r4 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 4(r11), r13 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r9, r8 \n\t" \
+    "mov r13, 4(r11) \n\t" \
+    "mov r8, 6(r11) \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "302: \n\t" \
+    "mov #4, r15 \n\t" \
+    "1: \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "dec r15 \n\t" \
+    "jnz 1b \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "301: \n\t" \
+    "inv r12 \n\t" \
+    "mov #4, r15 \n\t" \
+    "1: \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r4, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r4, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r4, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r4, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "dec r15 \n\t" \
+    "jnz 1b \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "99: \n\t" \
+
+#define uECC_MSP430_SWSQUARE_UNROLLED_10 \
+    "" uECC_MSP430_CALL " #110f \n\t" \
+    "" uECC_MSP430_BR " #99f \n\t" \
+    "110: \n\t" \
+    "" uECC_MSP430_SUBA " #(30+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_MOVA " r12, (30)(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r13, (30+" uECC_MSP430_PS ")(r1) \n\t" \
+    "" uECC_MSP430_CALL " #105f \n\t" \
+    "" uECC_MSP430_MOVA " (30)(r1), r12 \n\t" \
+    "" uECC_MSP430_ADDA " #20, r12 \n\t" \
+    "" uECC_MSP430_MOVA " (30+" uECC_MSP430_PS ")(r1), r13 \n\t" \
+    "" uECC_MSP430_ADDA " #10, r13 \n\t" \
+    "" uECC_MSP430_CALL " #105f \n\t" \
+    "" uECC_MSP430_MOVA " (30+" uECC_MSP430_PS ")(r1), r14 \n\t" \
+    "mov 0(r14), r4 \n\t" \
+    "sub 10(r14), r4 \n\t" \
+    "mov 2(r14), r5 \n\t" \
+    "subc 12(r14), r5 \n\t" \
+    "mov 4(r14), r6 \n\t" \
+    "subc 14(r14), r6 \n\t" \
+    "mov 6(r14), r7 \n\t" \
+    "subc 16(r14), r7 \n\t" \
+    "mov 8(r14), r8 \n\t" \
+    "subc 18(r14), r8 \n\t" \
+    "subc r12, r12 \n\t" \
+    "xor r12, r4 \n\t" \
+    "xor r12, r5 \n\t" \
+    "xor r12, r6 \n\t" \
+    "xor r12, r7 \n\t" \
+    "xor r12, r8 \n\t" \
+    "mov r12, r13 \n\t" \
+    "rra r13 \n\t" \
+    "adc r4 \n\t" \
+    "adc r5 \n\t" \
+    "adc r6 \n\t" \
+    "adc r7 \n\t" \
+    "adc r8 \n\t" \
+    "mov r4, 0(r1) \n\t" \
+    "mov r5, 2(r1) \n\t" \
+    "mov r6, 4(r1) \n\t" \
+    "mov r7, 6(r1) \n\t" \
+    "mov r8, 8(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r1, r12 \n\t" \
+    "" uECC_MSP430_ADDA " #10, r12 \n\t" \
+    "" uECC_MSP430_MOVA " r1, r13 \n\t" \
+    "" uECC_MSP430_CALL " #105f \n\t" \
+    "" uECC_MSP430_MOVA " (30)(r1), r15 \n\t" \
+    "mov 0(r15), r13 \n\t" \
+    "sub 10(r1), r13 \n\t" \
+    "mov r13, 10(r1) \n\t" \
+    "mov 2(r15), r13 \n\t" \
+    "subc 12(r1), r13 \n\t" \
+    "mov r13, 12(r1) \n\t" \
+    "mov 4(r15), r13 \n\t" \
+    "subc 14(r1), r13 \n\t" \
+    "mov r13, 14(r1) \n\t" \
+    "mov 6(r15), r13 \n\t" \
+    "subc 16(r1), r13 \n\t" \
+    "mov r13, 16(r1) \n\t" \
+    "mov 8(r15), r13 \n\t" \
+    "subc 18(r1), r13 \n\t" \
+    "mov r13, 18(r1) \n\t" \
+    "mov 10(r15), r13 \n\t" \
+    "subc 20(r1), r13 \n\t" \
+    "mov r13, 20(r1) \n\t" \
+    "mov 12(r15), r13 \n\t" \
+    "subc 22(r1), r13 \n\t" \
+    "mov r13, 22(r1) \n\t" \
+    "mov 14(r15), r13 \n\t" \
+    "subc 24(r1), r13 \n\t" \
+    "mov r13, 24(r1) \n\t" \
+    "mov 16(r15), r13 \n\t" \
+    "subc 26(r1), r13 \n\t" \
+    "mov r13, 26(r1) \n\t" \
+    "mov 18(r15), r13 \n\t" \
+    "subc 28(r1), r13 \n\t" \
+    "mov r13, 28(r1) \n\t" \
+    "subc r14, r14 \n\t" \
+    "add 20(r15), 10(r1) \n\t" \
+    "addc 22(r15), 12(r1) \n\t" \
+    "addc 24(r15), 14(r1) \n\t" \
+    "addc 26(r15), 16(r1) \n\t" \
+    "addc 28(r15), 18(r1) \n\t" \
+    "addc 30(r15), 20(r1) \n\t" \
+    "addc 32(r15), 22(r1) \n\t" \
+    "addc 34(r15), 24(r1) \n\t" \
+    "addc 36(r15), 26(r1) \n\t" \
+    "addc 38(r15), 28(r1) \n\t" \
+    "adc r14 \n\t" \
+    "add 10(r1), 10(r15) \n\t" \
+    "addc 12(r1), 12(r15) \n\t" \
+    "addc 14(r1), 14(r15) \n\t" \
+    "addc 16(r1), 16(r15) \n\t" \
+    "addc 18(r1), 18(r15) \n\t" \
+    "addc 20(r1), 20(r15) \n\t" \
+    "addc 22(r1), 22(r15) \n\t" \
+    "addc 24(r1), 24(r15) \n\t" \
+    "addc 26(r1), 26(r15) \n\t" \
+    "addc 28(r1), 28(r15) \n\t" \
+    "addc r14, 30(r15) \n\t" \
+    "adc 32(r15) \n\t" \
+    "adc 34(r15) \n\t" \
+    "adc 36(r15) \n\t" \
+    "adc 38(r15) \n\t" \
+    "" uECC_MSP430_ADDA " #(30+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "105: \n\t" \
+    "" uECC_MSP430_SUBA " #(18+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_MOVA " r12, (18)(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r13, (18+" uECC_MSP430_PS ")(r1) \n\t" \
+    "" uECC_MSP430_CALL " #203f \n\t" \
+    "" uECC_MSP430_MOVA " (18)(r1), r12 \n\t" \
+    "" uECC_MSP430_ADDA " #12, r12 \n\t" \
+    "" uECC_MSP430_MOVA " (18+" uECC_MSP430_PS ")(r1), r13 \n\t" \
+    "" uECC_MSP430_ADDA " #6, r13 \n\t" \
+    "" uECC_MSP430_CALL " #202f \n\t" \
+    "" uECC_MSP430_MOVA " (18+" uECC_MSP430_PS ")(r1), r14 \n\t" \
+    "mov 0(r14), r4 \n\t" \
+    "sub 6(r14), r4 \n\t" \
+    "mov 2(r14), r5 \n\t" \
+    "subc 8(r14), r5 \n\t" \
+    "mov 4(r14), r6 \n\t" \
+    "sbc r6 \n\t" \
+    "subc r12, r12 \n\t" \
+    "xor r12, r4 \n\t" \
+    "xor r12, r5 \n\t" \
+    "xor r12, r6 \n\t" \
+    "mov r12, r13 \n\t" \
+    "rra r13 \n\t" \
+    "adc r4 \n\t" \
+    "adc r5 \n\t" \
+    "adc r6 \n\t" \
+    "mov r4, 0(r1) \n\t" \
+    "mov r5, 2(r1) \n\t" \
+    "mov r6, 4(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r1, r12 \n\t" \
+    "" uECC_MSP430_ADDA " #6, r12 \n\t" \
+    "" uECC_MSP430_MOVA " r1, r13 \n\t" \
+    "" uECC_MSP430_CALL " #203f \n\t" \
+    "" uECC_MSP430_MOVA " (18)(r1), r15 \n\t" \
+    "mov 0(r15), r13 \n\t" \
+    "sub 6(r1), r13 \n\t" \
+    "mov r13, 6(r1) \n\t" \
+    "mov 2(r15), r13 \n\t" \
+    "subc 8(r1), r13 \n\t" \
+    "mov r13, 8(r1) \n\t" \
+    "mov 4(r15), r13 \n\t" \
+    "subc 10(r1), r13 \n\t" \
+    "mov r13, 10(r1) \n\t" \
+    "mov 6(r15), r13 \n\t" \
+    "subc 12(r1), r13 \n\t" \
+    "mov r13, 12(r1) \n\t" \
+    "mov 8(r15), r13 \n\t" \
+    "subc 14(r1), r13 \n\t" \
+    "mov r13, 14(r1) \n\t" \
+    "mov 10(r15), r13 \n\t" \
+    "subc 16(r1), r13 \n\t" \
+    "mov r13, 16(r1) \n\t" \
+    "subc r14, r14 \n\t" \
+    "add 12(r15), 6(r1) \n\t" \
+    "addc 14(r15), 8(r1) \n\t" \
+    "addc 16(r15), 10(r1) \n\t" \
+    "addc 18(r15), 12(r1) \n\t" \
+    "adc 14(r1) \n\t" \
+    "adc 16(r1) \n\t" \
+    "adc r14 \n\t" \
+    "add 6(r1), 6(r15) \n\t" \
+    "addc 8(r1), 8(r15) \n\t" \
+    "addc 10(r1), 10(r15) \n\t" \
+    "addc 12(r1), 12(r15) \n\t" \
+    "addc 14(r1), 14(r15) \n\t" \
+    "addc 16(r1), 16(r15) \n\t" \
+    "addc r14, 18(r15) \n\t" \
+    "" uECC_MSP430_ADDA " #(18+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "203: \n\t" \
+    "" uECC_MSP430_MOVA " r12, r11 \n\t" \
+    "mov 0(r13), r5 \n\t" \
+    "mov 2(r13), r6 \n\t" \
+    "mov 4(r13), r7 \n\t" \
+    "clr r8 \n\t" \
+    "clr r9 \n\t" \
+    "mov r5, r12 \n\t" \
+    "" uECC_MSP430_CALL " #302f \n\t" \
+    "mov r12, 2(r11) \n\t" \
+    "mov r8, 4(r11) \n\t" \
+    "mov r9, r8 \n\t" \
+    "mov r6, r12 \n\t" \
+    "mov r7, r15 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov r12, 6(r11) \n\t" \
+    "mov r8, 8(r11) \n\t" \
+    "clr r9 \n\t" \
+    "clr r10 \n\t" \
+    "clr r8 \n\t" \
+    "mov r5, r12 \n\t" \
+    "mov r5, r15 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov r12, 0(r11) \n\t" \
+    "mov 2(r11), r13 \n\t" \
+    "rla r13 \n\t" \
+    "adc r9 \n\t" \
+    "add r8, r13 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 2(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r6, r12 \n\t" \
+    "mov r6, r15 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 4(r11), r13 \n\t" \
+    "mov 6(r11), r14 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "rlc r14 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r8, r14 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 4(r11) \n\t" \
+    "mov r14, 6(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r7, r12 \n\t" \
+    "mov r7, r15 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 8(r11), r13 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r9, r8 \n\t" \
+    "mov r13, 8(r11) \n\t" \
+    "mov r8, 10(r11) \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "202: \n\t" \
+    "" uECC_MSP430_MOVA " r12, r11 \n\t" \
+    "mov 0(r13), r6 \n\t" \
+    "mov 2(r13), r7 \n\t" \
+    "clr r8 \n\t" \
+    "mov r6, r12 \n\t" \
+    "mov r7, r15 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov r12, 2(r11) \n\t" \
+    "mov r8, 4(r11) \n\t" \
+    "clr r9 \n\t" \
+    "clr r10 \n\t" \
+    "clr r8 \n\t" \
+    "mov r6, r12 \n\t" \
+    "mov r6, r15 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov r12, 0(r11) \n\t" \
+    "mov 2(r11), r13 \n\t" \
+    "rla r13 \n\t" \
+    "adc r9 \n\t" \
+    "add r8, r13 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 2(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r7, r12 \n\t" \
+    "mov r7, r15 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 4(r11), r13 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r9, r8 \n\t" \
+    "mov r13, 4(r11) \n\t" \
+    "mov r8, 6(r11) \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "302: \n\t" \
+    "rra r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "301: \n\t" \
+    "inv r12 \n\t" \
+    "rra r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "99: \n\t" \
+
 #define uECC_MSP430_MULT_12 \
     "mov " uECC_MSP430_SUMEXT_IMM ", r15 \n\t" \
     "mov 0(r13), r4 \n\t" \
@@ -6014,6 +6890,844 @@
     "addc r14, r10 \n\t" \
     "rrc r10 \n\t" \
     "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "99: \n\t" \
+
+#define uECC_MSP430_SWSQUARE_12 \
+    "" uECC_MSP430_CALL " #112f \n\t" \
+    "" uECC_MSP430_BR " #99f \n\t" \
+    "112: \n\t" \
+    "" uECC_MSP430_SUBA " #(36+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_MOVA " r12, (36)(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r13, (36+" uECC_MSP430_PS ")(r1) \n\t" \
+    "" uECC_MSP430_CALL " #106f \n\t" \
+    "" uECC_MSP430_MOVA " (36)(r1), r12 \n\t" \
+    "" uECC_MSP430_ADDA " #24, r12 \n\t" \
+    "" uECC_MSP430_MOVA " (36+" uECC_MSP430_PS ")(r1), r13 \n\t" \
+    "" uECC_MSP430_ADDA " #12, r13 \n\t" \
+    "" uECC_MSP430_CALL " #106f \n\t" \
+    "" uECC_MSP430_MOVA " (36+" uECC_MSP430_PS ")(r1), r14 \n\t" \
+    "mov 0(r14), r4 \n\t" \
+    "sub 12(r14), r4 \n\t" \
+    "mov 2(r14), r5 \n\t" \
+    "subc 14(r14), r5 \n\t" \
+    "mov 4(r14), r6 \n\t" \
+    "subc 16(r14), r6 \n\t" \
+    "mov 6(r14), r7 \n\t" \
+    "subc 18(r14), r7 \n\t" \
+    "mov 8(r14), r8 \n\t" \
+    "subc 20(r14), r8 \n\t" \
+    "mov 10(r14), r9 \n\t" \
+    "subc 22(r14), r9 \n\t" \
+    "subc r12, r12 \n\t" \
+    "xor r12, r4 \n\t" \
+    "xor r12, r5 \n\t" \
+    "xor r12, r6 \n\t" \
+    "xor r12, r7 \n\t" \
+    "xor r12, r8 \n\t" \
+    "xor r12, r9 \n\t" \
+    "mov r12, r13 \n\t" \
+    "rra r13 \n\t" \
+    "adc r4 \n\t" \
+    "adc r5 \n\t" \
+    "adc r6 \n\t" \
+    "adc r7 \n\t" \
+    "adc r8 \n\t" \
+    "adc r9 \n\t" \
+    "mov r4, 0(r1) \n\t" \
+    "mov r5, 2(r1) \n\t" \
+    "mov r6, 4(r1) \n\t" \
+    "mov r7, 6(r1) \n\t" \
+    "mov r8, 8(r1) \n\t" \
+    "mov r9, 10(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r1, r12 \n\t" \
+    "" uECC_MSP430_ADDA " #12, r12 \n\t" \
+    "" uECC_MSP430_MOVA " r1, r13 \n\t" \
+    "" uECC_MSP430_CALL " #106f \n\t" \
+    "" uECC_MSP430_MOVA " (36)(r1), r15 \n\t" \
+    "mov 0(r15), r13 \n\t" \
+    "sub 12(r1), r13 \n\t" \
+    "mov r13, 12(r1) \n\t" \
+    "mov 2(r15), r13 \n\t" \
+    "subc 14(r1), r13 \n\t" \
+    "mov r13, 14(r1) \n\t" \
+    "mov 4(r15), r13 \n\t" \
+    "subc 16(r1), r13 \n\t" \
+    "mov r13, 16(r1) \n\t" \
+    "mov 6(r15), r13 \n\t" \
+    "subc 18(r1), r13 \n\t" \
+    "mov r13, 18(r1) \n\t" \
+    "mov 8(r15), r13 \n\t" \
+    "subc 20(r1), r13 \n\t" \
+    "mov r13, 20(r1) \n\t" \
+    "mov 10(r15), r13 \n\t" \
+    "subc 22(r1), r13 \n\t" \
+    "mov r13, 22(r1) \n\t" \
+    "mov 12(r15), r13 \n\t" \
+    "subc 24(r1), r13 \n\t" \
+    "mov r13, 24(r1) \n\t" \
+    "mov 14(r15), r13 \n\t" \
+    "subc 26(r1), r13 \n\t" \
+    "mov r13, 26(r1) \n\t" \
+    "mov 16(r15), r13 \n\t" \
+    "subc 28(r1), r13 \n\t" \
+    "mov r13, 28(r1) \n\t" \
+    "mov 18(r15), r13 \n\t" \
+    "subc 30(r1), r13 \n\t" \
+    "mov r13, 30(r1) \n\t" \
+    "mov 20(r15), r13 \n\t" \
+    "subc 32(r1), r13 \n\t" \
+    "mov r13, 32(r1) \n\t" \
+    "mov 22(r15), r13 \n\t" \
+    "subc 34(r1), r13 \n\t" \
+    "mov r13, 34(r1) \n\t" \
+    "subc r14, r14 \n\t" \
+    "add 24(r15), 12(r1) \n\t" \
+    "addc 26(r15), 14(r1) \n\t" \
+    "addc 28(r15), 16(r1) \n\t" \
+    "addc 30(r15), 18(r1) \n\t" \
+    "addc 32(r15), 20(r1) \n\t" \
+    "addc 34(r15), 22(r1) \n\t" \
+    "addc 36(r15), 24(r1) \n\t" \
+    "addc 38(r15), 26(r1) \n\t" \
+    "addc 40(r15), 28(r1) \n\t" \
+    "addc 42(r15), 30(r1) \n\t" \
+    "addc 44(r15), 32(r1) \n\t" \
+    "addc 46(r15), 34(r1) \n\t" \
+    "adc r14 \n\t" \
+    "add 12(r1), 12(r15) \n\t" \
+    "addc 14(r1), 14(r15) \n\t" \
+    "addc 16(r1), 16(r15) \n\t" \
+    "addc 18(r1), 18(r15) \n\t" \
+    "addc 20(r1), 20(r15) \n\t" \
+    "addc 22(r1), 22(r15) \n\t" \
+    "addc 24(r1), 24(r15) \n\t" \
+    "addc 26(r1), 26(r15) \n\t" \
+    "addc 28(r1), 28(r15) \n\t" \
+    "addc 30(r1), 30(r15) \n\t" \
+    "addc 32(r1), 32(r15) \n\t" \
+    "addc 34(r1), 34(r15) \n\t" \
+    "addc r14, 36(r15) \n\t" \
+    "adc 38(r15) \n\t" \
+    "adc 40(r15) \n\t" \
+    "adc 42(r15) \n\t" \
+    "adc 44(r15) \n\t" \
+    "adc 46(r15) \n\t" \
+    "" uECC_MSP430_ADDA " #(36+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "106: \n\t" \
+    "" uECC_MSP430_SUBA " #(18+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_MOVA " r12, (18)(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r13, (18+" uECC_MSP430_PS ")(r1) \n\t" \
+    "" uECC_MSP430_CALL " #203f \n\t" \
+    "" uECC_MSP430_MOVA " (18)(r1), r12 \n\t" \
+    "" uECC_MSP430_ADDA " #12, r12 \n\t" \
+    "" uECC_MSP430_MOVA " (18+" uECC_MSP430_PS ")(r1), r13 \n\t" \
+    "" uECC_MSP430_ADDA " #6, r13 \n\t" \
+    "" uECC_MSP430_CALL " #203f \n\t" \
+    "" uECC_MSP430_MOVA " (18+" uECC_MSP430_PS ")(r1), r14 \n\t" \
+    "mov 0(r14), r4 \n\t" \
+    "sub 6(r14), r4 \n\t" \
+    "mov 2(r14), r5 \n\t" \
+    "subc 8(r14), r5 \n\t" \
+    "mov 4(r14), r6 \n\t" \
+    "subc 10(r14), r6 \n\t" \
+    "subc r12, r12 \n\t" \
+    "xor r12, r4 \n\t" \
+    "xor r12, r5 \n\t" \
+    "xor r12, r6 \n\t" \
+    "mov r12, r13 \n\t" \
+    "rra r13 \n\t" \
+    "adc r4 \n\t" \
+    "adc r5 \n\t" \
+    "adc r6 \n\t" \
+    "mov r4, 0(r1) \n\t" \
+    "mov r5, 2(r1) \n\t" \
+    "mov r6, 4(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r1, r12 \n\t" \
+    "" uECC_MSP430_ADDA " #6, r12 \n\t" \
+    "" uECC_MSP430_MOVA " r1, r13 \n\t" \
+    "" uECC_MSP430_CALL " #203f \n\t" \
+    "" uECC_MSP430_MOVA " (18)(r1), r15 \n\t" \
+    "mov 0(r15), r13 \n\t" \
+    "sub 6(r1), r13 \n\t" \
+    "mov r13, 6(r1) \n\t" \
+    "mov 2(r15), r13 \n\t" \
+    "subc 8(r1), r13 \n\t" \
+    "mov r13, 8(r1) \n\t" \
+    "mov 4(r15), r13 \n\t" \
+    "subc 10(r1), r13 \n\t" \
+    "mov r13, 10(r1) \n\t" \
+    "mov 6(r15), r13 \n\t" \
+    "subc 12(r1), r13 \n\t" \
+    "mov r13, 12(r1) \n\t" \
+    "mov 8(r15), r13 \n\t" \
+    "subc 14(r1), r13 \n\t" \
+    "mov r13, 14(r1) \n\t" \
+    "mov 10(r15), r13 \n\t" \
+    "subc 16(r1), r13 \n\t" \
+    "mov r13, 16(r1) \n\t" \
+    "subc r14, r14 \n\t" \
+    "add 12(r15), 6(r1) \n\t" \
+    "addc 14(r15), 8(r1) \n\t" \
+    "addc 16(r15), 10(r1) \n\t" \
+    "addc 18(r15), 12(r1) \n\t" \
+    "addc 20(r15), 14(r1) \n\t" \
+    "addc 22(r15), 16(r1) \n\t" \
+    "adc r14 \n\t" \
+    "add 6(r1), 6(r15) \n\t" \
+    "addc 8(r1), 8(r15) \n\t" \
+    "addc 10(r1), 10(r15) \n\t" \
+    "addc 12(r1), 12(r15) \n\t" \
+    "addc 14(r1), 14(r15) \n\t" \
+    "addc 16(r1), 16(r15) \n\t" \
+    "addc r14, 18(r15) \n\t" \
+    "adc 20(r15) \n\t" \
+    "adc 22(r15) \n\t" \
+    "" uECC_MSP430_ADDA " #(18+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "203: \n\t" \
+    "" uECC_MSP430_MOVA " r12, r11 \n\t" \
+    "mov 0(r13), r5 \n\t" \
+    "mov 2(r13), r6 \n\t" \
+    "mov 4(r13), r7 \n\t" \
+    "clr r8 \n\t" \
+    "clr r9 \n\t" \
+    "mov r5, r12 \n\t" \
+    "" uECC_MSP430_CALL " #302f \n\t" \
+    "mov r12, 2(r11) \n\t" \
+    "mov r8, 4(r11) \n\t" \
+    "mov r9, r8 \n\t" \
+    "mov r6, r12 \n\t" \
+    "mov r7, r4 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov r12, 6(r11) \n\t" \
+    "mov r8, 8(r11) \n\t" \
+    "clr r9 \n\t" \
+    "clr r10 \n\t" \
+    "clr r8 \n\t" \
+    "mov r5, r12 \n\t" \
+    "mov r5, r4 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov r12, 0(r11) \n\t" \
+    "mov 2(r11), r13 \n\t" \
+    "rla r13 \n\t" \
+    "adc r9 \n\t" \
+    "add r8, r13 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 2(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r6, r12 \n\t" \
+    "mov r6, r4 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 4(r11), r13 \n\t" \
+    "mov 6(r11), r14 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "rlc r14 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r8, r14 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 4(r11) \n\t" \
+    "mov r14, 6(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r7, r12 \n\t" \
+    "mov r7, r4 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 8(r11), r13 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r9, r8 \n\t" \
+    "mov r13, 8(r11) \n\t" \
+    "mov r8, 10(r11) \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "302: \n\t" \
+    "mov #4, r15 \n\t" \
+    "1: \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "dec r15 \n\t" \
+    "jnz 1b \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "301: \n\t" \
+    "inv r12 \n\t" \
+    "mov #4, r15 \n\t" \
+    "1: \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r4, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r4, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r4, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r4, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "dec r15 \n\t" \
+    "jnz 1b \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "99: \n\t" \
+
+#define uECC_MSP430_SWSQUARE_UNROLLED_12 \
+    "" uECC_MSP430_CALL " #112f \n\t" \
+    "" uECC_MSP430_BR " #99f \n\t" \
+    "112: \n\t" \
+    "" uECC_MSP430_SUBA " #(36+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_MOVA " r12, (36)(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r13, (36+" uECC_MSP430_PS ")(r1) \n\t" \
+    "" uECC_MSP430_CALL " #106f \n\t" \
+    "" uECC_MSP430_MOVA " (36)(r1), r12 \n\t" \
+    "" uECC_MSP430_ADDA " #24, r12 \n\t" \
+    "" uECC_MSP430_MOVA " (36+" uECC_MSP430_PS ")(r1), r13 \n\t" \
+    "" uECC_MSP430_ADDA " #12, r13 \n\t" \
+    "" uECC_MSP430_CALL " #106f \n\t" \
+    "" uECC_MSP430_MOVA " (36+" uECC_MSP430_PS ")(r1), r14 \n\t" \
+    "mov 0(r14), r4 \n\t" \
+    "sub 12(r14), r4 \n\t" \
+    "mov 2(r14), r5 \n\t" \
+    "subc 14(r14), r5 \n\t" \
+    "mov 4(r14), r6 \n\t" \
+    "subc 16(r14), r6 \n\t" \
+    "mov 6(r14), r7 \n\t" \
+    "subc 18(r14), r7 \n\t" \
+    "mov 8(r14), r8 \n\t" \
+    "subc 20(r14), r8 \n\t" \
+    "mov 10(r14), r9 \n\t" \
+    "subc 22(r14), r9 \n\t" \
+    "subc r12, r12 \n\t" \
+    "xor r12, r4 \n\t" \
+    "xor r12, r5 \n\t" \
+    "xor r12, r6 \n\t" \
+    "xor r12, r7 \n\t" \
+    "xor r12, r8 \n\t" \
+    "xor r12, r9 \n\t" \
+    "mov r12, r13 \n\t" \
+    "rra r13 \n\t" \
+    "adc r4 \n\t" \
+    "adc r5 \n\t" \
+    "adc r6 \n\t" \
+    "adc r7 \n\t" \
+    "adc r8 \n\t" \
+    "adc r9 \n\t" \
+    "mov r4, 0(r1) \n\t" \
+    "mov r5, 2(r1) \n\t" \
+    "mov r6, 4(r1) \n\t" \
+    "mov r7, 6(r1) \n\t" \
+    "mov r8, 8(r1) \n\t" \
+    "mov r9, 10(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r1, r12 \n\t" \
+    "" uECC_MSP430_ADDA " #12, r12 \n\t" \
+    "" uECC_MSP430_MOVA " r1, r13 \n\t" \
+    "" uECC_MSP430_CALL " #106f \n\t" \
+    "" uECC_MSP430_MOVA " (36)(r1), r15 \n\t" \
+    "mov 0(r15), r13 \n\t" \
+    "sub 12(r1), r13 \n\t" \
+    "mov r13, 12(r1) \n\t" \
+    "mov 2(r15), r13 \n\t" \
+    "subc 14(r1), r13 \n\t" \
+    "mov r13, 14(r1) \n\t" \
+    "mov 4(r15), r13 \n\t" \
+    "subc 16(r1), r13 \n\t" \
+    "mov r13, 16(r1) \n\t" \
+    "mov 6(r15), r13 \n\t" \
+    "subc 18(r1), r13 \n\t" \
+    "mov r13, 18(r1) \n\t" \
+    "mov 8(r15), r13 \n\t" \
+    "subc 20(r1), r13 \n\t" \
+    "mov r13, 20(r1) \n\t" \
+    "mov 10(r15), r13 \n\t" \
+    "subc 22(r1), r13 \n\t" \
+    "mov r13, 22(r1) \n\t" \
+    "mov 12(r15), r13 \n\t" \
+    "subc 24(r1), r13 \n\t" \
+    "mov r13, 24(r1) \n\t" \
+    "mov 14(r15), r13 \n\t" \
+    "subc 26(r1), r13 \n\t" \
+    "mov r13, 26(r1) \n\t" \
+    "mov 16(r15), r13 \n\t" \
+    "subc 28(r1), r13 \n\t" \
+    "mov r13, 28(r1) \n\t" \
+    "mov 18(r15), r13 \n\t" \
+    "subc 30(r1), r13 \n\t" \
+    "mov r13, 30(r1) \n\t" \
+    "mov 20(r15), r13 \n\t" \
+    "subc 32(r1), r13 \n\t" \
+    "mov r13, 32(r1) \n\t" \
+    "mov 22(r15), r13 \n\t" \
+    "subc 34(r1), r13 \n\t" \
+    "mov r13, 34(r1) \n\t" \
+    "subc r14, r14 \n\t" \
+    "add 24(r15), 12(r1) \n\t" \
+    "addc 26(r15), 14(r1) \n\t" \
+    "addc 28(r15), 16(r1) \n\t" \
+    "addc 30(r15), 18(r1) \n\t" \
+    "addc 32(r15), 20(r1) \n\t" \
+    "addc 34(r15), 22(r1) \n\t" \
+    "addc 36(r15), 24(r1) \n\t" \
+    "addc 38(r15), 26(r1) \n\t" \
+    "addc 40(r15), 28(r1) \n\t" \
+    "addc 42(r15), 30(r1) \n\t" \
+    "addc 44(r15), 32(r1) \n\t" \
+    "addc 46(r15), 34(r1) \n\t" \
+    "adc r14 \n\t" \
+    "add 12(r1), 12(r15) \n\t" \
+    "addc 14(r1), 14(r15) \n\t" \
+    "addc 16(r1), 16(r15) \n\t" \
+    "addc 18(r1), 18(r15) \n\t" \
+    "addc 20(r1), 20(r15) \n\t" \
+    "addc 22(r1), 22(r15) \n\t" \
+    "addc 24(r1), 24(r15) \n\t" \
+    "addc 26(r1), 26(r15) \n\t" \
+    "addc 28(r1), 28(r15) \n\t" \
+    "addc 30(r1), 30(r15) \n\t" \
+    "addc 32(r1), 32(r15) \n\t" \
+    "addc 34(r1), 34(r15) \n\t" \
+    "addc r14, 36(r15) \n\t" \
+    "adc 38(r15) \n\t" \
+    "adc 40(r15) \n\t" \
+    "adc 42(r15) \n\t" \
+    "adc 44(r15) \n\t" \
+    "adc 46(r15) \n\t" \
+    "" uECC_MSP430_ADDA " #(36+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "106: \n\t" \
+    "" uECC_MSP430_SUBA " #(18+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_MOVA " r12, (18)(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r13, (18+" uECC_MSP430_PS ")(r1) \n\t" \
+    "" uECC_MSP430_CALL " #203f \n\t" \
+    "" uECC_MSP430_MOVA " (18)(r1), r12 \n\t" \
+    "" uECC_MSP430_ADDA " #12, r12 \n\t" \
+    "" uECC_MSP430_MOVA " (18+" uECC_MSP430_PS ")(r1), r13 \n\t" \
+    "" uECC_MSP430_ADDA " #6, r13 \n\t" \
+    "" uECC_MSP430_CALL " #203f \n\t" \
+    "" uECC_MSP430_MOVA " (18+" uECC_MSP430_PS ")(r1), r14 \n\t" \
+    "mov 0(r14), r4 \n\t" \
+    "sub 6(r14), r4 \n\t" \
+    "mov 2(r14), r5 \n\t" \
+    "subc 8(r14), r5 \n\t" \
+    "mov 4(r14), r6 \n\t" \
+    "subc 10(r14), r6 \n\t" \
+    "subc r12, r12 \n\t" \
+    "xor r12, r4 \n\t" \
+    "xor r12, r5 \n\t" \
+    "xor r12, r6 \n\t" \
+    "mov r12, r13 \n\t" \
+    "rra r13 \n\t" \
+    "adc r4 \n\t" \
+    "adc r5 \n\t" \
+    "adc r6 \n\t" \
+    "mov r4, 0(r1) \n\t" \
+    "mov r5, 2(r1) \n\t" \
+    "mov r6, 4(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r1, r12 \n\t" \
+    "" uECC_MSP430_ADDA " #6, r12 \n\t" \
+    "" uECC_MSP430_MOVA " r1, r13 \n\t" \
+    "" uECC_MSP430_CALL " #203f \n\t" \
+    "" uECC_MSP430_MOVA " (18)(r1), r15 \n\t" \
+    "mov 0(r15), r13 \n\t" \
+    "sub 6(r1), r13 \n\t" \
+    "mov r13, 6(r1) \n\t" \
+    "mov 2(r15), r13 \n\t" \
+    "subc 8(r1), r13 \n\t" \
+    "mov r13, 8(r1) \n\t" \
+    "mov 4(r15), r13 \n\t" \
+    "subc 10(r1), r13 \n\t" \
+    "mov r13, 10(r1) \n\t" \
+    "mov 6(r15), r13 \n\t" \
+    "subc 12(r1), r13 \n\t" \
+    "mov r13, 12(r1) \n\t" \
+    "mov 8(r15), r13 \n\t" \
+    "subc 14(r1), r13 \n\t" \
+    "mov r13, 14(r1) \n\t" \
+    "mov 10(r15), r13 \n\t" \
+    "subc 16(r1), r13 \n\t" \
+    "mov r13, 16(r1) \n\t" \
+    "subc r14, r14 \n\t" \
+    "add 12(r15), 6(r1) \n\t" \
+    "addc 14(r15), 8(r1) \n\t" \
+    "addc 16(r15), 10(r1) \n\t" \
+    "addc 18(r15), 12(r1) \n\t" \
+    "addc 20(r15), 14(r1) \n\t" \
+    "addc 22(r15), 16(r1) \n\t" \
+    "adc r14 \n\t" \
+    "add 6(r1), 6(r15) \n\t" \
+    "addc 8(r1), 8(r15) \n\t" \
+    "addc 10(r1), 10(r15) \n\t" \
+    "addc 12(r1), 12(r15) \n\t" \
+    "addc 14(r1), 14(r15) \n\t" \
+    "addc 16(r1), 16(r15) \n\t" \
+    "addc r14, 18(r15) \n\t" \
+    "adc 20(r15) \n\t" \
+    "adc 22(r15) \n\t" \
+    "" uECC_MSP430_ADDA " #(18+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "203: \n\t" \
+    "" uECC_MSP430_MOVA " r12, r11 \n\t" \
+    "mov 0(r13), r5 \n\t" \
+    "mov 2(r13), r6 \n\t" \
+    "mov 4(r13), r7 \n\t" \
+    "clr r8 \n\t" \
+    "clr r9 \n\t" \
+    "mov r5, r12 \n\t" \
+    "" uECC_MSP430_CALL " #302f \n\t" \
+    "mov r12, 2(r11) \n\t" \
+    "mov r8, 4(r11) \n\t" \
+    "mov r9, r8 \n\t" \
+    "mov r6, r12 \n\t" \
+    "mov r7, r15 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov r12, 6(r11) \n\t" \
+    "mov r8, 8(r11) \n\t" \
+    "clr r9 \n\t" \
+    "clr r10 \n\t" \
+    "clr r8 \n\t" \
+    "mov r5, r12 \n\t" \
+    "mov r5, r15 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov r12, 0(r11) \n\t" \
+    "mov 2(r11), r13 \n\t" \
+    "rla r13 \n\t" \
+    "adc r9 \n\t" \
+    "add r8, r13 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 2(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r6, r12 \n\t" \
+    "mov r6, r15 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 4(r11), r13 \n\t" \
+    "mov 6(r11), r14 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "rlc r14 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r8, r14 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 4(r11) \n\t" \
+    "mov r14, 6(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r7, r12 \n\t" \
+    "mov r7, r15 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 8(r11), r13 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r9, r8 \n\t" \
+    "mov r13, 8(r11) \n\t" \
+    "mov r8, 10(r11) \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "302: \n\t" \
+    "rra r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "301: \n\t" \
+    "inv r12 \n\t" \
+    "rra r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
     "rrc r8 \n\t" \
     "rrc r12 \n\t" \
     "" uECC_MSP430_RET " \n\t" \
@@ -10524,6 +12238,1366 @@
     "addc r14, r10 \n\t" \
     "rrc r10 \n\t" \
     "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "99: \n\t" \
+
+#define uECC_MSP430_SWSQUARE_14 \
+    "" uECC_MSP430_CALL " #114f \n\t" \
+    "" uECC_MSP430_BR " #99f \n\t" \
+    "114: \n\t" \
+    "" uECC_MSP430_SUBA " #(42+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_MOVA " r12, (42)(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r13, (42+" uECC_MSP430_PS ")(r1) \n\t" \
+    "" uECC_MSP430_CALL " #107f \n\t" \
+    "" uECC_MSP430_MOVA " (42)(r1), r12 \n\t" \
+    "" uECC_MSP430_ADDA " #28, r12 \n\t" \
+    "" uECC_MSP430_MOVA " (42+" uECC_MSP430_PS ")(r1), r13 \n\t" \
+    "" uECC_MSP430_ADDA " #14, r13 \n\t" \
+    "" uECC_MSP430_CALL " #107f \n\t" \
+    "" uECC_MSP430_MOVA " (42+" uECC_MSP430_PS ")(r1), r14 \n\t" \
+    "mov 0(r14), r4 \n\t" \
+    "sub 14(r14), r4 \n\t" \
+    "mov 2(r14), r5 \n\t" \
+    "subc 16(r14), r5 \n\t" \
+    "mov 4(r14), r6 \n\t" \
+    "subc 18(r14), r6 \n\t" \
+    "mov 6(r14), r7 \n\t" \
+    "subc 20(r14), r7 \n\t" \
+    "mov 8(r14), r8 \n\t" \
+    "subc 22(r14), r8 \n\t" \
+    "mov 10(r14), r9 \n\t" \
+    "subc 24(r14), r9 \n\t" \
+    "mov 12(r14), r10 \n\t" \
+    "subc 26(r14), r10 \n\t" \
+    "subc r12, r12 \n\t" \
+    "xor r12, r4 \n\t" \
+    "xor r12, r5 \n\t" \
+    "xor r12, r6 \n\t" \
+    "xor r12, r7 \n\t" \
+    "xor r12, r8 \n\t" \
+    "xor r12, r9 \n\t" \
+    "xor r12, r10 \n\t" \
+    "mov r12, r13 \n\t" \
+    "rra r13 \n\t" \
+    "adc r4 \n\t" \
+    "adc r5 \n\t" \
+    "adc r6 \n\t" \
+    "adc r7 \n\t" \
+    "adc r8 \n\t" \
+    "adc r9 \n\t" \
+    "adc r10 \n\t" \
+    "mov r4, 0(r1) \n\t" \
+    "mov r5, 2(r1) \n\t" \
+    "mov r6, 4(r1) \n\t" \
+    "mov r7, 6(r1) \n\t" \
+    "mov r8, 8(r1) \n\t" \
+    "mov r9, 10(r1) \n\t" \
+    "mov r10, 12(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r1, r12 \n\t" \
+    "" uECC_MSP430_ADDA " #14, r12 \n\t" \
+    "" uECC_MSP430_MOVA " r1, r13 \n\t" \
+    "" uECC_MSP430_CALL " #107f \n\t" \
+    "" uECC_MSP430_MOVA " (42)(r1), r15 \n\t" \
+    "mov 0(r15), r13 \n\t" \
+    "sub 14(r1), r13 \n\t" \
+    "mov r13, 14(r1) \n\t" \
+    "mov 2(r15), r13 \n\t" \
+    "subc 16(r1), r13 \n\t" \
+    "mov r13, 16(r1) \n\t" \
+    "mov 4(r15), r13 \n\t" \
+    "subc 18(r1), r13 \n\t" \
+    "mov r13, 18(r1) \n\t" \
+    "mov 6(r15), r13 \n\t" \
+    "subc 20(r1), r13 \n\t" \
+    "mov r13, 20(r1) \n\t" \
+    "mov 8(r15), r13 \n\t" \
+    "subc 22(r1), r13 \n\t" \
+    "mov r13, 22(r1) \n\t" \
+    "mov 10(r15), r13 \n\t" \
+    "subc 24(r1), r13 \n\t" \
+    "mov r13, 24(r1) \n\t" \
+    "mov 12(r15), r13 \n\t" \
+    "subc 26(r1), r13 \n\t" \
+    "mov r13, 26(r1) \n\t" \
+    "mov 14(r15), r13 \n\t" \
+    "subc 28(r1), r13 \n\t" \
+    "mov r13, 28(r1) \n\t" \
+    "mov 16(r15), r13 \n\t" \
+    "subc 30(r1), r13 \n\t" \
+    "mov r13, 30(r1) \n\t" \
+    "mov 18(r15), r13 \n\t" \
+    "subc 32(r1), r13 \n\t" \
+    "mov r13, 32(r1) \n\t" \
+    "mov 20(r15), r13 \n\t" \
+    "subc 34(r1), r13 \n\t" \
+    "mov r13, 34(r1) \n\t" \
+    "mov 22(r15), r13 \n\t" \
+    "subc 36(r1), r13 \n\t" \
+    "mov r13, 36(r1) \n\t" \
+    "mov 24(r15), r13 \n\t" \
+    "subc 38(r1), r13 \n\t" \
+    "mov r13, 38(r1) \n\t" \
+    "mov 26(r15), r13 \n\t" \
+    "subc 40(r1), r13 \n\t" \
+    "mov r13, 40(r1) \n\t" \
+    "subc r14, r14 \n\t" \
+    "add 28(r15), 14(r1) \n\t" \
+    "addc 30(r15), 16(r1) \n\t" \
+    "addc 32(r15), 18(r1) \n\t" \
+    "addc 34(r15), 20(r1) \n\t" \
+    "addc 36(r15), 22(r1) \n\t" \
+    "addc 38(r15), 24(r1) \n\t" \
+    "addc 40(r15), 26(r1) \n\t" \
+    "addc 42(r15), 28(r1) \n\t" \
+    "addc 44(r15), 30(r1) \n\t" \
+    "addc 46(r15), 32(r1) \n\t" \
+    "addc 48(r15), 34(r1) \n\t" \
+    "addc 50(r15), 36(r1) \n\t" \
+    "addc 52(r15), 38(r1) \n\t" \
+    "addc 54(r15), 40(r1) \n\t" \
+    "adc r14 \n\t" \
+    "add 14(r1), 14(r15) \n\t" \
+    "addc 16(r1), 16(r15) \n\t" \
+    "addc 18(r1), 18(r15) \n\t" \
+    "addc 20(r1), 20(r15) \n\t" \
+    "addc 22(r1), 22(r15) \n\t" \
+    "addc 24(r1), 24(r15) \n\t" \
+    "addc 26(r1), 26(r15) \n\t" \
+    "addc 28(r1), 28(r15) \n\t" \
+    "addc 30(r1), 30(r15) \n\t" \
+    "addc 32(r1), 32(r15) \n\t" \
+    "addc 34(r1), 34(r15) \n\t" \
+    "addc 36(r1), 36(r15) \n\t" \
+    "addc 38(r1), 38(r15) \n\t" \
+    "addc 40(r1), 40(r15) \n\t" \
+    "addc r14, 42(r15) \n\t" \
+    "adc 44(r15) \n\t" \
+    "adc 46(r15) \n\t" \
+    "adc 48(r15) \n\t" \
+    "adc 50(r15) \n\t" \
+    "adc 52(r15) \n\t" \
+    "adc 54(r15) \n\t" \
+    "" uECC_MSP430_ADDA " #(42+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "107: \n\t" \
+    "" uECC_MSP430_SUBA " #(24+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_MOVA " r12, (24)(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r13, (24+" uECC_MSP430_PS ")(r1) \n\t" \
+    "" uECC_MSP430_CALL " #204f \n\t" \
+    "" uECC_MSP430_MOVA " (24)(r1), r12 \n\t" \
+    "" uECC_MSP430_ADDA " #16, r12 \n\t" \
+    "" uECC_MSP430_MOVA " (24+" uECC_MSP430_PS ")(r1), r13 \n\t" \
+    "" uECC_MSP430_ADDA " #8, r13 \n\t" \
+    "" uECC_MSP430_CALL " #203f \n\t" \
+    "" uECC_MSP430_MOVA " (24+" uECC_MSP430_PS ")(r1), r14 \n\t" \
+    "mov 0(r14), r4 \n\t" \
+    "sub 8(r14), r4 \n\t" \
+    "mov 2(r14), r5 \n\t" \
+    "subc 10(r14), r5 \n\t" \
+    "mov 4(r14), r6 \n\t" \
+    "subc 12(r14), r6 \n\t" \
+    "mov 6(r14), r7 \n\t" \
+    "sbc r7 \n\t" \
+    "subc r12, r12 \n\t" \
+    "xor r12, r4 \n\t" \
+    "xor r12, r5 \n\t" \
+    "xor r12, r6 \n\t" \
+    "xor r12, r7 \n\t" \
+    "mov r12, r13 \n\t" \
+    "rra r13 \n\t" \
+    "adc r4 \n\t" \
+    "adc r5 \n\t" \
+    "adc r6 \n\t" \
+    "adc r7 \n\t" \
+    "mov r4, 0(r1) \n\t" \
+    "mov r5, 2(r1) \n\t" \
+    "mov r6, 4(r1) \n\t" \
+    "mov r7, 6(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r1, r12 \n\t" \
+    "" uECC_MSP430_ADDA " #8, r12 \n\t" \
+    "" uECC_MSP430_MOVA " r1, r13 \n\t" \
+    "" uECC_MSP430_CALL " #204f \n\t" \
+    "" uECC_MSP430_MOVA " (24)(r1), r15 \n\t" \
+    "mov 0(r15), r13 \n\t" \
+    "sub 8(r1), r13 \n\t" \
+    "mov r13, 8(r1) \n\t" \
+    "mov 2(r15), r13 \n\t" \
+    "subc 10(r1), r13 \n\t" \
+    "mov r13, 10(r1) \n\t" \
+    "mov 4(r15), r13 \n\t" \
+    "subc 12(r1), r13 \n\t" \
+    "mov r13, 12(r1) \n\t" \
+    "mov 6(r15), r13 \n\t" \
+    "subc 14(r1), r13 \n\t" \
+    "mov r13, 14(r1) \n\t" \
+    "mov 8(r15), r13 \n\t" \
+    "subc 16(r1), r13 \n\t" \
+    "mov r13, 16(r1) \n\t" \
+    "mov 10(r15), r13 \n\t" \
+    "subc 18(r1), r13 \n\t" \
+    "mov r13, 18(r1) \n\t" \
+    "mov 12(r15), r13 \n\t" \
+    "subc 20(r1), r13 \n\t" \
+    "mov r13, 20(r1) \n\t" \
+    "mov 14(r15), r13 \n\t" \
+    "subc 22(r1), r13 \n\t" \
+    "mov r13, 22(r1) \n\t" \
+    "subc r14, r14 \n\t" \
+    "add 16(r15), 8(r1) \n\t" \
+    "addc 18(r15), 10(r1) \n\t" \
+    "addc 20(r15), 12(r1) \n\t" \
+    "addc 22(r15), 14(r1) \n\t" \
+    "addc 24(r15), 16(r1) \n\t" \
+    "addc 26(r15), 18(r1) \n\t" \
+    "adc 20(r1) \n\t" \
+    "adc 22(r1) \n\t" \
+    "adc r14 \n\t" \
+    "add 8(r1), 8(r15) \n\t" \
+    "addc 10(r1), 10(r15) \n\t" \
+    "addc 12(r1), 12(r15) \n\t" \
+    "addc 14(r1), 14(r15) \n\t" \
+    "addc 16(r1), 16(r15) \n\t" \
+    "addc 18(r1), 18(r15) \n\t" \
+    "addc 20(r1), 20(r15) \n\t" \
+    "addc 22(r1), 22(r15) \n\t" \
+    "addc r14, 24(r15) \n\t" \
+    "adc 26(r15) \n\t" \
+    "" uECC_MSP430_ADDA " #(24+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "204: \n\t" \
+    "" uECC_MSP430_MOVA " r12, r11 \n\t" \
+    "mov 0(r13), r4 \n\t" \
+    "mov 2(r13), r5 \n\t" \
+    "mov 4(r13), r6 \n\t" \
+    "mov 6(r13), r7 \n\t" \
+    "clr r8 \n\t" \
+    "clr r9 \n\t" \
+    "clr r10 \n\t" \
+    "mov r4, r12 \n\t" \
+    "" uECC_MSP430_CALL " #303f \n\t" \
+    "mov r12, 2(r11) \n\t" \
+    "mov r8, 4(r11) \n\t" \
+    "mov r9, r8 \n\t" \
+    "mov r10, r9 \n\t" \
+    "mov r5, r12 \n\t" \
+    "" uECC_MSP430_CALL " #302f \n\t" \
+    "mov r12, 6(r11) \n\t" \
+    "mov r8, 8(r11) \n\t" \
+    "mov r9, r8 \n\t" \
+    "mov r6, r12 \n\t" \
+    "mov r4, 0(r11) \n\t" \
+    "mov r7, r4 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 0(r11), r4 \n\t" \
+    "mov r12, 10(r11) \n\t" \
+    "mov r8, 12(r11) \n\t" \
+    "clr r9 \n\t" \
+    "clr r10 \n\t" \
+    "clr r8 \n\t" \
+    "mov r4, r12 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov r12, 0(r11) \n\t" \
+    "mov 2(r11), r13 \n\t" \
+    "rla r13 \n\t" \
+    "adc r9 \n\t" \
+    "add r8, r13 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 2(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r5, r12 \n\t" \
+    "mov r5, r4 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 4(r11), r13 \n\t" \
+    "mov 6(r11), r14 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "rlc r14 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r8, r14 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 4(r11) \n\t" \
+    "mov r14, 6(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r6, r12 \n\t" \
+    "mov r6, r4 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 8(r11), r13 \n\t" \
+    "mov 10(r11), r14 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "rlc r14 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r8, r14 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 8(r11) \n\t" \
+    "mov r14, 10(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r7, r12 \n\t" \
+    "mov r7, r4 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 12(r11), r13 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r9, r8 \n\t" \
+    "mov r13, 12(r11) \n\t" \
+    "mov r8, 14(r11) \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "203: \n\t" \
+    "" uECC_MSP430_MOVA " r12, r11 \n\t" \
+    "mov 0(r13), r5 \n\t" \
+    "mov 2(r13), r6 \n\t" \
+    "mov 4(r13), r7 \n\t" \
+    "clr r8 \n\t" \
+    "clr r9 \n\t" \
+    "mov r5, r12 \n\t" \
+    "" uECC_MSP430_CALL " #302f \n\t" \
+    "mov r12, 2(r11) \n\t" \
+    "mov r8, 4(r11) \n\t" \
+    "mov r9, r8 \n\t" \
+    "mov r6, r12 \n\t" \
+    "mov r7, r4 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov r12, 6(r11) \n\t" \
+    "mov r8, 8(r11) \n\t" \
+    "clr r9 \n\t" \
+    "clr r10 \n\t" \
+    "clr r8 \n\t" \
+    "mov r5, r12 \n\t" \
+    "mov r5, r4 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov r12, 0(r11) \n\t" \
+    "mov 2(r11), r13 \n\t" \
+    "rla r13 \n\t" \
+    "adc r9 \n\t" \
+    "add r8, r13 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 2(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r6, r12 \n\t" \
+    "mov r6, r4 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 4(r11), r13 \n\t" \
+    "mov 6(r11), r14 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "rlc r14 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r8, r14 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 4(r11) \n\t" \
+    "mov r14, 6(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r7, r12 \n\t" \
+    "mov r7, r4 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 8(r11), r13 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r9, r8 \n\t" \
+    "mov r13, 8(r11) \n\t" \
+    "mov r8, 10(r11) \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "303: \n\t" \
+    "mov #4, r15 \n\t" \
+    "1: \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "dec r15 \n\t" \
+    "jnz 1b \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "302: \n\t" \
+    "mov #4, r15 \n\t" \
+    "1: \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "dec r15 \n\t" \
+    "jnz 1b \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "301: \n\t" \
+    "inv r12 \n\t" \
+    "mov #4, r15 \n\t" \
+    "1: \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r4, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r4, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r4, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r4, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "dec r15 \n\t" \
+    "jnz 1b \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "99: \n\t" \
+
+#define uECC_MSP430_SWSQUARE_UNROLLED_14 \
+    "" uECC_MSP430_CALL " #114f \n\t" \
+    "" uECC_MSP430_BR " #99f \n\t" \
+    "114: \n\t" \
+    "" uECC_MSP430_SUBA " #(42+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_MOVA " r12, (42)(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r13, (42+" uECC_MSP430_PS ")(r1) \n\t" \
+    "" uECC_MSP430_CALL " #107f \n\t" \
+    "" uECC_MSP430_MOVA " (42)(r1), r12 \n\t" \
+    "" uECC_MSP430_ADDA " #28, r12 \n\t" \
+    "" uECC_MSP430_MOVA " (42+" uECC_MSP430_PS ")(r1), r13 \n\t" \
+    "" uECC_MSP430_ADDA " #14, r13 \n\t" \
+    "" uECC_MSP430_CALL " #107f \n\t" \
+    "" uECC_MSP430_MOVA " (42+" uECC_MSP430_PS ")(r1), r14 \n\t" \
+    "mov 0(r14), r4 \n\t" \
+    "sub 14(r14), r4 \n\t" \
+    "mov 2(r14), r5 \n\t" \
+    "subc 16(r14), r5 \n\t" \
+    "mov 4(r14), r6 \n\t" \
+    "subc 18(r14), r6 \n\t" \
+    "mov 6(r14), r7 \n\t" \
+    "subc 20(r14), r7 \n\t" \
+    "mov 8(r14), r8 \n\t" \
+    "subc 22(r14), r8 \n\t" \
+    "mov 10(r14), r9 \n\t" \
+    "subc 24(r14), r9 \n\t" \
+    "mov 12(r14), r10 \n\t" \
+    "subc 26(r14), r10 \n\t" \
+    "subc r12, r12 \n\t" \
+    "xor r12, r4 \n\t" \
+    "xor r12, r5 \n\t" \
+    "xor r12, r6 \n\t" \
+    "xor r12, r7 \n\t" \
+    "xor r12, r8 \n\t" \
+    "xor r12, r9 \n\t" \
+    "xor r12, r10 \n\t" \
+    "mov r12, r13 \n\t" \
+    "rra r13 \n\t" \
+    "adc r4 \n\t" \
+    "adc r5 \n\t" \
+    "adc r6 \n\t" \
+    "adc r7 \n\t" \
+    "adc r8 \n\t" \
+    "adc r9 \n\t" \
+    "adc r10 \n\t" \
+    "mov r4, 0(r1) \n\t" \
+    "mov r5, 2(r1) \n\t" \
+    "mov r6, 4(r1) \n\t" \
+    "mov r7, 6(r1) \n\t" \
+    "mov r8, 8(r1) \n\t" \
+    "mov r9, 10(r1) \n\t" \
+    "mov r10, 12(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r1, r12 \n\t" \
+    "" uECC_MSP430_ADDA " #14, r12 \n\t" \
+    "" uECC_MSP430_MOVA " r1, r13 \n\t" \
+    "" uECC_MSP430_CALL " #107f \n\t" \
+    "" uECC_MSP430_MOVA " (42)(r1), r15 \n\t" \
+    "mov 0(r15), r13 \n\t" \
+    "sub 14(r1), r13 \n\t" \
+    "mov r13, 14(r1) \n\t" \
+    "mov 2(r15), r13 \n\t" \
+    "subc 16(r1), r13 \n\t" \
+    "mov r13, 16(r1) \n\t" \
+    "mov 4(r15), r13 \n\t" \
+    "subc 18(r1), r13 \n\t" \
+    "mov r13, 18(r1) \n\t" \
+    "mov 6(r15), r13 \n\t" \
+    "subc 20(r1), r13 \n\t" \
+    "mov r13, 20(r1) \n\t" \
+    "mov 8(r15), r13 \n\t" \
+    "subc 22(r1), r13 \n\t" \
+    "mov r13, 22(r1) \n\t" \
+    "mov 10(r15), r13 \n\t" \
+    "subc 24(r1), r13 \n\t" \
+    "mov r13, 24(r1) \n\t" \
+    "mov 12(r15), r13 \n\t" \
+    "subc 26(r1), r13 \n\t" \
+    "mov r13, 26(r1) \n\t" \
+    "mov 14(r15), r13 \n\t" \
+    "subc 28(r1), r13 \n\t" \
+    "mov r13, 28(r1) \n\t" \
+    "mov 16(r15), r13 \n\t" \
+    "subc 30(r1), r13 \n\t" \
+    "mov r13, 30(r1) \n\t" \
+    "mov 18(r15), r13 \n\t" \
+    "subc 32(r1), r13 \n\t" \
+    "mov r13, 32(r1) \n\t" \
+    "mov 20(r15), r13 \n\t" \
+    "subc 34(r1), r13 \n\t" \
+    "mov r13, 34(r1) \n\t" \
+    "mov 22(r15), r13 \n\t" \
+    "subc 36(r1), r13 \n\t" \
+    "mov r13, 36(r1) \n\t" \
+    "mov 24(r15), r13 \n\t" \
+    "subc 38(r1), r13 \n\t" \
+    "mov r13, 38(r1) \n\t" \
+    "mov 26(r15), r13 \n\t" \
+    "subc 40(r1), r13 \n\t" \
+    "mov r13, 40(r1) \n\t" \
+    "subc r14, r14 \n\t" \
+    "add 28(r15), 14(r1) \n\t" \
+    "addc 30(r15), 16(r1) \n\t" \
+    "addc 32(r15), 18(r1) \n\t" \
+    "addc 34(r15), 20(r1) \n\t" \
+    "addc 36(r15), 22(r1) \n\t" \
+    "addc 38(r15), 24(r1) \n\t" \
+    "addc 40(r15), 26(r1) \n\t" \
+    "addc 42(r15), 28(r1) \n\t" \
+    "addc 44(r15), 30(r1) \n\t" \
+    "addc 46(r15), 32(r1) \n\t" \
+    "addc 48(r15), 34(r1) \n\t" \
+    "addc 50(r15), 36(r1) \n\t" \
+    "addc 52(r15), 38(r1) \n\t" \
+    "addc 54(r15), 40(r1) \n\t" \
+    "adc r14 \n\t" \
+    "add 14(r1), 14(r15) \n\t" \
+    "addc 16(r1), 16(r15) \n\t" \
+    "addc 18(r1), 18(r15) \n\t" \
+    "addc 20(r1), 20(r15) \n\t" \
+    "addc 22(r1), 22(r15) \n\t" \
+    "addc 24(r1), 24(r15) \n\t" \
+    "addc 26(r1), 26(r15) \n\t" \
+    "addc 28(r1), 28(r15) \n\t" \
+    "addc 30(r1), 30(r15) \n\t" \
+    "addc 32(r1), 32(r15) \n\t" \
+    "addc 34(r1), 34(r15) \n\t" \
+    "addc 36(r1), 36(r15) \n\t" \
+    "addc 38(r1), 38(r15) \n\t" \
+    "addc 40(r1), 40(r15) \n\t" \
+    "addc r14, 42(r15) \n\t" \
+    "adc 44(r15) \n\t" \
+    "adc 46(r15) \n\t" \
+    "adc 48(r15) \n\t" \
+    "adc 50(r15) \n\t" \
+    "adc 52(r15) \n\t" \
+    "adc 54(r15) \n\t" \
+    "" uECC_MSP430_ADDA " #(42+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "107: \n\t" \
+    "" uECC_MSP430_SUBA " #(24+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_MOVA " r12, (24)(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r13, (24+" uECC_MSP430_PS ")(r1) \n\t" \
+    "" uECC_MSP430_CALL " #204f \n\t" \
+    "" uECC_MSP430_MOVA " (24)(r1), r12 \n\t" \
+    "" uECC_MSP430_ADDA " #16, r12 \n\t" \
+    "" uECC_MSP430_MOVA " (24+" uECC_MSP430_PS ")(r1), r13 \n\t" \
+    "" uECC_MSP430_ADDA " #8, r13 \n\t" \
+    "" uECC_MSP430_CALL " #203f \n\t" \
+    "" uECC_MSP430_MOVA " (24+" uECC_MSP430_PS ")(r1), r14 \n\t" \
+    "mov 0(r14), r4 \n\t" \
+    "sub 8(r14), r4 \n\t" \
+    "mov 2(r14), r5 \n\t" \
+    "subc 10(r14), r5 \n\t" \
+    "mov 4(r14), r6 \n\t" \
+    "subc 12(r14), r6 \n\t" \
+    "mov 6(r14), r7 \n\t" \
+    "sbc r7 \n\t" \
+    "subc r12, r12 \n\t" \
+    "xor r12, r4 \n\t" \
+    "xor r12, r5 \n\t" \
+    "xor r12, r6 \n\t" \
+    "xor r12, r7 \n\t" \
+    "mov r12, r13 \n\t" \
+    "rra r13 \n\t" \
+    "adc r4 \n\t" \
+    "adc r5 \n\t" \
+    "adc r6 \n\t" \
+    "adc r7 \n\t" \
+    "mov r4, 0(r1) \n\t" \
+    "mov r5, 2(r1) \n\t" \
+    "mov r6, 4(r1) \n\t" \
+    "mov r7, 6(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r1, r12 \n\t" \
+    "" uECC_MSP430_ADDA " #8, r12 \n\t" \
+    "" uECC_MSP430_MOVA " r1, r13 \n\t" \
+    "" uECC_MSP430_CALL " #204f \n\t" \
+    "" uECC_MSP430_MOVA " (24)(r1), r15 \n\t" \
+    "mov 0(r15), r13 \n\t" \
+    "sub 8(r1), r13 \n\t" \
+    "mov r13, 8(r1) \n\t" \
+    "mov 2(r15), r13 \n\t" \
+    "subc 10(r1), r13 \n\t" \
+    "mov r13, 10(r1) \n\t" \
+    "mov 4(r15), r13 \n\t" \
+    "subc 12(r1), r13 \n\t" \
+    "mov r13, 12(r1) \n\t" \
+    "mov 6(r15), r13 \n\t" \
+    "subc 14(r1), r13 \n\t" \
+    "mov r13, 14(r1) \n\t" \
+    "mov 8(r15), r13 \n\t" \
+    "subc 16(r1), r13 \n\t" \
+    "mov r13, 16(r1) \n\t" \
+    "mov 10(r15), r13 \n\t" \
+    "subc 18(r1), r13 \n\t" \
+    "mov r13, 18(r1) \n\t" \
+    "mov 12(r15), r13 \n\t" \
+    "subc 20(r1), r13 \n\t" \
+    "mov r13, 20(r1) \n\t" \
+    "mov 14(r15), r13 \n\t" \
+    "subc 22(r1), r13 \n\t" \
+    "mov r13, 22(r1) \n\t" \
+    "subc r14, r14 \n\t" \
+    "add 16(r15), 8(r1) \n\t" \
+    "addc 18(r15), 10(r1) \n\t" \
+    "addc 20(r15), 12(r1) \n\t" \
+    "addc 22(r15), 14(r1) \n\t" \
+    "addc 24(r15), 16(r1) \n\t" \
+    "addc 26(r15), 18(r1) \n\t" \
+    "adc 20(r1) \n\t" \
+    "adc 22(r1) \n\t" \
+    "adc r14 \n\t" \
+    "add 8(r1), 8(r15) \n\t" \
+    "addc 10(r1), 10(r15) \n\t" \
+    "addc 12(r1), 12(r15) \n\t" \
+    "addc 14(r1), 14(r15) \n\t" \
+    "addc 16(r1), 16(r15) \n\t" \
+    "addc 18(r1), 18(r15) \n\t" \
+    "addc 20(r1), 20(r15) \n\t" \
+    "addc 22(r1), 22(r15) \n\t" \
+    "addc r14, 24(r15) \n\t" \
+    "adc 26(r15) \n\t" \
+    "" uECC_MSP430_ADDA " #(24+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "204: \n\t" \
+    "" uECC_MSP430_MOVA " r12, r11 \n\t" \
+    "mov 0(r13), r4 \n\t" \
+    "mov 2(r13), r5 \n\t" \
+    "mov 4(r13), r6 \n\t" \
+    "mov 6(r13), r7 \n\t" \
+    "clr r8 \n\t" \
+    "clr r9 \n\t" \
+    "clr r10 \n\t" \
+    "mov r4, r12 \n\t" \
+    "" uECC_MSP430_CALL " #303f \n\t" \
+    "mov r12, 2(r11) \n\t" \
+    "mov r8, 4(r11) \n\t" \
+    "mov r9, r8 \n\t" \
+    "mov r10, r9 \n\t" \
+    "mov r5, r12 \n\t" \
+    "" uECC_MSP430_CALL " #302f \n\t" \
+    "mov r12, 6(r11) \n\t" \
+    "mov r8, 8(r11) \n\t" \
+    "mov r9, r8 \n\t" \
+    "mov r6, r12 \n\t" \
+    "mov r7, r15 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov r12, 10(r11) \n\t" \
+    "mov r8, 12(r11) \n\t" \
+    "clr r9 \n\t" \
+    "clr r10 \n\t" \
+    "clr r8 \n\t" \
+    "mov r4, r12 \n\t" \
+    "mov r4, r15 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov r12, 0(r11) \n\t" \
+    "mov 2(r11), r13 \n\t" \
+    "rla r13 \n\t" \
+    "adc r9 \n\t" \
+    "add r8, r13 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 2(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r5, r12 \n\t" \
+    "mov r5, r15 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 4(r11), r13 \n\t" \
+    "mov 6(r11), r14 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "rlc r14 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r8, r14 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 4(r11) \n\t" \
+    "mov r14, 6(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r6, r12 \n\t" \
+    "mov r6, r15 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 8(r11), r13 \n\t" \
+    "mov 10(r11), r14 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "rlc r14 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r8, r14 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 8(r11) \n\t" \
+    "mov r14, 10(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r7, r12 \n\t" \
+    "mov r7, r15 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 12(r11), r13 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r9, r8 \n\t" \
+    "mov r13, 12(r11) \n\t" \
+    "mov r8, 14(r11) \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "203: \n\t" \
+    "" uECC_MSP430_MOVA " r12, r11 \n\t" \
+    "mov 0(r13), r5 \n\t" \
+    "mov 2(r13), r6 \n\t" \
+    "mov 4(r13), r7 \n\t" \
+    "clr r8 \n\t" \
+    "clr r9 \n\t" \
+    "mov r5, r12 \n\t" \
+    "" uECC_MSP430_CALL " #302f \n\t" \
+    "mov r12, 2(r11) \n\t" \
+    "mov r8, 4(r11) \n\t" \
+    "mov r9, r8 \n\t" \
+    "mov r6, r12 \n\t" \
+    "mov r7, r15 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov r12, 6(r11) \n\t" \
+    "mov r8, 8(r11) \n\t" \
+    "clr r9 \n\t" \
+    "clr r10 \n\t" \
+    "clr r8 \n\t" \
+    "mov r5, r12 \n\t" \
+    "mov r5, r15 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov r12, 0(r11) \n\t" \
+    "mov 2(r11), r13 \n\t" \
+    "rla r13 \n\t" \
+    "adc r9 \n\t" \
+    "add r8, r13 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 2(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r6, r12 \n\t" \
+    "mov r6, r15 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 4(r11), r13 \n\t" \
+    "mov 6(r11), r14 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "rlc r14 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r8, r14 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 4(r11) \n\t" \
+    "mov r14, 6(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r7, r12 \n\t" \
+    "mov r7, r15 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 8(r11), r13 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r9, r8 \n\t" \
+    "mov r13, 8(r11) \n\t" \
+    "mov r8, 10(r11) \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "303: \n\t" \
+    "rra r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "302: \n\t" \
+    "rra r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "301: \n\t" \
+    "inv r12 \n\t" \
+    "rra r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
     "rrc r8 \n\t" \
     "rrc r12 \n\t" \
     "" uECC_MSP430_RET " \n\t" \
@@ -15255,6 +18329,1282 @@
     "rrc r11 \n\t" \
     "rrc r10 \n\t" \
     "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "99: \n\t" \
+
+#define uECC_MSP430_SWSQUARE_16 \
+    "" uECC_MSP430_CALL " #116f \n\t" \
+    "" uECC_MSP430_BR " #99f \n\t" \
+    "116: \n\t" \
+    "" uECC_MSP430_SUBA " #(48+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_MOVA " r12, (48)(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r13, (48+" uECC_MSP430_PS ")(r1) \n\t" \
+    "" uECC_MSP430_CALL " #108f \n\t" \
+    "" uECC_MSP430_MOVA " (48)(r1), r12 \n\t" \
+    "" uECC_MSP430_ADDA " #32, r12 \n\t" \
+    "" uECC_MSP430_MOVA " (48+" uECC_MSP430_PS ")(r1), r13 \n\t" \
+    "" uECC_MSP430_ADDA " #16, r13 \n\t" \
+    "" uECC_MSP430_CALL " #108f \n\t" \
+    "" uECC_MSP430_MOVA " (48+" uECC_MSP430_PS ")(r1), r14 \n\t" \
+    "mov 0(r14), r4 \n\t" \
+    "sub 16(r14), r4 \n\t" \
+    "mov 2(r14), r5 \n\t" \
+    "subc 18(r14), r5 \n\t" \
+    "mov 4(r14), r6 \n\t" \
+    "subc 20(r14), r6 \n\t" \
+    "mov 6(r14), r7 \n\t" \
+    "subc 22(r14), r7 \n\t" \
+    "mov 8(r14), r8 \n\t" \
+    "subc 24(r14), r8 \n\t" \
+    "mov 10(r14), r9 \n\t" \
+    "subc 26(r14), r9 \n\t" \
+    "mov 12(r14), r10 \n\t" \
+    "subc 28(r14), r10 \n\t" \
+    "mov 14(r14), r11 \n\t" \
+    "subc 30(r14), r11 \n\t" \
+    "subc r12, r12 \n\t" \
+    "xor r12, r4 \n\t" \
+    "xor r12, r5 \n\t" \
+    "xor r12, r6 \n\t" \
+    "xor r12, r7 \n\t" \
+    "xor r12, r8 \n\t" \
+    "xor r12, r9 \n\t" \
+    "xor r12, r10 \n\t" \
+    "xor r12, r11 \n\t" \
+    "mov r12, r13 \n\t" \
+    "rra r13 \n\t" \
+    "adc r4 \n\t" \
+    "adc r5 \n\t" \
+    "adc r6 \n\t" \
+    "adc r7 \n\t" \
+    "adc r8 \n\t" \
+    "adc r9 \n\t" \
+    "adc r10 \n\t" \
+    "adc r11 \n\t" \
+    "mov r4, 0(r1) \n\t" \
+    "mov r5, 2(r1) \n\t" \
+    "mov r6, 4(r1) \n\t" \
+    "mov r7, 6(r1) \n\t" \
+    "mov r8, 8(r1) \n\t" \
+    "mov r9, 10(r1) \n\t" \
+    "mov r10, 12(r1) \n\t" \
+    "mov r11, 14(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r1, r12 \n\t" \
+    "" uECC_MSP430_ADDA " #16, r12 \n\t" \
+    "" uECC_MSP430_MOVA " r1, r13 \n\t" \
+    "" uECC_MSP430_CALL " #108f \n\t" \
+    "" uECC_MSP430_MOVA " (48)(r1), r15 \n\t" \
+    "mov 0(r15), r13 \n\t" \
+    "sub 16(r1), r13 \n\t" \
+    "mov r13, 16(r1) \n\t" \
+    "mov 2(r15), r13 \n\t" \
+    "subc 18(r1), r13 \n\t" \
+    "mov r13, 18(r1) \n\t" \
+    "mov 4(r15), r13 \n\t" \
+    "subc 20(r1), r13 \n\t" \
+    "mov r13, 20(r1) \n\t" \
+    "mov 6(r15), r13 \n\t" \
+    "subc 22(r1), r13 \n\t" \
+    "mov r13, 22(r1) \n\t" \
+    "mov 8(r15), r13 \n\t" \
+    "subc 24(r1), r13 \n\t" \
+    "mov r13, 24(r1) \n\t" \
+    "mov 10(r15), r13 \n\t" \
+    "subc 26(r1), r13 \n\t" \
+    "mov r13, 26(r1) \n\t" \
+    "mov 12(r15), r13 \n\t" \
+    "subc 28(r1), r13 \n\t" \
+    "mov r13, 28(r1) \n\t" \
+    "mov 14(r15), r13 \n\t" \
+    "subc 30(r1), r13 \n\t" \
+    "mov r13, 30(r1) \n\t" \
+    "mov 16(r15), r13 \n\t" \
+    "subc 32(r1), r13 \n\t" \
+    "mov r13, 32(r1) \n\t" \
+    "mov 18(r15), r13 \n\t" \
+    "subc 34(r1), r13 \n\t" \
+    "mov r13, 34(r1) \n\t" \
+    "mov 20(r15), r13 \n\t" \
+    "subc 36(r1), r13 \n\t" \
+    "mov r13, 36(r1) \n\t" \
+    "mov 22(r15), r13 \n\t" \
+    "subc 38(r1), r13 \n\t" \
+    "mov r13, 38(r1) \n\t" \
+    "mov 24(r15), r13 \n\t" \
+    "subc 40(r1), r13 \n\t" \
+    "mov r13, 40(r1) \n\t" \
+    "mov 26(r15), r13 \n\t" \
+    "subc 42(r1), r13 \n\t" \
+    "mov r13, 42(r1) \n\t" \
+    "mov 28(r15), r13 \n\t" \
+    "subc 44(r1), r13 \n\t" \
+    "mov r13, 44(r1) \n\t" \
+    "mov 30(r15), r13 \n\t" \
+    "subc 46(r1), r13 \n\t" \
+    "mov r13, 46(r1) \n\t" \
+    "subc r14, r14 \n\t" \
+    "add 32(r15), 16(r1) \n\t" \
+    "addc 34(r15), 18(r1) \n\t" \
+    "addc 36(r15), 20(r1) \n\t" \
+    "addc 38(r15), 22(r1) \n\t" \
+    "addc 40(r15), 24(r1) \n\t" \
+    "addc 42(r15), 26(r1) \n\t" \
+    "addc 44(r15), 28(r1) \n\t" \
+    "addc 46(r15), 30(r1) \n\t" \
+    "addc 48(r15), 32(r1) \n\t" \
+    "addc 50(r15), 34(r1) \n\t" \
+    "addc 52(r15), 36(r1) \n\t" \
+    "addc 54(r15), 38(r1) \n\t" \
+    "addc 56(r15), 40(r1) \n\t" \
+    "addc 58(r15), 42(r1) \n\t" \
+    "addc 60(r15), 44(r1) \n\t" \
+    "addc 62(r15), 46(r1) \n\t" \
+    "adc r14 \n\t" \
+    "add 16(r1), 16(r15) \n\t" \
+    "addc 18(r1), 18(r15) \n\t" \
+    "addc 20(r1), 20(r15) \n\t" \
+    "addc 22(r1), 22(r15) \n\t" \
+    "addc 24(r1), 24(r15) \n\t" \
+    "addc 26(r1), 26(r15) \n\t" \
+    "addc 28(r1), 28(r15) \n\t" \
+    "addc 30(r1), 30(r15) \n\t" \
+    "addc 32(r1), 32(r15) \n\t" \
+    "addc 34(r1), 34(r15) \n\t" \
+    "addc 36(r1), 36(r15) \n\t" \
+    "addc 38(r1), 38(r15) \n\t" \
+    "addc 40(r1), 40(r15) \n\t" \
+    "addc 42(r1), 42(r15) \n\t" \
+    "addc 44(r1), 44(r15) \n\t" \
+    "addc 46(r1), 46(r15) \n\t" \
+    "addc r14, 48(r15) \n\t" \
+    "adc 50(r15) \n\t" \
+    "adc 52(r15) \n\t" \
+    "adc 54(r15) \n\t" \
+    "adc 56(r15) \n\t" \
+    "adc 58(r15) \n\t" \
+    "adc 60(r15) \n\t" \
+    "adc 62(r15) \n\t" \
+    "" uECC_MSP430_ADDA " #(48+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "108: \n\t" \
+    "" uECC_MSP430_SUBA " #(24+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_MOVA " r12, (24)(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r13, (24+" uECC_MSP430_PS ")(r1) \n\t" \
+    "" uECC_MSP430_CALL " #204f \n\t" \
+    "" uECC_MSP430_MOVA " (24)(r1), r12 \n\t" \
+    "" uECC_MSP430_ADDA " #16, r12 \n\t" \
+    "" uECC_MSP430_MOVA " (24+" uECC_MSP430_PS ")(r1), r13 \n\t" \
+    "" uECC_MSP430_ADDA " #8, r13 \n\t" \
+    "" uECC_MSP430_CALL " #204f \n\t" \
+    "" uECC_MSP430_MOVA " (24+" uECC_MSP430_PS ")(r1), r14 \n\t" \
+    "mov 0(r14), r4 \n\t" \
+    "sub 8(r14), r4 \n\t" \
+    "mov 2(r14), r5 \n\t" \
+    "subc 10(r14), r5 \n\t" \
+    "mov 4(r14), r6 \n\t" \
+    "subc 12(r14), r6 \n\t" \
+    "mov 6(r14), r7 \n\t" \
+    "subc 14(r14), r7 \n\t" \
+    "subc r12, r12 \n\t" \
+    "xor r12, r4 \n\t" \
+    "xor r12, r5 \n\t" \
+    "xor r12, r6 \n\t" \
+    "xor r12, r7 \n\t" \
+    "mov r12, r13 \n\t" \
+    "rra r13 \n\t" \
+    "adc r4 \n\t" \
+    "adc r5 \n\t" \
+    "adc r6 \n\t" \
+    "adc r7 \n\t" \
+    "mov r4, 0(r1) \n\t" \
+    "mov r5, 2(r1) \n\t" \
+    "mov r6, 4(r1) \n\t" \
+    "mov r7, 6(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r1, r12 \n\t" \
+    "" uECC_MSP430_ADDA " #8, r12 \n\t" \
+    "" uECC_MSP430_MOVA " r1, r13 \n\t" \
+    "" uECC_MSP430_CALL " #204f \n\t" \
+    "" uECC_MSP430_MOVA " (24)(r1), r15 \n\t" \
+    "mov 0(r15), r13 \n\t" \
+    "sub 8(r1), r13 \n\t" \
+    "mov r13, 8(r1) \n\t" \
+    "mov 2(r15), r13 \n\t" \
+    "subc 10(r1), r13 \n\t" \
+    "mov r13, 10(r1) \n\t" \
+    "mov 4(r15), r13 \n\t" \
+    "subc 12(r1), r13 \n\t" \
+    "mov r13, 12(r1) \n\t" \
+    "mov 6(r15), r13 \n\t" \
+    "subc 14(r1), r13 \n\t" \
+    "mov r13, 14(r1) \n\t" \
+    "mov 8(r15), r13 \n\t" \
+    "subc 16(r1), r13 \n\t" \
+    "mov r13, 16(r1) \n\t" \
+    "mov 10(r15), r13 \n\t" \
+    "subc 18(r1), r13 \n\t" \
+    "mov r13, 18(r1) \n\t" \
+    "mov 12(r15), r13 \n\t" \
+    "subc 20(r1), r13 \n\t" \
+    "mov r13, 20(r1) \n\t" \
+    "mov 14(r15), r13 \n\t" \
+    "subc 22(r1), r13 \n\t" \
+    "mov r13, 22(r1) \n\t" \
+    "subc r14, r14 \n\t" \
+    "add 16(r15), 8(r1) \n\t" \
+    "addc 18(r15), 10(r1) \n\t" \
+    "addc 20(r15), 12(r1) \n\t" \
+    "addc 22(r15), 14(r1) \n\t" \
+    "addc 24(r15), 16(r1) \n\t" \
+    "addc 26(r15), 18(r1) \n\t" \
+    "addc 28(r15), 20(r1) \n\t" \
+    "addc 30(r15), 22(r1) \n\t" \
+    "adc r14 \n\t" \
+    "add 8(r1), 8(r15) \n\t" \
+    "addc 10(r1), 10(r15) \n\t" \
+    "addc 12(r1), 12(r15) \n\t" \
+    "addc 14(r1), 14(r15) \n\t" \
+    "addc 16(r1), 16(r15) \n\t" \
+    "addc 18(r1), 18(r15) \n\t" \
+    "addc 20(r1), 20(r15) \n\t" \
+    "addc 22(r1), 22(r15) \n\t" \
+    "addc r14, 24(r15) \n\t" \
+    "adc 26(r15) \n\t" \
+    "adc 28(r15) \n\t" \
+    "adc 30(r15) \n\t" \
+    "" uECC_MSP430_ADDA " #(24+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "204: \n\t" \
+    "" uECC_MSP430_MOVA " r12, r11 \n\t" \
+    "mov 0(r13), r4 \n\t" \
+    "mov 2(r13), r5 \n\t" \
+    "mov 4(r13), r6 \n\t" \
+    "mov 6(r13), r7 \n\t" \
+    "clr r8 \n\t" \
+    "clr r9 \n\t" \
+    "clr r10 \n\t" \
+    "mov r4, r12 \n\t" \
+    "" uECC_MSP430_CALL " #303f \n\t" \
+    "mov r12, 2(r11) \n\t" \
+    "mov r8, 4(r11) \n\t" \
+    "mov r9, r8 \n\t" \
+    "mov r10, r9 \n\t" \
+    "mov r5, r12 \n\t" \
+    "" uECC_MSP430_CALL " #302f \n\t" \
+    "mov r12, 6(r11) \n\t" \
+    "mov r8, 8(r11) \n\t" \
+    "mov r9, r8 \n\t" \
+    "mov r6, r12 \n\t" \
+    "mov r4, 0(r11) \n\t" \
+    "mov r7, r4 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 0(r11), r4 \n\t" \
+    "mov r12, 10(r11) \n\t" \
+    "mov r8, 12(r11) \n\t" \
+    "clr r9 \n\t" \
+    "clr r10 \n\t" \
+    "clr r8 \n\t" \
+    "mov r4, r12 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov r12, 0(r11) \n\t" \
+    "mov 2(r11), r13 \n\t" \
+    "rla r13 \n\t" \
+    "adc r9 \n\t" \
+    "add r8, r13 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 2(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r5, r12 \n\t" \
+    "mov r5, r4 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 4(r11), r13 \n\t" \
+    "mov 6(r11), r14 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "rlc r14 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r8, r14 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 4(r11) \n\t" \
+    "mov r14, 6(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r6, r12 \n\t" \
+    "mov r6, r4 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 8(r11), r13 \n\t" \
+    "mov 10(r11), r14 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "rlc r14 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r8, r14 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 8(r11) \n\t" \
+    "mov r14, 10(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r7, r12 \n\t" \
+    "mov r7, r4 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 12(r11), r13 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r9, r8 \n\t" \
+    "mov r13, 12(r11) \n\t" \
+    "mov r8, 14(r11) \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "303: \n\t" \
+    "mov #4, r15 \n\t" \
+    "1: \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "dec r15 \n\t" \
+    "jnz 1b \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "302: \n\t" \
+    "mov #4, r15 \n\t" \
+    "1: \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "dec r15 \n\t" \
+    "jnz 1b \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "301: \n\t" \
+    "inv r12 \n\t" \
+    "mov #4, r15 \n\t" \
+    "1: \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r4, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r4, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r4, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "bit #1, r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r4, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "dec r15 \n\t" \
+    "jnz 1b \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "99: \n\t" \
+
+#define uECC_MSP430_SWSQUARE_UNROLLED_16 \
+    "" uECC_MSP430_CALL " #116f \n\t" \
+    "" uECC_MSP430_BR " #99f \n\t" \
+    "116: \n\t" \
+    "" uECC_MSP430_SUBA " #(48+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_MOVA " r12, (48)(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r13, (48+" uECC_MSP430_PS ")(r1) \n\t" \
+    "" uECC_MSP430_CALL " #108f \n\t" \
+    "" uECC_MSP430_MOVA " (48)(r1), r12 \n\t" \
+    "" uECC_MSP430_ADDA " #32, r12 \n\t" \
+    "" uECC_MSP430_MOVA " (48+" uECC_MSP430_PS ")(r1), r13 \n\t" \
+    "" uECC_MSP430_ADDA " #16, r13 \n\t" \
+    "" uECC_MSP430_CALL " #108f \n\t" \
+    "" uECC_MSP430_MOVA " (48+" uECC_MSP430_PS ")(r1), r14 \n\t" \
+    "mov 0(r14), r4 \n\t" \
+    "sub 16(r14), r4 \n\t" \
+    "mov 2(r14), r5 \n\t" \
+    "subc 18(r14), r5 \n\t" \
+    "mov 4(r14), r6 \n\t" \
+    "subc 20(r14), r6 \n\t" \
+    "mov 6(r14), r7 \n\t" \
+    "subc 22(r14), r7 \n\t" \
+    "mov 8(r14), r8 \n\t" \
+    "subc 24(r14), r8 \n\t" \
+    "mov 10(r14), r9 \n\t" \
+    "subc 26(r14), r9 \n\t" \
+    "mov 12(r14), r10 \n\t" \
+    "subc 28(r14), r10 \n\t" \
+    "mov 14(r14), r11 \n\t" \
+    "subc 30(r14), r11 \n\t" \
+    "subc r12, r12 \n\t" \
+    "xor r12, r4 \n\t" \
+    "xor r12, r5 \n\t" \
+    "xor r12, r6 \n\t" \
+    "xor r12, r7 \n\t" \
+    "xor r12, r8 \n\t" \
+    "xor r12, r9 \n\t" \
+    "xor r12, r10 \n\t" \
+    "xor r12, r11 \n\t" \
+    "mov r12, r13 \n\t" \
+    "rra r13 \n\t" \
+    "adc r4 \n\t" \
+    "adc r5 \n\t" \
+    "adc r6 \n\t" \
+    "adc r7 \n\t" \
+    "adc r8 \n\t" \
+    "adc r9 \n\t" \
+    "adc r10 \n\t" \
+    "adc r11 \n\t" \
+    "mov r4, 0(r1) \n\t" \
+    "mov r5, 2(r1) \n\t" \
+    "mov r6, 4(r1) \n\t" \
+    "mov r7, 6(r1) \n\t" \
+    "mov r8, 8(r1) \n\t" \
+    "mov r9, 10(r1) \n\t" \
+    "mov r10, 12(r1) \n\t" \
+    "mov r11, 14(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r1, r12 \n\t" \
+    "" uECC_MSP430_ADDA " #16, r12 \n\t" \
+    "" uECC_MSP430_MOVA " r1, r13 \n\t" \
+    "" uECC_MSP430_CALL " #108f \n\t" \
+    "" uECC_MSP430_MOVA " (48)(r1), r15 \n\t" \
+    "mov 0(r15), r13 \n\t" \
+    "sub 16(r1), r13 \n\t" \
+    "mov r13, 16(r1) \n\t" \
+    "mov 2(r15), r13 \n\t" \
+    "subc 18(r1), r13 \n\t" \
+    "mov r13, 18(r1) \n\t" \
+    "mov 4(r15), r13 \n\t" \
+    "subc 20(r1), r13 \n\t" \
+    "mov r13, 20(r1) \n\t" \
+    "mov 6(r15), r13 \n\t" \
+    "subc 22(r1), r13 \n\t" \
+    "mov r13, 22(r1) \n\t" \
+    "mov 8(r15), r13 \n\t" \
+    "subc 24(r1), r13 \n\t" \
+    "mov r13, 24(r1) \n\t" \
+    "mov 10(r15), r13 \n\t" \
+    "subc 26(r1), r13 \n\t" \
+    "mov r13, 26(r1) \n\t" \
+    "mov 12(r15), r13 \n\t" \
+    "subc 28(r1), r13 \n\t" \
+    "mov r13, 28(r1) \n\t" \
+    "mov 14(r15), r13 \n\t" \
+    "subc 30(r1), r13 \n\t" \
+    "mov r13, 30(r1) \n\t" \
+    "mov 16(r15), r13 \n\t" \
+    "subc 32(r1), r13 \n\t" \
+    "mov r13, 32(r1) \n\t" \
+    "mov 18(r15), r13 \n\t" \
+    "subc 34(r1), r13 \n\t" \
+    "mov r13, 34(r1) \n\t" \
+    "mov 20(r15), r13 \n\t" \
+    "subc 36(r1), r13 \n\t" \
+    "mov r13, 36(r1) \n\t" \
+    "mov 22(r15), r13 \n\t" \
+    "subc 38(r1), r13 \n\t" \
+    "mov r13, 38(r1) \n\t" \
+    "mov 24(r15), r13 \n\t" \
+    "subc 40(r1), r13 \n\t" \
+    "mov r13, 40(r1) \n\t" \
+    "mov 26(r15), r13 \n\t" \
+    "subc 42(r1), r13 \n\t" \
+    "mov r13, 42(r1) \n\t" \
+    "mov 28(r15), r13 \n\t" \
+    "subc 44(r1), r13 \n\t" \
+    "mov r13, 44(r1) \n\t" \
+    "mov 30(r15), r13 \n\t" \
+    "subc 46(r1), r13 \n\t" \
+    "mov r13, 46(r1) \n\t" \
+    "subc r14, r14 \n\t" \
+    "add 32(r15), 16(r1) \n\t" \
+    "addc 34(r15), 18(r1) \n\t" \
+    "addc 36(r15), 20(r1) \n\t" \
+    "addc 38(r15), 22(r1) \n\t" \
+    "addc 40(r15), 24(r1) \n\t" \
+    "addc 42(r15), 26(r1) \n\t" \
+    "addc 44(r15), 28(r1) \n\t" \
+    "addc 46(r15), 30(r1) \n\t" \
+    "addc 48(r15), 32(r1) \n\t" \
+    "addc 50(r15), 34(r1) \n\t" \
+    "addc 52(r15), 36(r1) \n\t" \
+    "addc 54(r15), 38(r1) \n\t" \
+    "addc 56(r15), 40(r1) \n\t" \
+    "addc 58(r15), 42(r1) \n\t" \
+    "addc 60(r15), 44(r1) \n\t" \
+    "addc 62(r15), 46(r1) \n\t" \
+    "adc r14 \n\t" \
+    "add 16(r1), 16(r15) \n\t" \
+    "addc 18(r1), 18(r15) \n\t" \
+    "addc 20(r1), 20(r15) \n\t" \
+    "addc 22(r1), 22(r15) \n\t" \
+    "addc 24(r1), 24(r15) \n\t" \
+    "addc 26(r1), 26(r15) \n\t" \
+    "addc 28(r1), 28(r15) \n\t" \
+    "addc 30(r1), 30(r15) \n\t" \
+    "addc 32(r1), 32(r15) \n\t" \
+    "addc 34(r1), 34(r15) \n\t" \
+    "addc 36(r1), 36(r15) \n\t" \
+    "addc 38(r1), 38(r15) \n\t" \
+    "addc 40(r1), 40(r15) \n\t" \
+    "addc 42(r1), 42(r15) \n\t" \
+    "addc 44(r1), 44(r15) \n\t" \
+    "addc 46(r1), 46(r15) \n\t" \
+    "addc r14, 48(r15) \n\t" \
+    "adc 50(r15) \n\t" \
+    "adc 52(r15) \n\t" \
+    "adc 54(r15) \n\t" \
+    "adc 56(r15) \n\t" \
+    "adc 58(r15) \n\t" \
+    "adc 60(r15) \n\t" \
+    "adc 62(r15) \n\t" \
+    "" uECC_MSP430_ADDA " #(48+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "108: \n\t" \
+    "" uECC_MSP430_SUBA " #(24+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_MOVA " r12, (24)(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r13, (24+" uECC_MSP430_PS ")(r1) \n\t" \
+    "" uECC_MSP430_CALL " #204f \n\t" \
+    "" uECC_MSP430_MOVA " (24)(r1), r12 \n\t" \
+    "" uECC_MSP430_ADDA " #16, r12 \n\t" \
+    "" uECC_MSP430_MOVA " (24+" uECC_MSP430_PS ")(r1), r13 \n\t" \
+    "" uECC_MSP430_ADDA " #8, r13 \n\t" \
+    "" uECC_MSP430_CALL " #204f \n\t" \
+    "" uECC_MSP430_MOVA " (24+" uECC_MSP430_PS ")(r1), r14 \n\t" \
+    "mov 0(r14), r4 \n\t" \
+    "sub 8(r14), r4 \n\t" \
+    "mov 2(r14), r5 \n\t" \
+    "subc 10(r14), r5 \n\t" \
+    "mov 4(r14), r6 \n\t" \
+    "subc 12(r14), r6 \n\t" \
+    "mov 6(r14), r7 \n\t" \
+    "subc 14(r14), r7 \n\t" \
+    "subc r12, r12 \n\t" \
+    "xor r12, r4 \n\t" \
+    "xor r12, r5 \n\t" \
+    "xor r12, r6 \n\t" \
+    "xor r12, r7 \n\t" \
+    "mov r12, r13 \n\t" \
+    "rra r13 \n\t" \
+    "adc r4 \n\t" \
+    "adc r5 \n\t" \
+    "adc r6 \n\t" \
+    "adc r7 \n\t" \
+    "mov r4, 0(r1) \n\t" \
+    "mov r5, 2(r1) \n\t" \
+    "mov r6, 4(r1) \n\t" \
+    "mov r7, 6(r1) \n\t" \
+    "" uECC_MSP430_MOVA " r1, r12 \n\t" \
+    "" uECC_MSP430_ADDA " #8, r12 \n\t" \
+    "" uECC_MSP430_MOVA " r1, r13 \n\t" \
+    "" uECC_MSP430_CALL " #204f \n\t" \
+    "" uECC_MSP430_MOVA " (24)(r1), r15 \n\t" \
+    "mov 0(r15), r13 \n\t" \
+    "sub 8(r1), r13 \n\t" \
+    "mov r13, 8(r1) \n\t" \
+    "mov 2(r15), r13 \n\t" \
+    "subc 10(r1), r13 \n\t" \
+    "mov r13, 10(r1) \n\t" \
+    "mov 4(r15), r13 \n\t" \
+    "subc 12(r1), r13 \n\t" \
+    "mov r13, 12(r1) \n\t" \
+    "mov 6(r15), r13 \n\t" \
+    "subc 14(r1), r13 \n\t" \
+    "mov r13, 14(r1) \n\t" \
+    "mov 8(r15), r13 \n\t" \
+    "subc 16(r1), r13 \n\t" \
+    "mov r13, 16(r1) \n\t" \
+    "mov 10(r15), r13 \n\t" \
+    "subc 18(r1), r13 \n\t" \
+    "mov r13, 18(r1) \n\t" \
+    "mov 12(r15), r13 \n\t" \
+    "subc 20(r1), r13 \n\t" \
+    "mov r13, 20(r1) \n\t" \
+    "mov 14(r15), r13 \n\t" \
+    "subc 22(r1), r13 \n\t" \
+    "mov r13, 22(r1) \n\t" \
+    "subc r14, r14 \n\t" \
+    "add 16(r15), 8(r1) \n\t" \
+    "addc 18(r15), 10(r1) \n\t" \
+    "addc 20(r15), 12(r1) \n\t" \
+    "addc 22(r15), 14(r1) \n\t" \
+    "addc 24(r15), 16(r1) \n\t" \
+    "addc 26(r15), 18(r1) \n\t" \
+    "addc 28(r15), 20(r1) \n\t" \
+    "addc 30(r15), 22(r1) \n\t" \
+    "adc r14 \n\t" \
+    "add 8(r1), 8(r15) \n\t" \
+    "addc 10(r1), 10(r15) \n\t" \
+    "addc 12(r1), 12(r15) \n\t" \
+    "addc 14(r1), 14(r15) \n\t" \
+    "addc 16(r1), 16(r15) \n\t" \
+    "addc 18(r1), 18(r15) \n\t" \
+    "addc 20(r1), 20(r15) \n\t" \
+    "addc 22(r1), 22(r15) \n\t" \
+    "addc r14, 24(r15) \n\t" \
+    "adc 26(r15) \n\t" \
+    "adc 28(r15) \n\t" \
+    "adc 30(r15) \n\t" \
+    "" uECC_MSP430_ADDA " #(24+2*" uECC_MSP430_PS "), r1 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "204: \n\t" \
+    "" uECC_MSP430_MOVA " r12, r11 \n\t" \
+    "mov 0(r13), r4 \n\t" \
+    "mov 2(r13), r5 \n\t" \
+    "mov 4(r13), r6 \n\t" \
+    "mov 6(r13), r7 \n\t" \
+    "clr r8 \n\t" \
+    "clr r9 \n\t" \
+    "clr r10 \n\t" \
+    "mov r4, r12 \n\t" \
+    "" uECC_MSP430_CALL " #303f \n\t" \
+    "mov r12, 2(r11) \n\t" \
+    "mov r8, 4(r11) \n\t" \
+    "mov r9, r8 \n\t" \
+    "mov r10, r9 \n\t" \
+    "mov r5, r12 \n\t" \
+    "" uECC_MSP430_CALL " #302f \n\t" \
+    "mov r12, 6(r11) \n\t" \
+    "mov r8, 8(r11) \n\t" \
+    "mov r9, r8 \n\t" \
+    "mov r6, r12 \n\t" \
+    "mov r7, r15 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov r12, 10(r11) \n\t" \
+    "mov r8, 12(r11) \n\t" \
+    "clr r9 \n\t" \
+    "clr r10 \n\t" \
+    "clr r8 \n\t" \
+    "mov r4, r12 \n\t" \
+    "mov r4, r15 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov r12, 0(r11) \n\t" \
+    "mov 2(r11), r13 \n\t" \
+    "rla r13 \n\t" \
+    "adc r9 \n\t" \
+    "add r8, r13 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 2(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r5, r12 \n\t" \
+    "mov r5, r15 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 4(r11), r13 \n\t" \
+    "mov 6(r11), r14 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "rlc r14 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r8, r14 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 4(r11) \n\t" \
+    "mov r14, 6(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r6, r12 \n\t" \
+    "mov r6, r15 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 8(r11), r13 \n\t" \
+    "mov 10(r11), r14 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "rlc r14 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r8, r14 \n\t" \
+    "adc r10 \n\t" \
+    "mov r13, 8(r11) \n\t" \
+    "mov r14, 10(r11) \n\t" \
+    "clr r8 \n\t" \
+    "mov r7, r12 \n\t" \
+    "mov r7, r15 \n\t" \
+    "" uECC_MSP430_CALL " #301f \n\t" \
+    "mov 12(r11), r13 \n\t" \
+    "rra r9 \n\t" \
+    "rlc r13 \n\t" \
+    "adc r9 \n\t" \
+    "rra r10 \n\t" \
+    "addc r12, r13 \n\t" \
+    "addc r9, r8 \n\t" \
+    "mov r13, 12(r11) \n\t" \
+    "mov r8, 14(r11) \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "303: \n\t" \
+    "rra r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r5, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r10 \n\t" \
+    "rrc r10 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "302: \n\t" \
+    "rra r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "mov r6, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "add r14, r8 \n\t" \
+    "mov r7, r14 \n\t" \
+    "bic r13, r14 \n\t" \
+    "addc r14, r9 \n\t" \
+    "rrc r9 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "" uECC_MSP430_RET " \n\t" \
+    "301: \n\t" \
+    "inv r12 \n\t" \
+    "rra r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
+    "rrc r8 \n\t" \
+    "rrc r12 \n\t" \
+    "subc r13, r13 \n\t" \
+    "and r15, r13 \n\t" \
+    "add r13, r8 \n\t" \
     "rrc r8 \n\t" \
     "rrc r12 \n\t" \
     "" uECC_MSP430_RET " \n\t" \
