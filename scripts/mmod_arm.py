@@ -444,7 +444,10 @@ def k1(umaal):
              "adcs r4, r4, r14",
              "adcs r5, r5, #0", "adcs r6, r6, #0", "adcs r7, r7, #0",
              "adcs r8, r8, #0", "adcs r9, r9, #0",
-             "adc r11, r11, #0",
+             "adcs r11, r11, #0",
+             "#if !uECC_CONSTANT_TIME",
+             "bne 1f", "cmn r9, #1", "bne 2f", "1:",
+             "#endif",
              "/* c2 = r11 in {0, 1}: fold +1, i.e. add 2^32 + 977 (subtract p). */",
              "mov r12, #0",
              "adds r2, r2, r10",
@@ -454,7 +457,10 @@ def k1(umaal):
              "adc r12, r12, #0",
              "/* Undo (add p) if c2 == 0 and the fold did not carry: m = (c2 | carry) - 1, then add\n"
              "           m * (2^32 + 977) = [m * 977, 2 * m, m, ...], i.e. -(2^32 + 977) = p mod 2^256. */",
-             "orr r11, r11, r12",
+             "orrs r11, r11, r12",
+             "#if !uECC_CONSTANT_TIME",
+             "bne 2f",
+             "#endif",
              "sub r11, r11, #1",
              "mul r12, r11, r10",
              "add r14, r11, r11",
@@ -462,6 +468,9 @@ def k1(umaal):
              "adcs r3, r3, r14",
              "adcs r4, r4, r11", "adcs r5, r5, r11", "adcs r6, r6, r11",
              "adcs r7, r7, r11", "adcs r8, r8, r11", "adcs r9, r9, r11",
+             "#if !uECC_CONSTANT_TIME",
+             "2:",
+             "#endif",
              "stm r0, {r2-r9}"]
     return body
 

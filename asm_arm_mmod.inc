@@ -1060,7 +1060,13 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
         "str r2, [r0, #28] \n\t"
         "mov r6, r8 \n\t"
         "sbcs r6, r7 \n\t"
-        /* Final CT conditional subtract of p = {~0, ~0, ~0, 0, 0, 0, 1, ~0}. */
+#if !uECC_CONSTANT_TIME
+        "bne 1f \n\t"            /* top != 0 -> R >= 2^256 > p, must subtract p */
+        "adds r2, r2, #1 \n\t"   /* Z = 1 iff R[7] == 0xFFFFFFFF */
+        "bne 2f \n\t"            /* top == 0 && R[7] != ~0 -> R < p, done */
+        "1: \n\t"
+#endif
+        /* Final conditional subtract of p = {~0, ~0, ~0, 0, 0, 0, 1, ~0}. */
         "mvns r4, r7 \n\t"
         "movs r5, #1 \n\t"
         "ldr r2, [r0, #0] \n\t"
@@ -1087,7 +1093,10 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
         "ldr r2, [r0, #28] \n\t"
         "sbcs r2, r4 \n\t"
         "str r2, [r0, #28] \n\t"
-        "sbcs r6, r7 \n\t"        /* r6 = 0 if R >= p, -1 if R < p */
+        "sbcs r6, r7 \n\t"        /* r6 = 0 (Z=1) if R >= p, -1 (Z=0) if R < p */
+#if !uECC_CONSTANT_TIME
+        "beq 2f \n\t"             /* R >= p -> skip add-back */
+#endif
         "ands r5, r6 \n\t"        /* r5 = 1 if R < p, 0 otherwise */
         "ldr r2, [r0, #0] \n\t"
         "adds r2, r2, r6 \n\t"
@@ -1113,6 +1122,9 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
         "ldr r2, [r0, #28] \n\t"
         "adcs r2, r6 \n\t"
         "str r2, [r0, #28] \n\t"
+#if !uECC_CONSTANT_TIME
+        "2: \n\t"
+#endif
         RESUME_SYNTAX
         : "+r" (r0), "+r" (r1)
         :
@@ -2080,128 +2092,213 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
 #endif /* uECC_SUPPORTS_secp256r1 */
 
 #if uECC_SUPPORTS_secp256r1 && uECC_USE_P256_MONT
-/* Computes result = product * 2^-256 % p (secp256r1), constant time (ARM / Thumb-2).
-   96-bit block Montgomery reduction (zero multiplies); uses product[0..7] as scratch
-   and holds the 256-bit accumulator in r2..r9. */
+/* Core 96-bit block Montgomery reduction for secp256r1 (ARM / Thumb-2):
+   computes result = product * 2^-256 % p with r0 = result, r1 = product.
+   Zero multiplies; computes R = M + (M >> 64) + (M >> 160) + c2p in registers
+   before streaming T[8..15] and m1..m7 via ldm. Clobbers r1..r12, r14, cc, memory. */
+#if !uECC_CONSTANT_TIME
+#define MMOD_P256_MONT_FAST_SKIP_1 \
+        "bne   1f \n\t" \
+        "cmn   r9, #1 \n\t" \
+        "bne   2f \n\t" \
+        "1: \n\t"
+#define MMOD_P256_MONT_FAST_SKIP_2 "beq   2f \n\t"
+#define MMOD_P256_MONT_FAST_END    "2: \n\t"
+#else
+#define MMOD_P256_MONT_FAST_SKIP_1 ""
+#define MMOD_P256_MONT_FAST_SKIP_2 ""
+#define MMOD_P256_MONT_FAST_END    ""
+#endif
+
+#define MMOD_P256_MONT_CORE \
+        /* Load T[0..7] into r2..r9: m0..m2 = r2..r4, t3..t7 = r5..r9. */ \
+        "ldm   r1, {r2-r9} \n\t" \
+        "mov   r12, #0 \n\t" \
+        /* Step 1: m3..m5 = t3..t5 + m0..m2; hardware C = c1 in {0, 1}. */ \
+        "adds  r5, r5, r2 \n\t" \
+        "adcs  r6, r6, r3 \n\t" \
+        "adcs  r7, r7, r4 \n\t" \
+        /* Step 2: (m6, m7) = (t6, t7) + c1 + (m0, m1) + (m3, m4) - (0, m0); \
+           r10 = c2 + 1 in {0, 1, 2, 3}. */ \
+        "adcs  r8, r8, r2 \n\t" \
+        "adcs  r9, r9, r3 \n\t" \
+        "adc   r10, r12, #0 \n\t" \
+        "adds  r8, r8, r5 \n\t" \
+        "adcs  r9, r9, r6 \n\t" \
+        "adc   r10, r10, #0 \n\t" \
+        "subs  r9, r9, r2 \n\t" \
+        "adc   r10, r10, #0 \n\t" \
+        /* Write m3..m7 back to product[3..7] (m0..m2 are already in product[0..2]). */ \
+        "add   r12, r1, #12 \n\t" \
+        "stm   r12, {r5-r9} \n\t" \
+        /* Pre-add c2p into (m5, m6, m7) -> (r11, r12, r14), carry_1 in r10 (0..1). */ \
+        "adds  r11, r7, r10 \n\t" \
+        "adcs  r12, r8, #0 \n\t" \
+        "adcs  r14, r9, #0 \n\t" \
+        "mov   r10, #0 \n\t" \
+        "adc   r10, r10, #0 \n\t" \
+        /* Pass 1: R = M + (M >> 64) in-place in r2..r9 (zero memory loads). \
+           r10 packs bit 1 = carry_1, bit 0 = carry_2. */ \
+        "adds  r2, r2, r4 \n\t" \
+        "adcs  r3, r3, r5 \n\t" \
+        "adcs  r4, r4, r6 \n\t" \
+        "adcs  r5, r5, r7 \n\t" \
+        "adcs  r6, r6, r8 \n\t" \
+        "adcs  r7, r7, r9 \n\t" \
+        "adcs  r8, r8, #0 \n\t" \
+        "adcs  r9, r9, #0 \n\t" \
+        "adc   r10, r10, r10 \n\t" \
+        /* Pass 2: R += (m5 + c2p, m6, m7, carry_1, 0, 0, 0, 0); r10 = carry_2 + carry_3. */ \
+        "adds  r2, r2, r11 \n\t" \
+        "adcs  r3, r3, r12 \n\t" \
+        "adcs  r4, r4, r14 \n\t" \
+        "adcs  r5, r5, r10, lsr #1 \n\t" \
+        "adcs  r6, r6, #0 \n\t" \
+        "adcs  r7, r7, #0 \n\t" \
+        "adcs  r8, r8, #0 \n\t" \
+        "adcs  r9, r9, #0 \n\t" \
+        "and   r10, r10, #1 \n\t" \
+        "adc   r10, r10, #0 \n\t" \
+        /* Pass 3: R += T[8..15], streaming via ldm from product + 32. */ \
+        "add   r1, r1, #32 \n\t" \
+        "ldm   r1!, {r11, r12, r14} \n\t" \
+        "adds  r2, r2, r11 \n\t" \
+        "adcs  r3, r3, r12 \n\t" \
+        "adcs  r4, r4, r14 \n\t" \
+        "ldm   r1!, {r11, r12, r14} \n\t" \
+        "adcs  r5, r5, r11 \n\t" \
+        "adcs  r6, r6, r12 \n\t" \
+        "adcs  r7, r7, r14 \n\t" \
+        "ldm   r1, {r11, r12} \n\t" \
+        "adcs  r8, r8, r11 \n\t" \
+        "adcs  r9, r9, r12 \n\t" \
+        "adc   r10, r10, #0 \n\t" \
+        /* Pass 4: R -= (m1..m7, 0) + 1 (r1 is product + 56, so r1 - 52 = &m1). */ \
+        "sub   r1, r1, #52 \n\t" \
+        "cmn   r10, #0 \n\t" \
+        "ldm   r1!, {r11, r12, r14} \n\t" \
+        "sbcs  r2, r2, r11 \n\t" \
+        "sbcs  r3, r3, r12 \n\t" \
+        "sbcs  r4, r4, r14 \n\t" \
+        "ldm   r1!, {r11, r12, r14} \n\t" \
+        "sbcs  r5, r5, r11 \n\t" \
+        "sbcs  r6, r6, r12 \n\t" \
+        "sbcs  r7, r7, r14 \n\t" \
+        "ldr   r11, [r1] \n\t" \
+        "sbcs  r8, r8, r11 \n\t" \
+        "sbcs  r9, r9, #0 \n\t" \
+        "sbcs  r10, r10, #0 \n\t" \
+        MMOD_P256_MONT_FAST_SKIP_1 \
+        /* Final conditional subtract of p = {~0, ~0, ~0, 0, 0, 0, 1, ~0}. */ \
+        "mvn   r11, #0 \n\t" \
+        "subs  r2, r2, r11 \n\t" \
+        "sbcs  r3, r3, r11 \n\t" \
+        "sbcs  r4, r4, r11 \n\t" \
+        "sbcs  r5, r5, #0 \n\t" \
+        "sbcs  r6, r6, #0 \n\t" \
+        "sbcs  r7, r7, #0 \n\t" \
+        "sbcs  r8, r8, #1 \n\t" \
+        "sbcs  r9, r9, r11 \n\t" \
+        "sbcs  r10, r10, #0 \n\t" \
+        MMOD_P256_MONT_FAST_SKIP_2 \
+        "and   r11, r10, #1 \n\t" \
+        "adds  r2, r2, r10 \n\t" \
+        "adcs  r3, r3, r10 \n\t" \
+        "adcs  r4, r4, r10 \n\t" \
+        "adcs  r5, r5, #0 \n\t" \
+        "adcs  r6, r6, #0 \n\t" \
+        "adcs  r7, r7, #0 \n\t" \
+        "adcs  r8, r8, r11 \n\t" \
+        "adc   r9, r9, r10 \n\t" \
+        MMOD_P256_MONT_FAST_END \
+        "stm   r0, {r2-r9} \n\t"
+
+#if (uECC_OPTIMIZATION_LEVEL >= 4)
+#if (__ARM_ARCH >= 5) || (uECC_PLATFORM == uECC_arm_thumb2)
+#define uECC_ARM_RET_POP "pop   {r4-r11, pc} \n\t"
+#else
+#define uECC_ARM_RET_POP "pop   {r4-r11, lr} \n\t" "bx    lr \n\t"
+#endif
+
+/* Shared tail for vli_field_mult_secp256r1, vli_field_square_secp256r1, and
+   vli_mmod_fast_secp256r1 (one copy of the reduction, single push/pop frame). */
+__attribute__((naked, noinline, used, visibility("hidden")))
+void uECC_mmod_p256_mont_tail(void) __asm__("uECC_mmod_p256_mont_tail");
+__attribute__((naked, noinline, used, visibility("hidden")))
+void uECC_mmod_p256_mont_tail(void) {
+    __asm__ volatile (
+        ".syntax unified \n\t"
+        MMOD_P256_MONT_CORE
+        "add   sp, sp, #68 \n\t"
+        uECC_ARM_RET_POP
+        RESUME_SYNTAX
+    );
+}
+
+__attribute__((naked, noinline))
+static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
+    __asm__ volatile (
+        ".syntax unified \n\t"
+        "push  {r4-r11, lr} \n\t"
+        "sub   sp, sp, #68 \n\t"
+        "b     uECC_mmod_p256_mont_tail \n\t"
+        RESUME_SYNTAX
+    );
+}
+
+/* Fused secp256r1 Montgomery multiply: result = left * right * 2^-256 % p. */
+__attribute__((naked, noinline))
+static void vli_field_mult_secp256r1(uint32_t *result,
+                                     const uint32_t *left,
+                                     const uint32_t *right) {
+    __asm__ volatile (
+        ".syntax unified \n\t"
+        "push  {r0, r4-r11, lr} \n\t"
+        "sub   sp, sp, #64 \n\t"
+        "mov   r0, sp \n\t"
+        FAST_MULT_ASM_8
+        "ldr   r0, [sp, #64] \n\t"
+        "mov   r1, sp \n\t"
+        "b     uECC_mmod_p256_mont_tail \n\t"
+        RESUME_SYNTAX
+    );
+}
+#define asm_field_mult_secp256r1 1
+
+#if uECC_SQUARE_FUNC
+/* Fused secp256r1 Montgomery square: result = left^2 * 2^-256 % p. */
+__attribute__((naked, noinline))
+static void vli_field_square_secp256r1(uint32_t *result,
+                                       const uint32_t *left) {
+    __asm__ volatile (
+        ".syntax unified \n\t"
+        "push  {r0, r4-r11, lr} \n\t"
+        "sub   sp, sp, #64 \n\t"
+        "mov   r0, sp \n\t"
+        FAST_SQUARE_ASM_8
+        "ldr   r0, [sp, #64] \n\t"
+        "mov   r1, sp \n\t"
+        "b     uECC_mmod_p256_mont_tail \n\t"
+        RESUME_SYNTAX
+    );
+}
+#define asm_field_square_secp256r1 1
+#endif /* uECC_SQUARE_FUNC */
+
+#else /* uECC_OPTIMIZATION_LEVEL < 4 */
 static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
     register uint32_t *r0 __asm__("r0") = result;
     register uint32_t *r1 __asm__("r1") = product;
     __asm__ volatile (
         ".syntax unified \n\t"
-        /* Load T[0..7] into r2..r9: m0..m2 = r2..r4, t3..t7 = r5..r9. */
-        "ldm r1, {r2-r9} \n\t"
-        "mov r12, #0 \n\t"
-        /* Step 1: m3..m5 = t3..t5 + m0..m2; hardware C = c1 in {0, 1}. */
-        "adds r5, r5, r2 \n\t"
-        "adcs r6, r6, r3 \n\t"
-        "adcs r7, r7, r4 \n\t"
-        /* Step 2: (m6, m7) = (t6, t7) + c1 + (m0, m1) + (m3, m4) - (0, m0);
-           r10 = c2 + 1 in {0, 1, 2, 3}. */
-        "adcs r8, r8, r2 \n\t"
-        "adcs r9, r9, r3 \n\t"
-        "adc r10, r12, #0 \n\t"
-        "adds r8, r8, r5 \n\t"
-        "adcs r9, r9, r6 \n\t"
-        "adc r10, r10, #0 \n\t"
-        "subs r9, r9, r2 \n\t"
-        "adc r10, r10, #0 \n\t"
-        /* Write m3..m7 back to product[3..7] (m0..m2 are already in product[0..2]). */
-        "add r12, r1, #12 \n\t"
-        "stm r12, {r5-r9} \n\t"
-        /* Pre-add c2p into (m5, m6, m7) while r7=m5, r8=m6, r9=m7 are still in regs! */
-        "adds r11, r7, r10 \n\t"
-        "adcs r12, r8, #0 \n\t"
-        "adcs r10, r9, #0 \n\t"
-        "mov r14, #0 \n\t"
-        "adc r14, r14, #0 \n\t"
-        /* Load T[8..15] into r2..r9. */
-        "add r2, r1, #32 \n\t"
-        "ldm r2, {r2-r9} \n\t"
-        /* Pass 1: R = T[8..15] + (m5, m6, m7) + c2p. */
-        "adds r2, r2, r11 \n\t"
-        "adcs r3, r3, r12 \n\t"
-        "adcs r4, r4, r10 \n\t"
-        "adcs r5, r5, r14 \n\t"
-        "adcs r6, r6, #0 \n\t"
-        "adcs r7, r7, #0 \n\t"
-        "adcs r8, r8, #0 \n\t"
-        "adcs r9, r9, #0 \n\t"
-        "mov r10, #0 \n\t"
-        "adc r10, r10, #0 \n\t"
-        /* Pass 2: R += M[0..7]. */
-        "ldm r1, {r11, r12, r14} \n\t"
-        "adds r2, r2, r11 \n\t"
-        "adcs r3, r3, r12 \n\t"
-        "adcs r4, r4, r14 \n\t"
-        "ldr r11, [r1, #12] \n\t"
-        "ldr r12, [r1, #16] \n\t"
-        "ldr r14, [r1, #20] \n\t"
-        "adcs r5, r5, r11 \n\t"
-        "adcs r6, r6, r12 \n\t"
-        "adcs r7, r7, r14 \n\t"
-        "ldr r11, [r1, #24] \n\t"
-        "ldr r12, [r1, #28] \n\t"
-        "adcs r8, r8, r11 \n\t"
-        "adcs r9, r9, r12 \n\t"
-        "adc r10, r10, #0 \n\t"
-        /* Pass 3: R += (m2..m7, 0, 0). r11=m6, r12=m7 still live! */
-        "ldr r14, [r1, #8] \n\t"
-        "adds r2, r2, r14 \n\t"
-        "ldr r14, [r1, #12] \n\t"
-        "adcs r3, r3, r14 \n\t"
-        "ldr r14, [r1, #16] \n\t"
-        "adcs r4, r4, r14 \n\t"
-        "ldr r14, [r1, #20] \n\t"
-        "adcs r5, r5, r14 \n\t"
-        "adcs r6, r6, r11 \n\t"
-        "adcs r7, r7, r12 \n\t"
-        "adcs r8, r8, #0 \n\t"
-        "adcs r9, r9, #0 \n\t"
-        "adc r10, r10, #0 \n\t"
-        /* Pass 4: R -= (m1..m7, 0) + 1 (cmn r10, #0 clears C=0 -> initial borrow=1).
-           r11=m6, r12=m7 still live! */
-        "cmn r10, #0 \n\t"
-        "ldr r14, [r1, #4] \n\t"
-        "sbcs r2, r2, r14 \n\t"
-        "ldr r14, [r1, #8] \n\t"
-        "sbcs r3, r3, r14 \n\t"
-        "ldr r14, [r1, #12] \n\t"
-        "sbcs r4, r4, r14 \n\t"
-        "ldr r14, [r1, #16] \n\t"
-        "sbcs r5, r5, r14 \n\t"
-        "ldr r14, [r1, #20] \n\t"
-        "sbcs r6, r6, r14 \n\t"
-        "sbcs r7, r7, r11 \n\t"
-        "sbcs r8, r8, r12 \n\t"
-        "sbcs r9, r9, #0 \n\t"
-        "sbc r10, r10, #0 \n\t"
-        /* Final CT conditional subtract of p = {~0, ~0, ~0, 0, 0, 0, 1, ~0}. */
-        "mvn r11, #0 \n\t"
-        "subs r2, r2, r11 \n\t"
-        "sbcs r3, r3, r11 \n\t"
-        "sbcs r4, r4, r11 \n\t"
-        "sbcs r5, r5, #0 \n\t"
-        "sbcs r6, r6, #0 \n\t"
-        "sbcs r7, r7, #0 \n\t"
-        "sbcs r8, r8, #1 \n\t"
-        "sbcs r9, r9, r11 \n\t"
-        "sbc r10, r10, #0 \n\t"   /* r10 = 0 if R >= p, -1 if R < p */
-        "and r11, r10, #1 \n\t"
-        "adds r2, r2, r10 \n\t"
-        "adcs r3, r3, r10 \n\t"
-        "adcs r4, r4, r10 \n\t"
-        "adcs r5, r5, #0 \n\t"
-        "adcs r6, r6, #0 \n\t"
-        "adcs r7, r7, #0 \n\t"
-        "adcs r8, r8, r11 \n\t"
-        "adc r9, r9, r10 \n\t"
-        "stm r0, {r2-r9} \n\t"
+        MMOD_P256_MONT_CORE
         RESUME_SYNTAX
         : "+r" (r0), "+r" (r1)
         :
         : "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
     );
 }
+#endif /* uECC_OPTIMIZATION_LEVEL >= 4 */
 #define asm_mmod_fast_secp256r1 1
 #endif /* uECC_SUPPORTS_secp256r1 && uECC_USE_P256_MONT */
 
@@ -2265,7 +2362,13 @@ static void vli_mmod_fast_secp256k1(uint32_t *result, uint32_t *product) {
         "adcs r7, r7, #0 \n\t"
         "adcs r8, r8, #0 \n\t"
         "adcs r9, r9, #0 \n\t"
-        "adc r11, r11, #0 \n\t"
+        "adcs r11, r11, #0 \n\t"
+#if !uECC_CONSTANT_TIME
+        "bne 1f \n\t"
+        "cmn r9, #1 \n\t"
+        "bne 2f \n\t"
+        "1: \n\t"
+#endif
         /* c2 = r11 in {0, 1}: fold +1, i.e. add 2^32 + 977 (subtract p). */
         "mov r12, #0 \n\t"
         "adds r2, r2, r10 \n\t"
@@ -2279,7 +2382,10 @@ static void vli_mmod_fast_secp256k1(uint32_t *result, uint32_t *product) {
         "adc r12, r12, #0 \n\t"
         /* Undo (add p) if c2 == 0 and the fold did not carry: m = (c2 | carry) - 1, then add
            m * (2^32 + 977) = [m * 977, 2 * m, m, ...], i.e. -(2^32 + 977) = p mod 2^256. */
-        "orr r11, r11, r12 \n\t"
+        "orrs r11, r11, r12 \n\t"
+#if !uECC_CONSTANT_TIME
+        "bne 2f \n\t"
+#endif
         "sub r11, r11, #1 \n\t"
         "mul r12, r11, r10 \n\t"
         "add r14, r11, r11 \n\t"
@@ -2291,6 +2397,9 @@ static void vli_mmod_fast_secp256k1(uint32_t *result, uint32_t *product) {
         "adcs r7, r7, r11 \n\t"
         "adcs r8, r8, r11 \n\t"
         "adcs r9, r9, r11 \n\t"
+#if !uECC_CONSTANT_TIME
+        "2: \n\t"
+#endif
         "stm r0, {r2-r9} \n\t"
         RESUME_SYNTAX
         : "+r" (r0), "+r" (r1)
@@ -2378,7 +2487,13 @@ static void vli_mmod_fast_secp256k1(uint32_t *result, uint32_t *product) {
         "adcs r7, r7, #0 \n\t"
         "adcs r8, r8, #0 \n\t"
         "adcs r9, r9, #0 \n\t"
-        "adc r11, r11, #0 \n\t"
+        "adcs r11, r11, #0 \n\t"
+#if !uECC_CONSTANT_TIME
+        "bne 1f \n\t"
+        "cmn r9, #1 \n\t"
+        "bne 2f \n\t"
+        "1: \n\t"
+#endif
         /* c2 = r11 in {0, 1}: fold +1, i.e. add 2^32 + 977 (subtract p). */
         "mov r12, #0 \n\t"
         "adds r2, r2, r10 \n\t"
@@ -2392,7 +2507,10 @@ static void vli_mmod_fast_secp256k1(uint32_t *result, uint32_t *product) {
         "adc r12, r12, #0 \n\t"
         /* Undo (add p) if c2 == 0 and the fold did not carry: m = (c2 | carry) - 1, then add
            m * (2^32 + 977) = [m * 977, 2 * m, m, ...], i.e. -(2^32 + 977) = p mod 2^256. */
-        "orr r11, r11, r12 \n\t"
+        "orrs r11, r11, r12 \n\t"
+#if !uECC_CONSTANT_TIME
+        "bne 2f \n\t"
+#endif
         "sub r11, r11, #1 \n\t"
         "mul r12, r11, r10 \n\t"
         "add r14, r11, r11 \n\t"
@@ -2404,6 +2522,9 @@ static void vli_mmod_fast_secp256k1(uint32_t *result, uint32_t *product) {
         "adcs r7, r7, r11 \n\t"
         "adcs r8, r8, r11 \n\t"
         "adcs r9, r9, r11 \n\t"
+#if !uECC_CONSTANT_TIME
+        "2: \n\t"
+#endif
         "stm r0, {r2-r9} \n\t"
         RESUME_SYNTAX
         : "+r" (r0), "+r" (r1)
