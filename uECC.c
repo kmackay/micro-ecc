@@ -1190,6 +1190,8 @@ uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
 #define S14_MASK 0x3FFF
 #define S14_BATCHES 43                         /* 43 * 14 = 602 >= 590 divsteps,
                                                   enough for any input < 2^256 */
+#define S14_SHRINK_FG ((uECC_OPTIMIZATION_LEVEL >= 3) && \
+    ((uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_pic24)))
 
 /* acc += a * b, for int32_t acc and int16_t a, b. */
 #ifndef S14_MAC
@@ -1410,7 +1412,18 @@ uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
     uint16_t inv, m0;
     /* Enough limbs that values in (-2^(bits + 1), 2^(bits + 1)) keep the signed
        top limb within 15 bits. */
-    const wordcount_t len = (wordcount_t)((num_words * uECC_WORD_BITS) / 14 + 1);
+    const unsigned bits = (unsigned)num_words * uECC_WORD_BITS;
+    const wordcount_t len = (wordcount_t)(bits / 14u + 1u);
+#if S14_SHRINK_FG
+    /* Worst-case half-delta divstep count for B-bit inputs is floor((45907*B + 26313)/19929)
+       (590 for B = 256, 369 for B = 160); (37*B + 21) >> 4 is a tight upper bound for all
+       B <= 256 (593 for B = 256). With rem divsteps remaining, |f|,|g| < 2^(14*L) whenever
+       rem <= 18*L - 2 (>3 bits margin for all B in [8, 256]), so len_fg shrinks
+       deterministically in constant time. */
+    int len_fg = len;
+    int rem = (int)((37u * bits + 21u) >> 4);
+    int thresh = (len - 1) * 18 - 2;
+#endif
     wordcount_t i;
 
     vli_to_s14(m, mod, num_words, len);
@@ -1429,12 +1442,31 @@ uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
     e[0] = 1;
     vli_to_s14(g, input, num_words, len);
 
+#if S14_SHRINK_FG
+    for (;;) {
+        zeta = s14_divsteps(zeta, (s14_ut)f[0], (s14_ut)g[0], &t);
+        s14_update_de(d, e, &t, m, inv, len);
+        s14_update_fg(f, g, &t, (wordcount_t)len_fg);
+        rem -= 14;
+        if (rem <= 0) {
+            break;
+        }
+        if (rem <= thresh) {
+            --len_fg;
+            f[len_fg - 1] |= (s14_t)((s14_ut)(f[len_fg] >> S14_SIGN_SHIFT) << 14);
+            g[len_fg - 1] |= (s14_t)((s14_ut)(g[len_fg] >> S14_SIGN_SHIFT) << 14);
+            thresh -= 18;
+        }
+    }
+    s14_normalize(d, f[len_fg - 1], m, len);
+#else
     for (i = 0; i < S14_BATCHES; ++i) {
         zeta = s14_divsteps(zeta, (s14_ut)f[0], (s14_ut)g[0], &t);
         s14_update_de(d, e, &t, m, inv, len);
         s14_update_fg(f, g, &t, len);
     }
     s14_normalize(d, f[len - 1], m, len);
+#endif
     s14_to_vli(result, d, num_words, len);
 }
 
