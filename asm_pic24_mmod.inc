@@ -544,7 +544,7 @@ static void vli_mmod_fast_secp224r1(uint16_t *result, uint16_t *product) {
 #define asm_mmod_fast_secp224r1 1
 #endif /* uECC_SUPPORTS_secp224r1 */
 
-#if uECC_SUPPORTS_secp256r1
+#if uECC_SUPPORTS_secp256r1 && !uECC_USE_P256_MONT
 /* Computes result = product % p (secp256r1), constant time.
    Column sums of t + 2 s1 + 2 s2 + s3 + s4 - d1 - d2 - d3 - d4, then the
    carry c is folded back using 2^256 = 2^224 - 2^192 - 2^96 + 1 (mod p), and
@@ -897,6 +897,194 @@ static void vli_mmod_fast_secp256r1(uint16_t *result, uint16_t *product) {
 }
 #define asm_mmod_fast_secp256r1 1
 #endif /* uECC_SUPPORTS_secp256r1 */
+
+#if uECC_SUPPORTS_secp256r1 && uECC_USE_P256_MONT
+/* Computes result = product * 2^-256 % p (secp256r1), constant time.
+   96-bit block Montgomery reduction (zero multiplies); uses product[0..15] (16-bit words)
+   as scratch for M, then accumulates R in result[0..15] in 4 ripple passes + CT sub p. */
+__attribute__((noinline))
+static void vli_mmod_fast_secp256r1(uint16_t *result, uint16_t *product) {
+    register uint16_t *w0 __asm__("w0") = result;
+    register uint16_t *w1 __asm__("w1") = product;
+    __asm__ volatile (
+        "mov #0, w12 \n\t"
+        /* Step 1: m[6..11] = t[6..11] + m[0..5] (16-bit words) in-place; C = c1 in {0, 1}. */
+        "mov w1, w2 \n\t"
+        "add w1, #12, w3 \n\t"
+        "bclr SR, #0 \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        /* Step 2: m[12..15] = t[12..15] + c1 + m[0..3] + m[6..9] - (0, 0, m[0], m[1]);
+           w13 = c2 + 1 in {0, 1, 2, 3}. C still holds c1! */
+        "mov [w3+0], w4 \n\t"
+        "mov [w3+2], w5 \n\t"
+        "mov [w3+4], w6 \n\t"
+        "mov [w3+6], w7 \n\t"
+        "mov [w1+0], w8 \n\t"
+        "mov [w1+2], w9 \n\t"
+        "mov [w1+4], w10 \n\t"
+        "mov [w1+6], w11 \n\t"
+        "addc w4, w8, w4 \n\t"
+        "addc w5, w9, w5 \n\t"
+        "addc w6, w10, w6 \n\t"
+        "addc w7, w11, w7 \n\t"
+        "addc w12, #0, w13 \n\t"     /* w13 = ca */
+        "add w1, #12, w2 \n\t"
+        "add w4, [w2++], w4 \n\t"
+        "addc w5, [w2++], w5 \n\t"
+        "addc w6, [w2++], w6 \n\t"
+        "addc w7, [w2++], w7 \n\t"
+        "addc w13, #0, w13 \n\t"     /* w13 = ca + cb */
+        "sub w6, w8, w6 \n\t"
+        "subb w7, w9, w7 \n\t"
+        "addc w13, #0, w13 \n\t"     /* w13 = c2p in {0, 1, 2, 3} */
+        "mov w4, [w3+0] \n\t"
+        "mov w5, [w3+2] \n\t"
+        "mov w6, [w3+4] \n\t"
+        "mov w7, [w3+6] \n\t"
+        /* Pre-add c2p into m[10..15] -> (w8, w9, w4, w5, w6, w7, w11):
+           w4..w7 already hold m[12..15]; load m[10..11] from [w2+0..2] (w2 == w1+20!). */
+        "add w13, [w2++], w8 \n\t"
+        "addc w12, [w2++], w9 \n\t"
+        "addc w4, #0, w4 \n\t"
+        "addc w5, #0, w5 \n\t"
+        "addc w6, #0, w6 \n\t"
+        "addc w7, #0, w7 \n\t"
+        "addc w12, #0, w11 \n\t"
+        /* Pass 1: result[0..15] = T_hi[0..15] + (w8, w9, w4, w5, w6, w7, w11, 0..0); top -> w10. */
+        "add w1, #31, w2 \n\t"       /* w1 + 32 (max 5-bit imm is 31!) */
+        "inc w2, w2 \n\t"
+        "mov w0, w3 \n\t"
+        "add w8, [w2++], [w3++] \n\t"
+        "addc w9, [w2++], [w3++] \n\t"
+        "addc w4, [w2++], [w3++] \n\t"
+        "addc w5, [w2++], [w3++] \n\t"
+        "addc w6, [w2++], [w3++] \n\t"
+        "addc w7, [w2++], [w3++] \n\t"
+        "addc w11, [w2++], [w3++] \n\t"
+        "addc w12, [w2++], [w3++] \n\t"
+        "addc w12, [w2++], [w3++] \n\t"
+        "addc w12, [w2++], [w3++] \n\t"
+        "addc w12, [w2++], [w3++] \n\t"
+        "addc w12, [w2++], [w3++] \n\t"
+        "addc w12, [w2++], [w3++] \n\t"
+        "addc w12, [w2++], [w3++] \n\t"
+        "addc w12, [w2++], [w3++] \n\t"
+        "addc w12, [w2++], [w3++] \n\t"
+        "addc w12, #0, w10 \n\t"
+        /* Pass 2: result[0..15] += M[0..15]; w10 += C. */
+        "mov w1, w2 \n\t"
+        "mov w0, w3 \n\t"
+        "bclr SR, #0 \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "addc w10, #0, w10 \n\t"
+        /* Pass 3: result[0..15] += (M[4..15], 0, 0, 0, 0); w10 += C. */
+        "add w1, #8, w2 \n\t"
+        "mov w0, w3 \n\t"
+        "bclr SR, #0 \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "mov [w2++], w4 \n\t" "addc w4, [w3], [w3++] \n\t"
+        "addc w12, [w3], [w3++] \n\t"
+        "addc w12, [w3], [w3++] \n\t"
+        "addc w12, [w3], [w3++] \n\t"
+        "addc w12, [w3], [w3++] \n\t"
+        "addc w10, #0, w10 \n\t"
+        /* Pass 4: result[0..15] -= (M[2..15], 0, 0) + 1 (C=0 sets initial borrow=1). */
+        "add w1, #4, w2 \n\t"
+        "mov w0, w3 \n\t"
+        "bclr SR, #0 \n\t"
+        "mov [w3], w4 \n\t" "subb w4, [w2++], [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, [w2++], [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, [w2++], [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, [w2++], [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, [w2++], [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, [w2++], [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, [w2++], [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, [w2++], [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, [w2++], [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, [w2++], [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, [w2++], [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, [w2++], [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, [w2++], [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, [w2++], [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, #0, [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, #0, [w3++] \n\t"
+        "subb w10, #0, w10 \n\t"
+        /* Final CT conditional subtract of p (16-bit words: 6x~0, 6x0, 1, 0, 2x~0). */
+        "setm w8 \n\t"
+        "mov w0, w3 \n\t"
+        "bset SR, #0 \n\t"
+        "mov [w3], w4 \n\t" "subb w4, w8, [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, w8, [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, w8, [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, w8, [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, w8, [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, w8, [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, #0, [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, #0, [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, #0, [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, #0, [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, #0, [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, #0, [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, #1, [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, #0, [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, w8, [w3++] \n\t"
+        "mov [w3], w4 \n\t" "subb w4, w8, [w3++] \n\t"
+        "subb w10, #0, w10 \n\t"     /* w10 = 0 if R >= p, 0xFFFF if R < p */
+        "and w10, #1, w9 \n\t"
+        "mov w0, w3 \n\t"
+        "add w10, [w3], [w3++] \n\t"
+        "addc w10, [w3], [w3++] \n\t"
+        "addc w10, [w3], [w3++] \n\t"
+        "addc w10, [w3], [w3++] \n\t"
+        "addc w10, [w3], [w3++] \n\t"
+        "addc w10, [w3], [w3++] \n\t"
+        "addc w12, [w3], [w3++] \n\t"
+        "addc w12, [w3], [w3++] \n\t"
+        "addc w12, [w3], [w3++] \n\t"
+        "addc w12, [w3], [w3++] \n\t"
+        "addc w12, [w3], [w3++] \n\t"
+        "addc w12, [w3], [w3++] \n\t"
+        "addc w9, [w3], [w3++] \n\t"
+        "addc w12, [w3], [w3++] \n\t"
+        "addc w10, [w3], [w3++] \n\t"
+        "addc w10, [w3], [w3++] \n\t"
+        : "+r" (w0), "+r" (w1)
+        :
+        : "w2", "w3", "w4", "w5", "w6", "w7", "w8", "w9", "w10", "w11", "w12", "w13", "cc", "memory"
+    );
+}
+#define asm_mmod_fast_secp256r1 1
+#endif /* uECC_SUPPORTS_secp256r1 && uECC_USE_P256_MONT */
 
 #if uECC_SUPPORTS_secp256k1
 /* Computes result = product % p (secp256k1), constant time.

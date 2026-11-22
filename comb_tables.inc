@@ -396,6 +396,157 @@ static const uECC_word_t comb_G_secp224r1[] uECC_COMB_PROGMEM = {
 #endif /* uECC_SUPPORTS_secp224r1 */
 
 #if uECC_SUPPORTS_secp256r1
+#if uECC_USE_P256_MONT
+static const uECC_word_t comb_G_secp256r1[] uECC_COMB_PROGMEM = {
+    /* Table 0, entry 0 */
+    BYTES_TO_WORDS_8(74, 30, 91, 42, 56, E3, 5A, 0D),
+        BYTES_TO_WORDS_8(B1, 42, A5, 48, 27, 1B, 49, 55),
+        BYTES_TO_WORDS_8(2A, 73, 10, B3, 65, A6, 9C, 46),
+        BYTES_TO_WORDS_8(C1, 4C, 1A, 5F, 52, 1D, 59, 29),
+    BYTES_TO_WORDS_8(3F, 98, 4F, B8, 6B, 5B, 6F, E7),
+        BYTES_TO_WORDS_8(E1, 84, 5F, 9F, 41, EF, 7E, BE),
+        BYTES_TO_WORDS_8(89, A1, BA, 80, 96, D4, 00, 12),
+        BYTES_TO_WORDS_8(2C, 33, EF, 18, 1F, 55, 76, 63),
+    /* Table 0, entry 1 */
+    BYTES_TO_WORDS_8(7D, 51, 07, CF, BB, 68, D5, DB),
+        BYTES_TO_WORDS_8(B9, 30, 68, BA, A2, FB, 1A, 2F),
+        BYTES_TO_WORDS_8(A6, C2, C4, E6, 7C, 80, B6, 15),
+        BYTES_TO_WORDS_8(EF, 6A, 96, E4, BC, EA, C7, 91),
+    BYTES_TO_WORDS_8(E6, B6, B2, D6, 1B, EA, 6D, 71),
+        BYTES_TO_WORDS_8(4B, 5B, F8, 19, D1, 43, 8C, 24),
+        BYTES_TO_WORDS_8(2A, 5E, 31, 4A, 60, FD, DC, 16),
+        BYTES_TO_WORDS_8(0B, 3D, 2B, C7, 03, D3, FD, 15),
+    /* Table 0, entry 2 */
+    BYTES_TO_WORDS_8(F1, 1C, F8, 74, 65, 53, 4C, 81),
+        BYTES_TO_WORDS_8(5B, 06, 20, 01, F7, AF, 0B, E3),
+        BYTES_TO_WORDS_8(21, 26, 13, 15, 56, 12, AE, 80),
+        BYTES_TO_WORDS_8(88, 07, A8, 36, CB, B8, D2, 16),
+    BYTES_TO_WORDS_8(CA, 0B, C5, EC, 97, 46, D1, 33),
+        BYTES_TO_WORDS_8(21, DD, AE, 17, B0, DF, A9, 19),
+        BYTES_TO_WORDS_8(66, F7, C3, ED, C7, BC, 3F, 52),
+        BYTES_TO_WORDS_8(FD, 5A, CF, B2, DD, E6, 4D, 9C),
+    /* Table 0, entry 3 */
+    BYTES_TO_WORDS_8(73, E6, 13, 2B, EE, 11, 85, FC),
+        BYTES_TO_WORDS_8(24, ED, 03, D1, EE, 8D, C5, FF),
+        BYTES_TO_WORDS_8(B8, 99, 7E, EA, 3A, 52, 22, 10),
+        BYTES_TO_WORDS_8(17, 8A, FC, 4A, 39, EA, 43, 8F),
+    BYTES_TO_WORDS_8(0B, 3D, F3, C5, BC, 2D, 4E, 8F),
+        BYTES_TO_WORDS_8(81, 16, AA, D0, FA, 99, C0, 3B),
+        BYTES_TO_WORDS_8(F1, 9D, FF, 79, 41, 7B, BB, FF),
+        BYTES_TO_WORDS_8(C4, 57, 8B, D5, 9D, E0, 0D, 18),
+    /* Table 0, entry 4 */
+    BYTES_TO_WORDS_8(E0, 44, 08, 67, C9, A7, D8, 52),
+        BYTES_TO_WORDS_8(9D, A2, 68, EF, DC, 3B, E3, 00),
+        BYTES_TO_WORDS_8(61, 73, DB, 4B, 48, 28, 3D, 0F),
+        BYTES_TO_WORDS_8(4D, 30, C5, 91, 21, C8, 22, 52),
+    BYTES_TO_WORDS_8(DA, 03, 8C, 20, BB, D6, 92, 15),
+        BYTES_TO_WORDS_8(E4, 37, AA, FD, AB, F0, B3, 5F),
+        BYTES_TO_WORDS_8(57, 77, 1B, 10, 68, 23, 53, D6),
+        BYTES_TO_WORDS_8(22, 9F, 5A, 7F, 6F, EA, D1, 41),
+    /* Table 0, entry 5 */
+    BYTES_TO_WORDS_8(A5, CD, D1, 8B, 52, 07, 43, 56),
+        BYTES_TO_WORDS_8(A5, ED, 05, 8E, 7F, 57, 07, 18),
+        BYTES_TO_WORDS_8(E9, 96, 68, 95, 9B, 69, 9C, 09),
+        BYTES_TO_WORDS_8(B5, EF, F0, F1, 3D, 09, D6, 83),
+    BYTES_TO_WORDS_8(E3, F9, 68, 12, 81, 0E, A5, 10),
+        BYTES_TO_WORDS_8(C3, B3, F2, FC, 48, 88, 46, CA),
+        BYTES_TO_WORDS_8(C6, 6B, DD, B6, 5D, 8A, 05, 7E),
+        BYTES_TO_WORDS_8(A3, 2C, 49, 5F, 8E, DF, 5D, 0A),
+    /* Table 0, entry 6 */
+    BYTES_TO_WORDS_8(6D, 9F, 0D, CF, E6, A9, 05, 53),
+        BYTES_TO_WORDS_8(21, B0, A9, 81, 2F, 17, 39, 58),
+        BYTES_TO_WORDS_8(CF, 87, C6, 75, DD, A4, A7, CC),
+        BYTES_TO_WORDS_8(2F, E2, 4B, 84, 3E, 9B, D5, 36),
+    BYTES_TO_WORDS_8(16, AC, E5, EE, 9D, 81, 31, 35),
+        BYTES_TO_WORDS_8(5E, 0C, 9C, 0F, 2C, BC, 37, 6E),
+        BYTES_TO_WORDS_8(25, ED, 57, F2, 0F, 1A, 88, 40),
+        BYTES_TO_WORDS_8(8A, CE, 80, BC, 62, 50, 9B, F1),
+    /* Table 0, entry 7 */
+    BYTES_TO_WORDS_8(D5, DF, B7, 42, F4, F9, 0B, E4),
+        BYTES_TO_WORDS_8(2A, 4F, 93, 2D, F3, 89, 36, 67),
+        BYTES_TO_WORDS_8(0B, F5, A6, 30, B4, BE, 14, 83),
+        BYTES_TO_WORDS_8(4E, C6, 6E, 97, BC, F2, 7A, D1),
+    BYTES_TO_WORDS_8(0E, 22, 18, E1, B0, 93, 09, C6),
+        BYTES_TO_WORDS_8(C3, C8, 15, 97, 75, 1E, 97, 80),
+        BYTES_TO_WORDS_8(79, 4E, 2F, AC, 0D, 3E, 99, AE),
+        BYTES_TO_WORDS_8(EC, 70, 1A, 84, FD, 59, 22, 6A)
+#if (uECC_FIXED_BASE_COMB >= 2)
+    ,
+    /* Table 1 (2^32 * C[0]) */
+    BYTES_TO_WORDS_8(0F, 1A, EC, 79, FD, AE, 8D, 2D),
+        BYTES_TO_WORDS_8(97, 9C, B3, CE, FD, D6, BC, 3B),
+        BYTES_TO_WORDS_8(95, 1A, F6, 58, FC, 5F, 57, F5),
+        BYTES_TO_WORDS_8(20, B4, F7, AD, C4, 86, D9, DB),
+    BYTES_TO_WORDS_8(B7, 9E, F3, 15, 14, 88, AA, 81),
+        BYTES_TO_WORDS_8(6C, 97, 8D, B9, F5, FC, E2, 6E),
+        BYTES_TO_WORDS_8(7D, 71, 2F, CF, 5D, 47, 65, 54),
+        BYTES_TO_WORDS_8(D0, BB, 60, 68, C4, D3, 24, 8E),
+    /* Table 1 (2^32 * C[1]) */
+    BYTES_TO_WORDS_8(64, 39, 92, CE, 95, 69, E7, DA),
+        BYTES_TO_WORDS_8(93, 79, 4C, A3, 3A, 49, 96, CC),
+        BYTES_TO_WORDS_8(E7, D9, 73, EA, 44, 51, 9B, D1),
+        BYTES_TO_WORDS_8(34, 6E, 1E, 31, 63, C2, A5, 04),
+    BYTES_TO_WORDS_8(43, A4, A2, D9, 2B, B3, B5, 7D),
+        BYTES_TO_WORDS_8(0C, 96, FD, 2C, 33, BD, 54, 37),
+        BYTES_TO_WORDS_8(15, 0F, 43, 0A, 98, CC, 5B, 0C),
+        BYTES_TO_WORDS_8(74, 45, A9, D9, 1F, 20, 51, 56),
+    /* Table 1 (2^32 * C[2]) */
+    BYTES_TO_WORDS_8(51, 0E, A9, 52, 72, AD, E0, 09),
+        BYTES_TO_WORDS_8(96, 0A, C5, 38, A3, 6E, E6, B7),
+        BYTES_TO_WORDS_8(70, 77, 99, 7D, 05, AD, 32, AB),
+        BYTES_TO_WORDS_8(CB, 71, 56, 44, E2, FF, EA, 0C),
+    BYTES_TO_WORDS_8(99, CC, 37, 5D, 3C, 75, BE, DF),
+        BYTES_TO_WORDS_8(D5, A2, FE, E0, CC, 68, D0, 95),
+        BYTES_TO_WORDS_8(B6, 7C, D7, 4D, DA, CD, 37, 1E),
+        BYTES_TO_WORDS_8(88, 06, 53, 55, BB, A4, C5, 88),
+    /* Table 1 (2^32 * C[3]) */
+    BYTES_TO_WORDS_8(79, CB, 66, 90, 1C, 4F, 4F, 07),
+        BYTES_TO_WORDS_8(4E, B9, C8, 30, D6, 1B, B3, 1A),
+        BYTES_TO_WORDS_8(B3, 75, 42, D7, 2F, 01, 3F, 6D),
+        BYTES_TO_WORDS_8(40, CE, DC, 9D, B1, D0, 14, A2),
+    BYTES_TO_WORDS_8(0A, 05, 65, D1, 74, DF, AE, 24),
+        BYTES_TO_WORDS_8(3E, DC, E5, E0, CE, 7E, F1, 95),
+        BYTES_TO_WORDS_8(56, 44, 22, D9, DA, 9C, DA, 6A),
+        BYTES_TO_WORDS_8(EA, 0E, D6, 2D, D1, B2, AD, 1F),
+    /* Table 1 (2^32 * C[4]) */
+    BYTES_TO_WORDS_8(F5, 54, 4E, 7C, C0, CB, E5, B9),
+        BYTES_TO_WORDS_8(34, 0E, 41, E1, 17, 1A, 3A, C5),
+        BYTES_TO_WORDS_8(25, 44, 45, EC, 30, 91, 19, 3E),
+        BYTES_TO_WORDS_8(2E, 90, 00, 17, 7E, C9, 29, B0),
+    BYTES_TO_WORDS_8(49, DC, 9B, 87, EE, 91, 19, D2),
+        BYTES_TO_WORDS_8(41, 6A, E5, 4B, EC, 36, D2, D9),
+        BYTES_TO_WORDS_8(7C, 49, AE, FB, 42, 95, 89, AE),
+        BYTES_TO_WORDS_8(4F, 90, 44, 7A, CA, A0, 52, AA),
+    /* Table 1 (2^32 * C[5]) */
+    BYTES_TO_WORDS_8(9B, FB, 0C, E2, 91, 30, D8, A3),
+        BYTES_TO_WORDS_8(CB, E0, 76, BA, 75, C9, 79, AE),
+        BYTES_TO_WORDS_8(6E, 8A, 85, C8, 88, A5, F2, A5),
+        BYTES_TO_WORDS_8(68, 31, 4A, 87, F4, A5, 97, E8),
+    BYTES_TO_WORDS_8(69, 0F, B7, 82, BF, 10, 3E, 09),
+        BYTES_TO_WORDS_8(D3, EC, A4, 3C, 95, AE, 63, E0),
+        BYTES_TO_WORDS_8(02, 86, 3B, AC, 6E, F0, FB, 1E),
+        BYTES_TO_WORDS_8(BD, 98, 0F, 62, DF, 77, F1, F9),
+    /* Table 1 (2^32 * C[6]) */
+    BYTES_TO_WORDS_8(F1, 44, 77, 0C, 33, F0, 13, 34),
+        BYTES_TO_WORDS_8(02, 67, 81, BC, 89, 5C, C0, 23),
+        BYTES_TO_WORDS_8(AC, B5, 92, 11, 9A, EE, 22, 23),
+        BYTES_TO_WORDS_8(BB, 80, 31, 37, A0, 36, 16, 0C),
+    BYTES_TO_WORDS_8(F8, FD, 21, 42, 2B, 0C, 1D, F0),
+        BYTES_TO_WORDS_8(27, 87, CA, 3D, C6, F6, E5, F1),
+        BYTES_TO_WORDS_8(52, 71, 77, F3, 2E, 0F, 1A, F9),
+        BYTES_TO_WORDS_8(A0, 49, 5D, AD, 59, 7A, 5D, 63),
+    /* Table 1 (2^32 * C[7]) */
+    BYTES_TO_WORDS_8(FE, 18, 04, FC, 21, 89, DD, EB),
+        BYTES_TO_WORDS_8(36, 00, E2, 34, 39, 5B, 01, 37),
+        BYTES_TO_WORDS_8(53, A3, 03, DF, 8F, CD, 4F, CF),
+        BYTES_TO_WORDS_8(16, AB, 2C, F1, E1, E6, 2D, DC),
+    BYTES_TO_WORDS_8(EB, 20, 8E, 2F, E5, 33, E8, 63),
+        BYTES_TO_WORDS_8(CF, AA, BE, 9C, 5D, 19, 3A, 28),
+        BYTES_TO_WORDS_8(E1, 04, 0C, 97, 9F, E9, CF, 4A),
+        BYTES_TO_WORDS_8(FF, 6C, D9, E7, 35, F4, 08, 4A)
+#endif /* uECC_FIXED_BASE_COMB >= 2 */
+};
+#else
 static const uECC_word_t comb_G_secp256r1[] uECC_COMB_PROGMEM = {
     /* Table 0, entry 0 */
     BYTES_TO_WORDS_8(E5, 78, 1D, 0D, 11, B5, 15, 96),
@@ -545,6 +696,7 @@ static const uECC_word_t comb_G_secp256r1[] uECC_COMB_PROGMEM = {
         BYTES_TO_WORDS_8(3C, 88, D8, F5, F5, 3F, 57, 79)
 #endif /* uECC_FIXED_BASE_COMB >= 2 */
 };
+#endif /* uECC_USE_P256_MONT */
 #endif /* uECC_SUPPORTS_secp256r1 */
 
 #if uECC_SUPPORTS_secp256k1

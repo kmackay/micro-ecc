@@ -104,6 +104,19 @@ If not defined, defaults to 0 at optimization levels 0-2 and 1 at levels 3-4. */
     #define uECC_SECP256K1_GLV 0
 #endif
 
+/* uECC_P256_MONTGOMERY - If enabled (defined as nonzero) and uECC_SUPPORTS_secp256r1 is enabled
+   at optimization level >= 1, secp256r1 field arithmetic uses Montgomery representation with a
+   zero-multiply 96-bit block Montgomery reduction (~35-65% faster reduction, smaller code,
+   and zero extra stack). Public APIs (including uECC_vli.h) still use standard representation.
+   Defaults to 1 at optimization levels >= 2, 0 at levels 0-1. */
+#ifndef uECC_P256_MONTGOMERY
+    #if (uECC_OPTIMIZATION_LEVEL >= 2)
+        #define uECC_P256_MONTGOMERY 1
+    #else
+        #define uECC_P256_MONTGOMERY 0
+    #endif
+#endif
+
 /* uECC_SAFEGCD - Selects the modular inversion (uECC_vli_modInv()) implementation:
    0 - binary extended Euclidean algorithm (variable-time).
    1 - constant-time safegcd with signed 30-bit limbs (needs a fast 32x32->64-bit

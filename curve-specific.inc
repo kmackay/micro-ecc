@@ -99,6 +99,117 @@
 
 #include "comb_tables.inc"
 
+#if uECC_USE_P256_MONT
+/* Montgomery domain helpers for secp256r1 (R = 2^256 mod p). */
+static void vli_mmod_fast_secp256r1(uECC_word_t *result, uECC_word_t *product);
+MMOD_FAST_WRAPPER(vli_mmod_fast_secp256r1)
+
+#if uECC_ONLY_SECP256R1
+    #define uECC_IS_MONT_CURVE(curve) 1
+#else
+    #define uECC_IS_MONT_CURVE(curve) ((curve)->mmod_fast == CURVE_FN(vli_mmod_fast_secp256r1))
+#endif
+
+static const uECC_word_t p256_mont_one[num_words_secp256r1] uECC_COMB_PROGMEM = {
+    BYTES_TO_WORDS_8(01, 00, 00, 00, 00, 00, 00, 00),
+    BYTES_TO_WORDS_8(00, 00, 00, 00, FF, FF, FF, FF),
+    BYTES_TO_WORDS_8(FF, FF, FF, FF, FF, FF, FF, FF),
+    BYTES_TO_WORDS_8(FE, FF, FF, FF, 00, 00, 00, 00)
+};
+static const uECC_word_t p256_mont_r2[num_words_secp256r1] uECC_COMB_PROGMEM = {
+    BYTES_TO_WORDS_8(03, 00, 00, 00, 00, 00, 00, 00),
+    BYTES_TO_WORDS_8(FF, FF, FF, FF, FB, FF, FF, FF),
+    BYTES_TO_WORDS_8(FE, FF, FF, FF, FF, FF, FF, FF),
+    BYTES_TO_WORDS_8(FD, FF, FF, FF, 04, 00, 00, 00)
+};
+static const uECC_word_t p256_mont_G[num_words_secp256r1 * 2] uECC_COMB_PROGMEM = {
+    BYTES_TO_WORDS_8(3C, 14, A9, 18, D4, 30, E7, 79),
+    BYTES_TO_WORDS_8(01, B6, ED, 5F, FC, 95, BA, 75),
+    BYTES_TO_WORDS_8(10, 25, 62, 77, 2B, 73, FB, 79),
+    BYTES_TO_WORDS_8(C6, 55, 37, A5, 76, 5F, 90, 18),
+
+    BYTES_TO_WORDS_8(0A, 56, 95, CE, 57, 53, F2, DD),
+    BYTES_TO_WORDS_8(5C, E4, 19, BA, E4, B8, 4A, 8B),
+    BYTES_TO_WORDS_8(25, F3, 21, DD, 88, 86, E8, D2),
+    BYTES_TO_WORDS_8(85, 5D, 88, 25, 18, FF, 71, 85)
+};
+
+static void p256_load_const(uECC_word_t *dst, const uECC_word_t *src, wordcount_t nw) {
+    wordcount_t i;
+    for (i = 0; i < nw; ++i) {
+        dst[i] = uECC_COMB_READ_WORD(src + i);
+    }
+}
+
+/* dst = src * R mod p (dst may alias src). Kept noinline to avoid code/stack bloat
+   at the cold Montgomery entry/exit boundaries. */
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static void p256_to_mont(uECC_word_t *dst, const uECC_word_t *src, uECC_Curve curve) {
+#if (uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18)
+    uECC_word_t r2[num_words_secp256r1];
+    p256_load_const(r2, p256_mont_r2, num_words_secp256r1);
+    vli_field_mult(dst, src, r2, curve);
+#else
+    vli_field_mult(dst, src, p256_mont_r2, curve);
+#endif
+}
+
+/* dst = src * R^-1 mod p (dst may alias src). */
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static void p256_from_mont(uECC_word_t *dst, const uECC_word_t *src) {
+    uECC_word_t product[2 * num_words_secp256r1];
+    uECC_vli_set(product, src, num_words_secp256r1);
+    uECC_vli_clear(product + num_words_secp256r1, num_words_secp256r1);
+    vli_mmod_fast_secp256r1(dst, product);
+}
+#endif /* uECC_USE_P256_MONT */
+
+#if defined(__GNUC__) && uECC_USE_P256_MONT
+__attribute__((noinline))
+#endif
+static void vli_field_set_one(uECC_word_t *z, uECC_Curve curve) {
+#if uECC_USE_P256_MONT
+    if (uECC_IS_MONT_CURVE(curve)) {
+        p256_load_const(z, p256_mont_one, num_words_secp256r1);
+        return;
+    }
+#endif
+    uECC_vli_clear(z, curve->num_words);
+    z[0] = 1;
+}
+
+#if defined(__GNUC__) && uECC_USE_P256_MONT
+__attribute__((noinline))
+#endif
+static void vli_field_inv(uECC_word_t *z, uECC_Curve curve) {
+#if uECC_USE_P256_MONT
+    if (uECC_IS_MONT_CURVE(curve)) {
+        p256_from_mont(z, z);
+        uECC_vli_modInv(z, z, curve->p, num_words_secp256r1);
+        p256_to_mont(z, z, curve);
+        return;
+    }
+#endif
+    uECC_vli_modInv(z, z, curve->p, curve->num_words);
+}
+
+#if !(uECC_USE_P256_MONT && ((uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18)))
+#if uECC_NEED_NON_GLV_VERIFY
+static const uECC_word_t *vli_field_G(uECC_Curve curve) {
+#if uECC_USE_P256_MONT
+    if (uECC_IS_MONT_CURVE(curve)) {
+        return p256_mont_G;
+    }
+#endif
+    return curve->G;
+}
+#endif
+#endif
+
 #if uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1 || \
     uECC_SUPPORTS_secp224r1 || uECC_SUPPORTS_secp256r1
 static void double_jacobian_default(uECC_word_t * X1,
@@ -114,16 +225,16 @@ static void double_jacobian_default(uECC_word_t * X1,
         return;
     }
 
-    uECC_vli_modSquare_fast(t4, Y1, curve);   /* t4 = y1^2 */
-    uECC_vli_modMult_fast(t5, X1, t4, curve); /* t5 = x1*y1^2 = A */
-    uECC_vli_modSquare_fast(t4, t4, curve);   /* t4 = y1^4 */
-    uECC_vli_modMult_fast(Y1, Y1, Z1, curve); /* t2 = y1*z1 = z3 */
-    uECC_vli_modSquare_fast(Z1, Z1, curve);   /* t3 = z1^2 */
+    vli_field_square(t4, Y1, curve);   /* t4 = y1^2 */
+    vli_field_mult(t5, X1, t4, curve); /* t5 = x1*y1^2 = A */
+    vli_field_square(t4, t4, curve);   /* t4 = y1^4 */
+    vli_field_mult(Y1, Y1, Z1, curve); /* t2 = y1*z1 = z3 */
+    vli_field_square(Z1, Z1, curve);   /* t3 = z1^2 */
 
     uECC_vli_modAdd(X1, X1, Z1, curve->p, num_words); /* t1 = x1 + z1^2 */
     uECC_vli_modAdd(Z1, Z1, Z1, curve->p, num_words); /* t3 = 2*z1^2 */
     uECC_vli_modSub(Z1, X1, Z1, curve->p, num_words); /* t3 = x1 - z1^2 */
-    uECC_vli_modMult_fast(X1, X1, Z1, curve);                /* t1 = x1^2 - z1^4 */
+    vli_field_mult(X1, X1, Z1, curve);                /* t1 = x1^2 - z1^4 */
 
     uECC_vli_modAdd(Z1, X1, X1, curve->p, num_words); /* t3 = 2*(x1^2 - z1^4) */
     uECC_vli_modAdd(X1, X1, Z1, curve->p, num_words); /* t1 = 3*(x1^2 - z1^4) */
@@ -142,11 +253,11 @@ static void double_jacobian_default(uECC_word_t * X1,
     }
     /* t1 = 3/2*(x1^2 - z1^4) = B */
 
-    uECC_vli_modSquare_fast(Z1, X1, curve);                  /* t3 = B^2 */
+    vli_field_square(Z1, X1, curve);                  /* t3 = B^2 */
     uECC_vli_modSub(Z1, Z1, t5, curve->p, num_words); /* t3 = B^2 - A */
     uECC_vli_modSub(Z1, Z1, t5, curve->p, num_words); /* t3 = B^2 - 2A = x3 */
     uECC_vli_modSub(t5, t5, Z1, curve->p, num_words); /* t5 = A - x3 */
-    uECC_vli_modMult_fast(X1, X1, t5, curve);                /* t1 = B * (A - x3) */
+    vli_field_mult(X1, X1, t5, curve);                /* t1 = B * (A - x3) */
     uECC_vli_modSub(t4, X1, t4, curve->p, num_words); /* t4 = B * (A - x3) - y1^4 = y3 */
 
     uECC_vli_set(X1, Z1, num_words);
@@ -154,14 +265,31 @@ static void double_jacobian_default(uECC_word_t * X1,
     uECC_vli_set(Y1, t4, num_words);
 }
 
-/* Computes result = x^3 + ax + b. result must not overlap x. */
+/* Computes result = x^3 + ax + b (standard form in/out). result must not overlap x. */
 static void x_side_default(uECC_word_t *result, const uECC_word_t *x, uECC_Curve curve) {
     uECC_word_t _3[uECC_MAX_WORDS] = {3}; /* -a = 3 */
     wordcount_t num_words = curve->num_words;
 
-    uECC_vli_modSquare_fast(result, x, curve);                             /* r = x^2 */
+#if uECC_USE_P256_MONT
+    if (uECC_IS_MONT_CURVE(curve)) {
+        uECC_word_t mx[num_words_secp256r1];
+        uECC_word_t tmp[num_words_secp256r1];
+        p256_to_mont(mx, x, curve);
+        p256_load_const(tmp, p256_mont_one, num_words_secp256r1);
+        uECC_vli_modAdd(_3, tmp, tmp, curve->p, num_words_secp256r1);
+        uECC_vli_modAdd(_3, _3, tmp, curve->p, num_words_secp256r1); /* 3 * R */
+        vli_field_square(result, mx, curve);
+        uECC_vli_modSub(result, result, _3, curve->p, num_words_secp256r1);
+        vli_field_mult(result, result, mx, curve);
+        p256_to_mont(tmp, curve->b, curve);
+        uECC_vli_modAdd(result, result, tmp, curve->p, num_words_secp256r1);
+        p256_from_mont(result, result);
+        return;
+    }
+#endif
+    vli_field_square(result, x, curve);                             /* r = x^2 */
     uECC_vli_modSub(result, result, _3, curve->p, num_words);       /* r = x^2 - 3 */
-    uECC_vli_modMult_fast(result, result, x, curve);                       /* r = x^3 - 3x */
+    vli_field_mult(result, result, x, curve);                       /* r = x^3 - 3x */
     uECC_vli_modAdd(result, result, curve->b, curve->p, num_words); /* r = x^3 - 3x + b */
 }
 DOUBLE_JACOBIAN_WRAPPER(double_jacobian_default)
@@ -180,13 +308,25 @@ static void mod_sqrt_default(uECC_word_t *a, uECC_Curve curve) {
 
     /* When curve->p == 3 (mod 4), we can compute
        sqrt(a) = a^((curve->p + 1) / 4) (mod curve->p). */
+#if uECC_USE_P256_MONT
+    if (uECC_IS_MONT_CURVE(curve)) {
+        p256_to_mont(a, a, curve);
+        p256_load_const(l_result, p256_mont_one, num_words_secp256r1);
+    }
+#endif
     uECC_vli_add(p1, curve->p, p1, num_words); /* p1 = curve_p + 1 */
     for (i = uECC_vli_numBits(p1, num_words) - 1; i > 1; --i) {
-        uECC_vli_modSquare_fast(l_result, l_result, curve);
+        vli_field_square(l_result, l_result, curve);
         if (uECC_vli_testBit(p1, i)) {
-            uECC_vli_modMult_fast(l_result, l_result, a, curve);
+            vli_field_mult(l_result, l_result, a, curve);
         }
     }
+#if uECC_USE_P256_MONT
+    if (uECC_IS_MONT_CURVE(curve)) {
+        p256_from_mont(a, l_result);
+        return;
+    }
+#endif
     uECC_vli_set(a, l_result, num_words);
 }
 MOD_SQRT_WRAPPER(mod_sqrt_default)
@@ -215,13 +355,13 @@ MOD_SQRT_WRAPPER(mod_sqrt_default)
     ((uECC_SUPPORTS_secp160r1 && !asm_mmod_fast_secp160r1) || \
      (uECC_SUPPORTS_secp192r1 && !asm_mmod_fast_secp192r1) || \
      (uECC_SUPPORTS_secp224r1 && !asm_mmod_fast_secp224r1) || \
-     (uECC_SUPPORTS_secp256r1 && !asm_mmod_fast_secp256r1) || \
+     (uECC_SUPPORTS_secp256r1 && !asm_mmod_fast_secp256r1 && !uECC_USE_P256_MONT) || \
      (uECC_SUPPORTS_secp256k1 && !asm_mmod_fast_secp256k1))
 /* vli_mmod_columns8 and vli_mmod_fold_select8 are only used by the NIST
    (secp192r1 / secp224r1 / secp256r1) C reductions. */
 #define uECC_MMOD8_NIST_C ((uECC_SUPPORTS_secp192r1 && !asm_mmod_fast_secp192r1) || \
                            (uECC_SUPPORTS_secp224r1 && !asm_mmod_fast_secp224r1) || \
-                           (uECC_SUPPORTS_secp256r1 && !asm_mmod_fast_secp256r1))
+                           (uECC_SUPPORTS_secp256r1 && !asm_mmod_fast_secp256r1 && !uECC_USE_P256_MONT))
 /* 8-bit constant-time fast reductions. All shifts in the NIST reductions are
    whole 32-bit words, so the reduction can be computed one byte column at a
    time with a 16-bit accumulator: byte b of the result receives byte (b & 3)
@@ -327,13 +467,13 @@ static void vli_mmod_fold_select8(uint8_t *r, int16_t c, const int8_t *digits,
     ((uECC_SUPPORTS_secp160r1 && !asm_mmod_fast_secp160r1) || \
      (uECC_SUPPORTS_secp192r1 && !asm_mmod_fast_secp192r1) || \
      (uECC_SUPPORTS_secp224r1 && !asm_mmod_fast_secp224r1) || \
-     (uECC_SUPPORTS_secp256r1 && !asm_mmod_fast_secp256r1) || \
+     (uECC_SUPPORTS_secp256r1 && !asm_mmod_fast_secp256r1 && !uECC_USE_P256_MONT) || \
      (uECC_SUPPORTS_secp256k1 && !asm_mmod_fast_secp256k1))
 /* vli_mmod_columns16 and vli_mmod_fold_select16 are only used by the NIST
    (secp192r1 / secp224r1 / secp256r1) C reductions. */
 #define uECC_MMOD16_NIST_C ((uECC_SUPPORTS_secp192r1 && !asm_mmod_fast_secp192r1) || \
                             (uECC_SUPPORTS_secp224r1 && !asm_mmod_fast_secp224r1) || \
-                            (uECC_SUPPORTS_secp256r1 && !asm_mmod_fast_secp256r1))
+                            (uECC_SUPPORTS_secp256r1 && !asm_mmod_fast_secp256r1 && !uECC_USE_P256_MONT))
 /* 16-bit constant-time fast reductions. Same approach as the 8-bit versions above,
    with 16-bit columns and 32-bit accumulators (two columns per 32-bit word). */
 #if uECC_MMOD16_NIST_C
@@ -925,11 +1065,11 @@ static void mod_sqrt_secp224r1_rs(uECC_word_t *d1,
                                   const uECC_word_t *f0) {
     uECC_word_t t[num_words_secp224r1];
 
-    uECC_vli_modSquare_fast(t, d0, CURVE_PTR(secp224r1));                    /* t <-- d0 ^ 2 */
-    uECC_vli_modMult_fast(e1, d0, e0, CURVE_PTR(secp224r1));                 /* e1 <-- d0 * e0 */
+    vli_field_square(t, d0, CURVE_PTR(secp224r1));                    /* t <-- d0 ^ 2 */
+    vli_field_mult(e1, d0, e0, CURVE_PTR(secp224r1));                 /* e1 <-- d0 * e0 */
     uECC_vli_modAdd(d1, t, f0, CURVE_P(secp224r1), num_words_secp224r1);  /* d1 <-- t  + f0 */
     uECC_vli_modAdd(e1, e1, e1, CURVE_P(secp224r1), num_words_secp224r1); /* e1 <-- e1 + e1 */
-    uECC_vli_modMult_fast(f1, t, f0, CURVE_PTR(secp224r1));                  /* f1 <-- t  * f0 */
+    vli_field_mult(f1, t, f0, CURVE_PTR(secp224r1));                  /* f1 <-- t  * f0 */
     uECC_vli_modAdd(f1, f1, f1, CURVE_P(secp224r1), num_words_secp224r1); /* f1 <-- f1 + f1 */
     uECC_vli_modAdd(f1, f1, f1, CURVE_P(secp224r1), num_words_secp224r1); /* f1 <-- f1 + f1 */
 }
@@ -964,17 +1104,17 @@ static void mod_sqrt_secp224r1_rm(uECC_word_t *d2,
     uECC_word_t t1[num_words_secp224r1];
     uECC_word_t t2[num_words_secp224r1];
 
-    uECC_vli_modMult_fast(t1, e0, e1, CURVE_PTR(secp224r1)); /* t1 <-- e0 * e1 */
-    uECC_vli_modMult_fast(t1, t1, c, CURVE_PTR(secp224r1));  /* t1 <-- t1 * c */
+    vli_field_mult(t1, e0, e1, CURVE_PTR(secp224r1)); /* t1 <-- e0 * e1 */
+    vli_field_mult(t1, t1, c, CURVE_PTR(secp224r1));  /* t1 <-- t1 * c */
     /* t1 <-- p  - t1 */
     uECC_vli_modSub(t1, CURVE_P(secp224r1), t1, CURVE_P(secp224r1), num_words_secp224r1);
-    uECC_vli_modMult_fast(t2, d0, d1, CURVE_PTR(secp224r1));                 /* t2 <-- d0 * d1 */
+    vli_field_mult(t2, d0, d1, CURVE_PTR(secp224r1));                 /* t2 <-- d0 * d1 */
     uECC_vli_modAdd(t2, t2, t1, CURVE_P(secp224r1), num_words_secp224r1); /* t2 <-- t2 + t1 */
-    uECC_vli_modMult_fast(t1, d0, e1, CURVE_PTR(secp224r1));                 /* t1 <-- d0 * e1 */
-    uECC_vli_modMult_fast(e2, d1, e0, CURVE_PTR(secp224r1));                 /* e2 <-- d1 * e0 */
+    vli_field_mult(t1, d0, e1, CURVE_PTR(secp224r1));                 /* t1 <-- d0 * e1 */
+    vli_field_mult(e2, d1, e0, CURVE_PTR(secp224r1));                 /* e2 <-- d1 * e0 */
     uECC_vli_modAdd(e2, e2, t1, CURVE_P(secp224r1), num_words_secp224r1); /* e2 <-- e2 + t1 */
-    uECC_vli_modSquare_fast(f2, e2, CURVE_PTR(secp224r1));                   /* f2 <-- e2^2 */
-    uECC_vli_modMult_fast(f2, f2, c, CURVE_PTR(secp224r1));                  /* f2 <-- f2 * c */
+    vli_field_square(f2, e2, CURVE_PTR(secp224r1));                   /* f2 <-- e2^2 */
+    vli_field_mult(f2, f2, c, CURVE_PTR(secp224r1));                  /* f2 <-- f2 * c */
     /* f2 <-- p  - f2 */
     uECC_vli_modSub(f2, CURVE_P(secp224r1), f2, CURVE_P(secp224r1), num_words_secp224r1);
     uECC_vli_set(d2, t2, num_words_secp224r1); /* d2 <-- t2 */
@@ -1030,7 +1170,7 @@ static void mod_sqrt_secp224r1(uECC_word_t *a, uECC_Curve curve) {
         }
     }
     uECC_vli_modInv(f1, e0, CURVE_P(secp224r1), num_words_secp224r1); /* f1 <-- 1 / e0 */
-    uECC_vli_modMult_fast(a, d0, f1, CURVE_PTR(secp224r1));              /* a  <-- d0 / e0 */
+    vli_field_mult(a, d0, f1, CURVE_PTR(secp224r1));              /* a  <-- d0 / e0 */
 }
 #endif /* uECC_SUPPORT_COMPRESSED_POINT */
 
@@ -1200,11 +1340,8 @@ static void vli_mmod_fast_secp224r1(uint64_t *result, uint64_t *product)
 
 #if uECC_SUPPORTS_secp256r1
 
-#if (uECC_OPTIMIZATION_LEVEL > 0)
+#if (uECC_OPTIMIZATION_LEVEL > 0) && !uECC_USE_P256_MONT
 static void vli_mmod_fast_secp256r1(uECC_word_t *result, uECC_word_t *product);
-#endif
-
-#if (uECC_OPTIMIZATION_LEVEL > 0)
 MMOD_FAST_WRAPPER(vli_mmod_fast_secp256r1)
 #endif
 
@@ -1250,7 +1387,7 @@ static const struct uECC_Curve_t curve_secp256r1 = {
 uECC_Curve uECC_secp256r1(void) { return &curve_secp256r1; }
 
 
-#if uECC_ARM_COMPACT_L1 && (uECC_WORD_SIZE == 4)
+#if uECC_ARM_COMPACT_L1 && (uECC_WORD_SIZE == 4) && !uECC_USE_P256_MONT
 /* Smaller, variable-time reduction (level 1 on ARM; see uECC.c). */
 static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
     uint32_t tmp[num_words_secp256r1];
@@ -1353,6 +1490,172 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
 #endif
 
 #if (uECC_OPTIMIZATION_LEVEL > 0 && !asm_mmod_fast_secp256r1)
+#if uECC_USE_P256_MONT
+/* Constant-time 96-bit block Montgomery reduction for secp256r1 (zero multiplies):
+   Computes result = product * 2^-256 (mod p) for 0 <= product < p * 2^256.
+   Since p = 2^256 - 2^224 + 2^192 + 2^96 - 1, -p^-1 == 1 (mod 2^96), so the
+   256-bit quotient M = (-T * p^-1) mod 2^256 is computed in 3 short passes of
+   plain additions/subtractions, and (T + M * p) / 2^256 has only +-1 word terms
+   followed by a single constant-time conditional subtraction of p. */
+#if (uECC_WORD_SIZE == 8) && SUPPORTS_INT128
+static void vli_mmod_fast_secp256r1(uint64_t *result, uint64_t *product) {
+    const uint64_t t0 = product[0], t1 = product[1], t2 = product[2], t3 = product[3];
+    const uint64_t t4 = product[4], t5 = product[5], t6 = product[6], t7 = product[7];
+    uECC_dword_t m02 = ((uECC_dword_t)(uint32_t)t1 << 64) | t0;
+    uECC_dword_t t35 = ((uECC_dword_t)t2 << 32) | (t1 >> 32);
+    uECC_dword_t s35 = t35 + m02;
+    uint64_t c1 = (uint64_t)(s35 >> 96);
+    uint64_t m34 = (uint64_t)s35;
+    uint64_t m5 = (uint32_t)(s35 >> 64);
+    __int128 s67 = (__int128)t3 + (__int128)c1 + (__int128)t0 + (__int128)m34
+                   - ((__int128)(uint32_t)t0 << 32);
+    uint64_t m67 = (uint64_t)s67;
+    __int128 c2 = s67 >> 64;
+
+    uint64_t w0 = t0;
+    uint64_t w1 = ((uint64_t)(uint32_t)m34 << 32) | (uint32_t)t1;
+    uint64_t w2 = (m5 << 32) | (m34 >> 32);
+    uint64_t w3 = m67;
+
+    uint64_t ms0 = (w0 >> 32) | (w1 << 32);
+    uint64_t ms1 = (w1 >> 32) | (w2 << 32);
+    uint64_t ms2 = (w2 >> 32) | (w3 << 32);
+    uint64_t ms3 = w3 >> 32;
+
+    __int128 acc;
+    uint64_t r0, r1, r2, r3, d0, d1, d2, d3, mask;
+    int64_t top;
+
+    acc = (__int128)t4 + c2 + (__int128)w0 + (__int128)w1 + (__int128)ms2 - (__int128)ms0;
+    r0 = (uint64_t)acc; acc >>= 64;
+    acc += (__int128)t5 + (__int128)w1 + (__int128)w2 + (__int128)ms3 - (__int128)ms1;
+    r1 = (uint64_t)acc; acc >>= 64;
+    acc += (__int128)t6 + (__int128)w2 + (__int128)w3 - (__int128)ms2;
+    r2 = (uint64_t)acc; acc >>= 64;
+    acc += (__int128)t7 + (__int128)w3 - (__int128)ms3;
+    r3 = (uint64_t)acc;
+    top = (int64_t)(acc >> 64);
+
+    acc = (__int128)r0 - (__int128)0xFFFFFFFFFFFFFFFFull; d0 = (uint64_t)acc; acc >>= 64;
+    acc += (__int128)r1 - (__int128)0x00000000FFFFFFFFull; d1 = (uint64_t)acc; acc >>= 64;
+    acc += (__int128)r2;                                   d2 = (uint64_t)acc; acc >>= 64;
+    acc += (__int128)r3 - (__int128)0xFFFFFFFF00000001ull; d3 = (uint64_t)acc; acc >>= 64;
+
+    mask = ~(uint64_t)(top + (int64_t)acc);
+#if defined(__GNUC__)
+    __asm__ volatile ("" : "+g" (mask));
+#endif
+    result[0] = r0 ^ ((r0 ^ d0) & mask);
+    result[1] = r1 ^ ((r1 ^ d1) & mask);
+    result[2] = r2 ^ ((r2 ^ d2) & mask);
+    result[3] = r3 ^ ((r3 ^ d3) & mask);
+}
+#else
+static void vli_mmod_fast_secp256r1_mont32(uint32_t *result, const uint32_t *t) {
+    const uint32_t m0 = t[0], m1 = t[1], m2 = t[2];
+    uint64_t u;
+    int64_t s;
+    uint32_t m3, m4, m5, m6, m7;
+    int64_t c2;
+    uint32_t r0, r1, r2, r3, r4, r5, r6, r7;
+    uint32_t d0, d1, d2, d3, d4, d5, d6, d7;
+    uint32_t top, borrow, mask;
+
+    u = (uint64_t)t[3] + m0; m3 = (uint32_t)u; u >>= 32;
+    u += (uint64_t)t[4] + m1; m4 = (uint32_t)u; u >>= 32;
+    u += (uint64_t)t[5] + m2; m5 = (uint32_t)u; u >>= 32;
+
+    s = (int64_t)t[6] + (int64_t)u + (int64_t)m0 + (int64_t)m3;
+    m6 = (uint32_t)s; s >>= 32;
+    s += (int64_t)t[7] + (int64_t)m1 + (int64_t)m4 - (int64_t)m0;
+    m7 = (uint32_t)s;
+    c2 = s >> 32;
+
+    s = (int64_t)t[8] + c2 + (int64_t)m0 + (int64_t)m2 + (int64_t)m5 - (int64_t)m1;
+    r0 = (uint32_t)s; s >>= 32;
+    s += (int64_t)t[9] + (int64_t)m1 + (int64_t)m3 + (int64_t)m6 - (int64_t)m2;
+    r1 = (uint32_t)s; s >>= 32;
+    s += (int64_t)t[10] + (int64_t)m2 + (int64_t)m4 + (int64_t)m7 - (int64_t)m3;
+    r2 = (uint32_t)s; s >>= 32;
+    s += (int64_t)t[11] + (int64_t)m3 + (int64_t)m5 - (int64_t)m4;
+    r3 = (uint32_t)s; s >>= 32;
+    s += (int64_t)t[12] + (int64_t)m4 + (int64_t)m6 - (int64_t)m5;
+    r4 = (uint32_t)s; s >>= 32;
+    s += (int64_t)t[13] + (int64_t)m5 + (int64_t)m7 - (int64_t)m6;
+    r5 = (uint32_t)s; s >>= 32;
+    s += (int64_t)t[14] + (int64_t)m6 - (int64_t)m7;
+    r6 = (uint32_t)s; s >>= 32;
+    s += (int64_t)t[15] + (int64_t)m7;
+    r7 = (uint32_t)s;
+    top = (uint32_t)(s >> 32);
+
+    s = (int64_t)r0 - 0xFFFFFFFFll; d0 = (uint32_t)s; s >>= 32;
+    s += (int64_t)r1 - 0xFFFFFFFFll; d1 = (uint32_t)s; s >>= 32;
+    s += (int64_t)r2 - 0xFFFFFFFFll; d2 = (uint32_t)s; s >>= 32;
+    s += (int64_t)r3;                d3 = (uint32_t)s; s >>= 32;
+    s += (int64_t)r4;                d4 = (uint32_t)s; s >>= 32;
+    s += (int64_t)r5;                d5 = (uint32_t)s; s >>= 32;
+    s += (int64_t)r6 - 1ll;          d6 = (uint32_t)s; s >>= 32;
+    s += (int64_t)r7 - 0xFFFFFFFFll; d7 = (uint32_t)s; s >>= 32;
+
+    borrow = (uint32_t)(s & 1);
+    mask = 0u - (top | (borrow ^ 1u));
+#if defined(__GNUC__)
+    __asm__ volatile ("" : "+g" (mask));
+#endif
+    result[0] = r0 ^ ((r0 ^ d0) & mask);
+    result[1] = r1 ^ ((r1 ^ d1) & mask);
+    result[2] = r2 ^ ((r2 ^ d2) & mask);
+    result[3] = r3 ^ ((r3 ^ d3) & mask);
+    result[4] = r4 ^ ((r4 ^ d4) & mask);
+    result[5] = r5 ^ ((r5 ^ d5) & mask);
+    result[6] = r6 ^ ((r6 ^ d6) & mask);
+    result[7] = r7 ^ ((r7 ^ d7) & mask);
+}
+
+static void vli_mmod_fast_secp256r1(uECC_word_t *result, uECC_word_t *product) {
+#if (uECC_WORD_SIZE == 4)
+    vli_mmod_fast_secp256r1_mont32(result, product);
+#elif (uECC_WORD_SIZE == 8)
+    uint32_t t[16], r[8];
+    unsigned i;
+    for (i = 0; i < 8; ++i) {
+        t[2 * i] = (uint32_t)product[i];
+        t[2 * i + 1] = (uint32_t)(product[i] >> 32);
+    }
+    vli_mmod_fast_secp256r1_mont32(r, t);
+    for (i = 0; i < 4; ++i) {
+        result[i] = (uint64_t)r[2 * i] | ((uint64_t)r[2 * i + 1] << 32);
+    }
+#elif (uECC_WORD_SIZE == 2)
+    uint32_t t[16], r[8];
+    unsigned i;
+    for (i = 0; i < 16; ++i) {
+        t[i] = (uint32_t)product[2 * i] | ((uint32_t)product[2 * i + 1] << 16);
+    }
+    vli_mmod_fast_secp256r1_mont32(r, t);
+    for (i = 0; i < 8; ++i) {
+        result[2 * i] = (uint16_t)r[i];
+        result[2 * i + 1] = (uint16_t)(r[i] >> 16);
+    }
+#else /* uECC_WORD_SIZE == 1 */
+    uint32_t t[16], r[8];
+    unsigned i;
+    for (i = 0; i < 16; ++i) {
+        t[i] = (uint32_t)product[4 * i] | ((uint32_t)product[4 * i + 1] << 8) |
+               ((uint32_t)product[4 * i + 2] << 16) | ((uint32_t)product[4 * i + 3] << 24);
+    }
+    vli_mmod_fast_secp256r1_mont32(r, t);
+    for (i = 0; i < 8; ++i) {
+        result[4 * i] = (uint8_t)r[i];
+        result[4 * i + 1] = (uint8_t)(r[i] >> 8);
+        result[4 * i + 2] = (uint8_t)(r[i] >> 16);
+        result[4 * i + 3] = (uint8_t)(r[i] >> 24);
+    }
+#endif
+}
+#endif /* (uECC_WORD_SIZE == 8) && SUPPORTS_INT128 */
+#else /* !uECC_USE_P256_MONT */
 /* Computes result = product % curve_p
    from http://www.nsa.gov/ia/_files/nist-routines.pdf */
 #if (uECC_WORD_SIZE == 1) || (uECC_WORD_SIZE == 2)
@@ -1493,6 +1796,7 @@ static void vli_mmod_fast_secp256r1(uint64_t *result, uint64_t *product) {
     }
 }
 #endif /* uECC_WORD_SIZE */
+#endif /* uECC_USE_P256_MONT */
 #endif /* (uECC_OPTIMIZATION_LEVEL > 0 && !asm_mmod_fast_secp256r1) */
 
 #endif /* uECC_SUPPORTS_secp256r1 */
@@ -1569,11 +1873,11 @@ static void double_jacobian_secp256k1(uECC_word_t * X1,
         return;
     }
 
-    uECC_vli_modSquare_fast(t5, Y1, curve);   /* t5 = y1^2 */
-    uECC_vli_modMult_fast(t4, X1, t5, curve); /* t4 = x1*y1^2 = A */
-    uECC_vli_modSquare_fast(X1, X1, curve);   /* t1 = x1^2 */
-    uECC_vli_modSquare_fast(t5, t5, curve);   /* t5 = y1^4 */
-    uECC_vli_modMult_fast(Z1, Y1, Z1, curve); /* t3 = y1*z1 = z3 */
+    vli_field_square(t5, Y1, curve);   /* t5 = y1^2 */
+    vli_field_mult(t4, X1, t5, curve); /* t4 = x1*y1^2 = A */
+    vli_field_square(X1, X1, curve);   /* t1 = x1^2 */
+    vli_field_square(t5, t5, curve);   /* t5 = y1^4 */
+    vli_field_mult(Z1, Y1, Z1, curve); /* t3 = y1*z1 = z3 */
 
     uECC_vli_modAdd(Y1, X1, X1, curve->p, num_words_secp256k1); /* t2 = 2*x1^2 */
     uECC_vli_modAdd(Y1, Y1, X1, curve->p, num_words_secp256k1); /* t2 = 3*x1^2 */
@@ -1592,19 +1896,19 @@ static void double_jacobian_secp256k1(uECC_word_t * X1,
     }
     /* t2 = 3/2*(x1^2) = B */
 
-    uECC_vli_modSquare_fast(X1, Y1, curve);                     /* t1 = B^2 */
+    vli_field_square(X1, Y1, curve);                     /* t1 = B^2 */
     uECC_vli_modSub(X1, X1, t4, curve->p, num_words_secp256k1); /* t1 = B^2 - A */
     uECC_vli_modSub(X1, X1, t4, curve->p, num_words_secp256k1); /* t1 = B^2 - 2A = x3 */
 
     uECC_vli_modSub(t4, t4, X1, curve->p, num_words_secp256k1); /* t4 = A - x3 */
-    uECC_vli_modMult_fast(Y1, Y1, t4, curve);                   /* t2 = B * (A - x3) */
+    vli_field_mult(Y1, Y1, t4, curve);                   /* t2 = B * (A - x3) */
     uECC_vli_modSub(Y1, Y1, t5, curve->p, num_words_secp256k1); /* t2 = B * (A - x3) - y1^4 = y3 */
 }
 
 /* Computes result = x^3 + b. result must not overlap x. */
 static void x_side_secp256k1(uECC_word_t *result, const uECC_word_t *x, uECC_Curve curve) {
-    uECC_vli_modSquare_fast(result, x, curve);                                /* r = x^2 */
-    uECC_vli_modMult_fast(result, result, x, curve);                          /* r = x^3 */
+    vli_field_square(result, x, curve);                                /* r = x^2 */
+    vli_field_mult(result, result, x, curve);                          /* r = x^3 */
     uECC_vli_modAdd(result, result, curve->b, curve->p, num_words_secp256k1); /* r = x^3 + b */
 }
 

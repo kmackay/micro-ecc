@@ -556,7 +556,7 @@ static void vli_mmod_fast_secp224r1(uint32_t *result, uint32_t *product) {
 #define asm_mmod_fast_secp224r1 1
 #endif /* uECC_SUPPORTS_secp224r1 */
 
-#if uECC_SUPPORTS_secp256r1
+#if uECC_SUPPORTS_secp256r1 && !uECC_USE_P256_MONT
 /* Computes result = product % p (secp256r1), constant time (Thumb-1).
    Same algorithm as the Thumb-2 version. */
 static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
@@ -880,6 +880,247 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
 }
 #define asm_mmod_fast_secp256r1 1
 #endif /* uECC_SUPPORTS_secp256r1 */
+
+#if uECC_SUPPORTS_secp256r1 && uECC_USE_P256_MONT
+/* Computes result = product * 2^-256 % p (secp256r1), constant time (Thumb-1).
+   96-bit block Montgomery reduction (zero multiplies); uses product[0..7] as scratch. */
+static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
+    register uint32_t *r0 __asm__("r0") = result;
+    register uint32_t *r1 __asm__("r1") = product;
+    __asm__ volatile (
+        ".syntax unified \n\t"
+        "movs r7, #0 \n\t"
+        /* Step 1: m3..m5 = t3..t5 + m0..m2 in-place; C holds c1 in {0, 1}. */
+        "ldr r2, [r1, #0] \n\t"
+        "ldr r3, [r1, #12] \n\t"
+        "adds r3, r3, r2 \n\t"
+        "str r3, [r1, #12] \n\t"
+        "ldr r4, [r1, #4] \n\t"
+        "ldr r5, [r1, #16] \n\t"
+        "adcs r5, r4 \n\t"
+        "str r5, [r1, #16] \n\t"
+        "ldr r6, [r1, #8] \n\t"
+        "ldr r3, [r1, #20] \n\t"
+        "adcs r3, r6 \n\t"
+        "str r3, [r1, #20] \n\t"
+        /* Step 2: (m6, m7) = (t6, t7) + c1 + (m0, m1) + (m3, m4) - (0, m0),
+           r6 = c2 + 1 in {0, 1, 2, 3}. r2=m0, r4=m1, C=c1. */
+        "ldr r3, [r1, #24] \n\t"
+        "adcs r3, r2 \n\t"
+        "ldr r5, [r1, #28] \n\t"
+        "adcs r5, r4 \n\t"
+        "movs r6, #0 \n\t"
+        "adcs r6, r7 \n\t"
+        "ldr r4, [r1, #12] \n\t"
+        "adds r3, r3, r4 \n\t"
+        "ldr r4, [r1, #16] \n\t"
+        "adcs r5, r4 \n\t"
+        "adcs r6, r7 \n\t"
+        "subs r5, r5, r2 \n\t"
+        "adcs r6, r7 \n\t"
+        "str r3, [r1, #24] \n\t"
+        "str r5, [r1, #28] \n\t"
+        /* Pass 1: result = T[8..15] + (m5, m6, m7) + c2p.
+           r3 = m6, r5 = m7, r6 = c2p. */
+        "ldr r2, [r1, #20] \n\t"
+        "adds r2, r2, r6 \n\t"
+        "adcs r3, r7 \n\t"
+        "adcs r5, r7 \n\t"
+        "movs r4, #0 \n\t"
+        "adcs r4, r7 \n\t"
+        "ldr r6, [r1, #32] \n\t"
+        "adds r2, r2, r6 \n\t"
+        "str r2, [r0, #0] \n\t"
+        "ldr r6, [r1, #36] \n\t"
+        "adcs r3, r6 \n\t"
+        "str r3, [r0, #4] \n\t"
+        "ldr r6, [r1, #40] \n\t"
+        "adcs r5, r6 \n\t"
+        "str r5, [r0, #8] \n\t"
+        "ldr r6, [r1, #44] \n\t"
+        "adcs r4, r6 \n\t"
+        "str r4, [r0, #12] \n\t"
+        "ldr r6, [r1, #48] \n\t"
+        "adcs r6, r7 \n\t"
+        "str r6, [r0, #16] \n\t"
+        "ldr r6, [r1, #52] \n\t"
+        "adcs r6, r7 \n\t"
+        "str r6, [r0, #20] \n\t"
+        "ldr r6, [r1, #56] \n\t"
+        "adcs r6, r7 \n\t"
+        "str r6, [r0, #24] \n\t"
+        "ldr r6, [r1, #60] \n\t"
+        "adcs r6, r7 \n\t"
+        "str r6, [r0, #28] \n\t"
+        "movs r6, #0 \n\t"
+        "adcs r6, r7 \n\t"
+        "mov r8, r6 \n\t"
+        /* Pass 2: result += M[0..7]. */
+        "ldr r2, [r0, #0] \n\t"
+        "ldr r3, [r1, #0] \n\t"
+        "adds r2, r2, r3 \n\t"
+        "str r2, [r0, #0] \n\t"
+        "ldr r2, [r0, #4] \n\t"
+        "ldr r3, [r1, #4] \n\t"
+        "adcs r2, r3 \n\t"
+        "str r2, [r0, #4] \n\t"
+        "ldr r2, [r0, #8] \n\t"
+        "ldr r3, [r1, #8] \n\t"
+        "adcs r2, r3 \n\t"
+        "str r2, [r0, #8] \n\t"
+        "ldr r2, [r0, #12] \n\t"
+        "ldr r3, [r1, #12] \n\t"
+        "adcs r2, r3 \n\t"
+        "str r2, [r0, #12] \n\t"
+        "ldr r2, [r0, #16] \n\t"
+        "ldr r3, [r1, #16] \n\t"
+        "adcs r2, r3 \n\t"
+        "str r2, [r0, #16] \n\t"
+        "ldr r2, [r0, #20] \n\t"
+        "ldr r3, [r1, #20] \n\t"
+        "adcs r2, r3 \n\t"
+        "str r2, [r0, #20] \n\t"
+        "ldr r2, [r0, #24] \n\t"
+        "ldr r3, [r1, #24] \n\t"
+        "adcs r2, r3 \n\t"
+        "str r2, [r0, #24] \n\t"
+        "ldr r2, [r0, #28] \n\t"
+        "ldr r3, [r1, #28] \n\t"
+        "adcs r2, r3 \n\t"
+        "str r2, [r0, #28] \n\t"
+        "mov r6, r8 \n\t"
+        "adcs r6, r7 \n\t"
+        "mov r8, r6 \n\t"
+        /* Pass 3: result += (m2..m7, 0, 0). */
+        "ldr r2, [r0, #0] \n\t"
+        "ldr r3, [r1, #8] \n\t"
+        "adds r2, r2, r3 \n\t"
+        "str r2, [r0, #0] \n\t"
+        "ldr r2, [r0, #4] \n\t"
+        "ldr r3, [r1, #12] \n\t"
+        "adcs r2, r3 \n\t"
+        "str r2, [r0, #4] \n\t"
+        "ldr r2, [r0, #8] \n\t"
+        "ldr r3, [r1, #16] \n\t"
+        "adcs r2, r3 \n\t"
+        "str r2, [r0, #8] \n\t"
+        "ldr r2, [r0, #12] \n\t"
+        "ldr r3, [r1, #20] \n\t"
+        "adcs r2, r3 \n\t"
+        "str r2, [r0, #12] \n\t"
+        "ldr r2, [r0, #16] \n\t"
+        "ldr r3, [r1, #24] \n\t"
+        "adcs r2, r3 \n\t"
+        "str r2, [r0, #16] \n\t"
+        "ldr r2, [r0, #20] \n\t"
+        "ldr r3, [r1, #28] \n\t"
+        "adcs r2, r3 \n\t"
+        "str r2, [r0, #20] \n\t"
+        "ldr r2, [r0, #24] \n\t"
+        "adcs r2, r7 \n\t"
+        "str r2, [r0, #24] \n\t"
+        "ldr r2, [r0, #28] \n\t"
+        "adcs r2, r7 \n\t"
+        "str r2, [r0, #28] \n\t"
+        "mov r6, r8 \n\t"
+        "adcs r6, r7 \n\t"
+        "mov r8, r6 \n\t"
+        /* Pass 4: result -= (m1..m7, 0) + 1 (C=0 sets initial borrow=1). */
+        "adds r6, r7, #0 \n\t"
+        "ldr r2, [r0, #0] \n\t"
+        "ldr r3, [r1, #4] \n\t"
+        "sbcs r2, r3 \n\t"
+        "str r2, [r0, #0] \n\t"
+        "ldr r2, [r0, #4] \n\t"
+        "ldr r3, [r1, #8] \n\t"
+        "sbcs r2, r3 \n\t"
+        "str r2, [r0, #4] \n\t"
+        "ldr r2, [r0, #8] \n\t"
+        "ldr r3, [r1, #12] \n\t"
+        "sbcs r2, r3 \n\t"
+        "str r2, [r0, #8] \n\t"
+        "ldr r2, [r0, #12] \n\t"
+        "ldr r3, [r1, #16] \n\t"
+        "sbcs r2, r3 \n\t"
+        "str r2, [r0, #12] \n\t"
+        "ldr r2, [r0, #16] \n\t"
+        "ldr r3, [r1, #20] \n\t"
+        "sbcs r2, r3 \n\t"
+        "str r2, [r0, #16] \n\t"
+        "ldr r2, [r0, #20] \n\t"
+        "ldr r3, [r1, #24] \n\t"
+        "sbcs r2, r3 \n\t"
+        "str r2, [r0, #20] \n\t"
+        "ldr r2, [r0, #24] \n\t"
+        "ldr r3, [r1, #28] \n\t"
+        "sbcs r2, r3 \n\t"
+        "str r2, [r0, #24] \n\t"
+        "ldr r2, [r0, #28] \n\t"
+        "sbcs r2, r7 \n\t"
+        "str r2, [r0, #28] \n\t"
+        "mov r6, r8 \n\t"
+        "sbcs r6, r7 \n\t"
+        /* Final CT conditional subtract of p = {~0, ~0, ~0, 0, 0, 0, 1, ~0}. */
+        "mvns r4, r7 \n\t"
+        "movs r5, #1 \n\t"
+        "ldr r2, [r0, #0] \n\t"
+        "subs r2, r2, r4 \n\t"
+        "str r2, [r0, #0] \n\t"
+        "ldr r2, [r0, #4] \n\t"
+        "sbcs r2, r4 \n\t"
+        "str r2, [r0, #4] \n\t"
+        "ldr r2, [r0, #8] \n\t"
+        "sbcs r2, r4 \n\t"
+        "str r2, [r0, #8] \n\t"
+        "ldr r2, [r0, #12] \n\t"
+        "sbcs r2, r7 \n\t"
+        "str r2, [r0, #12] \n\t"
+        "ldr r2, [r0, #16] \n\t"
+        "sbcs r2, r7 \n\t"
+        "str r2, [r0, #16] \n\t"
+        "ldr r2, [r0, #20] \n\t"
+        "sbcs r2, r7 \n\t"
+        "str r2, [r0, #20] \n\t"
+        "ldr r2, [r0, #24] \n\t"
+        "sbcs r2, r5 \n\t"
+        "str r2, [r0, #24] \n\t"
+        "ldr r2, [r0, #28] \n\t"
+        "sbcs r2, r4 \n\t"
+        "str r2, [r0, #28] \n\t"
+        "sbcs r6, r7 \n\t"        /* r6 = 0 if R >= p, -1 if R < p */
+        "ands r5, r6 \n\t"        /* r5 = 1 if R < p, 0 otherwise */
+        "ldr r2, [r0, #0] \n\t"
+        "adds r2, r2, r6 \n\t"
+        "str r2, [r0, #0] \n\t"
+        "ldr r2, [r0, #4] \n\t"
+        "adcs r2, r6 \n\t"
+        "str r2, [r0, #4] \n\t"
+        "ldr r2, [r0, #8] \n\t"
+        "adcs r2, r6 \n\t"
+        "str r2, [r0, #8] \n\t"
+        "ldr r2, [r0, #12] \n\t"
+        "adcs r2, r7 \n\t"
+        "str r2, [r0, #12] \n\t"
+        "ldr r2, [r0, #16] \n\t"
+        "adcs r2, r7 \n\t"
+        "str r2, [r0, #16] \n\t"
+        "ldr r2, [r0, #20] \n\t"
+        "adcs r2, r7 \n\t"
+        "str r2, [r0, #20] \n\t"
+        "ldr r2, [r0, #24] \n\t"
+        "adcs r2, r5 \n\t"
+        "str r2, [r0, #24] \n\t"
+        "ldr r2, [r0, #28] \n\t"
+        "adcs r2, r6 \n\t"
+        "str r2, [r0, #28] \n\t"
+        RESUME_SYNTAX
+        : "+r" (r0), "+r" (r1)
+        :
+        : "r2", "r3", "r4", "r5", "r6", "r7", "r8", "cc", "memory"
+    );
+}
+#define asm_mmod_fast_secp256r1 1
+#endif /* uECC_SUPPORTS_secp256r1 && uECC_USE_P256_MONT */
 
 #if uECC_SUPPORTS_secp256k1
 /* Computes result = product % p (secp256k1), constant time (Thumb-1).
@@ -1439,7 +1680,7 @@ static void vli_mmod_fast_secp224r1(uint32_t *result, uint32_t *product) {
 #define asm_mmod_fast_secp224r1 1
 #endif /* uECC_SUPPORTS_secp224r1 */
 
-#if uECC_SUPPORTS_secp256r1
+#if uECC_SUPPORTS_secp256r1 && !uECC_USE_P256_MONT
 #if uECC_ARM_USE_UMAAL
 /* Computes result = product % p (secp256r1), constant time.
    Column sums of t + 2 s1 + 2 s2 + s3 + s4 - d1 - d2 - d3 - d4 (from
@@ -1837,6 +2078,132 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
 #endif /* uECC_ARM_USE_UMAAL */
 #define asm_mmod_fast_secp256r1 1
 #endif /* uECC_SUPPORTS_secp256r1 */
+
+#if uECC_SUPPORTS_secp256r1 && uECC_USE_P256_MONT
+/* Computes result = product * 2^-256 % p (secp256r1), constant time (ARM / Thumb-2).
+   96-bit block Montgomery reduction (zero multiplies); uses product[0..7] as scratch
+   and holds the 256-bit accumulator in r2..r9. */
+static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
+    register uint32_t *r0 __asm__("r0") = result;
+    register uint32_t *r1 __asm__("r1") = product;
+    __asm__ volatile (
+        ".syntax unified \n\t"
+        /* Load T[0..7] into r2..r9: m0..m2 = r2..r4, t3..t7 = r5..r9. */
+        "ldm r1, {r2-r9} \n\t"
+        "mov r12, #0 \n\t"
+        /* Step 1: m3..m5 = t3..t5 + m0..m2; hardware C = c1 in {0, 1}. */
+        "adds r5, r5, r2 \n\t"
+        "adcs r6, r6, r3 \n\t"
+        "adcs r7, r7, r4 \n\t"
+        /* Step 2: (m6, m7) = (t6, t7) + c1 + (m0, m1) + (m3, m4) - (0, m0);
+           r10 = c2 + 1 in {0, 1, 2, 3}. */
+        "adcs r8, r8, r2 \n\t"
+        "adcs r9, r9, r3 \n\t"
+        "adc r10, r12, #0 \n\t"
+        "adds r8, r8, r5 \n\t"
+        "adcs r9, r9, r6 \n\t"
+        "adc r10, r10, #0 \n\t"
+        "subs r9, r9, r2 \n\t"
+        "adc r10, r10, #0 \n\t"
+        /* Write m3..m7 back to product[3..7] (m0..m2 are already in product[0..2]). */
+        "add r12, r1, #12 \n\t"
+        "stm r12, {r5-r9} \n\t"
+        /* Pre-add c2p into (m5, m6, m7) while r7=m5, r8=m6, r9=m7 are still in regs! */
+        "adds r11, r7, r10 \n\t"
+        "adcs r12, r8, #0 \n\t"
+        "adcs r10, r9, #0 \n\t"
+        "mov r14, #0 \n\t"
+        "adc r14, r14, #0 \n\t"
+        /* Load T[8..15] into r2..r9. */
+        "add r2, r1, #32 \n\t"
+        "ldm r2, {r2-r9} \n\t"
+        /* Pass 1: R = T[8..15] + (m5, m6, m7) + c2p. */
+        "adds r2, r2, r11 \n\t"
+        "adcs r3, r3, r12 \n\t"
+        "adcs r4, r4, r10 \n\t"
+        "adcs r5, r5, r14 \n\t"
+        "adcs r6, r6, #0 \n\t"
+        "adcs r7, r7, #0 \n\t"
+        "adcs r8, r8, #0 \n\t"
+        "adcs r9, r9, #0 \n\t"
+        "mov r10, #0 \n\t"
+        "adc r10, r10, #0 \n\t"
+        /* Pass 2: R += M[0..7]. */
+        "ldm r1, {r11, r12, r14} \n\t"
+        "adds r2, r2, r11 \n\t"
+        "adcs r3, r3, r12 \n\t"
+        "adcs r4, r4, r14 \n\t"
+        "ldr r11, [r1, #12] \n\t"
+        "ldr r12, [r1, #16] \n\t"
+        "ldr r14, [r1, #20] \n\t"
+        "adcs r5, r5, r11 \n\t"
+        "adcs r6, r6, r12 \n\t"
+        "adcs r7, r7, r14 \n\t"
+        "ldr r11, [r1, #24] \n\t"
+        "ldr r12, [r1, #28] \n\t"
+        "adcs r8, r8, r11 \n\t"
+        "adcs r9, r9, r12 \n\t"
+        "adc r10, r10, #0 \n\t"
+        /* Pass 3: R += (m2..m7, 0, 0). r11=m6, r12=m7 still live! */
+        "ldr r14, [r1, #8] \n\t"
+        "adds r2, r2, r14 \n\t"
+        "ldr r14, [r1, #12] \n\t"
+        "adcs r3, r3, r14 \n\t"
+        "ldr r14, [r1, #16] \n\t"
+        "adcs r4, r4, r14 \n\t"
+        "ldr r14, [r1, #20] \n\t"
+        "adcs r5, r5, r14 \n\t"
+        "adcs r6, r6, r11 \n\t"
+        "adcs r7, r7, r12 \n\t"
+        "adcs r8, r8, #0 \n\t"
+        "adcs r9, r9, #0 \n\t"
+        "adc r10, r10, #0 \n\t"
+        /* Pass 4: R -= (m1..m7, 0) + 1 (cmn r10, #0 clears C=0 -> initial borrow=1).
+           r11=m6, r12=m7 still live! */
+        "cmn r10, #0 \n\t"
+        "ldr r14, [r1, #4] \n\t"
+        "sbcs r2, r2, r14 \n\t"
+        "ldr r14, [r1, #8] \n\t"
+        "sbcs r3, r3, r14 \n\t"
+        "ldr r14, [r1, #12] \n\t"
+        "sbcs r4, r4, r14 \n\t"
+        "ldr r14, [r1, #16] \n\t"
+        "sbcs r5, r5, r14 \n\t"
+        "ldr r14, [r1, #20] \n\t"
+        "sbcs r6, r6, r14 \n\t"
+        "sbcs r7, r7, r11 \n\t"
+        "sbcs r8, r8, r12 \n\t"
+        "sbcs r9, r9, #0 \n\t"
+        "sbc r10, r10, #0 \n\t"
+        /* Final CT conditional subtract of p = {~0, ~0, ~0, 0, 0, 0, 1, ~0}. */
+        "mvn r11, #0 \n\t"
+        "subs r2, r2, r11 \n\t"
+        "sbcs r3, r3, r11 \n\t"
+        "sbcs r4, r4, r11 \n\t"
+        "sbcs r5, r5, #0 \n\t"
+        "sbcs r6, r6, #0 \n\t"
+        "sbcs r7, r7, #0 \n\t"
+        "sbcs r8, r8, #1 \n\t"
+        "sbcs r9, r9, r11 \n\t"
+        "sbc r10, r10, #0 \n\t"   /* r10 = 0 if R >= p, -1 if R < p */
+        "and r11, r10, #1 \n\t"
+        "adds r2, r2, r10 \n\t"
+        "adcs r3, r3, r10 \n\t"
+        "adcs r4, r4, r10 \n\t"
+        "adcs r5, r5, #0 \n\t"
+        "adcs r6, r6, #0 \n\t"
+        "adcs r7, r7, #0 \n\t"
+        "adcs r8, r8, r11 \n\t"
+        "adc r9, r9, r10 \n\t"
+        "stm r0, {r2-r9} \n\t"
+        RESUME_SYNTAX
+        : "+r" (r0), "+r" (r1)
+        :
+        : "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
+    );
+}
+#define asm_mmod_fast_secp256r1 1
+#endif /* uECC_SUPPORTS_secp256r1 && uECC_USE_P256_MONT */
 
 #if uECC_SUPPORTS_secp256k1
 #if uECC_ARM_USE_UMAAL

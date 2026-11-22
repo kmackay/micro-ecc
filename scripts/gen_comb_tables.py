@@ -184,22 +184,35 @@ def main():
         verify_comb(name, d, p, a, b, n, G, tbl0, tbl1)
         print(f"Verified {name}: d={d}, half={half}, 55 scalars PASS (1-table & 2-table)")
 
+        def emit_tbl(t0, t1):
+            lines.append(f"static const uECC_word_t comb_G_{name}[] uECC_COMB_PROGMEM = {{")
+            for m, (x, y) in enumerate(t0):
+                lines.append(f"    /* Table 0, entry {m} */")
+                lines.append("    " + fmt_coord(x, nbytes) + ",")
+                sep = "," if (m < 7) else ""
+                lines.append("    " + fmt_coord(y, nbytes) + sep)
+            lines.append("#if (uECC_FIXED_BASE_COMB >= 2)")
+            lines.append("    ,")
+            for m, (x, y) in enumerate(t1):
+                lines.append(f"    /* Table 1 (2^{half} * C[{m}]) */")
+                lines.append("    " + fmt_coord(x, nbytes) + ",")
+                sep = "," if (m < 7) else ""
+                lines.append("    " + fmt_coord(y, nbytes) + sep)
+            lines.append("#endif /* uECC_FIXED_BASE_COMB >= 2 */")
+            lines.append("};")
+
         lines.append(f"#if uECC_SUPPORTS_{name}")
-        lines.append(f"static const uECC_word_t comb_G_{name}[] uECC_COMB_PROGMEM = {{")
-        for m, (x, y) in enumerate(tbl0):
-            lines.append(f"    /* Table 0, entry {m} */")
-            lines.append("    " + fmt_coord(x, nbytes) + ",")
-            sep = "," if (m < 7) else ""
-            lines.append("    " + fmt_coord(y, nbytes) + sep)
-        lines.append("#if (uECC_FIXED_BASE_COMB >= 2)")
-        lines.append("    ,")
-        for m, (x, y) in enumerate(tbl1):
-            lines.append(f"    /* Table 1 (2^{half} * C[{m}]) */")
-            lines.append("    " + fmt_coord(x, nbytes) + ",")
-            sep = "," if (m < 7) else ""
-            lines.append("    " + fmt_coord(y, nbytes) + sep)
-        lines.append("#endif /* uECC_FIXED_BASE_COMB >= 2 */")
-        lines.append("};")
+        if name == "secp256r1":
+            R = 1 << 256
+            mt0 = [((x * R) % p, (y * R) % p) for (x, y) in tbl0]
+            mt1 = [((x * R) % p, (y * R) % p) for (x, y) in tbl1]
+            lines.append("#if uECC_USE_P256_MONT")
+            emit_tbl(mt0, mt1)
+            lines.append("#else")
+            emit_tbl(tbl0, tbl1)
+            lines.append("#endif /* uECC_USE_P256_MONT */")
+        else:
+            emit_tbl(tbl0, tbl1)
         lines.append(f"#endif /* uECC_SUPPORTS_{name} */")
         lines.append("")
     lines.append("#endif /* uECC_FIXED_BASE_COMB */")

@@ -517,7 +517,7 @@ static void vli_mmod_fast_secp224r1(uint32_t *result, uint32_t *product) {
 #define asm_mmod_fast_secp224r1 1
 #endif /* uECC_SUPPORTS_secp224r1 */
 
-#if uECC_SUPPORTS_secp256r1
+#if uECC_SUPPORTS_secp256r1 && !uECC_USE_P256_MONT
 /* Computes result = product % p (secp256r1), constant time.
    Column sums of t + 2 s1 + 2 s2 + s3 + s4 - d1 - d2 - d3 - d4, then the
    carry c is folded back using 2^256 = 2^224 - 2^192 - 2^96 + 1 (mod p), and
@@ -779,6 +779,218 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
 }
 #define asm_mmod_fast_secp256r1 1
 #endif /* uECC_SUPPORTS_secp256r1 */
+
+#if uECC_SUPPORTS_secp256r1 && uECC_USE_P256_MONT
+/* Computes result = product * 2^-256 % p (secp256r1), constant time.
+   96-bit block Montgomery reduction using HI:LO with MADDU/MSUBU by 1;
+   keeps M[0..7] in t0..t7 and R[0..7] in t9..t16 with zero scratch writes. */
+__attribute__((noinline))
+static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
+    uint32_t t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18;
+    __asm__ volatile (
+        ".set push \n\t"
+        ".set noreorder \n\t"
+        "li %[t8], 1 \n\t"
+        /* Load m0..m2 = product[0..2]. */
+        "lw %[t0], 0(%[prod]) \n\t"
+        "lw %[t1], 4(%[prod]) \n\t"
+        "lw %[t2], 8(%[prod]) \n\t"
+        /* Step 1: (m3, m4, m5) + c1*2^96 = (t3, t4, t5) + (m0, m1, m2). */
+        "mtlo $0 \n\t"
+        "mthi $0 \n\t"
+        "lw %[t17], 12(%[prod]) \n\t"
+        "maddu %[t17], %[t8] \n\t"
+        "maddu %[t0], %[t8] \n\t"
+        "mflo %[t3] \n\t"
+        "mfhi %[t18] \n\t"
+        "mtlo %[t18] \n\t"
+        "mthi $0 \n\t"
+        "lw %[t17], 16(%[prod]) \n\t"
+        "maddu %[t17], %[t8] \n\t"
+        "maddu %[t1], %[t8] \n\t"
+        "mflo %[t4] \n\t"
+        "mfhi %[t18] \n\t"
+        "mtlo %[t18] \n\t"
+        "mthi $0 \n\t"
+        "lw %[t17], 20(%[prod]) \n\t"
+        "maddu %[t17], %[t8] \n\t"
+        "maddu %[t2], %[t8] \n\t"
+        "mflo %[t5] \n\t"
+        "mfhi %[t18] \n\t"
+        "mtlo %[t18] \n\t"
+        "mthi $0 \n\t"
+        /* Step 2: (m6, m7) + c2*2^64 = (t6, t7) + c1 + (m0, m1) + (m3, m4) - (0, m0). */
+        "lw %[t17], 24(%[prod]) \n\t"
+        "maddu %[t17], %[t8] \n\t"
+        "maddu %[t0], %[t8] \n\t"
+        "maddu %[t3], %[t8] \n\t"
+        "mflo %[t6] \n\t"
+        "mfhi %[t18] \n\t"
+        "mtlo %[t18] \n\t"
+        "mthi $0 \n\t"
+        "lw %[t17], 28(%[prod]) \n\t"
+        "maddu %[t17], %[t8] \n\t"
+        "maddu %[t1], %[t8] \n\t"
+        "maddu %[t4], %[t8] \n\t"
+        "msubu %[t0], %[t8] \n\t"
+        "mflo %[t7] \n\t"
+        "mfhi %[t18] \n\t"
+        "mtlo %[t18] \n\t"
+        "sra %[t18], %[t18], 31 \n\t"
+        "mthi %[t18] \n\t"
+        /* Column 0: t8 + c2 + m0 + m2 + m5 - m1 -> t9. */
+        "lw %[t17], 32(%[prod]) \n\t"
+        "maddu %[t17], %[t8] \n\t"
+        "maddu %[t0], %[t8] \n\t"
+        "maddu %[t2], %[t8] \n\t"
+        "maddu %[t5], %[t8] \n\t"
+        "msubu %[t1], %[t8] \n\t"
+        "mflo %[t9] \n\t"
+        "mfhi %[t18] \n\t"
+        "mtlo %[t18] \n\t"
+        "sra %[t18], %[t18], 31 \n\t"
+        "mthi %[t18] \n\t"
+        /* Column 1: t9 + m1 + m3 + m6 - m2 -> t10. */
+        "lw %[t17], 36(%[prod]) \n\t"
+        "maddu %[t17], %[t8] \n\t"
+        "maddu %[t1], %[t8] \n\t"
+        "maddu %[t3], %[t8] \n\t"
+        "maddu %[t6], %[t8] \n\t"
+        "msubu %[t2], %[t8] \n\t"
+        "mflo %[t10] \n\t"
+        "mfhi %[t18] \n\t"
+        "mtlo %[t18] \n\t"
+        "sra %[t18], %[t18], 31 \n\t"
+        "mthi %[t18] \n\t"
+        /* Column 2: t10 + m2 + m4 + m7 - m3 -> t11. */
+        "lw %[t17], 40(%[prod]) \n\t"
+        "maddu %[t17], %[t8] \n\t"
+        "maddu %[t2], %[t8] \n\t"
+        "maddu %[t4], %[t8] \n\t"
+        "maddu %[t7], %[t8] \n\t"
+        "msubu %[t3], %[t8] \n\t"
+        "mflo %[t11] \n\t"
+        "mfhi %[t18] \n\t"
+        "mtlo %[t18] \n\t"
+        "sra %[t18], %[t18], 31 \n\t"
+        "mthi %[t18] \n\t"
+        /* Column 3: t11 + m3 + m5 - m4 -> t12. */
+        "lw %[t17], 44(%[prod]) \n\t"
+        "maddu %[t17], %[t8] \n\t"
+        "maddu %[t3], %[t8] \n\t"
+        "maddu %[t5], %[t8] \n\t"
+        "msubu %[t4], %[t8] \n\t"
+        "mflo %[t12] \n\t"
+        "mfhi %[t18] \n\t"
+        "mtlo %[t18] \n\t"
+        "sra %[t18], %[t18], 31 \n\t"
+        "mthi %[t18] \n\t"
+        /* Column 4: t12 + m4 + m6 - m5 -> t13. */
+        "lw %[t17], 48(%[prod]) \n\t"
+        "maddu %[t17], %[t8] \n\t"
+        "maddu %[t4], %[t8] \n\t"
+        "maddu %[t6], %[t8] \n\t"
+        "msubu %[t5], %[t8] \n\t"
+        "mflo %[t13] \n\t"
+        "mfhi %[t18] \n\t"
+        "mtlo %[t18] \n\t"
+        "sra %[t18], %[t18], 31 \n\t"
+        "mthi %[t18] \n\t"
+        /* Column 5: t13 + m5 + m7 - m6 -> t14. */
+        "lw %[t17], 52(%[prod]) \n\t"
+        "maddu %[t17], %[t8] \n\t"
+        "maddu %[t5], %[t8] \n\t"
+        "maddu %[t7], %[t8] \n\t"
+        "msubu %[t6], %[t8] \n\t"
+        "mflo %[t14] \n\t"
+        "mfhi %[t18] \n\t"
+        "mtlo %[t18] \n\t"
+        "sra %[t18], %[t18], 31 \n\t"
+        "mthi %[t18] \n\t"
+        /* Column 6: t14 + m6 - m7 -> t15. */
+        "lw %[t17], 56(%[prod]) \n\t"
+        "maddu %[t17], %[t8] \n\t"
+        "maddu %[t6], %[t8] \n\t"
+        "msubu %[t7], %[t8] \n\t"
+        "mflo %[t15] \n\t"
+        "mfhi %[t18] \n\t"
+        "mtlo %[t18] \n\t"
+        "sra %[t18], %[t18], 31 \n\t"
+        "mthi %[t18] \n\t"
+        /* Column 7: t15 + m7 -> t16, top in {0, 1} -> t0. */
+        "lw %[t17], 60(%[prod]) \n\t"
+        "maddu %[t17], %[t8] \n\t"
+        "maddu %[t7], %[t8] \n\t"
+        "mflo %[t16] \n\t"
+        "mfhi %[t0] \n\t"
+        /* Compute d = R - p into (t1..t7, t17) with p = {~0, ~0, ~0, 0, 0, 0, 1, ~0}. */
+        "addiu %[t1], %[t9], 1 \n\t"
+        "sltu %[t17], %[t1], %[t8] \n\t"     /* nb = !borrow (1 iff r0 == ~0) */
+        "addu %[t2], %[t10], %[t17] \n\t"
+        "sltu %[t17], %[t2], %[t17] \n\t"
+        "addu %[t3], %[t11], %[t17] \n\t"
+        "sltu %[t17], %[t3], %[t17] \n\t"
+        "xori %[t17], %[t17], 1 \n\t"        /* b = borrow */
+        "sltu %[t18], %[t12], %[t17] \n\t"
+        "subu %[t4], %[t12], %[t17] \n\t"
+        "sltu %[t17], %[t13], %[t18] \n\t"
+        "subu %[t5], %[t13], %[t18] \n\t"
+        "sltu %[t18], %[t14], %[t17] \n\t"
+        "subu %[t6], %[t14], %[t17] \n\t"
+        "addu %[t17], %[t18], %[t8] \n\t"    /* 1 + b in {1, 2} */
+        "sltu %[t18], %[t15], %[t17] \n\t"
+        "subu %[t7], %[t15], %[t17] \n\t"
+        "xori %[t18], %[t18], 1 \n\t"        /* nb = !b */
+        "addu %[t17], %[t16], %[t18] \n\t"   /* d7 */
+        "sltu %[t18], %[t17], %[t18] \n\t"   /* nb_final = (R_lo >= p) */
+        /* mask = -1 iff R >= p (top | nb_final), 0 otherwise. */
+        "or %[t0], %[t0], %[t18] \n\t"
+        "subu %[t0], $0, %[t0] \n\t"
+        /* Constant-time select and store. */
+        "xor %[t18], %[t9], %[t1] \n\t"
+        "and %[t18], %[t18], %[t0] \n\t"
+        "xor %[t9], %[t9], %[t18] \n\t"
+        "sw %[t9], 0(%[res]) \n\t"
+        "xor %[t18], %[t10], %[t2] \n\t"
+        "and %[t18], %[t18], %[t0] \n\t"
+        "xor %[t10], %[t10], %[t18] \n\t"
+        "sw %[t10], 4(%[res]) \n\t"
+        "xor %[t18], %[t11], %[t3] \n\t"
+        "and %[t18], %[t18], %[t0] \n\t"
+        "xor %[t11], %[t11], %[t18] \n\t"
+        "sw %[t11], 8(%[res]) \n\t"
+        "xor %[t18], %[t12], %[t4] \n\t"
+        "and %[t18], %[t18], %[t0] \n\t"
+        "xor %[t12], %[t12], %[t18] \n\t"
+        "sw %[t12], 12(%[res]) \n\t"
+        "xor %[t18], %[t13], %[t5] \n\t"
+        "and %[t18], %[t18], %[t0] \n\t"
+        "xor %[t13], %[t13], %[t18] \n\t"
+        "sw %[t13], 16(%[res]) \n\t"
+        "xor %[t18], %[t14], %[t6] \n\t"
+        "and %[t18], %[t18], %[t0] \n\t"
+        "xor %[t14], %[t14], %[t18] \n\t"
+        "sw %[t14], 20(%[res]) \n\t"
+        "xor %[t18], %[t15], %[t7] \n\t"
+        "and %[t18], %[t18], %[t0] \n\t"
+        "xor %[t15], %[t15], %[t18] \n\t"
+        "sw %[t15], 24(%[res]) \n\t"
+        "xor %[t18], %[t16], %[t17] \n\t"
+        "and %[t18], %[t18], %[t0] \n\t"
+        "xor %[t16], %[t16], %[t18] \n\t"
+        "sw %[t16], 28(%[res]) \n\t"
+        ".set pop \n\t"
+        : [t0] "=&r" (t0), [t1] "=&r" (t1), [t2] "=&r" (t2), [t3] "=&r" (t3),
+          [t4] "=&r" (t4), [t5] "=&r" (t5), [t6] "=&r" (t6), [t7] "=&r" (t7),
+          [t8] "=&r" (t8), [t9] "=&r" (t9), [t10] "=&r" (t10), [t11] "=&r" (t11),
+          [t12] "=&r" (t12), [t13] "=&r" (t13), [t14] "=&r" (t14), [t15] "=&r" (t15),
+          [t16] "=&r" (t16), [t17] "=&r" (t17), [t18] "=&r" (t18)
+        : [res] "r" (result), [prod] "r" (product)
+        : "hi", "lo", "memory"
+    );
+}
+#define asm_mmod_fast_secp256r1 1
+#endif /* uECC_SUPPORTS_secp256r1 && uECC_USE_P256_MONT */
 
 #if uECC_SUPPORTS_secp256k1
 /* Computes result = product % p (secp256k1), constant time.

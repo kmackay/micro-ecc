@@ -512,7 +512,7 @@ static void vli_mmod_fast_secp224r1(uint32_t *result, uint32_t *product) {
 #define asm_mmod_fast_secp224r1 1
 #endif /* uECC_SUPPORTS_secp224r1 */
 
-#if uECC_SUPPORTS_secp256r1
+#if uECC_SUPPORTS_secp256r1 && !uECC_USE_P256_MONT
 /* Computes result = product % p (secp256r1), constant time.
    Solinas column sums (2^256 = 2^224 - 2^192 - 2^96 + 1 (mod p)); the signed carry is folded back,
    then p is added or subtracted once if needed. */
@@ -803,6 +803,143 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
 }
 #define asm_mmod_fast_secp256r1 1
 #endif /* uECC_SUPPORTS_secp256r1 */
+
+#if uECC_SUPPORTS_secp256r1 && uECC_USE_P256_MONT
+/* Computes result = product * 2^-256 % p (secp256r1), constant time.
+   96-bit block Montgomery reduction (zero multiplies); uses product[0..7] as scratch
+   and holds the 256-bit accumulator in w2..w9. */
+__attribute__((noinline))
+static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
+    register uint32_t *w0 __asm__("w0") = result;
+    register uint32_t *w1 __asm__("w1") = product;
+    __asm__ volatile (
+        /* Load T[0..7] into w2..w9: m0..m2 = w2..w4, t3..t7 = w5..w9. */
+        "mov.l [w1+0], w2 \n\t"
+        "mov.l [w1+4], w3 \n\t"
+        "mov.l [w1+8], w4 \n\t"
+        "mov.l [w1+12], w5 \n\t"
+        "mov.l [w1+16], w6 \n\t"
+        "mov.l [w1+20], w7 \n\t"
+        "mov.l [w1+24], w8 \n\t"
+        "mov.l [w1+28], w9 \n\t"
+        "clr.l w12 \n\t"
+        /* Step 1: m3..m5 = t3..t5 + m0..m2; hardware C = c1 in {0, 1}. */
+        "add.l w5, w2, w5 \n\t"
+        "addc.l w6, w3, w6 \n\t"
+        "addc.l w7, w4, w7 \n\t"
+        /* Step 2: (m6, m7) = (t6, t7) + c1 + (m0, m1) + (m3, m4) - (0, m0);
+           w10 = c2 + 1 in {0, 1, 2, 3}. */
+        "addc.l w8, w2, w8 \n\t"
+        "addc.l w9, w3, w9 \n\t"
+        "addc.l w12, #0, w10 \n\t"
+        "add.l w8, w5, w8 \n\t"
+        "addc.l w9, w6, w9 \n\t"
+        "addc.l w10, #0, w10 \n\t"
+        "sub.l w9, w2, w9 \n\t"
+        "addc.l w10, #0, w10 \n\t"
+        /* Write m3..m7 back to product[3..7]. */
+        "mov.l w5, [w1+12] \n\t"
+        "mov.l w6, [w1+16] \n\t"
+        "mov.l w7, [w1+20] \n\t"
+        "mov.l w8, [w1+24] \n\t"
+        "mov.l w9, [w1+28] \n\t"
+        /* Pre-add c2p into (m5, m6, m7): (w11, w12, w13, w10) = (m5, m6, m7) + c2p. */
+        "clr.l w2 \n\t"
+        "add.l w7, w10, w11 \n\t"
+        "addc.l w8, #0, w12 \n\t"
+        "addc.l w9, #0, w13 \n\t"
+        "addc.l w2, #0, w10 \n\t"
+        /* Load T[8..15] into w2..w9. */
+        "mov.l [w1+32], w2 \n\t"
+        "mov.l [w1+36], w3 \n\t"
+        "mov.l [w1+40], w4 \n\t"
+        "mov.l [w1+44], w5 \n\t"
+        "mov.l [w1+48], w6 \n\t"
+        "mov.l [w1+52], w7 \n\t"
+        "mov.l [w1+56], w8 \n\t"
+        "mov.l [w1+60], w9 \n\t"
+        /* Pass 1: R = T[8..15] + (m5, m6, m7) + c2p; top -> w10. */
+        "add.l w2, w11, w2 \n\t"
+        "addc.l w3, w12, w3 \n\t"
+        "addc.l w4, w13, w4 \n\t"
+        "addc.l w5, w10, w5 \n\t"
+        "addc.l w6, #0, w6 \n\t"
+        "addc.l w7, #0, w7 \n\t"
+        "addc.l w8, #0, w8 \n\t"
+        "addc.l w9, #0, w9 \n\t"
+        "subb.l w10, w10, w10 \n\t"
+        "mov.l w1, w13 \n\t"
+        "add.l w10, #1, w10 \n\t"
+        /* Pass 2: R += M[0..7]. */
+        "add.l w2, [w13++], w2 \n\t"
+        "addc.l w3, [w13++], w3 \n\t"
+        "addc.l w4, [w13++], w4 \n\t"
+        "addc.l w5, [w13++], w5 \n\t"
+        "addc.l w6, [w13++], w6 \n\t"
+        "addc.l w7, [w13++], w7 \n\t"
+        "addc.l w8, [w13++], w8 \n\t"
+        "addc.l w9, [w13++], w9 \n\t"
+        "addc.l w10, #0, w10 \n\t"
+        /* Pass 3: R += (m2..m7, 0, 0). */
+        "add.l w1, #8, w13 \n\t"
+        "clr.l w11 \n\t"
+        "add.l w2, [w13++], w2 \n\t"
+        "addc.l w3, [w13++], w3 \n\t"
+        "addc.l w4, [w13++], w4 \n\t"
+        "addc.l w5, [w13++], w5 \n\t"
+        "addc.l w6, [w13++], w6 \n\t"
+        "addc.l w7, [w13++], w7 \n\t"
+        "addc.l w8, #0, w8 \n\t"
+        "addc.l w9, #0, w9 \n\t"
+        "addc.l w10, #0, w10 \n\t"
+        /* Pass 4: R -= (m1..m7, 0) + 1 (add.l w11, #0 sets C=0 -> borrow=1, also avoids w13 stall). */
+        "add.l w1, #4, w13 \n\t"
+        "add.l w11, #0, w11 \n\t"
+        "subb.l w2, [w13++], w2 \n\t"
+        "subb.l w3, [w13++], w3 \n\t"
+        "subb.l w4, [w13++], w4 \n\t"
+        "subb.l w5, [w13++], w5 \n\t"
+        "subb.l w6, [w13++], w6 \n\t"
+        "subb.l w7, [w13++], w7 \n\t"
+        "subb.l w8, [w13++], w8 \n\t"
+        "subb.l w9, #0, w9 \n\t"
+        "subb.l w10, #0, w10 \n\t"
+        /* Final CT conditional subtract of p = {~0, ~0, ~0, 0, 0, 0, 1, ~0}. */
+        "sub.l w11, #1, w11 \n\t"    /* w11 = 0xFFFFFFFF */
+        "sub.l w2, w11, w2 \n\t"
+        "subb.l w3, w11, w3 \n\t"
+        "subb.l w4, w11, w4 \n\t"
+        "subb.l w5, #0, w5 \n\t"
+        "subb.l w6, #0, w6 \n\t"
+        "subb.l w7, #0, w7 \n\t"
+        "subb.l w8, #1, w8 \n\t"
+        "subb.l w9, w11, w9 \n\t"
+        "subb.l w10, #0, w10 \n\t"   /* w10 = 0 if R >= p, -1 if R < p */
+        "and.l w10, #1, w11 \n\t"
+        "add.l w2, w10, w2 \n\t"
+        "addc.l w3, w10, w3 \n\t"
+        "addc.l w4, w10, w4 \n\t"
+        "addc.l w5, #0, w5 \n\t"
+        "addc.l w6, #0, w6 \n\t"
+        "addc.l w7, #0, w7 \n\t"
+        "addc.l w8, w11, w8 \n\t"
+        "addc.l w9, w10, w9 \n\t"
+        "mov.l w2, [w0+0] \n\t"
+        "mov.l w3, [w0+4] \n\t"
+        "mov.l w4, [w0+8] \n\t"
+        "mov.l w5, [w0+12] \n\t"
+        "mov.l w6, [w0+16] \n\t"
+        "mov.l w7, [w0+20] \n\t"
+        "mov.l w8, [w0+24] \n\t"
+        "mov.l w9, [w0+28] \n\t"
+        :
+        : "r" (w0), "r" (w1)
+        : "w2", "w3", "w4", "w5", "w6", "w7", "w8", "w9", "w10", "w11", "w12", "w13",
+          "cc", "memory"
+    );
+}
+#define asm_mmod_fast_secp256r1 1
+#endif /* uECC_SUPPORTS_secp256r1 && uECC_USE_P256_MONT */
 
 #if uECC_SUPPORTS_secp256k1
 /* Computes result = product % p (secp256k1), constant time.

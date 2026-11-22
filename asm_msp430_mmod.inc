@@ -637,7 +637,7 @@ static void vli_mmod_fast_secp224r1(uint16_t *result, uint16_t *product) {
 #define asm_mmod_fast_secp224r1 1
 #endif /* uECC_SUPPORTS_secp224r1 */
 
-#if uECC_SUPPORTS_secp256r1
+#if uECC_SUPPORTS_secp256r1 && !uECC_USE_P256_MONT
 /* Computes result = product % p (secp256r1), constant time.
    Column sums of t + 2 s1 + 2 s2 + s3 + s4 - d1 - d2 - d3 - d4, then the
    carry c is folded back using 2^256 = 2^224 - 2^192 - 2^96 + 1 (mod p), and
@@ -1015,6 +1015,246 @@ static void vli_mmod_fast_secp256r1(uint16_t *result, uint16_t *product) {
 }
 #define asm_mmod_fast_secp256r1 1
 #endif /* uECC_SUPPORTS_secp256r1 */
+
+#if uECC_SUPPORTS_secp256r1 && uECC_USE_P256_MONT
+/* Computes result = product * 2^-256 % p (secp256r1), constant time.
+   96-bit block Montgomery reduction (zero multiplies); uses product[0..15] as scratch
+   for M and processes R in two 128-bit register-resident halves (r4..r11) with fused
+   constant-time subtraction of p. */
+__attribute__((noinline))
+static void vli_mmod_fast_secp256r1(uint16_t *result, uint16_t *product) {
+    register uint16_t *r12 __asm__("r12") = result;
+    register uint16_t *r13 __asm__("r13") = product;
+    __asm__ volatile (
+#if uECC_MSP430_CPUX
+        uECC_MSP430_MMOD_PUSHM " #7, r10 \n\t"
+#else
+        "push r4 \n\t"
+        "push r5 \n\t"
+        "push r6 \n\t"
+        "push r7 \n\t"
+        "push r8 \n\t"
+        "push r9 \n\t"
+        "push r10 \n\t"
+#endif
+        /* Step 1: m[6..11] = t[6..11] + m[0..5] in-place; C = c1 in {0, 1}. */
+        "add 0(r13), 12(r13) \n\t"
+        "addc 2(r13), 14(r13) \n\t"
+        "addc 4(r13), 16(r13) \n\t"
+        "addc 6(r13), 18(r13) \n\t"
+        "addc 8(r13), 20(r13) \n\t"
+        "addc 10(r13), 22(r13) \n\t"
+        /* Step 2: m[12..15] = t[12..15] + c1 + m[0..3] + m[6..9] - (0, 0, m[0], m[1]);
+           r14 = c2 + 1 in {0, 1, 2, 3}. mov does not affect C. */
+        "mov 24(r13), r4 \n\t"
+        "mov 26(r13), r5 \n\t"
+        "mov 28(r13), r6 \n\t"
+        "mov 30(r13), r7 \n\t"
+        "addc 0(r13), r4 \n\t"
+        "addc 2(r13), r5 \n\t"
+        "addc 4(r13), r6 \n\t"
+        "addc 6(r13), r7 \n\t"
+        "mov #0, r14 \n\t"
+        "adc r14 \n\t"
+        "add 12(r13), r4 \n\t"
+        "addc 14(r13), r5 \n\t"
+        "addc 16(r13), r6 \n\t"
+        "addc 18(r13), r7 \n\t"
+        "adc r14 \n\t"
+        "sub 0(r13), r6 \n\t"
+        "subc 2(r13), r7 \n\t"
+        "adc r14 \n\t"
+        "mov r4, 24(r13) \n\t"
+        "mov r5, 26(r13) \n\t"
+        "mov r6, 28(r13) \n\t"
+        "mov r7, 30(r13) \n\t"
+        /* ---- Low 128 bits of R in r4..r11; signed carry-out c_mid -> r15 ---- */
+        "mov 32(r13), r4 \n\t"
+        "mov 34(r13), r5 \n\t"
+        "mov 36(r13), r6 \n\t"
+        "mov 38(r13), r7 \n\t"
+        "mov 40(r13), r8 \n\t"
+        "mov 42(r13), r9 \n\t"
+        "mov 44(r13), r10 \n\t"
+        "mov 46(r13), r11 \n\t"
+        /* Pass A low: + M[0..7] */
+        "add 0(r13), r4 \n\t"
+        "addc 2(r13), r5 \n\t"
+        "addc 4(r13), r6 \n\t"
+        "addc 6(r13), r7 \n\t"
+        "addc 8(r13), r8 \n\t"
+        "addc 10(r13), r9 \n\t"
+        "addc 12(r13), r10 \n\t"
+        "addc 14(r13), r11 \n\t"
+        "mov #0, r15 \n\t"
+        "adc r15 \n\t"
+        /* Pass B low: + M[4..11] */
+        "add 8(r13), r4 \n\t"
+        "addc 10(r13), r5 \n\t"
+        "addc 12(r13), r6 \n\t"
+        "addc 14(r13), r7 \n\t"
+        "addc 16(r13), r8 \n\t"
+        "addc 18(r13), r9 \n\t"
+        "addc 20(r13), r10 \n\t"
+        "addc 22(r13), r11 \n\t"
+        "adc r15 \n\t"
+        /* Pass C low: + c2p (r14) and + (M[10..15], 0, 0) */
+        "add r14, r4 \n\t"
+        "adc r5 \n\t"
+        "adc r6 \n\t"
+        "adc r7 \n\t"
+        "adc r8 \n\t"
+        "adc r9 \n\t"
+        "adc r10 \n\t"
+        "adc r11 \n\t"
+        "adc r15 \n\t"
+        "add 20(r13), r4 \n\t"
+        "addc 22(r13), r5 \n\t"
+        "addc 24(r13), r6 \n\t"
+        "addc 26(r13), r7 \n\t"
+        "addc 28(r13), r8 \n\t"
+        "addc 30(r13), r9 \n\t"
+        "adc r10 \n\t"
+        "adc r11 \n\t"
+        "adc r15 \n\t"
+        /* Pass D low: - M[2..9] - 1 (clrc sets C=0 -> borrow=1). */
+        "clrc \n\t"
+        "subc 4(r13), r4 \n\t"
+        "subc 6(r13), r5 \n\t"
+        "subc 8(r13), r6 \n\t"
+        "subc 10(r13), r7 \n\t"
+        "subc 12(r13), r8 \n\t"
+        "subc 14(r13), r9 \n\t"
+        "subc 16(r13), r10 \n\t"
+        "subc 18(r13), r11 \n\t"
+        "sbc r15 \n\t"               /* r15 = c_mid in {-1, 0, 1, 2, 3, 4} */
+        /* Fused low-half subtract of p[0..7] = {6x -1, 0, 0}; !borrow_mid -> r14. */
+        "sub #-1, r4 \n\t"
+        "subc #-1, r5 \n\t"
+        "subc #-1, r6 \n\t"
+        "subc #-1, r7 \n\t"
+        "subc #-1, r8 \n\t"
+        "subc #-1, r9 \n\t"
+        "sbc r10 \n\t"
+        "sbc r11 \n\t"
+        "mov #0, r14 \n\t"
+        "adc r14 \n\t"               /* r14 = !borrow_mid in {0, 1} */
+        "mov r4, 0(r12) \n\t"
+        "mov r5, 2(r12) \n\t"
+        "mov r6, 4(r12) \n\t"
+        "mov r7, 6(r12) \n\t"
+        "mov r8, 8(r12) \n\t"
+        "mov r9, 10(r12) \n\t"
+        "mov r10, 12(r12) \n\t"
+        "mov r11, 14(r12) \n\t"
+        /* ---- High 128 bits of R in r4..r11 ---- */
+        "mov 48(r13), r4 \n\t"
+        "mov 50(r13), r5 \n\t"
+        "mov 52(r13), r6 \n\t"
+        "mov 54(r13), r7 \n\t"
+        "mov 56(r13), r8 \n\t"
+        "mov 58(r13), r9 \n\t"
+        "mov 60(r13), r10 \n\t"
+        "mov 62(r13), r11 \n\t"
+        /* Add (c_mid + 1) in {0..5} unsigned; the extra +1 is cancelled by clrc in Pass D high! */
+        "inc r15 \n\t"
+        "add r15, r4 \n\t"
+        "adc r5 \n\t"
+        "adc r6 \n\t"
+        "adc r7 \n\t"
+        "adc r8 \n\t"
+        "adc r9 \n\t"
+        "adc r10 \n\t"
+        "adc r11 \n\t"
+        "mov #0, r15 \n\t"
+        "adc r15 \n\t"
+        /* Pass A high: + M[8..15] */
+        "add 16(r13), r4 \n\t"
+        "addc 18(r13), r5 \n\t"
+        "addc 20(r13), r6 \n\t"
+        "addc 22(r13), r7 \n\t"
+        "addc 24(r13), r8 \n\t"
+        "addc 26(r13), r9 \n\t"
+        "addc 28(r13), r10 \n\t"
+        "addc 30(r13), r11 \n\t"
+        "adc r15 \n\t"
+        /* Pass B high: + (M[12..15], 0, 0, 0, 0) */
+        "add 24(r13), r4 \n\t"
+        "addc 26(r13), r5 \n\t"
+        "addc 28(r13), r6 \n\t"
+        "addc 30(r13), r7 \n\t"
+        "adc r8 \n\t"
+        "adc r9 \n\t"
+        "adc r10 \n\t"
+        "adc r11 \n\t"
+        "adc r15 \n\t"
+        /* Pass D high: - (M[10..15], 0, 0) - 1 (cancels the inc r15 above). */
+        "clrc \n\t"
+        "subc 20(r13), r4 \n\t"
+        "subc 22(r13), r5 \n\t"
+        "subc 24(r13), r6 \n\t"
+        "subc 26(r13), r7 \n\t"
+        "subc 28(r13), r8 \n\t"
+        "subc 30(r13), r9 \n\t"
+        "sbc r10 \n\t"
+        "sbc r11 \n\t"
+        "sbc r15 \n\t"               /* r15 = top in {0, 1} */
+        /* Fused high-half subtract of p[8..15] = {0, 0, 0, 0, 1, 0, -1, -1}, C = r14. */
+        "rra r14 \n\t"
+        "sbc r4 \n\t"
+        "sbc r5 \n\t"
+        "sbc r6 \n\t"
+        "sbc r7 \n\t"
+        "subc #1, r8 \n\t"
+        "sbc r9 \n\t"
+        "subc #-1, r10 \n\t"
+        "subc #-1, r11 \n\t"
+        "sbc r15 \n\t"               /* r15 = 0 if R >= p, 0xFFFF if R < p */
+        /* Conditional add-back of p: low half in memory, high half in r4..r11! */
+        "mov r15, r14 \n\t"
+        "and #1, r14 \n\t"           /* r14 = 1 if R < p, 0 otherwise (computed before add!) */
+        "add r15, 0(r12) \n\t"
+        "addc r15, 2(r12) \n\t"
+        "addc r15, 4(r12) \n\t"
+        "addc r15, 6(r12) \n\t"
+        "addc r15, 8(r12) \n\t"
+        "addc r15, 10(r12) \n\t"
+        "adc 12(r12) \n\t"
+        "adc 14(r12) \n\t"
+        "adc r4 \n\t"
+        "adc r5 \n\t"
+        "adc r6 \n\t"
+        "adc r7 \n\t"
+        "addc r14, r8 \n\t"
+        "adc r9 \n\t"
+        "addc r15, r10 \n\t"
+        "addc r15, r11 \n\t"
+        "mov r4, 16(r12) \n\t"
+        "mov r5, 18(r12) \n\t"
+        "mov r6, 20(r12) \n\t"
+        "mov r7, 22(r12) \n\t"
+        "mov r8, 24(r12) \n\t"
+        "mov r9, 26(r12) \n\t"
+        "mov r10, 28(r12) \n\t"
+        "mov r11, 30(r12) \n\t"
+#if uECC_MSP430_CPUX
+        uECC_MSP430_MMOD_POPM " #7, r10 \n\t"
+#else
+        "pop r10 \n\t"
+        "pop r9 \n\t"
+        "pop r8 \n\t"
+        "pop r7 \n\t"
+        "pop r6 \n\t"
+        "pop r5 \n\t"
+        "pop r4 \n\t"
+#endif
+        :
+        : "r" (r12), "r" (r13)
+        : "r11", "r14", "r15", "cc", "memory"
+    );
+}
+#define asm_mmod_fast_secp256r1 1
+#endif /* uECC_SUPPORTS_secp256r1 && uECC_USE_P256_MONT */
 
 #if uECC_SUPPORTS_secp256k1
 #if (uECC_MSP430_HWMULT == 32)
