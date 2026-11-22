@@ -894,10 +894,6 @@
     "mov r5, " uECC_MSP430_MPY32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
     "mov " uECC_MSP430_RES0 ", 0(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 2(r12) \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
@@ -909,280 +905,219 @@
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 4(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 6(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "mov 12(r13), r4 \n\t" \
+    "mov 14(r13), r5 \n\t" \
     "" uECC_MSP430_SUBA " #8, r14 \n\t" \
     "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "mov r9, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 8(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 10(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "mov 16(r13), r6 \n\t" \
+    "mov 18(r13), r7 \n\t" \
     "" uECC_MSP430_SUBA " #12, r14 \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "mov r5, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 4(r13), r10 \n\t" \
+    "mov 6(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 12(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 14(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #16, r14 \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r6, " uECC_MSP430_MAC32L " \n\t" \
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 4(r13), r10 \n\t" \
+    "mov 6(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 16(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 18(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #16, r14 \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r6, " uECC_MSP430_MAC32L " \n\t" \
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 4(r13), r10 \n\t" \
+    "mov 6(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 20(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 22(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #12, r14 \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r8, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 24(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 26(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #8, r14 \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 28(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 30(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #4, r14 \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 32(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 34(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
@@ -1192,77 +1127,61 @@
     "mov " uECC_MSP430_RES1 ", 38(r12) \n\t" \
 
 #define uECC_MSP430_SQUARE32_10 \
-    "" uECC_MSP430_SUBA " #24, r1 \n\t" \
-    "mov 0(r13), r11 \n\t" \
+    "" uECC_MSP430_SUBA " #20, r1 \n\t" \
+    "" uECC_MSP430_MOVA " r13, r14 \n\t" \
+    "mov @r14+, r4 \n\t" \
+    "mov @r14+, r5 \n\t" \
+    "mov @r14+, r6 \n\t" \
+    "mov r6, r11 \n\t" \
     "rla r11 \n\t" \
     "mov r11, 0(r1) \n\t" \
-    "mov 2(r13), r11 \n\t" \
+    "mov @r14+, r7 \n\t" \
+    "mov r7, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 2(r1) \n\t" \
-    "mov 4(r13), r11 \n\t" \
+    "mov @r14+, r8 \n\t" \
+    "mov r8, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 4(r1) \n\t" \
-    "mov 6(r13), r11 \n\t" \
+    "mov @r14+, r9 \n\t" \
+    "mov r9, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 6(r1) \n\t" \
-    "mov 8(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 8(r1) \n\t" \
-    "mov 10(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 10(r1) \n\t" \
-    "mov 12(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 12(r1) \n\t" \
-    "mov 14(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 14(r1) \n\t" \
-    "mov 16(r13), r11 \n\t" \
-    "rlc r11 \n\t" \
-    "mov r11, 16(r1) \n\t" \
-    "mov 18(r13), r11 \n\t" \
-    "rlc r11 \n\t" \
-    "mov r11, 18(r1) \n\t" \
     "clr r11 \n\t" \
     "rlc r11 \n\t" \
-    "mov r11, 20(r1) \n\t" \
-    "mov #0, 22(r1) \n\t" \
+    "mov r11, 16(r1) \n\t" \
+    "mov #0, 18(r1) \n\t" \
     "" uECC_MSP430_MOVA " r1, r14 \n\t" \
     "clr r15 \n\t" \
-    "mov 0(r13), r4 \n\t" \
-    "mov 2(r13), r5 \n\t" \
-    "mov 4(r13), r6 \n\t" \
-    "mov 6(r13), r7 \n\t" \
     "mov r4, " uECC_MSP430_MPY32L " \n\t" \
     "mov r5, " uECC_MSP430_MPY32H " \n\t" \
     "mov r4, " uECC_MSP430_OP2L " \n\t" \
     "mov r5, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
     "mov " uECC_MSP430_RES0 ", 0(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 2(r12) \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov #0, " uECC_MSP430_RES2 " \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
-    "" uECC_MSP430_ADDA " #4, r14 \n\t" \
-    "mov @r14+, r8 \n\t" \
-    "bic #1, r8 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov r8, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 4(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 6(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
@@ -1272,219 +1191,170 @@
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov r6, " uECC_MSP430_OP2L " \n\t" \
     "mov r7, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 8(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 10(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #4, r14 \n\t" \
-    "mov @r14+, r8 \n\t" \
-    "bic #1, r8 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "bic #1, r10 \n\t" \
     "mov r6, " uECC_MSP430_MAC32L " \n\t" \
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
-    "mov r8, " uECC_MSP430_OP2L " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 12(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 14(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #4, r14 \n\t" \
-    "mov 8(r13), r10 \n\t" \
-    "mov 10(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r8, " uECC_MSP430_OP2L " \n\t" \
+    "mov r9, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov r10, " uECC_MSP430_OP2L " \n\t" \
     "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 16(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 18(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "mov 12(r13), r4 \n\t" \
+    "mov 14(r13), r5 \n\t" \
     "" uECC_MSP430_SUBA " #8, r14 \n\t" \
-    "mov 8(r13), r10 \n\t" \
-    "mov 10(r13), r11 \n\t" \
-    "mov @r14+, r8 \n\t" \
-    "bic #1, r8 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov r8, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "bic #1, r10 \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov " uECC_MSP430_RES0 ", 20(r12) \n\t" \
-    "mov " uECC_MSP430_RES1 ", 22(r12) \n\t" \
-    "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
-    "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
-    "mov r15, " uECC_MSP430_RES2 " \n\t" \
-    "clr r15 \n\t" \
-    "mov #0, " uECC_MSP430_RES3 " \n\t" \
-    "" uECC_MSP430_SUBA " #8, r14 \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov r10, " uECC_MSP430_OP2L " \n\t" \
     "mov r11, " uECC_MSP430_OP2H " \n\t" \
-    "mov 8(r13), r10 \n\t" \
-    "mov 10(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov " uECC_MSP430_RES0 ", 20(r12) \n\t" \
+    "mov " uECC_MSP430_RES1 ", 22(r12) \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov " uECC_MSP430_RES0 ", 24(r12) \n\t" \
-    "mov " uECC_MSP430_RES1 ", 26(r12) \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #8, r14 \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "mov @r14+, r8 \n\t" \
-    "bic #1, r8 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov r8, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 8(r13), r10 \n\t" \
-    "mov 10(r13), r11 \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r4, " uECC_MSP430_OP2L " \n\t" \
+    "mov r5, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov " uECC_MSP430_RES0 ", 24(r12) \n\t" \
+    "mov " uECC_MSP430_RES1 ", 26(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
+    "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
+    "mov r15, " uECC_MSP430_RES2 " \n\t" \
+    "clr r15 \n\t" \
+    "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "" uECC_MSP430_SUBA " #8, r14 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "bic #1, r10 \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 28(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 30(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #4, r14 \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov 16(r13), r10 \n\t" \
     "mov 18(r13), r11 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov r10, " uECC_MSP430_OP2L " \n\t" \
     "mov r11, " uECC_MSP430_OP2H " \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 32(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 34(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
@@ -1492,7 +1362,7 @@
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "mov " uECC_MSP430_RES0 ", 36(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 38(r12) \n\t" \
-    "" uECC_MSP430_ADDA " #24, r1 \n\t" \
+    "" uECC_MSP430_ADDA " #20, r1 \n\t" \
 
 #define uECC_MSP430_SWMULT_10 \
     "" uECC_MSP430_CALL " #110f \n\t" \
@@ -4962,10 +4832,6 @@
     "mov r5, " uECC_MSP430_MPY32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
     "mov " uECC_MSP430_RES0 ", 0(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 2(r12) \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
@@ -4977,387 +4843,311 @@
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 4(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 6(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "mov 12(r13), r4 \n\t" \
+    "mov 14(r13), r5 \n\t" \
     "" uECC_MSP430_SUBA " #8, r14 \n\t" \
     "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "mov r9, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 8(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 10(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "mov 16(r13), r6 \n\t" \
+    "mov 18(r13), r7 \n\t" \
     "" uECC_MSP430_SUBA " #12, r14 \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "mov r5, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 4(r13), r10 \n\t" \
+    "mov 6(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 12(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 14(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "mov 20(r13), r8 \n\t" \
+    "mov 22(r13), r9 \n\t" \
     "" uECC_MSP430_SUBA " #16, r14 \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r6, " uECC_MSP430_MAC32L " \n\t" \
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 8(r13), r10 \n\t" \
+    "mov 10(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 4(r13), r10 \n\t" \
+    "mov 6(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 16(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 18(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #20, r14 \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "mov r9, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 8(r13), r10 \n\t" \
+    "mov 10(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 4(r13), r10 \n\t" \
+    "mov 6(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 20(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 22(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #20, r14 \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "mov r9, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 8(r13), r10 \n\t" \
+    "mov 10(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 4(r13), r10 \n\t" \
+    "mov 6(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 24(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 26(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #16, r14 \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "mov r9, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 8(r13), r10 \n\t" \
+    "mov 10(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 28(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 30(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #12, r14 \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 32(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 34(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #8, r14 \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 36(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 38(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #4, r14 \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 40(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 42(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
@@ -5367,83 +5157,67 @@
     "mov " uECC_MSP430_RES1 ", 46(r12) \n\t" \
 
 #define uECC_MSP430_SQUARE32_12 \
-    "" uECC_MSP430_SUBA " #28, r1 \n\t" \
-    "mov 0(r13), r11 \n\t" \
+    "" uECC_MSP430_SUBA " #24, r1 \n\t" \
+    "" uECC_MSP430_MOVA " r13, r14 \n\t" \
+    "mov @r14+, r4 \n\t" \
+    "mov @r14+, r5 \n\t" \
+    "mov @r14+, r6 \n\t" \
+    "mov r6, r11 \n\t" \
     "rla r11 \n\t" \
     "mov r11, 0(r1) \n\t" \
-    "mov 2(r13), r11 \n\t" \
+    "mov @r14+, r7 \n\t" \
+    "mov r7, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 2(r1) \n\t" \
-    "mov 4(r13), r11 \n\t" \
+    "mov @r14+, r8 \n\t" \
+    "mov r8, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 4(r1) \n\t" \
-    "mov 6(r13), r11 \n\t" \
+    "mov @r14+, r9 \n\t" \
+    "mov r9, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 6(r1) \n\t" \
-    "mov 8(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 8(r1) \n\t" \
-    "mov 10(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 10(r1) \n\t" \
-    "mov 12(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 12(r1) \n\t" \
-    "mov 14(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 14(r1) \n\t" \
-    "mov 16(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 16(r1) \n\t" \
-    "mov 18(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 18(r1) \n\t" \
-    "mov 20(r13), r11 \n\t" \
-    "rlc r11 \n\t" \
-    "mov r11, 20(r1) \n\t" \
-    "mov 22(r13), r11 \n\t" \
-    "rlc r11 \n\t" \
-    "mov r11, 22(r1) \n\t" \
     "clr r11 \n\t" \
     "rlc r11 \n\t" \
-    "mov r11, 24(r1) \n\t" \
-    "mov #0, 26(r1) \n\t" \
+    "mov r11, 20(r1) \n\t" \
+    "mov #0, 22(r1) \n\t" \
     "" uECC_MSP430_MOVA " r1, r14 \n\t" \
     "clr r15 \n\t" \
-    "mov 0(r13), r4 \n\t" \
-    "mov 2(r13), r5 \n\t" \
-    "mov 4(r13), r6 \n\t" \
-    "mov 6(r13), r7 \n\t" \
     "mov r4, " uECC_MSP430_MPY32L " \n\t" \
     "mov r5, " uECC_MSP430_MPY32H " \n\t" \
     "mov r4, " uECC_MSP430_OP2L " \n\t" \
     "mov r5, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
     "mov " uECC_MSP430_RES0 ", 0(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 2(r12) \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov #0, " uECC_MSP430_RES2 " \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
-    "" uECC_MSP430_ADDA " #4, r14 \n\t" \
-    "mov @r14+, r8 \n\t" \
-    "bic #1, r8 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov r8, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 4(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 6(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
@@ -5453,298 +5227,237 @@
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov r6, " uECC_MSP430_OP2L " \n\t" \
     "mov r7, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 8(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 10(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #4, r14 \n\t" \
-    "mov @r14+, r8 \n\t" \
-    "bic #1, r8 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "bic #1, r10 \n\t" \
     "mov r6, " uECC_MSP430_MAC32L " \n\t" \
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
-    "mov r8, " uECC_MSP430_OP2L " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 12(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 14(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #4, r14 \n\t" \
-    "mov 8(r13), r10 \n\t" \
-    "mov 10(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r8, " uECC_MSP430_OP2L " \n\t" \
+    "mov r9, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov r10, " uECC_MSP430_OP2L " \n\t" \
     "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 16(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 18(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "mov 12(r13), r4 \n\t" \
+    "mov 14(r13), r5 \n\t" \
     "" uECC_MSP430_SUBA " #8, r14 \n\t" \
-    "mov 8(r13), r10 \n\t" \
-    "mov 10(r13), r11 \n\t" \
-    "mov @r14+, r8 \n\t" \
-    "bic #1, r8 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov r8, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "bic #1, r10 \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 20(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 22(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #8, r14 \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov r10, " uECC_MSP430_OP2L " \n\t" \
-    "mov r11, " uECC_MSP430_OP2H " \n\t" \
-    "mov 8(r13), r10 \n\t" \
-    "mov 10(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov r4, " uECC_MSP430_OP2L " \n\t" \
+    "mov r5, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov " uECC_MSP430_RES0 ", 24(r12) \n\t" \
-    "mov " uECC_MSP430_RES1 ", 26(r12) \n\t" \
-    "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
-    "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
-    "mov r15, " uECC_MSP430_RES2 " \n\t" \
-    "clr r15 \n\t" \
-    "mov #0, " uECC_MSP430_RES3 " \n\t" \
-    "" uECC_MSP430_SUBA " #12, r14 \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "mov @r14+, r8 \n\t" \
-    "bic #1, r8 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov r8, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 8(r13), r10 \n\t" \
-    "mov 10(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov " uECC_MSP430_RES0 ", 28(r12) \n\t" \
-    "mov " uECC_MSP430_RES1 ", 30(r12) \n\t" \
-    "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
-    "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
-    "mov r15, " uECC_MSP430_RES2 " \n\t" \
-    "clr r15 \n\t" \
-    "mov #0, " uECC_MSP430_RES3 " \n\t" \
-    "" uECC_MSP430_SUBA " #8, r14 \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
     "mov r10, " uECC_MSP430_OP2L " \n\t" \
     "mov r11, " uECC_MSP430_OP2H " \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 8(r13), r10 \n\t" \
-    "mov 10(r13), r11 \n\t" \
+    "mov " uECC_MSP430_RES0 ", 24(r12) \n\t" \
+    "mov " uECC_MSP430_RES1 ", 26(r12) \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
+    "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
+    "mov r15, " uECC_MSP430_RES2 " \n\t" \
+    "clr r15 \n\t" \
+    "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "mov 16(r13), r6 \n\t" \
+    "mov 18(r13), r7 \n\t" \
+    "" uECC_MSP430_SUBA " #12, r14 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "bic #1, r10 \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 4(r13), r10 \n\t" \
+    "mov 6(r13), r11 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov " uECC_MSP430_RES0 ", 28(r12) \n\t" \
+    "mov " uECC_MSP430_RES1 ", 30(r12) \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov " uECC_MSP430_RES0 ", 32(r12) \n\t" \
-    "mov " uECC_MSP430_RES1 ", 34(r12) \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #8, r14 \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
-    "mov @r14+, r8 \n\t" \
-    "bic #1, r8 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov r8, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r6, " uECC_MSP430_OP2L " \n\t" \
+    "mov r7, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov " uECC_MSP430_RES0 ", 32(r12) \n\t" \
+    "mov " uECC_MSP430_RES1 ", 34(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
+    "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
+    "mov r15, " uECC_MSP430_RES2 " \n\t" \
+    "clr r15 \n\t" \
+    "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "" uECC_MSP430_SUBA " #8, r14 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "bic #1, r10 \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 36(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 38(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #4, r14 \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov 20(r13), r10 \n\t" \
     "mov 22(r13), r11 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov r10, " uECC_MSP430_OP2L " \n\t" \
     "mov r11, " uECC_MSP430_OP2H " \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 40(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 42(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
@@ -5752,7 +5465,7 @@
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "mov " uECC_MSP430_RES0 ", 44(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 46(r12) \n\t" \
-    "" uECC_MSP430_ADDA " #28, r1 \n\t" \
+    "" uECC_MSP430_ADDA " #24, r1 \n\t" \
 
 #define uECC_MSP430_SWMULT_12 \
     "" uECC_MSP430_CALL " #112f \n\t" \
@@ -9297,10 +9010,6 @@
     "mov r5, " uECC_MSP430_MPY32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
     "mov " uECC_MSP430_RES0 ", 0(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 2(r12) \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
@@ -9312,508 +9021,417 @@
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 4(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 6(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "mov 12(r13), r4 \n\t" \
+    "mov 14(r13), r5 \n\t" \
     "" uECC_MSP430_SUBA " #8, r14 \n\t" \
     "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "mov r9, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 8(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 10(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "mov 16(r13), r6 \n\t" \
+    "mov 18(r13), r7 \n\t" \
     "" uECC_MSP430_SUBA " #12, r14 \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "mov r5, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 4(r13), r10 \n\t" \
+    "mov 6(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 12(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 14(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "mov 20(r13), r8 \n\t" \
+    "mov 22(r13), r9 \n\t" \
     "" uECC_MSP430_SUBA " #16, r14 \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r6, " uECC_MSP430_MAC32L " \n\t" \
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 8(r13), r10 \n\t" \
+    "mov 10(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 4(r13), r10 \n\t" \
+    "mov 6(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 16(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 18(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "mov 24(r13), r4 \n\t" \
+    "mov 26(r13), r5 \n\t" \
     "" uECC_MSP430_SUBA " #20, r14 \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "mov r9, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 12(r13), r10 \n\t" \
+    "mov 14(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 8(r13), r10 \n\t" \
+    "mov 10(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 4(r13), r10 \n\t" \
+    "mov 6(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 20(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 22(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #24, r14 \n\t" \
-    "mov 24(r13), r10 \n\t" \
-    "mov 26(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "mov r5, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 12(r13), r10 \n\t" \
+    "mov 14(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov 8(r13), r10 \n\t" \
+    "mov 10(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov 4(r13), r10 \n\t" \
+    "mov 6(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 24(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 26(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #24, r14 \n\t" \
-    "mov 24(r13), r10 \n\t" \
-    "mov 26(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov 12(r13), r10 \n\t" \
     "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 8(r13), r10 \n\t" \
+    "mov 10(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 4(r13), r10 \n\t" \
+    "mov 6(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 28(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 30(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #20, r14 \n\t" \
-    "mov 24(r13), r10 \n\t" \
-    "mov 26(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov 12(r13), r10 \n\t" \
     "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 8(r13), r10 \n\t" \
+    "mov 10(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 32(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 34(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #16, r14 \n\t" \
-    "mov 24(r13), r10 \n\t" \
-    "mov 26(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov 12(r13), r10 \n\t" \
     "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 36(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 38(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #12, r14 \n\t" \
-    "mov 24(r13), r10 \n\t" \
-    "mov 26(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 40(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 42(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #8, r14 \n\t" \
-    "mov 24(r13), r10 \n\t" \
-    "mov 26(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 44(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 46(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #4, r14 \n\t" \
-    "mov 24(r13), r10 \n\t" \
-    "mov 26(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 48(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 50(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
@@ -9823,89 +9441,73 @@
     "mov " uECC_MSP430_RES1 ", 54(r12) \n\t" \
 
 #define uECC_MSP430_SQUARE32_14 \
-    "" uECC_MSP430_SUBA " #32, r1 \n\t" \
-    "mov 0(r13), r11 \n\t" \
+    "" uECC_MSP430_SUBA " #28, r1 \n\t" \
+    "" uECC_MSP430_MOVA " r13, r14 \n\t" \
+    "mov @r14+, r4 \n\t" \
+    "mov @r14+, r5 \n\t" \
+    "mov @r14+, r6 \n\t" \
+    "mov r6, r11 \n\t" \
     "rla r11 \n\t" \
     "mov r11, 0(r1) \n\t" \
-    "mov 2(r13), r11 \n\t" \
+    "mov @r14+, r7 \n\t" \
+    "mov r7, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 2(r1) \n\t" \
-    "mov 4(r13), r11 \n\t" \
+    "mov @r14+, r8 \n\t" \
+    "mov r8, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 4(r1) \n\t" \
-    "mov 6(r13), r11 \n\t" \
+    "mov @r14+, r9 \n\t" \
+    "mov r9, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 6(r1) \n\t" \
-    "mov 8(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 8(r1) \n\t" \
-    "mov 10(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 10(r1) \n\t" \
-    "mov 12(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 12(r1) \n\t" \
-    "mov 14(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 14(r1) \n\t" \
-    "mov 16(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 16(r1) \n\t" \
-    "mov 18(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 18(r1) \n\t" \
-    "mov 20(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 20(r1) \n\t" \
-    "mov 22(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 22(r1) \n\t" \
-    "mov 24(r13), r11 \n\t" \
-    "rlc r11 \n\t" \
-    "mov r11, 24(r1) \n\t" \
-    "mov 26(r13), r11 \n\t" \
-    "rlc r11 \n\t" \
-    "mov r11, 26(r1) \n\t" \
     "clr r11 \n\t" \
     "rlc r11 \n\t" \
-    "mov r11, 28(r1) \n\t" \
-    "mov #0, 30(r1) \n\t" \
+    "mov r11, 24(r1) \n\t" \
+    "mov #0, 26(r1) \n\t" \
     "" uECC_MSP430_MOVA " r1, r14 \n\t" \
     "clr r15 \n\t" \
-    "mov 0(r13), r4 \n\t" \
-    "mov 2(r13), r5 \n\t" \
-    "mov 4(r13), r6 \n\t" \
-    "mov 6(r13), r7 \n\t" \
     "mov r4, " uECC_MSP430_MPY32L " \n\t" \
     "mov r5, " uECC_MSP430_MPY32H " \n\t" \
     "mov r4, " uECC_MSP430_OP2L " \n\t" \
     "mov r5, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
     "mov " uECC_MSP430_RES0 ", 0(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 2(r12) \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov #0, " uECC_MSP430_RES2 " \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
-    "" uECC_MSP430_ADDA " #4, r14 \n\t" \
-    "mov @r14+, r8 \n\t" \
-    "bic #1, r8 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov r8, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 4(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 6(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
@@ -9915,384 +9517,311 @@
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov r6, " uECC_MSP430_OP2L " \n\t" \
     "mov r7, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 8(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 10(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #4, r14 \n\t" \
-    "mov @r14+, r8 \n\t" \
-    "bic #1, r8 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "bic #1, r10 \n\t" \
     "mov r6, " uECC_MSP430_MAC32L " \n\t" \
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
-    "mov r8, " uECC_MSP430_OP2L " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 12(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 14(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #4, r14 \n\t" \
-    "mov 8(r13), r10 \n\t" \
-    "mov 10(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r8, " uECC_MSP430_OP2L " \n\t" \
+    "mov r9, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov r10, " uECC_MSP430_OP2L " \n\t" \
     "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 16(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 18(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "mov 12(r13), r4 \n\t" \
+    "mov 14(r13), r5 \n\t" \
     "" uECC_MSP430_SUBA " #8, r14 \n\t" \
-    "mov 8(r13), r10 \n\t" \
-    "mov 10(r13), r11 \n\t" \
-    "mov @r14+, r8 \n\t" \
-    "bic #1, r8 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov r8, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "bic #1, r10 \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 20(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 22(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #8, r14 \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov r10, " uECC_MSP430_OP2L " \n\t" \
-    "mov r11, " uECC_MSP430_OP2H " \n\t" \
-    "mov 8(r13), r10 \n\t" \
-    "mov 10(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r4, " uECC_MSP430_OP2L " \n\t" \
+    "mov r5, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 24(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 26(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "mov 16(r13), r6 \n\t" \
+    "mov 18(r13), r7 \n\t" \
     "" uECC_MSP430_SUBA " #12, r14 \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "mov @r14+, r8 \n\t" \
-    "bic #1, r8 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov r8, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 8(r13), r10 \n\t" \
-    "mov 10(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "bic #1, r10 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 4(r13), r10 \n\t" \
+    "mov 6(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 28(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 30(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #12, r14 \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov r10, " uECC_MSP430_OP2L " \n\t" \
-    "mov r11, " uECC_MSP430_OP2H " \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 8(r13), r10 \n\t" \
-    "mov 10(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r6, " uECC_MSP430_MAC32L " \n\t" \
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov r6, " uECC_MSP430_OP2L " \n\t" \
+    "mov r7, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov " uECC_MSP430_RES0 ", 32(r12) \n\t" \
-    "mov " uECC_MSP430_RES1 ", 34(r12) \n\t" \
-    "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
-    "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
-    "mov r15, " uECC_MSP430_RES2 " \n\t" \
-    "clr r15 \n\t" \
-    "mov #0, " uECC_MSP430_RES3 " \n\t" \
-    "" uECC_MSP430_SUBA " #12, r14 \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
-    "mov @r14+, r8 \n\t" \
-    "bic #1, r8 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov r8, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 8(r13), r10 \n\t" \
-    "mov 10(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov " uECC_MSP430_RES0 ", 36(r12) \n\t" \
-    "mov " uECC_MSP430_RES1 ", 38(r12) \n\t" \
-    "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
-    "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
-    "mov r15, " uECC_MSP430_RES2 " \n\t" \
-    "clr r15 \n\t" \
-    "mov #0, " uECC_MSP430_RES3 " \n\t" \
-    "" uECC_MSP430_SUBA " #8, r14 \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
     "mov r10, " uECC_MSP430_OP2L " \n\t" \
     "mov r11, " uECC_MSP430_OP2H " \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 4(r13), r10 \n\t" \
+    "mov 6(r13), r11 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
+    "mov " uECC_MSP430_RES0 ", 32(r12) \n\t" \
+    "mov " uECC_MSP430_RES1 ", 34(r12) \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
+    "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
+    "mov r15, " uECC_MSP430_RES2 " \n\t" \
+    "clr r15 \n\t" \
+    "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "mov 20(r13), r8 \n\t" \
+    "mov 22(r13), r9 \n\t" \
+    "" uECC_MSP430_SUBA " #12, r14 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "bic #1, r10 \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 8(r13), r10 \n\t" \
+    "mov 10(r13), r11 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov " uECC_MSP430_RES0 ", 36(r12) \n\t" \
+    "mov " uECC_MSP430_RES1 ", 38(r12) \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov " uECC_MSP430_RES0 ", 40(r12) \n\t" \
-    "mov " uECC_MSP430_RES1 ", 42(r12) \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #8, r14 \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
-    "mov @r14+, r8 \n\t" \
-    "bic #1, r8 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
     "mov r8, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
+    "mov r9, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov " uECC_MSP430_RES0 ", 40(r12) \n\t" \
+    "mov " uECC_MSP430_RES1 ", 42(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
+    "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
+    "mov r15, " uECC_MSP430_RES2 " \n\t" \
+    "clr r15 \n\t" \
+    "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "" uECC_MSP430_SUBA " #8, r14 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "bic #1, r10 \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 44(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 46(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #4, r14 \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov 24(r13), r10 \n\t" \
     "mov 26(r13), r11 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov r10, " uECC_MSP430_OP2L " \n\t" \
     "mov r11, " uECC_MSP430_OP2H " \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 48(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 50(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
@@ -10300,7 +9829,7 @@
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "mov " uECC_MSP430_RES0 ", 52(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 54(r12) \n\t" \
-    "" uECC_MSP430_ADDA " #32, r1 \n\t" \
+    "" uECC_MSP430_ADDA " #28, r1 \n\t" \
 
 #define uECC_MSP430_SWMULT_14 \
     "" uECC_MSP430_CALL " #114f \n\t" \
@@ -15585,10 +15114,6 @@
     "mov r5, " uECC_MSP430_MPY32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
     "mov " uECC_MSP430_RES0 ", 0(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 2(r12) \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
@@ -15600,643 +15125,537 @@
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 4(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 6(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "mov 12(r13), r4 \n\t" \
+    "mov 14(r13), r5 \n\t" \
     "" uECC_MSP430_SUBA " #8, r14 \n\t" \
     "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "mov r9, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 8(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 10(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "mov 16(r13), r6 \n\t" \
+    "mov 18(r13), r7 \n\t" \
     "" uECC_MSP430_SUBA " #12, r14 \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "mov r5, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 4(r13), r10 \n\t" \
+    "mov 6(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 12(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 14(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "mov 20(r13), r8 \n\t" \
+    "mov 22(r13), r9 \n\t" \
     "" uECC_MSP430_SUBA " #16, r14 \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r6, " uECC_MSP430_MAC32L " \n\t" \
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 8(r13), r10 \n\t" \
+    "mov 10(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 4(r13), r10 \n\t" \
+    "mov 6(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 16(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 18(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "mov 24(r13), r4 \n\t" \
+    "mov 26(r13), r5 \n\t" \
     "" uECC_MSP430_SUBA " #20, r14 \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "mov r9, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 12(r13), r10 \n\t" \
+    "mov 14(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 8(r13), r10 \n\t" \
+    "mov 10(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 4(r13), r10 \n\t" \
+    "mov 6(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 20(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 22(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "mov 28(r13), r6 \n\t" \
+    "mov 30(r13), r7 \n\t" \
     "" uECC_MSP430_SUBA " #24, r14 \n\t" \
-    "mov 24(r13), r10 \n\t" \
-    "mov 26(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov 16(r13), r10 \n\t" \
     "mov 18(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov 12(r13), r10 \n\t" \
     "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 8(r13), r10 \n\t" \
+    "mov 10(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 4(r13), r10 \n\t" \
+    "mov 6(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 24(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 26(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #28, r14 \n\t" \
-    "mov 28(r13), r10 \n\t" \
-    "mov 30(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 24(r13), r10 \n\t" \
-    "mov 26(r13), r11 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov 16(r13), r10 \n\t" \
     "mov 18(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov 12(r13), r10 \n\t" \
     "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 8(r13), r10 \n\t" \
+    "mov 10(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 4(r13), r10 \n\t" \
+    "mov 6(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 28(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 30(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #28, r14 \n\t" \
-    "mov 28(r13), r10 \n\t" \
-    "mov 30(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 24(r13), r10 \n\t" \
-    "mov 26(r13), r11 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov 16(r13), r10 \n\t" \
     "mov 18(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov 12(r13), r10 \n\t" \
     "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 8(r13), r10 \n\t" \
+    "mov 10(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 4(r13), r10 \n\t" \
+    "mov 6(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 32(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 34(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #24, r14 \n\t" \
-    "mov 28(r13), r10 \n\t" \
-    "mov 30(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 24(r13), r10 \n\t" \
-    "mov 26(r13), r11 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov 16(r13), r10 \n\t" \
     "mov 18(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov 12(r13), r10 \n\t" \
     "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 8(r13), r10 \n\t" \
+    "mov 10(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 36(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 38(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #20, r14 \n\t" \
-    "mov 28(r13), r10 \n\t" \
-    "mov 30(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 24(r13), r10 \n\t" \
-    "mov 26(r13), r11 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov 16(r13), r10 \n\t" \
     "mov 18(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov 12(r13), r10 \n\t" \
     "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 40(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 42(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #16, r14 \n\t" \
-    "mov 28(r13), r10 \n\t" \
-    "mov 30(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 24(r13), r10 \n\t" \
-    "mov 26(r13), r11 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov 16(r13), r10 \n\t" \
     "mov 18(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 44(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 46(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #12, r14 \n\t" \
-    "mov 28(r13), r10 \n\t" \
-    "mov 30(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 24(r13), r10 \n\t" \
-    "mov 26(r13), r11 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 48(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 50(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #8, r14 \n\t" \
-    "mov 28(r13), r10 \n\t" \
-    "mov 30(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 24(r13), r10 \n\t" \
-    "mov 26(r13), r11 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 52(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 54(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #4, r14 \n\t" \
-    "mov 28(r13), r10 \n\t" \
-    "mov 30(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 56(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 58(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
@@ -16246,95 +15665,79 @@
     "mov " uECC_MSP430_RES1 ", 62(r12) \n\t" \
 
 #define uECC_MSP430_SQUARE32_16 \
-    "" uECC_MSP430_SUBA " #36, r1 \n\t" \
-    "mov 0(r13), r11 \n\t" \
+    "" uECC_MSP430_SUBA " #32, r1 \n\t" \
+    "" uECC_MSP430_MOVA " r13, r14 \n\t" \
+    "mov @r14+, r4 \n\t" \
+    "mov @r14+, r5 \n\t" \
+    "mov @r14+, r6 \n\t" \
+    "mov r6, r11 \n\t" \
     "rla r11 \n\t" \
     "mov r11, 0(r1) \n\t" \
-    "mov 2(r13), r11 \n\t" \
+    "mov @r14+, r7 \n\t" \
+    "mov r7, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 2(r1) \n\t" \
-    "mov 4(r13), r11 \n\t" \
+    "mov @r14+, r8 \n\t" \
+    "mov r8, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 4(r1) \n\t" \
-    "mov 6(r13), r11 \n\t" \
+    "mov @r14+, r9 \n\t" \
+    "mov r9, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 6(r1) \n\t" \
-    "mov 8(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 8(r1) \n\t" \
-    "mov 10(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 10(r1) \n\t" \
-    "mov 12(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 12(r1) \n\t" \
-    "mov 14(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 14(r1) \n\t" \
-    "mov 16(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 16(r1) \n\t" \
-    "mov 18(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 18(r1) \n\t" \
-    "mov 20(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 20(r1) \n\t" \
-    "mov 22(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 22(r1) \n\t" \
-    "mov 24(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 24(r1) \n\t" \
-    "mov 26(r13), r11 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "rlc r11 \n\t" \
     "mov r11, 26(r1) \n\t" \
-    "mov 28(r13), r11 \n\t" \
-    "rlc r11 \n\t" \
-    "mov r11, 28(r1) \n\t" \
-    "mov 30(r13), r11 \n\t" \
-    "rlc r11 \n\t" \
-    "mov r11, 30(r1) \n\t" \
     "clr r11 \n\t" \
     "rlc r11 \n\t" \
-    "mov r11, 32(r1) \n\t" \
-    "mov #0, 34(r1) \n\t" \
+    "mov r11, 28(r1) \n\t" \
+    "mov #0, 30(r1) \n\t" \
     "" uECC_MSP430_MOVA " r1, r14 \n\t" \
     "clr r15 \n\t" \
-    "mov 0(r13), r4 \n\t" \
-    "mov 2(r13), r5 \n\t" \
-    "mov 4(r13), r6 \n\t" \
-    "mov 6(r13), r7 \n\t" \
     "mov r4, " uECC_MSP430_MPY32L " \n\t" \
     "mov r5, " uECC_MSP430_MPY32H " \n\t" \
     "mov r4, " uECC_MSP430_OP2L " \n\t" \
     "mov r5, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
     "mov " uECC_MSP430_RES0 ", 0(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 2(r12) \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov #0, " uECC_MSP430_RES2 " \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
-    "" uECC_MSP430_ADDA " #4, r14 \n\t" \
-    "mov @r14+, r8 \n\t" \
-    "bic #1, r8 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov r8, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 4(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 6(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
@@ -16344,477 +15747,392 @@
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov r6, " uECC_MSP430_OP2L " \n\t" \
     "mov r7, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 8(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 10(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #4, r14 \n\t" \
-    "mov @r14+, r8 \n\t" \
-    "bic #1, r8 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "bic #1, r10 \n\t" \
     "mov r6, " uECC_MSP430_MAC32L " \n\t" \
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
-    "mov r8, " uECC_MSP430_OP2L " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 12(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 14(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #4, r14 \n\t" \
-    "mov 8(r13), r10 \n\t" \
-    "mov 10(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r8, " uECC_MSP430_OP2L " \n\t" \
+    "mov r9, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov r10, " uECC_MSP430_OP2L " \n\t" \
     "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 16(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 18(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "mov 12(r13), r4 \n\t" \
+    "mov 14(r13), r5 \n\t" \
     "" uECC_MSP430_SUBA " #8, r14 \n\t" \
-    "mov 8(r13), r10 \n\t" \
-    "mov 10(r13), r11 \n\t" \
-    "mov @r14+, r8 \n\t" \
-    "bic #1, r8 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov r8, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "bic #1, r10 \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 20(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 22(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #8, r14 \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov r10, " uECC_MSP430_OP2L " \n\t" \
-    "mov r11, " uECC_MSP430_OP2H " \n\t" \
-    "mov 8(r13), r10 \n\t" \
-    "mov 10(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r4, " uECC_MSP430_OP2L " \n\t" \
+    "mov r5, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 24(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 26(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "mov 16(r13), r6 \n\t" \
+    "mov 18(r13), r7 \n\t" \
     "" uECC_MSP430_SUBA " #12, r14 \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "mov @r14+, r8 \n\t" \
-    "bic #1, r8 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov r8, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 8(r13), r10 \n\t" \
-    "mov 10(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "bic #1, r10 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 4(r13), r10 \n\t" \
+    "mov 6(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 28(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 30(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #12, r14 \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov r10, " uECC_MSP430_OP2L " \n\t" \
-    "mov r11, " uECC_MSP430_OP2H " \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 8(r13), r10 \n\t" \
-    "mov 10(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r6, " uECC_MSP430_MAC32L " \n\t" \
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov r6, " uECC_MSP430_OP2L " \n\t" \
+    "mov r7, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r4, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 4(r13), r10 \n\t" \
+    "mov 6(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 0(r13), r10 \n\t" \
+    "mov 2(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 32(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 34(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "mov 20(r13), r8 \n\t" \
+    "mov 22(r13), r9 \n\t" \
     "" uECC_MSP430_SUBA " #16, r14 \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
-    "mov @r14+, r8 \n\t" \
-    "bic #1, r8 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov r8, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 8(r13), r10 \n\t" \
-    "mov 10(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "bic #1, r10 \n\t" \
     "mov r6, " uECC_MSP430_MAC32L " \n\t" \
     "mov r7, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov " uECC_MSP430_RES0 ", 36(r12) \n\t" \
-    "mov " uECC_MSP430_RES1 ", 38(r12) \n\t" \
-    "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
-    "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
-    "mov r15, " uECC_MSP430_RES2 " \n\t" \
-    "clr r15 \n\t" \
-    "mov #0, " uECC_MSP430_RES3 " \n\t" \
-    "" uECC_MSP430_SUBA " #12, r14 \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
     "mov r10, " uECC_MSP430_OP2L " \n\t" \
     "mov r11, " uECC_MSP430_OP2H " \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov 8(r13), r10 \n\t" \
     "mov 10(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov 4(r13), r10 \n\t" \
+    "mov 6(r13), r11 \n\t" \
+    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov " uECC_MSP430_RES0 ", 40(r12) \n\t" \
-    "mov " uECC_MSP430_RES1 ", 42(r12) \n\t" \
+    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov " uECC_MSP430_RES0 ", 36(r12) \n\t" \
+    "mov " uECC_MSP430_RES1 ", 38(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #12, r14 \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
-    "mov @r14+, r8 \n\t" \
-    "bic #1, r8 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
     "mov r8, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
+    "mov r9, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 12(r13), r10 \n\t" \
-    "mov 14(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov " uECC_MSP430_RES0 ", 44(r12) \n\t" \
-    "mov " uECC_MSP430_RES1 ", 46(r12) \n\t" \
-    "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
-    "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
-    "mov r15, " uECC_MSP430_RES2 " \n\t" \
-    "clr r15 \n\t" \
-    "mov #0, " uECC_MSP430_RES3 " \n\t" \
-    "" uECC_MSP430_SUBA " #8, r14 \n\t" \
-    "mov 24(r13), r10 \n\t" \
-    "mov 26(r13), r11 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
     "mov r10, " uECC_MSP430_OP2L " \n\t" \
     "mov r11, " uECC_MSP430_OP2H " \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 8(r13), r10 \n\t" \
+    "mov 10(r13), r11 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 16(r13), r10 \n\t" \
-    "mov 18(r13), r11 \n\t" \
+    "mov " uECC_MSP430_RES0 ", 40(r12) \n\t" \
+    "mov " uECC_MSP430_RES1 ", 42(r12) \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
+    "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
+    "mov r15, " uECC_MSP430_RES2 " \n\t" \
+    "clr r15 \n\t" \
+    "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "mov 24(r13), r4 \n\t" \
+    "mov 26(r13), r5 \n\t" \
+    "" uECC_MSP430_SUBA " #12, r14 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "bic #1, r10 \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov 12(r13), r10 \n\t" \
+    "mov 14(r13), r11 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
     "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov " uECC_MSP430_RES0 ", 44(r12) \n\t" \
+    "mov " uECC_MSP430_RES1 ", 46(r12) \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov " uECC_MSP430_RES0 ", 48(r12) \n\t" \
-    "mov " uECC_MSP430_RES1 ", 50(r12) \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #8, r14 \n\t" \
-    "mov 24(r13), r10 \n\t" \
-    "mov 26(r13), r11 \n\t" \
-    "mov @r14+, r8 \n\t" \
-    "bic #1, r8 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov r8, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "mov 20(r13), r10 \n\t" \
-    "mov 22(r13), r11 \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r4, " uECC_MSP430_OP2L " \n\t" \
+    "mov r5, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "nop \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
     "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
+    "mov r6, " uECC_MSP430_MAC32L " \n\t" \
     "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r7, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
+    "mov " uECC_MSP430_RES0 ", 48(r12) \n\t" \
+    "mov " uECC_MSP430_RES1 ", 50(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
+    "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
+    "mov r15, " uECC_MSP430_RES2 " \n\t" \
+    "clr r15 \n\t" \
+    "mov #0, " uECC_MSP430_RES3 " \n\t" \
+    "" uECC_MSP430_SUBA " #8, r14 \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "bic #1, r10 \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
+    "mov @r14+, r10 \n\t" \
+    "mov @r14+, r11 \n\t" \
+    "mov r8, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
+    "mov r9, " uECC_MSP430_MAC32H " \n\t" \
+    "mov r10, " uECC_MSP430_OP2L " \n\t" \
+    "mov r11, " uECC_MSP430_OP2H " \n\t" \
     "mov " uECC_MSP430_RES0 ", 52(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 54(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
     "clr r15 \n\t" \
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "" uECC_MSP430_SUBA " #4, r14 \n\t" \
+    "mov r4, " uECC_MSP430_MAC32L " \n\t" \
+    "mov r5, " uECC_MSP430_MAC32H " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
+    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
     "mov 28(r13), r10 \n\t" \
     "mov 30(r13), r11 \n\t" \
     "mov r10, " uECC_MSP430_MAC32L " \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov r11, " uECC_MSP430_MAC32H " \n\t" \
     "mov r10, " uECC_MSP430_OP2L " \n\t" \
     "mov r11, " uECC_MSP430_OP2H " \n\t" \
-    "mov 24(r13), r10 \n\t" \
-    "mov 26(r13), r11 \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
-    "mov r10, " uECC_MSP430_MAC32L " \n\t" \
-    "mov r11, " uECC_MSP430_MAC32H " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2L " \n\t" \
-    "mov @r14+, " uECC_MSP430_OP2H " \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "nop \n\t" \
-    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES0 ", 56(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 58(r12) \n\t" \
+    "add " uECC_MSP430_SUMEXT ", r15 \n\t" \
     "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t" \
     "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t" \
     "mov r15, " uECC_MSP430_RES2 " \n\t" \
@@ -16822,7 +16140,7 @@
     "mov #0, " uECC_MSP430_RES3 " \n\t" \
     "mov " uECC_MSP430_RES0 ", 60(r12) \n\t" \
     "mov " uECC_MSP430_RES1 ", 62(r12) \n\t" \
-    "" uECC_MSP430_ADDA " #36, r1 \n\t" \
+    "" uECC_MSP430_ADDA " #32, r1 \n\t" \
 
 #define uECC_MSP430_SWMULT_16 \
     "" uECC_MSP430_CALL " #116f \n\t" \

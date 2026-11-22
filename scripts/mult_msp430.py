@@ -653,22 +653,73 @@ OP2L, OP2H = '" uECC_MSP430_OP2L "', '" uECC_MSP430_OP2H "'
 RES = ['" uECC_MSP430_RES%d "' % i for i in range(4)]
 
 
+def _mpy32_recache(e, cache, pairs_regs, uses, k, n_cols):
+    """Belady-style register-pair cache update for MPY32 left dwords.
+    A cached hit saves ~5 cycles over an uncached miss, while reloading a pair
+    costs 6 cycles, so reload when another dword has at least 2 more remaining
+    uses (counting from column k through n_cols - 1)."""
+    rem = {}
+    for kk in range(k, n_cols):
+        for i in uses(kk):
+            rem[i] = rem.get(i, 0) + 1
+    # Prefer dwords used in column k itself, then highest remaining uses.
+    cur = set(uses(k))
+    want = sorted(rem, key=lambda i: (-(rem[i]), 0 if i in cur else 1, i))[:len(pairs_regs)]
+    for old in sorted([i for i in cache if i not in want], key=lambda i: rem.get(i, 0)):
+        cand = [i for i in want if i not in cache]
+        if not cand:
+            break
+        new = max(cand, key=lambda i: (rem[i], 1 if i in cur else 0))
+        if rem[new] - rem.get(old, 0) >= 2:
+            rp = cache.pop(old)
+            e("mov %d(r13), %s" % (4 * new, rp[0]))
+            e("mov %d(r13), %s" % (4 * new + 2, rp[1]))
+            cache[new] = rp
+
+
+def _mpy32_end_column(e, k):
+    """End-of-column drain for MPY32.
+    RES0 is ready 3 cycles after OP2L (already ready after OP2H); reading RES0
+    into out[2k] takes 6 cycles and RES1 into out[2k+1] takes 6 cycles, so
+    SUMEXT, RES2, and RES3 are all ready before they are read/overwritten --
+    zero nops needed even when OP2L/OP2H were written from registers."""
+    e("mov %s, %d(r12)" % (RES[0], 4 * k))
+    e("mov %s, %d(r12)" % (RES[1], 4 * k + 2))
+    if k > 0:
+        e("add %s, r15" % SUMEXT)
+    e("mov %s, %s" % (RES[2], RES[0]))
+    e("mov %s, %s" % (RES[3], RES[1]))
+    if k > 0:
+        e("mov r15, %s" % RES[2])
+        e("clr r15")
+    else:
+        e("mov #0, %s" % RES[2])
+    e("mov #0, %s" % RES[3])
+
+
 def mult32(n):
     """n x n words (n even) with 32x32 MAC operations: RES3:RES0 holds the column sum and
     the carried-in window, the carries out of RES (SUMEXT) are counted in r15; at the end of
-    a column RES1:RES0 is stored and RES shifts down 32 bits. A 32x32 result (and SUMEXT)
-    is complete 6 cycles after the OP2H write, and the next operand write or SUMEXT read
-    must not come earlier (SLAU208 Table 25-6). Left dwords are cached in r4..r9 (reloaded
-    as the columns move on); others are loaded into r10:r11 while the previous product
-    completes. r12 = result, r13 = left, r14 = right (streamed)."""
+    a column RES1:RES0 is stored and RES shifts down 32 bits.
+    Latency scheduling (SLAU208 Table 25-6, CPUXv2 timing):
+    - 32x32 completes at max(t_OP2L + 11, t_OP2H + 6): rem = 6 after @r14+ -> OP2H (5 cyc),
+      or rem = 8 after reg -> OP2H (3 cyc).
+    - Writing MAC32L takes 3 cycles (write occurs at cycle 3) and does not alter SUMEXT, so
+      placing MAC32L before 'add SUMEXT, r15' absorbs 3 cycles of rem.
+    - For cached left dwords with a pending MAC, @r14+ is preloaded into r10:r11 (4 cycles)
+      inside the wait slot, eliminating all nops when rem == 6 (1 nop when rem == 8) and
+      cutting OP2L/OP2H writes from 10 cycles to 6.
+    - At column end, storing RES0 and RES1 first (6 + 6 cycles) eliminates all end-of-column
+      nops. r12 = result, r13 = left, r14 = right (streamed)."""
     d = n // 2
+    n_cols = 2 * d - 1
     L = []
     e = L.append
     pairs_regs = [("r4", "r5"), ("r6", "r7"), ("r8", "r9")]
     cache = {}  # dword index -> register pair
 
     def uses(k):
-        return range(max(0, k - d + 1), min(k, d - 1) + 1) if k < 2 * d - 1 else []
+        return range(max(0, k - d + 1), min(k, d - 1) + 1) if k < n_cols else []
 
     e("clr r15")
     for i, rp in enumerate(pairs_regs):
@@ -676,28 +727,12 @@ def mult32(n):
         e("mov %d(r13), %s" % (4 * i + 2, rp[1]))
         cache[i] = rp
 
-    def recache(k):
-        u = {}
-        for kk in (k, k + 1):
-            for i in uses(kk):
-                u[i] = u.get(i, 0) + 1
-        want = sorted(u, key=lambda i: (-u[i], i))[:len(pairs_regs)]
-        for old in sorted([i for i in cache if i not in want], key=lambda i: u.get(i, 0)):
-            cand = [i for i in want if i not in cache]
-            if not cand:
-                break
-            new = max(cand, key=lambda i: u[i])
-            if 2 * (u[new] - u.get(old, 0)) > 6:
-                rp = cache.pop(old)
-                e("mov %d(r13), %s" % (4 * new, rp[0]))
-                e("mov %d(r13), %s" % (4 * new + 2, rp[1]))
-                cache[new] = rp
-
     pending = False  # a MAC result whose SUMEXT is still to be added
+    rem = 6          # cycles after previous OP2H until MPY32 result/SUMEXT complete
     first = True
     ypos = 0
-    for k in range(2 * d - 1):
-        recache(k)
+    for k in range(n_cols):
+        _mpy32_recache(e, cache, pairs_regs, uses, k, n_cols)
         ihi, ilo = min(k, d - 1), max(0, k - d + 1)
         prs = [(i, k - i) for i in range(ihi, ilo - 1, -1)]
         jl = prs[0][1]
@@ -707,121 +742,133 @@ def mult32(n):
         elif dd < 0:
             e("%s #%d, r14" % (SUBA, -dd))
         for (i, j) in prs:
-            gap = 0
             if i in cache:
                 al, ah = cache[i]
+                if pending:
+                    # Preload OP2L:OP2H into r10:r11 (4 cycles) during the MPY32 wait slot;
+                    # MAC32L takes 3 cycles (writes at cycle 3), so 4 + 3 >= 6 (0 nops) and
+                    # 5 + 3 >= 8 (1 nop).
+                    e("mov @r14+, r10")
+                    e("mov @r14+, r11")
+                    for _ in range(max(0, rem - 7)):
+                        e("nop")
+                    e("mov %s, %s" % (al, MAC32L))
+                    e("add %s, r15" % SUMEXT)
+                    e("mov %s, %s" % (ah, MAC32H))
+                    e("mov r10, %s" % OP2L)
+                    e("mov r11, %s" % OP2H)
+                    rem = 8
+                else:
+                    if first:
+                        e("mov %s, %s" % (al, MPY32L))
+                        e("mov %s, %s" % (ah, MPY32H))
+                        first = False
+                    else:
+                        e("mov %s, %s" % (al, MAC32L))
+                        e("mov %s, %s" % (ah, MAC32H))
+                    e("mov @r14+, %s" % OP2L)
+                    e("mov @r14+, %s" % OP2H)
+                    rem = 6
             else:
-                al, ah = "r10", "r11"
+                # Uncached left dword: loading r10:r11 takes 6 cycles, so MAC32L finishes
+                # at cycle 9 >= max(6, 8) -> zero nops needed.
                 e("mov %d(r13), r10" % (4 * i))
                 e("mov %d(r13), r11" % (4 * i + 2))
-                gap = 6
-            if pending:
-                while gap < 4:  # SUMEXT is read in the 2nd cycle of the add
-                    e("nop")
-                    gap += 1
-                e("add %s, r15" % SUMEXT)
-            if first:
-                e("mov %s, %s" % (al, MPY32L))
-                e("mov %s, %s" % (ah, MPY32H))
-                first = False
-            else:
-                e("mov %s, %s" % (al, MAC32L))
-                e("mov %s, %s" % (ah, MAC32H))
-            e("mov @r14+, %s" % OP2L)
-            e("mov @r14+, %s" % OP2H)
-            pending = len(prs) > 0 and not (k == 0)
+                if first:
+                    e("mov r10, %s" % MPY32L)
+                    e("mov r11, %s" % MPY32H)
+                    first = False
+                else:
+                    e("mov r10, %s" % MAC32L)
+                    if pending:
+                        e("add %s, r15" % SUMEXT)
+                    e("mov r11, %s" % MAC32H)
+                e("mov @r14+, %s" % OP2L)
+                e("mov @r14+, %s" % OP2H)
+                rem = 6
+            pending = k > 0
         ypos = prs[-1][1] + 1
-        # end of column: the last SUMEXT, store RES1:RES0, shift RES down 32 bits
-        for _ in range(4):
-            e("nop")
-        if k > 0:
-            e("add %s, r15" % SUMEXT)
-        e("mov %s, %d(r12)" % (RES[0], 4 * k))
-        e("mov %s, %d(r12)" % (RES[1], 4 * k + 2))
-        e("mov %s, %s" % (RES[2], RES[0]))
-        e("mov %s, %s" % (RES[3], RES[1]))
-        if k > 0:
-            e("mov r15, %s" % RES[2])
-            e("clr r15")
-        else:
-            e("mov #0, %s" % RES[2])
-        e("mov #0, %s" % RES[3])
+        _mpy32_end_column(e, k)
         pending = False
-    e("mov %s, %d(r12)" % (RES[0], 4 * (2 * d - 1)))
-    e("mov %s, %d(r12)" % (RES[1], 4 * (2 * d - 1) + 2))
+    e("mov %s, %d(r12)" % (RES[0], 4 * n_cols))
+    e("mov %s, %d(r12)" % (RES[1], 4 * n_cols + 2))
     return L
 
 
 def square32(n):
     """n-word squaring (n even) with 32x32 MAC operations, without a doubling pass: with
-    W = 2^32, digits x_i and D = 2 * x (d + 1 digits, kept in a stack frame),
+    W = 2^32, digits x_i and D = 2 * x (digits D[1..d] kept on the stack, skipping unused
+    D[0] and leaving D[1] bit 0 clear so E_1 = D_1),
       x^2 = sum_i (x_i^2 W^2i + x_i E_{i+1} W^(2i+1) + sum_{j >= i+2} x_i D_j W^(i+j)),
-    where E_{i+1} = D_{i+1} with bit 0 cleared (that bit belongs to x_i itself). These are
-    about half the products of a multiplication; they are accumulated by product scanning
-    exactly as in mult32 (RES3:RES0 window, SUMEXT carries in r15, 6-cycle completion).
-    Left dwords cached in r4..r7, r8 is a scratch for E, r10:r11 for uncached x_i; D is
-    streamed with @r14+. r12 = result, r13 = left."""
+    where E_{i+1} = D_{i+1} with bit 0 cleared. Uses the same MPY32 latency scheduling as
+    mult32, with 3 cached left dwords in r4..r9 and r10:r11 as scratch."""
     d = n // 2
+    n_cols = 2 * d - 1
     L = []
     e = L.append
-    pairs_regs = [("r4", "r5"), ("r6", "r7")]
+    pairs_regs = [("r4", "r5"), ("r6", "r7"), ("r8", "r9")]
     cache = {}
-    frame = 4 * (d + 1)
+    frame = 4 * d  # D[1..d] at offsets 0 .. 4*(d-1) on the stack (D[0] is never read)
 
-    def items(k):
+    def raw_items(k):
         it = []
         if k % 2 == 0:
             it.append((k // 2, "x", None))
         elif (k - 1) // 2 <= d - 2:
-            it.append(((k - 1) // 2, "e", (k + 1) // 2))
+            j = (k + 1) // 2
+            # D[1] already has bit 0 cleared (rla started at x[1]), so j == 1 is plain "d".
+            it.append(((k - 1) // 2, "d" if j == 1 else "e", j))
         for i in range((k - 2) // 2, max(0, k - d) - 1, -1):
             it.append((i, "d", k - i))
         return it
 
     def uses(k):
-        return [i for (i, _, _) in items(k)] if k < 2 * d - 1 else []
+        return [i for (i, _, _) in raw_items(k)] if k < n_cols else []
 
-    # D = 2 * x on the stack
+    # Build D[1..d] = (2 * x) >> 32 (with bit 0 of D[1] = 0) on the stack, streaming x
+    # with @r14+ (2 cyc/word instead of 3) and preloading x[0..2] into r4..r9.
     e("%s #%d, r1" % (SUBA, frame))
-    for t in range(2 * d):
-        e("mov %d(r13), r11" % (2 * t))
-        e("%s r11" % ("rla" if t == 0 else "rlc"))
-        e("mov r11, %d(r1)" % (2 * t))
+    e("%s r13, r14" % MOVA)
+    e("mov @r14+, r4")
+    e("mov @r14+, r5")
+    for t in range(2, 2 * d):
+        # Also populate r6..r9 with x[1..2] as we stream past them.
+        if t == 2:
+            e("mov @r14+, r6")
+            e("mov r6, r11")
+        elif t == 3:
+            e("mov @r14+, r7")
+            e("mov r7, r11")
+        elif t == 4:
+            e("mov @r14+, r8")
+            e("mov r8, r11")
+        elif t == 5:
+            e("mov @r14+, r9")
+            e("mov r9, r11")
+        else:
+            e("mov @r14+, r11")
+        e("%s r11" % ("rla" if t == 2 else "rlc"))
+        e("mov r11, %d(r1)" % (2 * (t - 2)))
     e("clr r11")
     e("rlc r11")
-    e("mov r11, %d(r1)" % (4 * d))
-    e("mov #0, %d(r1)" % (4 * d + 2))
+    e("mov r11, %d(r1)" % (4 * (d - 1)))
+    e("mov #0, %d(r1)" % (4 * (d - 1) + 2))
     e("%s r1, r14" % MOVA)
     e("clr r15")
-    for i, rp in enumerate(pairs_regs):
-        e("mov %d(r13), %s" % (4 * i, rp[0]))
-        e("mov %d(r13), %s" % (4 * i + 2, rp[1]))
-        cache[i] = rp
-
-    def recache(k):
-        u = {}
-        for kk in (k, k + 1):
-            for i in uses(kk):
-                u[i] = u.get(i, 0) + 1
-        want = sorted(u, key=lambda i: (-u[i], i))[:len(pairs_regs)]
-        for old in sorted([i for i in cache if i not in want], key=lambda i: u.get(i, 0)):
-            cand = [i for i in want if i not in cache]
-            if not cand:
-                break
-            new = max(cand, key=lambda i: u[i])
-            if 2 * (u[new] - u.get(old, 0)) > 6:
-                rp = cache.pop(old)
-                e("mov %d(r13), %s" % (4 * new, rp[0]))
-                e("mov %d(r13), %s" % (4 * new + 2, rp[1]))
-                cache[new] = rp
+    cache[0], cache[1], cache[2] = ("r4", "r5"), ("r6", "r7"), ("r8", "r9")
 
     pending = False
-    need = 4  # cycles before the SUMEXT read (more when OP2L/OP2H were written from registers)
+    rem = 6
     first = True
-    ypos = 0  # D digit r14 points at
-    for k in range(2 * d - 1):
-        recache(k)
-        its = items(k)
+    ypos = 1  # D digit index r14 points at (offset 0 = D[1])
+    for k in range(n_cols):
+        _mpy32_recache(e, cache, pairs_regs, uses, k, n_cols)
+        its = raw_items(k)
+        # In even columns with >= 2 items, place an uncached "x" item LAST (its 6-cycle load
+        # absorbs the previous wait, and column-end RES0/RES1 stores absorb its rem = 8);
+        # keep a cached "x" item FIRST (0 nops for "x" itself, <= 1 nop on the next item).
+        if len(its) >= 2 and its[0][1] == "x" and its[0][0] not in cache:
+            its = its[1:] + [its[0]]
         js = [j for (_, kind, j) in its if kind != "x"]
         if js:
             dd = 4 * (js[0] - ypos)
@@ -831,60 +878,90 @@ def square32(n):
                 e("%s #%d, r14" % (SUBA, -dd))
             ypos = js[-1] + 1
         for (i, kind, j) in its:
-            gap = 0
-            if i in cache:
-                al, ah = cache[i]
-            else:
-                al, ah = "r10", "r11"
-                e("mov %d(r13), r10" % (4 * i))
-                e("mov %d(r13), r11" % (4 * i + 2))
-                gap = 6
-            if kind == "e":
-                e("mov @r14+, r8")
-                e("bic #1, r8")
-                gap += 3
-            if pending:
-                while gap < need:  # SUMEXT is read in the 2nd cycle of the add
-                    e("nop")
-                    gap += 1
-                e("add %s, r15" % SUMEXT)
-            if first:
-                e("mov %s, %s" % (al, MPY32L))
-                e("mov %s, %s" % (ah, MPY32H))
-                first = False
-            else:
-                e("mov %s, %s" % (al, MAC32L))
-                e("mov %s, %s" % (ah, MAC32H))
             if kind == "x":
-                e("mov %s, %s" % (al, OP2L))
-                e("mov %s, %s" % (ah, OP2H))
+                if i in cache:
+                    al, ah = cache[i]
+                    if pending:
+                        for _ in range(max(0, rem - 3)):
+                            e("nop")
+                        e("mov %s, %s" % (al, MAC32L))
+                        e("add %s, r15" % SUMEXT)
+                        e("mov %s, %s" % (ah, MAC32H))
+                    else:
+                        if first:
+                            e("mov %s, %s" % (al, MPY32L))
+                            e("mov %s, %s" % (ah, MPY32H))
+                            first = False
+                        else:
+                            e("mov %s, %s" % (al, MAC32L))
+                            e("mov %s, %s" % (ah, MAC32H))
+                    e("mov %s, %s" % (al, OP2L))
+                    e("mov %s, %s" % (ah, OP2H))
+                else:
+                    e("mov %d(r13), r10" % (4 * i))
+                    e("mov %d(r13), r11" % (4 * i + 2))
+                    if first:
+                        e("mov r10, %s" % MPY32L)
+                        e("mov r11, %s" % MPY32H)
+                        first = False
+                    else:
+                        e("mov r10, %s" % MAC32L)
+                        if pending:
+                            e("add %s, r15" % SUMEXT)
+                        e("mov r11, %s" % MAC32H)
+                    e("mov r10, %s" % OP2L)
+                    e("mov r11, %s" % OP2H)
+                rem = 8
             elif kind == "e":
-                e("mov r8, %s" % OP2L)
+                # "e" is always item 0 of an odd column >= 3, so pending is always False.
+                assert not pending
+                e("mov @r14+, r10")
+                e("bic #1, r10")
+                if i in cache:
+                    al, ah = cache[i]
+                    e("mov %s, %s" % (al, MAC32L))
+                    e("mov %s, %s" % (ah, MAC32H))
+                else:
+                    e("mov %d(r13), %s" % (4 * i, MAC32L))
+                    e("mov %d(r13), %s" % (4 * i + 2, MAC32H))
+                e("mov r10, %s" % OP2L)
                 e("mov @r14+, %s" % OP2H)
-            else:
-                e("mov @r14+, %s" % OP2L)
-                e("mov @r14+, %s" % OP2H)
+                rem = 6
+            else:  # kind == "d"
+                if i in cache:
+                    al, ah = cache[i]
+                    if pending:
+                        e("mov @r14+, r10")
+                        e("mov @r14+, r11")
+                        for _ in range(max(0, rem - 7)):
+                            e("nop")
+                        e("mov %s, %s" % (al, MAC32L))
+                        e("add %s, r15" % SUMEXT)
+                        e("mov %s, %s" % (ah, MAC32H))
+                        e("mov r10, %s" % OP2L)
+                        e("mov r11, %s" % OP2H)
+                        rem = 8
+                    else:
+                        e("mov %s, %s" % (al, MAC32L))
+                        e("mov %s, %s" % (ah, MAC32H))
+                        e("mov @r14+, %s" % OP2L)
+                        e("mov @r14+, %s" % OP2H)
+                        rem = 6
+                else:
+                    e("mov %d(r13), r10" % (4 * i))
+                    e("mov %d(r13), r11" % (4 * i + 2))
+                    e("mov r10, %s" % MAC32L)
+                    if pending:
+                        e("add %s, r15" % SUMEXT)
+                    e("mov r11, %s" % MAC32H)
+                    e("mov @r14+, %s" % OP2L)
+                    e("mov @r14+, %s" % OP2H)
+                    rem = 6
             pending = k > 0
-            # the 32x32 result is complete 11 cycles after the OP2L write: with OP2L and
-            # OP2H written from registers (3 cycles apart), 2 more cycles are needed
-            need = 6 if kind == "x" else 4
-        for _ in range(need):
-            e("nop")
-        if k > 0:
-            e("add %s, r15" % SUMEXT)
-        e("mov %s, %d(r12)" % (RES[0], 4 * k))
-        e("mov %s, %d(r12)" % (RES[1], 4 * k + 2))
-        e("mov %s, %s" % (RES[2], RES[0]))
-        e("mov %s, %s" % (RES[3], RES[1]))
-        if k > 0:
-            e("mov r15, %s" % RES[2])
-            e("clr r15")
-        else:
-            e("mov #0, %s" % RES[2])
-        e("mov #0, %s" % RES[3])
+        _mpy32_end_column(e, k)
         pending = False
-    e("mov %s, %d(r12)" % (RES[0], 4 * (2 * d - 1)))
-    e("mov %s, %d(r12)" % (RES[1], 4 * (2 * d - 1) + 2))
+    e("mov %s, %d(r12)" % (RES[0], 4 * n_cols))
+    e("mov %s, %d(r12)" % (RES[1], 4 * n_cols + 2))
     e("%s #%d, r1" % (ADDA, frame))
     return L
 
