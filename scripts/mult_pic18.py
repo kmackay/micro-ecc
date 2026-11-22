@@ -217,7 +217,9 @@ HEADER = r'''/* Copyright 2026, Kenneth MacKay. Licensed under the BSD 2-clause 
 # ---------------------------------------------------------------------------
 # Level 4: Karatsuba workspace uECC_pic18_k (fixed offsets, laid out for k <= 16).
 KX, KY, KZ, KRL, KRH, KDA, KDB, KT, KMA, KMB, KMS = 0, 16, 32, 64, 96, 128, 144, 128, 161, 162, 163
-KSIZE = 164
+# Level-2 Karatsuba scratch (k2 <= 8): X2 (8), Y2 (8), T2 (17, overlays X2..Y2+1), Z2 (16), MA2, MS2.
+KX2, KY2, KT2, KZ2, KMA2, KMS2 = 164, 172, 164, 181, 197, 198
+KSIZE = 199
 SIZES = [(20, "uECC_SUPPORTS_secp160r1"), (24, "uECC_SUPPORTS_secp192r1"),
          (28, "uECC_SUPPORTS_secp224r1"), (32, "(uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)")]
 
@@ -229,27 +231,31 @@ def Y(i): return K(KY + i)
 def Z(i): return K(KZ + i)
 
 class Acc:
-    """Accumulates column sums into Z, tracking which Z bytes have been written (so the first
-    write is a move and Z needs no clearing) and whether C holds a pending carry."""
-    def __init__(self, k):
+    """Accumulates column sums into K(z_off + c), tracking which bytes have been written (so the
+    first write is a move and the output needs no clearing) and whether C holds a pending carry."""
+    def __init__(self, k, z_off=KZ):
         self.k = k
+        self.z_off = z_off
         self.init = set()
 
+    def dst(self, c):
+        return K(self.z_off + c)
+
     def mac(self, a, b, c):
-        """Z[c..c+2] += a * b (a, b operands)."""
+        """dst[c..c+2] += a * b (a, b operands)."""
         ins(f"movf {a},w,b")
         ins(f"mulwf {b},b")
         ins("movf prodl,w,c")
         if c in self.init:
-            ins(f"addwf {Z(c)},f,b")
+            ins(f"addwf {self.dst(c)},f,b")
             cv = True
         else:
-            ins(f"movwf {Z(c)},b")
+            ins(f"movwf {self.dst(c)},b")
             self.init.add(c)
             cv = False
         if c + 1 in self.init:
             ins("movf prodh,w,c")
-            ins(f"{'addwfc' if cv else 'addwf'} {Z(c + 1)},f,b")
+            ins(f"{'addwfc' if cv else 'addwf'} {self.dst(c + 1)},f,b")
             cv = True
         else:
             if cv:
@@ -257,51 +263,144 @@ class Acc:
                 ins("addwfc prodh,w,c")
             else:
                 ins("movf prodh,w,c")
-            ins(f"movwf {Z(c + 1)},b")
+            ins(f"movwf {self.dst(c + 1)},b")
             self.init.add(c + 1)
             cv = False
         if cv and c + 2 < 2 * self.k:
             if c + 2 in self.init:
                 ins("movlw 0")
-                ins(f"addwfc {Z(c + 2)},f,b")
+                ins(f"addwfc {self.dst(c + 2)},f,b")
             else:
-                ins(f"clrf {Z(c + 2)},b")
-                ins(f"rlcf {Z(c + 2)},f,b")
+                ins(f"clrf {self.dst(c + 2)},b")
+                ins(f"rlcf {self.dst(c + 2)},f,b")
                 self.init.add(c + 2)
 
-def mult_leaf(k, name):
-    """Z (2k bytes) = X * Y (k bytes each), product scanning."""
-    emit(f"        /* Leaf: Z = X * Y ({k} bytes). */")
-    ins(f"{name}:")
-    acc = Acc(k)
+def emit_mul_block(k, a_off, b_off, z_off):
+    """Inline k x k -> 2k product scanning from K(a_off) * K(b_off) into K(z_off)."""
+    acc = Acc(k, z_off)
     for c in range(2 * k - 1):
         for i in range(max(0, c - k + 1), min(c, k - 1) + 1):
-            acc.mac(X(i), Y(c - i), c)
+            acc.mac(K(a_off + i), K(b_off + c - i), c)
     assert acc.init == set(range(2 * k))
+
+def emit_absdiff_k2(k2, src_off, dst_off, mask_off):
+    """K(dst_off..+k2) = |K(src_off..+k2) - K(src_off+k2..+2k2)|, K(mask_off) = 0xFF if < 0."""
+    for i in range(k2):
+        ins(f"movf {K(src_off + k2 + i)},w,b")
+        ins(f"{'subwf' if i == 0 else 'subwfb'} {K(src_off + i)},w,b")
+        ins(f"movwf {K(dst_off + i)},b")
+    mask_from_borrow(mask_off)
+    ins(f"movf {K(mask_off)},w,b")
+    for i in range(k2):
+        ins(f"xorwf {K(dst_off + i)},f,b")
+    ins(f"rrcf {K(mask_off)},w,b")
+    ins("movlw 0")
+    for i in range(k2):
+        ins(f"addwfc {K(dst_off + i)},f,b")
+
+def mult_leaf(k, name):
+    """Z (2k bytes) = X * Y (k bytes each). Uses inline 1-level Karatsuba (k2 = k/2) for
+    k >= 12 (smaller and faster than direct k x k product scanning), direct for k < 12."""
+    if k < 12:
+        emit(f"        /* Leaf: Z = X * Y ({k} bytes). */")
+        ins(f"{name}:")
+        emit_mul_block(k, KX, KY, KZ)
+        emit("        uECC_PIC18_RETURN")
+        return
+    k2 = k // 2
+    emit(f"        /* Leaf: Z = X * Y ({k} bytes, Karatsuba {k2}x{k2}). */")
+    ins(f"{name}:")
+    # L2 = X_l * Y_l -> Z[0 .. 2*k2-1]
+    emit_mul_block(k2, KX, KY, KZ)
+    # H2 = X_h * Y_h -> Z[2*k2 .. 4*k2-1]
+    emit_mul_block(k2, KX + k2, KY + k2, KZ + 2 * k2)
+    # X2 = |X_l - X_h| (mask MA2), Y2 = |Y_l - Y_h| (mask MS2), MS2 = ~(MA2 ^ MS2)
+    emit_absdiff_k2(k2, KX, KX2, KMA2)
+    emit_absdiff_k2(k2, KY, KY2, KMS2)
+    ins(f"movf {K(KMA2)},w,b")
+    ins(f"xorwf {K(KMS2)},w,b")
+    ins("xorlw 0xff")
+    ins(f"movwf {K(KMS2)},b")
+    # M2 = X2 * Y2 -> Z2[0 .. 2*k2-1]
+    emit_mul_block(k2, KX2, KY2, KZ2)
+    # T2[0..2*k2] = L2 + H2 (overlays X2..Y2+1, which are now dead)
+    for i in range(2 * k2):
+        ins(f"movf {Z(i)},w,b")
+        ins(f"{'addwf' if i == 0 else 'addwfc'} {Z(2 * k2 + i)},w,b")
+        ins(f"movwf {K(KT2 + i)},b")
+    ins(f"clrf {K(KT2 + 2 * k2)},b")
+    ins(f"rlcf {K(KT2 + 2 * k2)},f,b")
+    # T2 -/+= M2 (MS2 = 0xFF -> subtract, 0x00 -> add)
+    ins(f"rrcf {K(KMS2)},w,b")
+    for i in range(2 * k2):
+        ins(f"movf {K(KZ2 + i)},w,b")
+        ins(f"xorwf {K(KMS2)},w,b")
+        ins(f"addwfc {K(KT2 + i)},f,b")
+    ins(f"movf {K(KMS2)},w,b")
+    ins(f"addwfc {K(KT2 + 2 * k2)},f,b")
+    # Z[k2 .. 4*k2-1] += T2[0 .. 2*k2]
+    for i in range(2 * k2 + 1):
+        ins(f"movf {K(KT2 + i)},w,b")
+        ins(f"{'addwf' if i == 0 else 'addwfc'} {Z(k2 + i)},f,b")
+    for i in range(3 * k2 + 1, 4 * k2):
+        ins("movlw 0")
+        ins(f"addwfc {Z(i)},f,b")
     emit("        uECC_PIC18_RETURN")
 
-def square_leaf(k, name):
-    """Z (2k bytes) = X^2 (k bytes): cross products, doubled, then the squares."""
-    emit(f"        /* Leaf: Z = X^2 ({k} bytes). */")
-    ins(f"{name}:")
-    acc = Acc(k)
+def emit_sqr_block(k, a_off, z_off):
+    """Inline k-byte square from K(a_off) into K(z_off): cross products, doubled, then squares."""
+    acc = Acc(k, z_off)
     for c in range(1, 2 * k - 2):
         for i in range(max(0, c - k + 1), (c + 1) // 2):
             if i < c - i:
-                acc.mac(X(i), X(c - i), c)
+                acc.mac(K(a_off + i), K(a_off + c - i), c)
     for b in range(2 * k):
         if b not in acc.init:
-            ins(f"clrf {Z(b)},b")
+            ins(f"clrf {K(z_off + b)},b")
     ins("bcf status,0,c")
     for b in range(2 * k):
-        ins(f"rlcf {Z(b)},f,b")
+        ins(f"rlcf {K(z_off + b)},f,b")
     for i in range(k):
-        ins(f"movf {X(i)},w,b")
-        ins(f"mulwf {X(i)},b")
+        ins(f"movf {K(a_off + i)},w,b")
+        ins(f"mulwf {K(a_off + i)},b")
         ins("movf prodl,w,c")
-        ins(f"{'addwf' if i == 0 else 'addwfc'} {Z(2 * i)},f,b")
+        ins(f"{'addwf' if i == 0 else 'addwfc'} {K(z_off + 2 * i)},f,b")
         ins("movf prodh,w,c")
-        ins(f"addwfc {Z(2 * i + 1)},f,b")
+        ins(f"addwfc {K(z_off + 2 * i + 1)},f,b")
+
+def square_leaf(k, name):
+    """Z (2k bytes) = X^2 (k bytes). Uses inline Karatsuba (k2 = 8) for k == 16, direct otherwise."""
+    if k < 16:
+        emit(f"        /* Leaf: Z = X^2 ({k} bytes). */")
+        ins(f"{name}:")
+        emit_sqr_block(k, KX, KZ)
+        emit("        uECC_PIC18_RETURN")
+        return
+    k2 = k // 2
+    emit(f"        /* Leaf: Z = X^2 ({k} bytes, Karatsuba {k2}-byte). */")
+    ins(f"{name}:")
+    emit_sqr_block(k2, KX, KZ)
+    emit_sqr_block(k2, KX + k2, KZ + 2 * k2)
+    emit_absdiff_k2(k2, KX, KX2, KMA2)
+    emit_sqr_block(k2, KX2, KZ2)
+    for i in range(2 * k2):
+        ins(f"movf {Z(i)},w,b")
+        ins(f"{'addwf' if i == 0 else 'addwfc'} {Z(2 * k2 + i)},w,b")
+        ins(f"movwf {K(KT2 + i)},b")
+    ins(f"clrf {K(KT2 + 2 * k2)},b")
+    ins(f"rlcf {K(KT2 + 2 * k2)},f,b")
+    ins("bsf status,0,c")
+    for i in range(2 * k2):
+        ins(f"comf {K(KZ2 + i)},w,b")
+        ins(f"addwfc {K(KT2 + i)},f,b")
+    ins("movlw 0xff")
+    ins(f"addwfc {K(KT2 + 2 * k2)},f,b")
+    for i in range(2 * k2 + 1):
+        ins(f"movf {K(KT2 + i)},w,b")
+        ins(f"{'addwf' if i == 0 else 'addwfc'} {Z(k2 + i)},f,b")
+    for i in range(3 * k2 + 1, 4 * k2):
+        ins("movlw 0")
+        ins(f"addwfc {Z(i)},f,b")
     emit("        uECC_PIC18_RETURN")
 
 def mask_from_borrow(off):

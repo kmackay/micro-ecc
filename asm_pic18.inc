@@ -191,6 +191,16 @@ static volatile struct {
     "movf " hi ",w,b \n" \
     "movwf fsr" #n "h,c \n"
 
+#if (uECC_OPTIMIZATION_LEVEL >= 4)
+#include "asm_pic18_modaddsub.inc"
+#else
+#define uECC_PIC18_L4_ADD
+#define uECC_PIC18_L4_SUB
+#define uECC_PIC18_L4_RSHIFT1
+#define uECC_PIC18_L4_MODADD
+#define uECC_PIC18_L4_MODSUB
+#endif
+
 /* Computes result = left + right, returning carry. Can modify in place.
    6 cycles per byte (DECFSZ and BRA leave the carry alone). */
 uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
@@ -211,6 +221,7 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
         uECC_PIC18_LOAD_FSR(0, uECC_PIC18_LEFT, uECC_PIC18_LEFT1)
         uECC_PIC18_LOAD_FSR(1, uECC_PIC18_RIGHT, uECC_PIC18_RIGHT1)
         uECC_PIC18_LOAD_FSR(2, uECC_PIC18_RES, uECC_PIC18_RES1)
+        uECC_PIC18_L4_ADD
         "clrf " uECC_PIC18_RET ",b \n"
         "movf " uECC_PIC18_NUM ",f,b \n"
         "bz uecc_pic18_add_exit \n"      /* num_words == 0: return 0 */
@@ -254,6 +265,7 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
         uECC_PIC18_LOAD_FSR(0, uECC_PIC18_LEFT, uECC_PIC18_LEFT1)
         uECC_PIC18_LOAD_FSR(1, uECC_PIC18_RIGHT, uECC_PIC18_RIGHT1)
         uECC_PIC18_LOAD_FSR(2, uECC_PIC18_RES, uECC_PIC18_RES1)
+        uECC_PIC18_L4_SUB
         "clrf " uECC_PIC18_RET ",b \n"
         "movf " uECC_PIC18_NUM ",f,b \n"
         "bz uecc_pic18_sub_exit \n"      /* num_words == 0: return 0 */
@@ -289,6 +301,7 @@ uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
     __asm(
         uECC_PIC18_BANKSEL
         uECC_PIC18_SAVE_FSR(0)
+        uECC_PIC18_L4_RSHIFT1
         "movf " uECC_PIC18_NUM ",f,b \n"
         "bz uecc_pic18_rshift1_exit \n"
         "decf " uECC_PIC18_NUM ",w,b \n"   /* FSR0 = &vli[num_words - 1] */
@@ -330,21 +343,22 @@ uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
 
 /* Start of the asm: returns for num_words == 0, sets HALF and ODD, and loads FSR0 = left,
    FSR1 = right, FSR2 = result. */
-#define uECC_PIC18_MOD_START(exit) \
+#define uECC_PIC18_MOD_START(exit, l4_unrolled) \
     uECC_PIC18_BANKSEL \
     uECC_PIC18_SAVE_FSR(0) \
     uECC_PIC18_SAVE_FSR(1) \
     uECC_PIC18_SAVE_FSR(2) \
+    uECC_PIC18_LOAD_FSR(0, uECC_PIC18_LEFT, uECC_PIC18_LEFT1) \
+    uECC_PIC18_LOAD_FSR(1, uECC_PIC18_RIGHT, uECC_PIC18_RIGHT1) \
+    uECC_PIC18_LOAD_FSR(2, uECC_PIC18_RES, uECC_PIC18_RES1) \
+    l4_unrolled \
     "movf " uECC_PIC18_NUM ",f,b \n" \
     "bz " exit " \n"                         /* num_words == 0: nothing to do */ \
     "clrf " uECC_PIC18_ODD ",b \n" \
     "bcf status,0,c \n" \
     "rrcf " uECC_PIC18_NUM ",w,b \n" \
     "movwf " uECC_PIC18_HALF ",b \n" \
-    "rlcf " uECC_PIC18_ODD ",f,b \n" \
-    uECC_PIC18_LOAD_FSR(0, uECC_PIC18_LEFT, uECC_PIC18_LEFT1) \
-    uECC_PIC18_LOAD_FSR(1, uECC_PIC18_RIGHT, uECC_PIC18_RIGHT1) \
-    uECC_PIC18_LOAD_FSR(2, uECC_PIC18_RES, uECC_PIC18_RES1)
+    "rlcf " uECC_PIC18_ODD ",f,b \n"
 
 /* FSR0 = mod, FSR2 = result, for a pass over result and mod (flags unchanged). */
 #define uECC_PIC18_MOD_FSRS \
@@ -389,7 +403,7 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
     uECC_PIC18_STORE_MODARGS();
     uECC_PIC18_USES_REGS();
     __asm(
-        uECC_PIC18_MOD_START("uecc_pic18_modadd_exit")
+        uECC_PIC18_MOD_START("uecc_pic18_modadd_exit", uECC_PIC18_L4_MODADD)
         "bcf status,0,c \n"
         uECC_PIC18_MOD_LOOP("uecc_pic18_modadd_l1",      /* result = left + right */
             "movf postinc0,w,c \n"
@@ -431,7 +445,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
     uECC_PIC18_STORE_MODARGS();
     uECC_PIC18_USES_REGS();
     __asm(
-        uECC_PIC18_MOD_START("uecc_pic18_modsub_exit")
+        uECC_PIC18_MOD_START("uecc_pic18_modsub_exit", uECC_PIC18_L4_MODSUB)
         "bsf status,0,c \n"
         uECC_PIC18_MOD_LOOP("uecc_pic18_modsub_l1",      /* result = left - right */
             "movf postinc1,w,c \n"
