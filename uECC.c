@@ -1296,6 +1296,7 @@ static s14_t s14_divsteps(s14_t zeta, s14_ut f, s14_ut g, s14_trans *t) {
     return zeta;
 }
 
+#if !asm_s14_update
 /* (d, e) = t * (d, e) / 2^14 mod modulus; see s30_update_de. */
 static void s14_update_de(s14_t *d,
                           s14_t *e,
@@ -1370,6 +1371,7 @@ static void s14_update_fg(s14_t *f, s14_t *g, const s14_trans *t, wordcount_t le
     f[len - 1] = (s14_t)cf;
     g[len - 1] = (s14_t)cg;
 }
+#endif /* !asm_s14_update */
 
 /* Brings r from (-2 * modulus, modulus) to [0, modulus), negating it first if
    sign < 0. */
@@ -1405,8 +1407,11 @@ uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
                                   const uECC_word_t *input,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
-    s14_t d[S14_LIMBS_MAX], e[S14_LIMBS_MAX], f[S14_LIMBS_MAX], g[S14_LIMBS_MAX];
-    s14_t m[S14_LIMBS_MAX];
+    /* de = { d, e, modulus } and fg = { f, g }, each S14_LIMBS_MAX limbs (the
+       assembly updates rely on this layout). */
+    s14_t de[3 * S14_LIMBS_MAX], fg[2 * S14_LIMBS_MAX];
+    s14_t *d = de, *e = de + S14_LIMBS_MAX, *m = de + 2 * S14_LIMBS_MAX;
+    s14_t *f = fg, *g = fg + S14_LIMBS_MAX;
     s14_trans t;
     s14_t zeta = -1;                         /* delta = 1/2 */
     uint16_t inv, m0;
@@ -1445,8 +1450,13 @@ uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
 #if S14_SHRINK_FG
     for (;;) {
         zeta = s14_divsteps(zeta, (s14_ut)f[0], (s14_ut)g[0], &t);
+#if asm_s14_update
+        s14_update_de_asm(de, &t.u, inv, (uint16_t)len);
+        s14_update_fg_asm(fg, &t.u, (uint16_t)len_fg);
+#else
         s14_update_de(d, e, &t, m, inv, len);
         s14_update_fg(f, g, &t, (wordcount_t)len_fg);
+#endif
         rem -= 14;
         if (rem <= 0) {
             break;
@@ -1462,8 +1472,13 @@ uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
 #else
     for (i = 0; i < S14_BATCHES; ++i) {
         zeta = s14_divsteps(zeta, (s14_ut)f[0], (s14_ut)g[0], &t);
+#if asm_s14_update
+        s14_update_de_asm(de, &t.u, inv, (uint16_t)len);
+        s14_update_fg_asm(fg, &t.u, (uint16_t)len);
+#else
         s14_update_de(d, e, &t, m, inv, len);
         s14_update_fg(f, g, &t, len);
+#endif
     }
     s14_normalize(d, f[len - 1], m, len);
 #endif

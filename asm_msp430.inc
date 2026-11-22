@@ -129,6 +129,7 @@ static inline __attribute__((always_inline)) uint16_t uECC_msp430_lt(uint16_t a,
 #define uECC_MSP430_MPY        uECC_MSP430_MPY_REG(0)
 #define uECC_MSP430_MPYS       uECC_MSP430_MPY_REG(2)
 #define uECC_MSP430_MAC        uECC_MSP430_MPY_REG(4)
+#define uECC_MSP430_MACS       uECC_MSP430_MPY_REG(6)
 #define uECC_MSP430_OP2        uECC_MSP430_MPY_REG(8)
 #define uECC_MSP430_RESLO      uECC_MSP430_MPY_REG(10)
 #define uECC_MSP430_RESHI      uECC_MSP430_MPY_REG(12)
@@ -892,6 +893,228 @@ uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
 }
 #define asm_rshift1 1
 
+#if (uECC_OPTIMIZATION_LEVEL >= 4)
+/* Constant-time unrolled modAdd and modSub at level 4 using bic (which preserves the carry
+   flag C, so masked addc/subc needs zero carry save/restore). Uses the same computed-entry
+   .rept chains as uECC_vli_add / uECC_vli_sub, in both small and large memory models. */
+#if !uECC_MSP430_LARGE
+#define uECC_MSP430_MOD_BIC_CHAIN(op, mreg) \
+    ".set .Luecc_off, 0 \n\t" \
+    ".rept " uECC_MSP430_STR(uECC_MAX_WORDS) " \n\t" \
+    "mov @r15+, r11 \n\t" \
+    "bic " mreg ", r11 \n\t" \
+    op " r11, .Luecc_off(r12) \n\t" \
+    ".set .Luecc_off, .Luecc_off + 2 \n\t" \
+    ".endr \n\t"
+#else
+#define uECC_MSP430_MOD_BIC_CHAIN(op, mreg) \
+    ".set .Luecc_off, -2 * " uECC_MSP430_STR(uECC_MAX_WORDS) " \n\t" \
+    ".rept " uECC_MSP430_STR(uECC_MAX_WORDS) " \n\t" \
+    "mov @r15+, r11 \n\t" \
+    "bic " mreg ", r11 \n\t" \
+    op " r11, .Luecc_off(r12) \n\t" \
+    ".set .Luecc_off, .Luecc_off + 2 \n\t" \
+    ".endr \n\t"
+#endif
+
+/* Computes result = (left + right) % mod, constant time (left, right < mod; result may alias
+   left and/or right but not mod). */
+__attribute__((noinline))
+uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  const uECC_word_t *right,
+                                  const uECC_word_t *mod,
+                                  wordcount_t num_words) {
+#if uECC_MSP430_ONE_SIZE
+    register uECC_word_t *r12 __asm__("r12") = result;
+    register const uECC_word_t *r13 __asm__("r13") = left;
+    register const uECC_word_t *r14 __asm__("r14") = right;
+    register const uECC_word_t *r15 __asm__("r15") = mod;
+    (void)num_words;
+    __asm__ volatile (
+#if uECC_MSP430_LARGE
+        "adda #2 * " uECC_MSP430_STR(uECC_MAX_WORDS) ", r12 \n\t"
+#endif
+        "clrc \n\t"
+        uECC_MSP430_ADDSUB_CHAIN("addc")
+        "clr r11 \n\t"
+        "adc r11 \n\t"                    /* r11 = carry from left + right */
+        /* Pass 2: read-only result - mod (4 bytes / 4 cycles per word). */
+        uECC_MSP430_MOVA " r12, r13 \n\t"
+#if uECC_MSP430_LARGE
+        "suba #2 * " uECC_MSP430_STR(uECC_MAX_WORDS) ", r13 \n\t"
+#endif
+        uECC_MSP430_MOVA " r15, r14 \n\t"
+        "setc \n\t"
+        ".rept " uECC_MSP430_STR(uECC_MAX_WORDS) " \n\t"
+        "mov @r13+, r10 \n\t"
+        "subc @r14+, r10 \n\t"
+        ".endr \n\t"
+        "clr r13 \n\t"
+        "adc r13 \n\t"                    /* r13 = !borrow */
+        "bis r11, r13 \n\t"               /* r13 = c | !borrow */
+        "sub #1, r13 \n\t"                /* r13 = M_inv (0 if subtract mod, 0xFFFF if keep) */
+        /* Pass 3: result -= mod & ~M_inv. */
+        "setc \n\t"
+        uECC_MSP430_MOD_BIC_CHAIN("subc", "r13")
+        : "+r" (r12), "+r" (r13), "+r" (r14), "+r" (r15)
+        :
+        : "r10", "r11", "cc", "memory"
+    );
+#else
+    register uECC_word_t *r12 __asm__("r12") = result;
+    register const uECC_word_t *r13 __asm__("r13") = left;
+    register const uECC_word_t *r14 __asm__("r14") = right;
+    register const uECC_word_t *r15 __asm__("r15") = mod;
+    uint16_t skip = (uint16_t)(uECC_MAX_WORDS - (uint8_t)num_words);
+    __asm__ volatile (
+        /* r9 = skip = MAX - num_words; r8 = &result[0] for Pass 2; adjust r12 for chains. */
+        "mov %[sk], r9 \n\t"
+        uECC_MSP430_MOVA " r12, r8 \n\t"
+#if !uECC_MSP430_LARGE
+        "mov r9, r11 \n\t"
+        "rla r11 \n\t"
+        "sub r11, r12 \n\t"               /* r12 = result - 2 * skip */
+        "rla r11 \n\t"
+        "rla r11 \n\t"                    /* r11 = 8 * skip */
+        "add #1f, r11 \n\t"
+        "clrc \n\t"
+        "br r11 \n\t"
+#else
+        "mov #" uECC_MSP430_STR(uECC_MAX_WORDS) ", r11 \n\t"
+        "sub r9, r11 \n\t"                /* r11 = num_words */
+        "rla r11 \n\t"
+        "adda r11, r12 \n\t"              /* r12 = &result[num_words] */
+        "mov r9, r11 \n\t"
+        "rla r11 \n\t"
+        "rla r11 \n\t"
+        "rla r11 \n\t"
+        "adda #1f, r11 \n\t"
+        "clrc \n\t"
+        "bra r11 \n\t"
+#endif
+        "1: \n\t"
+        uECC_MSP430_ADDSUB_CHAIN("addc")
+        "clr r10 \n\t"
+        "adc r10 \n\t"                    /* r10 = carry from left + right */
+        /* Pass 2: read-only result - mod (4 bytes per element). */
+        uECC_MSP430_MOVA " r8, r13 \n\t"
+        uECC_MSP430_MOVA " r15, r14 \n\t"
+        "mov r9, r11 \n\t"
+        "rla r11 \n\t"
+        "rla r11 \n\t"                    /* 4 * skip */
+        uECC_MSP430_ADDA " #2f, r11 \n\t"
+        "setc \n\t"
+        uECC_MSP430_BR " r11 \n\t"
+        "2: \n\t"
+        ".rept " uECC_MSP430_STR(uECC_MAX_WORDS) " \n\t"
+        "mov @r13+, r11 \n\t"
+        "subc @r14+, r11 \n\t"
+        ".endr \n\t"
+        "clr r13 \n\t"
+        "adc r13 \n\t"
+        "bis r10, r13 \n\t"
+        "sub #1, r13 \n\t"                /* r13 = M_inv */
+        /* Pass 3: result -= mod & ~M_inv (8 bytes per element). */
+        "mov r9, r11 \n\t"
+        "rla r11 \n\t"
+        "rla r11 \n\t"
+        "rla r11 \n\t"                    /* 8 * skip */
+        uECC_MSP430_ADDA " #3f, r11 \n\t"
+        "setc \n\t"
+        uECC_MSP430_BR " r11 \n\t"
+        "3: \n\t"
+        uECC_MSP430_MOD_BIC_CHAIN("subc", "r13")
+        : "+r" (r12), "+r" (r13), "+r" (r14), "+r" (r15)
+        : [sk] "r" (skip)
+        : "r8", "r9", "r10", "r11", "cc", "memory"
+    );
+#endif
+}
+#define asm_modAdd 1
+
+/* Computes result = (left - right) % mod, constant time (left, right < mod; result may alias
+   left and/or right but not mod). */
+__attribute__((noinline))
+uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  const uECC_word_t *right,
+                                  const uECC_word_t *mod,
+                                  wordcount_t num_words) {
+#if uECC_MSP430_ONE_SIZE
+    register uECC_word_t *r12 __asm__("r12") = result;
+    register const uECC_word_t *r13 __asm__("r13") = left;
+    register const uECC_word_t *r14 __asm__("r14") = right;
+    register const uECC_word_t *r15 __asm__("r15") = mod;
+    (void)num_words;
+    __asm__ volatile (
+#if uECC_MSP430_LARGE
+        "adda #2 * " uECC_MSP430_STR(uECC_MAX_WORDS) ", r12 \n\t"
+#endif
+        "setc \n\t"
+        uECC_MSP430_ADDSUB_CHAIN("subc")
+        "clr r13 \n\t"
+        "subc r13, r13 \n\t"              /* r13 = C - 1 = 0 if no borrow, 0xFFFF if borrow */
+        "inv r13 \n\t"                    /* r13 = M_inv = 0 if borrow, 0xFFFF if no borrow */
+        "clrc \n\t"
+        uECC_MSP430_MOD_BIC_CHAIN("addc", "r13")
+        : "+r" (r12), "+r" (r13), "+r" (r14), "+r" (r15)
+        :
+        : "r11", "cc", "memory"
+    );
+#else
+    register uECC_word_t *r12 __asm__("r12") = result;
+    register const uECC_word_t *r13 __asm__("r13") = left;
+    register const uECC_word_t *r14 __asm__("r14") = right;
+    register const uECC_word_t *r15 __asm__("r15") = mod;
+    uint16_t skip = (uint16_t)(uECC_MAX_WORDS - (uint8_t)num_words);
+    __asm__ volatile (
+        "mov %[sk], r10 \n\t"             /* r10 = skip */
+#if !uECC_MSP430_LARGE
+        "mov r10, r11 \n\t"
+        "rla r11 \n\t"
+        "sub r11, r12 \n\t"
+        "rla r11 \n\t"
+        "rla r11 \n\t"
+        "add #1f, r11 \n\t"
+        "setc \n\t"
+        "br r11 \n\t"
+#else
+        "mov #" uECC_MSP430_STR(uECC_MAX_WORDS) ", r11 \n\t"
+        "sub r10, r11 \n\t"
+        "rla r11 \n\t"
+        "adda r11, r12 \n\t"
+        "mov r10, r11 \n\t"
+        "rla r11 \n\t"
+        "rla r11 \n\t"
+        "rla r11 \n\t"
+        "adda #1f, r11 \n\t"
+        "setc \n\t"
+        "bra r11 \n\t"
+#endif
+        "1: \n\t"
+        uECC_MSP430_ADDSUB_CHAIN("subc")
+        "clr r13 \n\t"
+        "subc r13, r13 \n\t"
+        "inv r13 \n\t"                    /* r13 = M_inv */
+        "mov r10, r11 \n\t"
+        "rla r11 \n\t"
+        "rla r11 \n\t"
+        "rla r11 \n\t"
+        uECC_MSP430_ADDA " #2f, r11 \n\t"
+        "clrc \n\t"
+        uECC_MSP430_BR " r11 \n\t"
+        "2: \n\t"
+        uECC_MSP430_MOD_BIC_CHAIN("addc", "r13")
+        : "+r" (r12), "+r" (r13), "+r" (r14), "+r" (r15)
+        : [sk] "r" (skip)
+        : "r10", "r11", "cc", "memory"
+    );
+#endif
+}
+#define asm_modSub 1
+#endif /* (uECC_OPTIMIZATION_LEVEL >= 4) */
+
 #endif /* (uECC_OPTIMIZATION_LEVEL >= 2) */
 
 /* ---- Unrolled multiplication and squaring (level 3 and up) ---- */
@@ -1080,29 +1303,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
     } while (0)
 
 #if (uECC_MSP430_HWMULT != 0)
-#if uECC_MSP430_DISABLE_INTERRUPTS
-    #define S14_GIE_OFF "push r2 \n\t dint \n\t nop \n\t"
-    #define S14_GIE_ON "pop r2 \n\t nop \n\t"
-#else
-    #define S14_GIE_OFF
-    #define S14_GIE_ON
-#endif
-/* acc += a * b (signed 16x16 -> 32 bits) with the MPYS multiplier. */
-#define S14_MAC(acc, a, b) \
-    do { \
-        uint16_t lo_ = (uint16_t)(acc), hi_ = (uint16_t)((uint32_t)(acc) >> 16); \
-        __asm__ volatile ( \
-            S14_GIE_OFF \
-            "mov %2, " uECC_MSP430_MPYS " \n\t" \
-            "mov %3, " uECC_MSP430_OP2 " \n\t" \
-            "add " uECC_MSP430_RESLO ", %0 \n\t" \
-            "addc " uECC_MSP430_RESHI ", %1 \n\t" \
-            S14_GIE_ON \
-            : "+r" (lo_), "+r" (hi_) \
-            : "r" ((int16_t)(a)), "r" ((int16_t)(b)) \
-            : "cc"); \
-        (acc) = (int32_t)(((uint32_t)hi_ << 16) | lo_); \
-    } while (0)
+#include "asm_msp430_safegcd.inc"
 #else
 /* a * b (signed 16x16 -> 32 bits) in software, constant time: for each bit i
    of b, adds (a << i) & -bit to the product; bit 15 has weight -2^15. */
