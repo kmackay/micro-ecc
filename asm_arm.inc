@@ -826,7 +826,8 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 #endif /* (uECC_OPTIMIZATION_LEVEL <= 3) */
 
 #if uECC_SQUARE_FUNC
-/* Computes result = left^2 for Thumb-1 (levels 1-4). Phase 1 accumulates the
+#if (uECC_OPTIMIZATION_LEVEL <= 3)
+/* Computes result = left^2 for Thumb-1 (levels 1-3). Phase 1 accumulates the
    cross products left[i] * left[j] (i < j) with the row loop of uECC_vli_mult;
    phase 2 doubles them and adds the squares left[i]^2 in a single pass. */
 uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
@@ -968,6 +969,103 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         : "r8", "r9", "r10", "r11", "r12", "cc", "memory"
     );
 }
+#else /* (uECC_OPTIMIZATION_LEVEL > 3) */
+
+#include "asm_arm_thumb1_square.inc"
+
+#if (uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1 || uECC_SUPPORTS_secp224r1)
+__attribute__((naked, noinline, used, visibility("hidden")))
+void uECC_vli_sqr3_thumb1(void) __asm__("uECC_vli_sqr3_thumb1");
+__attribute__((naked, noinline, used, visibility("hidden")))
+void uECC_vli_sqr3_thumb1(void) {
+    __asm__ volatile (
+        ".syntax unified \n\t"
+        FAST_SQUARE_THUMB1_SQR3_BODY
+        RESUME_SYNTAX
+    );
+}
+#endif
+
+#if (uECC_SUPPORTS_secp224r1 || uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+__attribute__((naked, noinline, used, visibility("hidden")))
+void uECC_vli_sqr4_thumb1(void) __asm__("uECC_vli_sqr4_thumb1");
+__attribute__((naked, noinline, used, visibility("hidden")))
+void uECC_vli_sqr4_thumb1(void) {
+    __asm__ volatile (
+        ".syntax unified \n\t"
+        FAST_SQUARE_THUMB1_SQR4_BODY
+        RESUME_SYNTAX
+    );
+}
+#endif
+
+/* Computes result = left^2 using the unrolled Karatsuba E/O Thumb-1 code in
+   asm_arm_thumb1_square.inc (level 4). r14 is clobbered by the bl calls. */
+uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  wordcount_t num_words) {
+#if uECC_SUPPORTS_secp160r1
+    if (num_words == 5) {
+        register uint32_t *r0 __asm__("r0") = result;
+        register const uint32_t *r1 __asm__("r1") = left;
+        __asm__ volatile (
+            ".syntax unified \n\t"
+            FAST_SQUARE_THUMB1_ASM_5
+            RESUME_SYNTAX
+            : "+l" (r0), "+l" (r1)
+            :
+            : "r2", "r3", "r8", "r9", "r10", "r12", "r14", "cc", "memory"
+        );
+        return;
+    }
+#endif
+#if (uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1)
+    if (num_words == 6) {
+        register uint32_t *r0 __asm__("r0") = result;
+        register const uint32_t *r1 __asm__("r1") = left;
+        __asm__ volatile (
+            ".syntax unified \n\t"
+            FAST_SQUARE_THUMB1_ASM_6
+            RESUME_SYNTAX
+            : "+l" (r0), "+l" (r1)
+            :
+            : "r2", "r3", "r8", "r9", "r10", "r12", "r14", "cc", "memory"
+        );
+        return;
+    }
+#endif
+#if uECC_SUPPORTS_secp224r1
+    if (num_words == 7) {
+        register uint32_t *r0 __asm__("r0") = result;
+        register const uint32_t *r1 __asm__("r1") = left;
+        __asm__ volatile (
+            ".syntax unified \n\t"
+            FAST_SQUARE_THUMB1_ASM_7
+            RESUME_SYNTAX
+            : "+l" (r0), "+l" (r1)
+            :
+            : "r2", "r3", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
+        );
+        return;
+    }
+#endif
+#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+    if (num_words == 8) {
+        register uint32_t *r0 __asm__("r0") = result;
+        register const uint32_t *r1 __asm__("r1") = left;
+        __asm__ volatile (
+            ".syntax unified \n\t"
+            FAST_SQUARE_THUMB1_ASM_8
+            RESUME_SYNTAX
+            : "+l" (r0), "+l" (r1)
+            :
+            : "r2", "r3", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
+        );
+        return;
+    }
+#endif
+}
+#endif /* (uECC_OPTIMIZATION_LEVEL <= 3) */
 #define asm_square 1
 #endif /* uECC_SQUARE_FUNC */
 
