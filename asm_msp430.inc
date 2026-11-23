@@ -6,30 +6,7 @@
 /* Hardware multiplier selection (see uECC_MSP430_HWMULT in uECC.h): 32 uses the MPY32
    peripheral, 16 the MPY16 one (MPY32 has MPY16-compatible registers, so 32 implies 16),
    0 software multiplication. By default it is detected from the device header. */
-/* The device header (if any) gives the defaults for the multiplier type and address.
-   Generic CPU builds (-mcpu without -mmcu) have no device header. */
-#if !defined(uECC_MSP430_HWMULT) || !defined(uECC_MSP430_MPY_BASE)
-    #if defined(__has_include) && !defined(__MSP430GENERIC__) && \
-        !defined(__MSP430I2XXGENERIC__) && !defined(__MSP430i2XXGENERIC__)
-        #if __has_include(<msp430.h>)
-            #include <msp430.h>
-            /* The device headers define short status-register bit names. */
-            #undef C
-            #undef Z
-            #undef N
-            #undef V
-        #endif
-    #endif
-#endif
-#ifndef uECC_MSP430_HWMULT
-    #if defined(__MSP430_HAS_MPY32__)
-        #define uECC_MSP430_HWMULT 32
-    #elif defined(__MSP430_HAS_MPY__)
-        #define uECC_MSP430_HWMULT 16
-    #else
-        #define uECC_MSP430_HWMULT 0
-    #endif
-#endif
+/* uECC_MSP430_HWMULT and <msp430.h> (if present) are detected earlier in uECC.c. */
 
 /* CPU variant: MSP430X (CPUX) instructions available, and the large memory model (20-bit
    pointers; data, stack and code may be above 64 KB). */
@@ -225,7 +202,17 @@ static inline __attribute__((always_inline)) uint16_t uECC_msp430_lt(uint16_t a,
     #define uECC_MSP430_LOOPED_MULT_NAME uECC_VLI_API void uECC_vli_mult
 #endif
 
-#if (uECC_OPTIMIZATION_LEVEL < 2)
+/* Unrolled add/sub/rshift1: L2+ with HWMULT, L3+ with SW mult.
+   Unrolled modAdd/modSub: L2+ with HWMULT, L5+ with SW mult. */
+#if (uECC_MSP430_HWMULT != 0)
+    #define uECC_MSP430_UNROLLED_ASR (uECC_OPTIMIZATION_LEVEL >= 2)
+    #define uECC_MSP430_ASM_MODADDSUB (uECC_OPTIMIZATION_LEVEL >= 2)
+#else
+    #define uECC_MSP430_UNROLLED_ASR (uECC_OPTIMIZATION_LEVEL >= 3)
+    #define uECC_MSP430_ASM_MODADDSUB (uECC_OPTIMIZATION_LEVEL >= 5)
+#endif
+
+#if !uECC_MSP430_UNROLLED_ASR
 /* Computes result = left + right, returning carry. Can modify in place. The carry is
    kept in r11 across the loop control. */
 __attribute__((noinline))
@@ -311,7 +298,7 @@ uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
     );
 }
 #define asm_rshift1 1
-#endif /* (uECC_OPTIMIZATION_LEVEL < 2) */
+#endif /* !uECC_MSP430_UNROLLED_ASR */
 
 #if (uECC_MSP430_HWMULT != 0)
 
@@ -709,9 +696,9 @@ uECC_MSP430_LOOPED(square)(uECC_word_t *result,
 #endif
 
 
-/* ---- Unrolled add/sub/rshift (level 2 and up) ---- */
+/* ---- Unrolled add/sub/rshift ---- */
 
-#if (uECC_OPTIMIZATION_LEVEL >= 2)
+#if uECC_MSP430_UNROLLED_ASR
 
 #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
     #define uECC_MIN_WORDS 16
@@ -892,7 +879,7 @@ uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
 }
 #define asm_rshift1 1
 
-#if (uECC_OPTIMIZATION_LEVEL >= 4)
+#if uECC_MSP430_ASM_MODADDSUB
 #if uECC_CONSTANT_TIME
 /* Constant-time unrolled modAdd and modSub at level 4 using bic (which preserves the carry
    flag C, so masked addc/subc needs zero carry save/restore). Uses the same computed-entry
@@ -1328,9 +1315,9 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
 }
 #define asm_modSub 1
 #endif /* uECC_CONSTANT_TIME */
-#endif /* (uECC_OPTIMIZATION_LEVEL >= 4) */
+#endif /* uECC_MSP430_ASM_MODADDSUB */
 
-#endif /* (uECC_OPTIMIZATION_LEVEL >= 2) */
+#endif /* uECC_MSP430_UNROLLED_ASR */
 
 /* ---- Unrolled multiplication and squaring (level 3 and up) ---- */
 
@@ -1348,12 +1335,9 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
 #elif (uECC_MSP430_HWMULT != 0)
     #define uECC_MSP430_MULT(N) uECC_MSP430_MULT_##N
     #define uECC_MSP430_SQUARE(N) uECC_MSP430_SQUARE_##N
-#elif (uECC_OPTIMIZATION_LEVEL >= 4)
+#else
     #define uECC_MSP430_MULT(N) uECC_MSP430_SWMULT_UNROLLED_##N
     #define uECC_MSP430_SQUARE(N) uECC_MSP430_SWSQUARE_UNROLLED_##N
-#else
-    #define uECC_MSP430_MULT(N) uECC_MSP430_SWMULT_##N
-    #define uECC_MSP430_SQUARE(N) uECC_MSP430_SWSQUARE_##N
 #endif
 
 /* r4 is saved by hand, since GCC may use it as the frame pointer. */

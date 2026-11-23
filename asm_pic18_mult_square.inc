@@ -39,12 +39,6 @@
     "movlw 0 \n" \
     "addwfc " a2 ",f,b \n"
 
-#if (uECC_OPTIMIZATION_LEVEL >= 3)
-    #define uECC_PIC18_UNROLLED 1
-#else
-    #define uECC_PIC18_UNROLLED 0
-#endif
-
 /* uECC_PIC18_LOOP2 = 0 selects the plain (not unrolled) loop at levels 1 and 2 (for
    measurements only). */
 #ifndef uECC_PIC18_LOOP2
@@ -79,50 +73,7 @@
     "bra " label " \n"
 #endif
 
-/* The same for the multiplication. Level 3 and up: a computed jump into the block blk of MACs
-   (which ends with a return), W MACs before its end. The block is entered with a call (via a
-   stub that writes PCL). */
-#if uECC_PIC18_UNROLLED
-#define uECC_PIC18_MACS(label, blk, a0, a1, a2) \
-    "mullw 16 \n"                          /* PRODH:PRODL = 16 * W bytes of MACs */ \
-    "movf prodl,w,c \n" \
-    "sublw low(" blk "_end) \n" \
-    "movwf " uECC_PIC18_CNT ",b \n" \
-    "movlw high(" blk "_end) \n" \
-    "subfwb prodh,w,c \n" \
-    "movwf pclath,c \n" \
-    "movlw low highword(" blk "_end) \n" \
-    "movwf pclatu,c \n" \
-    "movlw 0 \n" \
-    "subwfb pclatu,f,c \n" \
-    "movf " uECC_PIC18_CNT ",w,b \n" \
-    "rcall " blk " \n"
-#else
 #define uECC_PIC18_MACS(label, blk, a0, a1, a2) uECC_PIC18_MACS_LOOP(label, a0, a1, a2)
-#endif
-
-/* Save / restore PCLATH and PCLATU around the computed jumps (only XC8's own code is expected
-   to use them, but this keeps them unchanged for it). */
-#if uECC_PIC18_UNROLLED
-#define uECC_PIC18_SAVE_PCLAT \
-    "movf pclath,w,c \n" \
-    "movwf " uECC_PIC18_SAVEPCLATH ",b \n" \
-    "movf pclatu,w,c \n" \
-    "movwf " uECC_PIC18_SAVEPCLATU ",b \n"
-#define uECC_PIC18_RESTORE_PCLAT \
-    "movf " uECC_PIC18_SAVEPCLATH ",w,b \n" \
-    "movwf pclath,c \n" \
-    "movf " uECC_PIC18_SAVEPCLATU ",w,b \n" \
-    "movwf pclatu,c \n"
-#else
-#define uECC_PIC18_SAVE_PCLAT
-#define uECC_PIC18_RESTORE_PCLAT
-#endif
-
-#define uECC_PIC18_MAC2(a0, a1, a2) uECC_PIC18_MAC(a0, a1, a2) uECC_PIC18_MAC(a0, a1, a2)
-#define uECC_PIC18_MAC4(a0, a1, a2) uECC_PIC18_MAC2(a0, a1, a2) uECC_PIC18_MAC2(a0, a1, a2)
-#define uECC_PIC18_MAC8(a0, a1, a2) uECC_PIC18_MAC4(a0, a1, a2) uECC_PIC18_MAC4(a0, a1, a2)
-#define uECC_PIC18_MAC16(a0, a1, a2) uECC_PIC18_MAC8(a0, a1, a2) uECC_PIC18_MAC8(a0, a1, a2)
 
 /* Stores C0 to *FSR2++ and shifts the accumulator down by a byte. */
 #define uECC_PIC18_COLUMN_END \
@@ -195,7 +146,7 @@
     label "_nodiag: \n" \
     uECC_PIC18_COLUMN_END
 
-#if (uECC_OPTIMIZATION_LEVEL >= 4)
+#if (uECC_OPTIMIZATION_LEVEL >= 3)
 /* Karatsuba workspace (fixed offsets, used by the generated code): X (0) and Y (16), the
    leaf operands (16 bytes each); Z (32), the leaf result (32); RL (64) and RH (96), L and
    H (32 each); DA (128) and DB (144), A_l - A_h and B_l - B_h (16 each), later reused for T
@@ -219,9 +170,8 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
         uECC_PIC18_SAVE_FSR(0)
         uECC_PIC18_SAVE_FSR(1)
         uECC_PIC18_SAVE_FSR(2)
-        uECC_PIC18_SAVE_PCLAT
         uECC_PIC18_LOAD_FSR(2, uECC_PIC18_RES, uECC_PIC18_RES1)
-#if (uECC_OPTIMIZATION_LEVEL >= 4)
+#if (uECC_OPTIMIZATION_LEVEL >= 3)
     #if uECC_SUPPORTS_secp160r1
         "movf " uECC_PIC18_NUM ",w,b \n"
         "xorlw 20 \n"
@@ -8041,33 +7991,6 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
         "goto uecc_pic18_mult_exit \n"
         "uecc_pic18_mult_l3: \n"
 #endif
-#if uECC_PIC18_UNROLLED
-        "bra uecc_pic18_mult_start \n"
-        "uecc_pic18_mblk: \n"
-        "movwf pcl,c \n"
-    #if (uECC_MAX_WORDS & 32)
-        uECC_PIC18_MAC16(uECC_PIC18_C0, uECC_PIC18_C1, uECC_PIC18_C2)
-        uECC_PIC18_MAC16(uECC_PIC18_C0, uECC_PIC18_C1, uECC_PIC18_C2)
-    #endif
-    #if (uECC_MAX_WORDS & 16)
-        uECC_PIC18_MAC16(uECC_PIC18_C0, uECC_PIC18_C1, uECC_PIC18_C2)
-    #endif
-    #if (uECC_MAX_WORDS & 8)
-        uECC_PIC18_MAC8(uECC_PIC18_C0, uECC_PIC18_C1, uECC_PIC18_C2)
-    #endif
-    #if (uECC_MAX_WORDS & 4)
-        uECC_PIC18_MAC4(uECC_PIC18_C0, uECC_PIC18_C1, uECC_PIC18_C2)
-    #endif
-    #if (uECC_MAX_WORDS & 2)
-        uECC_PIC18_MAC2(uECC_PIC18_C0, uECC_PIC18_C1, uECC_PIC18_C2)
-    #endif
-    #if (uECC_MAX_WORDS & 1)
-        uECC_PIC18_MAC(uECC_PIC18_C0, uECC_PIC18_C1, uECC_PIC18_C2)
-    #endif
-        "uecc_pic18_mblk_end: \n"
-        uECC_PIC18_RETURN
-        "uecc_pic18_mult_start: \n"
-#endif
         "movf " uECC_PIC18_NUM ",f,b \n"   /* num_words == 0: nothing to do */
         "bnz uecc_pic18_mult_go \n"
         "goto uecc_pic18_mult_exit \n"
@@ -8104,7 +8027,6 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
         "movf " uECC_PIC18_C0 ",w,b \n"
         "movwf postinc2,c \n"
         "uecc_pic18_mult_exit: \n"
-        uECC_PIC18_RESTORE_PCLAT
         uECC_PIC18_RESTORE_FSR(0)
         uECC_PIC18_RESTORE_FSR(1)
         uECC_PIC18_RESTORE_FSR(2)
@@ -8128,9 +8050,8 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         uECC_PIC18_SAVE_FSR(0)
         uECC_PIC18_SAVE_FSR(1)
         uECC_PIC18_SAVE_FSR(2)
-        uECC_PIC18_SAVE_PCLAT
         uECC_PIC18_LOAD_FSR(2, uECC_PIC18_RES, uECC_PIC18_RES1)
-#if (uECC_OPTIMIZATION_LEVEL >= 4)
+#if (uECC_OPTIMIZATION_LEVEL >= 3)
     #if uECC_SUPPORTS_secp160r1
         "movf " uECC_PIC18_NUM ",w,b \n"
         "xorlw 20 \n"
@@ -13222,7 +13143,6 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         "movf " uECC_PIC18_C0 ",w,b \n"
         "movwf postinc2,c \n"
         "uecc_pic18_square_exit: \n"
-        uECC_PIC18_RESTORE_PCLAT
         uECC_PIC18_RESTORE_FSR(0)
         uECC_PIC18_RESTORE_FSR(1)
         uECC_PIC18_RESTORE_FSR(2)

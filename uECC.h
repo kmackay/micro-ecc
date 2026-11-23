@@ -28,69 +28,45 @@ your platform. */
 
 /* Optimization level; trade speed for code size.
    Larger values produce code that is faster but larger.
-   Currently supported values are 0 - 4; 0 is unusably slow for most applications.
-   Optimization level 4 currently only has an effect ARM platforms where more than one
-   curve is enabled. */
+   Currently supported values are 0 - 5; 0 is unusably slow for most applications.
+   Each level 1 - 5 monotonically increases code size and reduces execution time
+   (see README.md for the per-architecture breakdown). */
 #ifndef uECC_OPTIMIZATION_LEVEL
     #define uECC_OPTIMIZATION_LEVEL 2
 #endif
 
 /* uECC_SQUARE_FUNC - If enabled (defined as nonzero), this will cause a specific function to be
 used for (scalar) squaring instead of the generic multiplication function. This can make things
-faster somewhat faster, but increases the code size. */
-#ifndef uECC_SQUARE_FUNC
-    #define uECC_SQUARE_FUNC 0
-#endif
+faster, at the cost of increased code size.
+If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_LEVEL. */
 
 /* uECC_FIXED_BASE_COMB - Precomputed signed fixed-base comb for G (speeds up uECC_make_key,
    uECC_compute_public_key and uECC_sign by ~2.5-3.5x in constant time):
    0 - disabled (uses general EccPoint_mult, smallest code size).
    1 - 1-table 8-point signed comb (320-512 bytes ROM per enabled curve).
    2 - 2-table 16-point signed comb (640-1024 bytes ROM per enabled curve).
-If not defined, defaults to 0 at optimization levels 0-2, 1 at level 3, and 2 at level 4. */
-#ifndef uECC_FIXED_BASE_COMB
-    #if (uECC_OPTIMIZATION_LEVEL >= 4)
-        #define uECC_FIXED_BASE_COMB 2
-    #elif (uECC_OPTIMIZATION_LEVEL >= 3)
-        #define uECC_FIXED_BASE_COMB 1
-    #else
-        #define uECC_FIXED_BASE_COMB 0
-    #endif
-#endif
+If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_LEVEL
+(0 at levels 0-2, 1 at levels 3-4 or level 4 depending on platform, and 2 at level 5). */
 
 /* uECC_MULT_WINDOW - Selects the constant-time variable-base scalar multiplication algorithm
    used by uECC_shared_secret() (and uECC_make_key()/uECC_sign() when uECC_FIXED_BASE_COMB is 0):
    0 - Co-Z Montgomery ladder (smallest code size and stack/RAM).
    3 - 3-bit regular signed-digit windowed Jacobian (stores {3P, 5P, 7P} in RAM via one batch
-       inversion; ~7-14% faster secp256r1 ECDH / ~14-20% faster secp256k1 ECDH,
-       ~180-270 bytes more stack/RAM than 0; fits within MSP430 770 B stack and PIC18 2 KB RAM).
+       inversion; ~4-14% faster secp256r1 ECDH / ~10-20% faster secp256k1 ECDH,
+       ~180-460 bytes more stack/RAM than 0).
    4 - 4-bit regular signed-digit windowed Jacobian (stores {3P..15P} in RAM via one batch
-       inversion; ~8-20% faster secp256r1 ECDH / ~18-28% faster secp256k1 ECDH, similar code size
-       to 3, ~560-650 bytes more stack/RAM than 0).
-If not defined, defaults to 0 at optimization levels 0-2 and 3 at levels 3-4. */
-#ifndef uECC_MULT_WINDOW
-    #if (uECC_OPTIMIZATION_LEVEL >= 3)
-        #define uECC_MULT_WINDOW 3
-    #else
-        #define uECC_MULT_WINDOW 0
-    #endif
-#endif
+       inversion; ~8-20% faster secp256r1 ECDH / ~14-28% faster secp256k1 ECDH, similar code size
+       to 3, ~560-850 bytes more stack/RAM than 0).
+If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_LEVEL. */
 
 /* uECC_VERIFY_METHOD - Selects the multi-scalar multiplication algorithm in uECC_verify():
    0 - binary Shamir's trick with {G, Q, G+Q} (smallest code size and stack/RAM).
    1 - Solinas Joint Sparse Form with {G, Q, G+Q, G-Q} (~12-18% faster verification,
-       ~0.6-1.8 KB more code, ~130-190 bytes more stack/RAM than method 0).
+       ~0.6-1.9 KB more code, ~130-280 bytes more stack/RAM than method 0).
    2 - interleaved 4-bit wNAF with {1,3,5,7}G and {1,3,5,7}Q (~17-24% faster verification,
-       ~0.2-1.0 KB more code than method 1, 0 ROM tables, ~500-600 bytes more stack/RAM
+       ~0.2-1.0 KB more code than method 1, 0 ROM tables, ~500-850 bytes more stack/RAM
        than method 0).
-If not defined, defaults to 0 at optimization levels 0-2 and 1 at levels 3-4. */
-#ifndef uECC_VERIFY_METHOD
-    #if (uECC_OPTIMIZATION_LEVEL >= 3)
-        #define uECC_VERIFY_METHOD 1
-    #else
-        #define uECC_VERIFY_METHOD 0
-    #endif
-#endif
+If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_LEVEL. */
 
 /* uECC_SECP256K1_GLV - If enabled (defined as nonzero) and uECC_SUPPORTS_secp256k1 is enabled,
    uECC_verify() uses the secp256k1 GLV endomorphism to halve point doublings from 255 to 128:
@@ -106,16 +82,11 @@ If not defined, defaults to 0 at optimization levels 0-2 and 1 at levels 3-4. */
 
 /* uECC_P256_MONTGOMERY - If enabled (defined as nonzero) and uECC_SUPPORTS_secp256r1 is enabled
    at optimization level >= 1, secp256r1 field arithmetic uses Montgomery representation with a
-   zero-multiply 96-bit block Montgomery reduction (~35-65% faster reduction, smaller code,
-   and zero extra stack). Public APIs (including uECC_vli.h) still use standard representation.
-   Defaults to 1 at optimization levels >= 2, 0 at levels 0-1. */
-#ifndef uECC_P256_MONTGOMERY
-    #if (uECC_OPTIMIZATION_LEVEL >= 2)
-        #define uECC_P256_MONTGOMERY 1
-    #else
-        #define uECC_P256_MONTGOMERY 0
-    #endif
-#endif
+   zero-multiply 96-bit block Montgomery reduction (~35-65% faster reduction, smaller code on
+   most platforms, and little or no extra stack). Public APIs (including uECC_vli.h) still use
+   standard representation.
+   If not defined, automatically set to 1 at level >= 1 on dsPIC33A and generic C platforms,
+   and at level >= 2 on all other platforms (0 at level 0). */
 
 /* uECC_CONSTANT_TIME - If enabled (defined as nonzero), all operations on secret data
    (uECC_shared_secret, uECC_make_key, uECC_compute_public_key, and the secret inputs of
@@ -131,14 +102,12 @@ If not defined, defaults to 0 at optimization levels 0-2 and 1 at levels 3-4. */
 /* uECC_SAFEGCD - Selects the modular inversion (uECC_vli_modInv()) implementation:
    0 - binary extended Euclidean algorithm (variable-time).
    1 - constant-time safegcd with signed 30-bit limbs (needs a fast 32x32->64-bit
-       multiply; not supported with avr-gcc).
+       multiply; not supported on AVR or PIC18).
    2 - constant-time safegcd with signed 14-bit limbs (only needs 16x16->32-bit
-       multiplies). Slower than option 0 on 8-bit platforms and Thumb-1 (Cortex-M0),
-       but constant-time.
-If uECC_SAFEGCD is not explicitly defined then it will be automatically set based on your
-platform: 1, except at optimization level 0 (smallest code), at level 1 on ARM, and on 8-bit
-platforms and Thumb-1, where it is 0, and with 16-bit words (uECC_WORD_SIZE == 2), where it
-is 2. */
+       multiplies). Intended for 8-bit, 16-bit, and Thumb-1 targets when
+       uECC_CONSTANT_TIME is enabled.
+If uECC_SAFEGCD is not explicitly defined then it is automatically set based on your
+platform, uECC_OPTIMIZATION_LEVEL, and uECC_CONSTANT_TIME. */
 
 /* MSP430 and MSP430X (CPUX; small and large memory models, selected with the compiler
 options) use the same platform, uECC_msp430, with assembly code. */

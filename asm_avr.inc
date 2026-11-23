@@ -50,7 +50,7 @@ static inline __attribute__((always_inline)) uint8_t uECC_avr_lt(uint8_t a, uint
     #define uECC_JMP "rjmp "
 #endif
 
-#if (uECC_OPTIMIZATION_LEVEL >= 2)
+#if (uECC_OPTIMIZATION_LEVEL >= 5)
 
 uECC_VLI_API void uECC_vli_clear(uECC_word_t *vli, wordcount_t num_words) {
     __asm__ volatile (
@@ -135,6 +135,10 @@ uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
     );
 }
 #define asm_rshift1 1
+
+#endif /* (uECC_OPTIMIZATION_LEVEL >= 5) */
+
+#if (uECC_OPTIMIZATION_LEVEL >= 4)
 
 /* One byte of result = left + right (first byte uses add, the rest adc). */
 #define AVR_ADD_FIRST_BYTE \
@@ -354,7 +358,9 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 }
 #define asm_sub 1
 
-#if (uECC_OPTIMIZATION_LEVEL >= 4)
+#endif /* (uECC_OPTIMIZATION_LEVEL >= 4) */
+
+#if (uECC_OPTIMIZATION_LEVEL >= 5)
 
 /* Unrolled byte-chain size dispatch (preserves the carry flag across branches).
    Matches uECC_vli_add / uECC_vli_sub, using a read-only extra = num_words - MIN_WORDS
@@ -687,7 +693,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
 #define asm_modSub 1
 
 #endif /* uECC_CONSTANT_TIME */
-#endif /* (uECC_OPTIMIZATION_LEVEL >= 4) */
+#endif /* (uECC_OPTIMIZATION_LEVEL >= 5) */
 
 #if (uECC_OPTIMIZATION_LEVEL >= 3)
 
@@ -695,8 +701,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
  *   mult 20:     2-level subtractive Karatsuba, fully unrolled; num_words == 21
  *                (secp160r1 order n) adds a border row/column (..._EXT_21).
  *   mult 24/28/32: 1-level subtractive Karatsuba with 3 rcalls to a shared
- *                half-size leaf (much smaller, ~2% slower than fully unrolled).
- *                At level 4, 24 and 32 use fully unrolled 2/3-level Karatsuba.
+ *                half-size leaf.
  *   square 20/24: MOVW-windowed product scanning: cross products once, doubled,
  *                plus diagonal squares (20 also has an ..._EXT_21 border).
  *   square 28/32: 1-level Karatsuba, A^2 = L^2 + 2^8k (L^2 + H^2 - (L - H)^2)
@@ -778,17 +783,12 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
     #endif
 #endif
         /* Each 1-level block's leaf subroutine sits right after its exit jump,
-           keeping its rcalls in range. Level 4 unrolled code has no leaf. */
+           keeping its rcalls in range. */
 #if uECC_SUPPORTS_secp192r1
         "24: \n\t"
-    #if (uECC_OPTIMIZATION_LEVEL >= 4)
-        FAST_MULT_ASM_24_UNROLLED
-        uECC_JMP "99f \n\t"
-    #else
         FAST_MULT_ASM_24
         uECC_JMP "99f \n\t"
         FAST_MULT_LEAF_24
-    #endif
 #endif
 #if uECC_SUPPORTS_secp224r1
         "28: \n\t"
@@ -798,13 +798,9 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 #endif
 #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
         "32: \n\t"
-    #if (uECC_OPTIMIZATION_LEVEL >= 4)
-        FAST_MULT_ASM_32_UNROLLED
-    #else
         FAST_MULT_ASM_32
         uECC_JMP "99f \n\t"
         FAST_MULT_LEAF_32
-    #endif
 #endif
         "99: \n\t"
         "eor r1, r1 \n\t" /* Restore __zero_reg__. */
@@ -923,8 +919,8 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 
 #endif /* (uECC_OPTIMIZATION_LEVEL >= 3) */
 
+#if (uECC_OPTIMIZATION_LEVEL >= 2)
 #include "asm_avr_mmod.inc"
-
 #endif /* (uECC_OPTIMIZATION_LEVEL >= 2) */
 
 /* ---- "Small" implementations ---- */

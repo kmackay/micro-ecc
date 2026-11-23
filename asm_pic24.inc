@@ -69,8 +69,8 @@ static __inline__ __attribute__((always_inline)) uint16_t uECC_pic24_lt(uint16_t
 #else
     #define uECC_PIC24_UNROLL(n) 0
 #endif
-#define uECC_PIC24_UNROLL_L4(n) ((uECC_OPTIMIZATION_LEVEL >= 4) && uECC_PIC24_UNROLL(n))
-#if (uECC_OPTIMIZATION_LEVEL >= 4)
+#define uECC_PIC24_UNROLL_L4(n) ((uECC_OPTIMIZATION_LEVEL >= 3) && uECC_PIC24_UNROLL(n))
+#if (uECC_OPTIMIZATION_LEVEL >= 3)
     #define uECC_PIC24_ADD_LOOP    static uECC_word_t vli_add_loop
     #define uECC_PIC24_SUB_LOOP    static uECC_word_t vli_sub_loop
     #define uECC_PIC24_MODADD_LOOP static void vli_modAdd_loop
@@ -493,7 +493,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 #endif /* uECC_SQUARE_FUNC */
 #endif /* (uECC_OPTIMIZATION_LEVEL >= 3) */
 
-#if (uECC_OPTIMIZATION_LEVEL >= 4)
+#if (uECC_OPTIMIZATION_LEVEL >= 3)
 #include "asm_pic24_modaddsub.inc"
 
 __attribute__((noinline))
@@ -577,7 +577,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
 #endif
     vli_modSub_loop(result, left, right, mod, num_words);
 }
-#endif /* (uECC_OPTIMIZATION_LEVEL >= 4) */
+#endif /* (uECC_OPTIMIZATION_LEVEL >= 3) */
 
 #if (uECC_OPTIMIZATION_LEVEL >= 2)
     #include "asm_pic24_mmod.inc"

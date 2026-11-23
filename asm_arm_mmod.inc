@@ -2213,7 +2213,7 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
         MMOD_P256_MONT_FAST_END \
         "stm   r0, {r2-r9} \n\t"
 
-#if (uECC_OPTIMIZATION_LEVEL >= 4)
+#if (uECC_OPTIMIZATION_LEVEL >= 2) && uECC_ONLY_SECP256R1
 #if (__ARM_ARCH >= 5) || (uECC_PLATFORM == uECC_arm_thumb2)
 #define uECC_ARM_RET_POP "pop   {r4-r11, pc} \n\t"
 #else
@@ -2285,7 +2285,7 @@ static void vli_field_square_secp256r1(uint32_t *result,
 #define asm_field_square_secp256r1 1
 #endif /* uECC_SQUARE_FUNC */
 
-#else /* uECC_OPTIMIZATION_LEVEL < 4 */
+#else /* !((uECC_OPTIMIZATION_LEVEL >= 2) && uECC_ONLY_SECP256R1) */
 static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
     register uint32_t *r0 __asm__("r0") = result;
     register uint32_t *r1 __asm__("r1") = product;
@@ -2298,7 +2298,7 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
         : "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
     );
 }
-#endif /* uECC_OPTIMIZATION_LEVEL >= 4 */
+#endif /* (uECC_OPTIMIZATION_LEVEL >= 2) && uECC_ONLY_SECP256R1 */
 #define asm_mmod_fast_secp256r1 1
 #endif /* uECC_SUPPORTS_secp256r1 && uECC_USE_P256_MONT */
 

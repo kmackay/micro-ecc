@@ -19,6 +19,14 @@
     #define uECC_MIN_WORDS 5
 #endif
 
+/* Word sizes needed by the enabled curves (secp160r1 needs 5 words for p and
+   6 words for its 161-bit order n). */
+#define uECC_ARM_NEED_5 (uECC_SUPPORTS_secp160r1)
+#define uECC_ARM_NEED_6 (uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1)
+#define uECC_ARM_NEED_7 (uECC_SUPPORTS_secp224r1)
+#define uECC_ARM_NEED_8 (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+#define uECC_ARM_NUM_SIZES (uECC_ARM_NEED_5 + uECC_ARM_NEED_6 + uECC_ARM_NEED_7 + uECC_ARM_NEED_8)
+
 /* Operand constraints. An output only needs an early-clobber '&' if it is
    written before the asm has finished reading an input-only operand (outputs
    never share registers with each other, and the input value of a '+' operand
@@ -50,7 +58,7 @@
     #define RESUME_SYNTAX ".syntax divided \n\t"
 #endif
 
-#if (uECC_PLATFORM == uECC_arm_thumb) && (uECC_OPTIMIZATION_LEVEL > 0) && !uECC_ARM_COMPACT_L1
+#if (uECC_PLATFORM == uECC_arm_thumb) && uECC_CONSTANT_TIME && (uECC_OPTIMIZATION_LEVEL > 0)
 /* Constant-time 32x32->64-bit unsigned multiply for Thumb-1. Avoids libgcc's
    __aeabi_lmul, which branches on the middle cross-product carry and does a
    full 64x64 multiply. Pure ARMv4T Thumb-1 instructions, zero branches. */
@@ -89,17 +97,13 @@ static uint64_t uECC_thumb1_mul_word(uint32_t a, uint32_t b) {
 #define uECC_MUL_WORD(a, b) uECC_thumb1_mul_word((a), (b))
 #endif
 
-#if (uECC_OPTIMIZATION_LEVEL >= 2)
+#if (uECC_OPTIMIZATION_LEVEL >= 2) || ((uECC_OPTIMIZATION_LEVEL == 1) && (uECC_ARM_NUM_SIZES == 1))
 
 /* Constant-time fully unrolled add/sub. Branches depend only on num_words (the
    public curve size). The smallest supported size (uECC_MIN_WORDS) is handled
    unconditionally as the last case, so every path returns a value. */
 
 #if (uECC_PLATFORM == uECC_arm_thumb)
-
-/* On Thumb-1, the unrolled add/sub (and rshift) start at level 3, so that
-   level 2 (assembly reductions) and level 3 differ. */
-#if (uECC_OPTIMIZATION_LEVEL >= 3)
 
 /* Two words per step. FIRST starts the carry chain; NEXT and LAST1 (one word)
    continue it. ldmia / stmia do not affect the flags. */
@@ -256,18 +260,11 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 }
 #define asm_sub 1
 
-#endif /* (uECC_OPTIMIZATION_LEVEL >= 3) */
-
 #else /* Thumb-2 or 32-bit ARM */
 
-/* At level 4, let the compiler inline add/sub into callers with a constant
-   num_words (e.g. vli_mmod_fast_*) for speed; below level 4, keep a single
-   out-of-line copy to save ~2.3 KB of flash. */
-#if (uECC_OPTIMIZATION_LEVEL >= 4)
-    #define ARM_ADDSUB_ATTR
-#else
-    #define ARM_ADDSUB_ATTR __attribute__((noinline))
-#endif
+/* Keep a single out-of-line copy of unrolled add/sub (inlining increases flash
+   with no speedup). */
+#define ARM_ADDSUB_ATTR __attribute__((noinline))
 
 /* First 4 words, starting the carry chain. */
 #define ARM_ADD_HEAD4 \
@@ -427,34 +424,23 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 
 #endif /* uECC_PLATFORM == uECC_arm_thumb */
 
-/* Unrolled rshift1 (from level 3 on Thumb-1, like add/sub). */
-#if (uECC_OPTIMIZATION_LEVEL >= 3) || (uECC_PLATFORM != uECC_arm_thumb)
+/* Unrolled rshift1 (enabled alongside unrolled add/sub). */
 #include "asm_arm_rshift.inc"
-#endif
 
-/* At level 4, fused constant-time modAdd / modSub for Thumb-2 and ARM (faster
-   than the generic versions, but about 1 KB larger). */
-#if (uECC_OPTIMIZATION_LEVEL >= 4) && (uECC_PLATFORM != uECC_arm_thumb)
+/* From level 2, fused modAdd / modSub for Thumb-2 and ARM. */
+#if (uECC_OPTIMIZATION_LEVEL >= 2) && (uECC_PLATFORM != uECC_arm_thumb)
 #include "asm_arm_modaddsub.inc"
 #endif
 
-#endif /* (uECC_OPTIMIZATION_LEVEL >= 2) */
+#endif /* unrolled add/sub/rshift1 */
 
-/* Multiplication / squaring: unrolled at levels >= 3 for Thumb-2 / ARM; for
+/* Multiplication / squaring: unrolled at levels >= 2 for Thumb-2 / ARM; for
    Thumb-1 the compact word-row loops (smaller and faster than the generic
-   versions) are used from level 1, and unrolled versions at level 4. */
-#if (uECC_OPTIMIZATION_LEVEL >= 3) || \
+   versions) are used at levels 1-2, and Karatsuba unrolled versions at levels >= 3. */
+#if (uECC_OPTIMIZATION_LEVEL >= 2) || \
     ((uECC_OPTIMIZATION_LEVEL > 0) && (uECC_PLATFORM == uECC_arm_thumb))
 
 #if (uECC_PLATFORM != uECC_arm_thumb)
-
-/* Word sizes needed by the enabled curves (secp160r1 needs 5 words for p and
-   6 words for its 161-bit order n). */
-#define uECC_ARM_NEED_5 (uECC_SUPPORTS_secp160r1)
-#define uECC_ARM_NEED_6 (uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1)
-#define uECC_ARM_NEED_7 (uECC_SUPPORTS_secp224r1)
-#define uECC_ARM_NEED_8 (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
-#define uECC_ARM_NUM_SIZES (uECC_ARM_NEED_5 + uECC_ARM_NEED_6 + uECC_ARM_NEED_7 + uECC_ARM_NEED_8)
 
 #if uECC_ARM_USE_UMAAL
     #include "asm_arm_mult_square_umaal.inc"
@@ -462,7 +448,7 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
     #include "asm_arm_mult_square.inc"
 #endif
 
-#if (uECC_OPTIMIZATION_LEVEL == 3) && (uECC_ARM_NUM_SIZES > 1)
+#if (uECC_ARM_NUM_SIZES > 1)
 
 uECC_VLI_API void uECC_vli_mult(uint32_t *result,
                                 const uint32_t *left,
@@ -506,7 +492,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 #define asm_square 1
 #endif /* uECC_SQUARE_FUNC */
 
-#else /* (uECC_OPTIMIZATION_LEVEL > 3) */
+#else /* uECC_ARM_NUM_SIZES == 1 */
 
 uECC_VLI_API void uECC_vli_mult(uint32_t *result,
                                 const uint32_t *left,
@@ -648,16 +634,16 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 #define asm_square 1
 #endif /* uECC_SQUARE_FUNC */
 
-#endif /* (uECC_OPTIMIZATION_LEVEL > 3) */
+#endif /* uECC_ARM_NUM_SIZES > 1 */
 
 #else /* uECC_PLATFORM == uECC_arm_thumb */
 
-#if (uECC_OPTIMIZATION_LEVEL <= 3)
+#if (uECC_OPTIMIZATION_LEVEL <= 2)
 
 /* Computes result = left * right for Thumb-1 (Cortex-M0) with a row loop: for
    each left[i], result[i..] += left[i] * right. muls is only 32x32->32, so each
    word product is built from four 16x16 products; the halves of left[i] stay in
-   r8 / r9 for the whole row. Used at levels 1-3. */
+   r8 / r9 for the whole row. Used at levels 1-2. */
 uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
                                 const uECC_word_t *left,
                                 const uECC_word_t *right,
@@ -752,7 +738,7 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 }
 #define asm_mult 1
 
-#else /* (uECC_OPTIMIZATION_LEVEL > 3) */
+#else /* (uECC_OPTIMIZATION_LEVEL >= 3) */
 
 #include "asm_arm_mult_square.inc"
 
@@ -862,11 +848,11 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 }
 #define asm_mult 1
 
-#endif /* (uECC_OPTIMIZATION_LEVEL <= 3) */
+#endif /* (uECC_OPTIMIZATION_LEVEL <= 2) */
 
 #if uECC_SQUARE_FUNC
-#if (uECC_OPTIMIZATION_LEVEL <= 3)
-/* Computes result = left^2 for Thumb-1 (levels 1-3). Phase 1 accumulates the
+#if (uECC_OPTIMIZATION_LEVEL <= 2)
+/* Computes result = left^2 for Thumb-1 (levels 1-2). Phase 1 accumulates the
    cross products left[i] * left[j] (i < j) with the row loop of uECC_vli_mult;
    phase 2 doubles them and adds the squares left[i]^2 in a single pass. */
 uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
@@ -1008,7 +994,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         : "r8", "r9", "r10", "r11", "r12", "cc", "memory"
     );
 }
-#else /* (uECC_OPTIMIZATION_LEVEL > 3) */
+#else /* (uECC_OPTIMIZATION_LEVEL >= 3) */
 
 #include "asm_arm_thumb1_square.inc"
 
@@ -1104,13 +1090,13 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
     }
 #endif
 }
-#endif /* (uECC_OPTIMIZATION_LEVEL <= 3) */
+#endif /* (uECC_OPTIMIZATION_LEVEL <= 2) */
 #define asm_square 1
 #endif /* uECC_SQUARE_FUNC */
 
 #endif /* uECC_PLATFORM != uECC_arm_thumb */
 
-#endif /* (uECC_OPTIMIZATION_LEVEL >= 3) || Thumb-1 */
+#endif /* (uECC_OPTIMIZATION_LEVEL >= 2) || Thumb-1 */
 
 /* Constant-time assembly fast reductions from level 2 (level 1 uses the smaller
    variable-time C versions; see uECC_ARM_COMPACT_L1 in uECC.c). */

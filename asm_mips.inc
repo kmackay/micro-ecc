@@ -87,30 +87,26 @@ int32_t uECC_mips_mac(int32_t acc, int32_t a, int32_t b) {
 
 #if (uECC_OPTIMIZATION_LEVEL >= 1)
 
-/* At level 3 and up, uECC_vli_mult / uECC_vli_square call unrolled code
+/* At level 2 and up, uECC_vli_mult / uECC_vli_square call unrolled code
    (asm_mips_mult_square.inc) for every enabled curve size (5, 6, 7 and 8 words for secp160r1,
-   secp192r1, secp224r1 and secp256r1/secp256k1), and the loop below for other lengths. */
-#if (uECC_OPTIMIZATION_LEVEL >= 3)
+   secp192r1, secp224r1 and secp256r1/secp256k1), and the loop below for other lengths.
+   At level 3 and up, uECC_vli_modAdd / uECC_vli_modSub call unrolled code
+   (asm_mips_modaddsub.inc). */
+#if (uECC_OPTIMIZATION_LEVEL >= 2)
     #define uECC_MIPS_MULT_LOOP static void vli_mult_loop
 #else
     #define uECC_MIPS_MULT_LOOP uECC_VLI_API void uECC_vli_mult
 #endif
 #define uECC_MIPS_UNROLL(n) \
-    ((uECC_OPTIMIZATION_LEVEL >= 3) && \
+    ((uECC_OPTIMIZATION_LEVEL >= 2) && \
      (((n) == 5 && uECC_SUPPORTS_secp160r1) || ((n) == 6 && uECC_SUPPORTS_secp192r1) || \
       ((n) == 7 && uECC_SUPPORTS_secp224r1) || \
       ((n) == 8 && (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1))))
-#define uECC_MIPS_UNROLL_L4(n) ((uECC_OPTIMIZATION_LEVEL >= 4) && uECC_MIPS_UNROLL(n))
-#if (uECC_OPTIMIZATION_LEVEL >= 4)
-    #define uECC_MIPS_ADD_LOOP     static uECC_word_t vli_add_loop
-    #define uECC_MIPS_SUB_LOOP     static uECC_word_t vli_sub_loop
-    #define uECC_MIPS_RSHIFT1_LOOP static void vli_rshift1_loop
+#define uECC_MIPS_UNROLL_L4(n) ((uECC_OPTIMIZATION_LEVEL >= 3) && uECC_MIPS_UNROLL(n))
+#if (uECC_OPTIMIZATION_LEVEL >= 3)
     #define uECC_MIPS_MODADD_LOOP  static void vli_modAdd_loop
     #define uECC_MIPS_MODSUB_LOOP  static void vli_modSub_loop
 #else
-    #define uECC_MIPS_ADD_LOOP     uECC_VLI_API uECC_word_t uECC_vli_add
-    #define uECC_MIPS_SUB_LOOP     uECC_VLI_API uECC_word_t uECC_vli_sub
-    #define uECC_MIPS_RSHIFT1_LOOP uECC_VLI_API void uECC_vli_rshift1
     #define uECC_MIPS_MODADD_LOOP  uECC_VLI_API void uECC_vli_modAdd
     #define uECC_MIPS_MODSUB_LOOP  uECC_VLI_API void uECC_vli_modSub
 #endif
@@ -118,7 +114,7 @@ int32_t uECC_mips_mac(int32_t acc, int32_t a, int32_t b) {
 /* Computes result = left + right, returning carry. Can modify in place. Two words per loop
    iteration (an odd count does one word first). */
 __attribute__((noinline))
-uECC_MIPS_ADD_LOOP(uECC_word_t *result,
+uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
@@ -180,7 +176,7 @@ uECC_MIPS_ADD_LOOP(uECC_word_t *result,
 /* Computes result = left - right, returning borrow. Can modify in place. Two words per loop
    iteration (an odd count does one word first). */
 __attribute__((noinline))
-uECC_MIPS_SUB_LOOP(uECC_word_t *result,
+uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
@@ -241,7 +237,7 @@ uECC_MIPS_SUB_LOOP(uECC_word_t *result,
 
 /* Computes vli = vli >> 1, from the top word down. */
 __attribute__((noinline))
-uECC_MIPS_RSHIFT1_LOOP(uECC_word_t *vli, wordcount_t num_words) {
+uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
     uECC_word_t carry = 0, a, t, p;
     if (num_words <= 0) {
         return;
@@ -358,7 +354,7 @@ uECC_MIPS_MULT_LOOP(uECC_word_t *result,
     );
 }
 
-#if (uECC_OPTIMIZATION_LEVEL >= 3)
+#if (uECC_OPTIMIZATION_LEVEL >= 2)
 #include "asm_mips_mult_square.inc"
 
 /* Computes result = left * right: unrolled code for the enabled curve sizes, else the loop
@@ -381,7 +377,7 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 #endif
     vli_mult_loop(result, left, right, num_words);
 }
-#endif /* (uECC_OPTIMIZATION_LEVEL >= 3) */
+#endif /* (uECC_OPTIMIZATION_LEVEL >= 2) */
 #define asm_mult 1
 
 #if uECC_SQUARE_FUNC
@@ -421,11 +417,7 @@ uECC_MIPS_MODADD_LOOP(uECC_word_t *result,
     if (num_words <= 0) {
         return;
     }
-#if (uECC_OPTIMIZATION_LEVEL >= 4)
-    c = vli_add_loop(result, left, right, num_words);
-#else
     c = uECC_vli_add(result, left, right, num_words);
-#endif
     __asm__ volatile (
         ".set push \n\t"
         ".set noreorder \n\t"
@@ -485,11 +477,7 @@ uECC_MIPS_MODSUB_LOOP(uECC_word_t *result,
     if (num_words <= 0) {
         return;
     }
-#if (uECC_OPTIMIZATION_LEVEL >= 4)
-    mask = vli_sub_loop(result, left, right, num_words);
-#else
     mask = uECC_vli_sub(result, left, right, num_words);
-#endif
     __asm__ volatile (
         ".set push \n\t"
         ".set noreorder \n\t"
@@ -533,11 +521,7 @@ uECC_MIPS_MODADD_LOOP(uECC_word_t *result,
     if (num_words <= 0) {
         return;
     }
-#if (uECC_OPTIMIZATION_LEVEL >= 4)
-    c = vli_add_loop(result, left, right, num_words);
-#else
     c = uECC_vli_add(result, left, right, num_words);
-#endif
     if (!c) {
         for (i = num_words - 1; i >= 0; --i) {
             if (result[i] < mod[i]) {
@@ -548,11 +532,7 @@ uECC_MIPS_MODADD_LOOP(uECC_word_t *result,
             }
         }
     }
-#if (uECC_OPTIMIZATION_LEVEL >= 4)
-    vli_sub_loop(result, result, mod, num_words);
-#else
     uECC_vli_sub(result, result, mod, num_words);
-#endif
 }
 #define asm_modAdd 1
 
@@ -565,78 +545,15 @@ uECC_MIPS_MODSUB_LOOP(uECC_word_t *result,
     if (num_words <= 0) {
         return;
     }
-#if (uECC_OPTIMIZATION_LEVEL >= 4)
-    if (vli_sub_loop(result, left, right, num_words)) {
-        vli_add_loop(result, result, mod, num_words);
-    }
-#else
     if (uECC_vli_sub(result, left, right, num_words)) {
         uECC_vli_add(result, result, mod, num_words);
     }
-#endif
 }
 #define asm_modSub 1
 #endif /* uECC_CONSTANT_TIME */
 
-#if (uECC_OPTIMIZATION_LEVEL >= 4)
+#if (uECC_OPTIMIZATION_LEVEL >= 3)
 #include "asm_mips_modaddsub.inc"
-
-__attribute__((noinline))
-uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
-                                      const uECC_word_t *left,
-                                      const uECC_word_t *right,
-                                      wordcount_t num_words) {
-#if uECC_MIPS_L4_8
-    if (num_words == 8) { return vli_add_8(result, left, right); }
-#endif
-#if uECC_MIPS_L4_7
-    if (num_words == 7) { return vli_add_7(result, left, right); }
-#endif
-#if uECC_MIPS_L4_6
-    if (num_words == 6) { return vli_add_6(result, left, right); }
-#endif
-#if uECC_MIPS_L4_5
-    if (num_words == 5) { return vli_add_5(result, left, right); }
-#endif
-    return vli_add_loop(result, left, right, num_words);
-}
-
-__attribute__((noinline))
-uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
-                                      const uECC_word_t *left,
-                                      const uECC_word_t *right,
-                                      wordcount_t num_words) {
-#if uECC_MIPS_L4_8
-    if (num_words == 8) { return vli_sub_8(result, left, right); }
-#endif
-#if uECC_MIPS_L4_7
-    if (num_words == 7) { return vli_sub_7(result, left, right); }
-#endif
-#if uECC_MIPS_L4_6
-    if (num_words == 6) { return vli_sub_6(result, left, right); }
-#endif
-#if uECC_MIPS_L4_5
-    if (num_words == 5) { return vli_sub_5(result, left, right); }
-#endif
-    return vli_sub_loop(result, left, right, num_words);
-}
-
-__attribute__((noinline))
-uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
-#if uECC_MIPS_L4_8
-    if (num_words == 8) { vli_rshift1_8(vli); return; }
-#endif
-#if uECC_MIPS_L4_7
-    if (num_words == 7) { vli_rshift1_7(vli); return; }
-#endif
-#if uECC_MIPS_L4_6
-    if (num_words == 6) { vli_rshift1_6(vli); return; }
-#endif
-#if uECC_MIPS_L4_5
-    if (num_words == 5) { vli_rshift1_5(vli); return; }
-#endif
-    vli_rshift1_loop(vli, num_words);
-}
 
 __attribute__((noinline))
 uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
@@ -679,11 +596,10 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
 #endif
     vli_modSub_loop(result, left, right, mod, num_words);
 }
-#endif /* (uECC_OPTIMIZATION_LEVEL >= 4) */
+#endif /* (uECC_OPTIMIZATION_LEVEL >= 3) */
 
-#if (uECC_OPTIMIZATION_LEVEL >= 2)
-    #include "asm_mips_mmod.inc"
-#endif
+/* Assembly fast reductions (smaller and faster than C from level 1). */
+#include "asm_mips_mmod.inc"
 
 #endif /* (uECC_OPTIMIZATION_LEVEL >= 1) */
 
