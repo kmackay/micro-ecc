@@ -182,6 +182,7 @@ static void vli_field_set_one(uECC_word_t *z, uECC_Curve curve) {
     z[0] = 1;
 }
 
+#if uECC_MULT_WINDOW || uECC_FIXED_BASE_COMB || (uECC_VERIFY_METHOD == 2) || uECC_NEED_NON_GLV_VERIFY
 #if defined(__GNUC__) && uECC_USE_P256_MONT
 __attribute__((noinline))
 #endif
@@ -196,6 +197,7 @@ static void vli_field_inv(uECC_word_t *z, uECC_Curve curve) {
 #endif
     uECC_vli_modInv(z, z, curve->p, curve->num_words);
 }
+#endif
 
 #if !(uECC_USE_P256_MONT && ((uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18)))
 #if uECC_NEED_NON_GLV_VERIFY
@@ -576,7 +578,11 @@ static const struct uECC_Curve_t curve_secp160r1 = {
         BYTES_TO_WORDS_4(FF, FF, FF, FF) },
     { BYTES_TO_WORDS_8(57, 22, 75, CA, D3, AE, 27, F9),
         BYTES_TO_WORDS_8(C8, F4, 01, 00, 00, 00, 00, 00),
+#if (uECC_WORD_SIZE == 1)
+        BYTES_TO_WORDS_4(00, 00, 00, 00), 0x01 },
+#else
         BYTES_TO_WORDS_8(00, 00, 00, 00, 01, 00, 00, 00) },
+#endif
     { BYTES_TO_WORDS_8(82, FC, CB, 13, B9, 8B, C3, 68),
         BYTES_TO_WORDS_8(89, 69, 64, 46, 28, 73, F5, 8E),
         BYTES_TO_WORDS_4(68, B5, 96, 4A),

@@ -1882,7 +1882,7 @@ void uECC_decompress(const uint8_t *compressed, uint8_t *public_key, uECC_Curve 
 #endif
     uECC_word_t *y = point + curve->num_words;
 #if uECC_LE_DIRECT
-    uECC_bcopy(public_key, compressed+1, curve->num_bytes);
+    uECC_bcopy(public_key, compressed+1, (unsigned)curve->num_bytes);
 #else
     vli_fromBytes(point, compressed + 1, curve->num_bytes);
 #endif
