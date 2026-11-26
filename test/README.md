@@ -1,0 +1,132 @@
+# micro-ecc Tests, Verification Scripts, Benchmarks & Simulators
+
+This directory contains:
+
+1. **Standalone C test programs** (`test_*.c`, `*_test_vectors.c`) for host or target execution.
+2. **Auto-detecting Python verification & benchmark scripts** (`verify_compile.py`, `verify_runtime.py`, `verify_ct.py`, `bench.py`) backed by shared toolchain discovery (`toolchains.py`).
+3. **Custom cycle-accurate simulators** in [`simulators/`](simulators/README.md) (`AVR`, `MSP430`/`MSP430X`, `PIC18`, `PIC24`/`dsPIC33`, `dsPIC33A`) and bare-metal/QEMU harnesses in `harness/` (`ARM Cortex-M`, `MIPS32`/`PIC32M`).
+
+Every Python script automatically detects which compilers, Microchip Device Family Packs (DFPs), and QEMU binaries are installed on your machine, builds any required bundled simulators on demand into a temporary cache directory, and runs only the available targets (printing a summary of skipped targets and what is needed to enable them).
+
+---
+
+## Quick Start
+
+```bash
+# Inspect which targets are detected on this machine
+./test/verify_compile.py --list
+./test/verify_runtime.py --list
+./test/verify_ct.py --list
+./test/bench.py --list
+
+# Fast smoke tests across all detected toolchains
+./test/verify_compile.py --quick
+./test/verify_runtime.py --quick
+
+# Full verification suites across all detected toolchains
+./test/verify_compile.py
+./test/verify_runtime.py
+./test/verify_ct.py
+
+# Benchmark the checked-out code across all detected targets (L1-L5, p256 & mc5)
+./test/bench.py
+```
+
+---
+
+## Script Reference
+
+### `test/verify_compile.py` — Compile & Preprocessor-Diagnostic Matrix
+Compiles `uECC.c` with strict warnings (`-Wall`, plus `-Wextra` on host C compilers) across up to **23 targets** (`arm_m4`, `arm_m3`, `arm_m0`, `arm32_umaal`, `arm32_noumaal`, `avr_m2560`, `avr_m328p`, `msp430_mpy32`, `msp430_mpy32_large`, `msp430_mpy16`, `msp430_sw`, `pic18`, `pic24`, `dspic33ck`, `dspic33a`, `mips_mx`, `mips_mm`, `x64_gcc`, `x64_clang`, `x64_gxx`, `gen_w1`, `gen_w2`, `gen_w4`).
+
+Checks:
+* Optimization levels `L0..L5` on single-curve (`secp256r1`) and all-5-curve (`mc5`) builds.
+* Individual curve builds and multi-curve subsets.
+* Feature toggles (`uECC_CONSTANT_TIME=1`, `uECC_VLI_NATIVE_LITTLE_ENDIAN=1`, `uECC_SUPPORT_COMPRESSED_POINT=0`, `uECC_ENABLE_VLI_API=1`, `uECC_SECP256K1_GLV=1`, `uECC_VERIFY_METHOD=0..2`).
+* Manual algorithmic overrides (`uECC_P256_MONTGOMERY`, `uECC_SQUARE_FUNC`, `uECC_SAFEGCD`, `uECC_FIXED_BASE_COMB`, `uECC_MULT_WINDOW`) and platform overrides (`uECC_ARM_USE_UMAAL=0`, `uECC_MSP430_DISABLE_INTERRUPTS=0`, `uECC_PIC18_LOOP2=0`).
+* All expected `#error` (4) and `#warning` (19) preprocessor diagnostics.
+
+Common flags: `--list`, `--arches a,b,...`, `--quick`, `-j N`.
+
+### `test/verify_runtime.py` — Functional Runtime Verification
+Compiles and executes functional tests (KeyGen, `compute_public_key`, `valid_public_key`, ECDH + known P-256 test vector, ECDSA Sign/Verify + tampered-message rejection, point compression/decompression, and public VLI API) across up to **19 runnable targets** (host `gcc`/`clang`/`g++`, generic C `WORD_SIZE=1/2/4`, ARM Cortex-M0+/M3/M4 via `qemu-system-arm`, ARM32 via `qemu-arm`, AVR via `avr_full_sim`, MSP430/MSP430X via `msp430sim`, PIC18 via `pic18sim`, PIC24 via `pic24sim`, dsPIC33A via `pic33asim`, and MIPS32 via `qemu-mipsel`).
+
+Also builds and runs the 6 standalone C test programs (`public_key_test_vectors.c`, `ecdsa_test_vectors.c`, `test_ecdh.c`, `test_ecdsa.c`, `test_compute.c`, `test_compress.c`) on the host compiler across `L0..L5` (or `L2, L5` with `--quick`).
+
+Common flags: `--list`, `--arches a,b,...`, `--quick`, `--skip-upstream-tests`, `-j N`.
+
+### `test/verify_ct.py` — Constant-Time 0-Spread Verification
+Compiles `uECC.c` with `-DuECC_CONSTANT_TIME=1` on `secp256r1` and measures cycle or instruction counts across 4 contrasting secret keys/nonces on **ECDH**, **KeyGen**, and **ECDSA Sign** across up to **10 cycle/instruction-accurate targets** (`arm_m4`, `arm_m3`, `arm_m0`, `avr`, `msp430_mpy32`, `msp430_sw`, `pic18`, `pic24`, `dspic33a`, `mips`). Fails if any target/level has a non-zero timing spread across the secret inputs.
+
+Common flags: `--list`, `--arches a,b,...`, `--levels 1,2,3,4,5`, `-j N`.
+
+### `test/bench.py` — Code Size, RAM/Stack & Speed Benchmarker
+Benchmarks the **currently checked-out code** across up to **11 targets** (`arm_m4`, `arm_m3`, `arm_m0`, `avr`, `msp430_mpy32`, `msp430_sw`, `pic18`, `pic24`, `dspic33a`, `mips`, `x64`), measuring:
+* Code size (`text` bytes), static RAM (`data + bss`), and per-operation peak stack watermarks (`SE`/`SK`/`SS`/`SV`, except PIC18 which uses XC8's compiled stack reported directly in static data space).
+* Execution speed for **ECDH**, **KeyGen** (`uECC_compute_public_key`), **ECDSA Sign**, and **ECDSA Verify** (hardware cycles on AVR/MSP430/PIC18/PIC24/dsPIC33A, QEMU `-icount shift=0` instruction count on ARM Cortex-M, `qcount` instruction count on MIPS32, and idle-CPU wall-clock microseconds on `x64`).
+* Strict code-size and total-time monotonicity across consecutive optimization levels (`L1..L5`).
+
+Examples:
+```bash
+# Benchmark all available targets at L1-L5 (p256 and mc5)
+./test/bench.py
+
+# Benchmark specific targets and levels, saving raw JSON
+./test/bench.py --arches arm_m4,avr,x64 --levels 1,2,5 --json bench.json
+
+# Benchmark all 5 curves individually with constant-time enabled
+./test/bench.py --modes p256 --all-curves --ct --levels 2,5
+```
+
+Common flags: `--list`, `--arches a,b,...`, `--levels 1,2,3,4,5`, `--modes p256,mc5`, `--all-curves`, `--ct`, `--extra-flag=...`, `--no-monotonicity-check`, `--strict-monotonicity`, `--json FILE`, `-j N`.
+
+---
+
+## Toolchain Detection & Environment Overrides
+
+`test/toolchains.py` searches `PATH` and standard vendor installation paths (`/opt/microchip/...`, `~/ti/...`, `/opt/ti/...`, `~/.mchp_packs/...`, `~/microchip/packs`). Any non-standard installation can be pointed to via environment variables:
+
+| Environment Variable | Purpose |
+| --- | --- |
+| `CC` / `UECC_HOST_CC` | Host C compiler (host tests, benchmarks, and auto-building simulators) |
+| `UECC_GCC` | Host `gcc` binary (for `x64_gcc`) |
+| `UECC_CLANG` | Host `clang` binary (for `x64_clang`) |
+| `UECC_CXX` | Host C++ compiler (`g++` / `clang++`, for `x64_gxx`) |
+| `UECC_ARM_BIN` | Directory containing `arm-none-eabi-gcc` and `arm-none-eabi-size` |
+| `UECC_ARM_LINUX_CC` | ARM Linux cross-compiler (`arm-linux-gnueabi(hf)-gcc`) for `qemu-arm` tests |
+| `UECC_AVR_BIN` | Directory containing `avr-gcc`, `avr-objcopy`, and `avr-size` |
+| `UECC_MSP430_BIN` | Directory containing `msp430-elf-gcc` and `msp430-elf-size` |
+| `UECC_MSP430_INC` | Directory containing TI MSP430 device headers (`msp430.h`) and linker scripts |
+| `UECC_XC8` | Path to Microchip `xc8-cc` |
+| `UECC_XC16` | Path to Microchip `xc16-gcc` |
+| `UECC_XCDSC` | Path to Microchip `xc-dsc-gcc` |
+| `UECC_XC32` | Path to Microchip `xc32-gcc` (uses sibling `xc32-size` and `xc32-nm`) |
+| `UECC_MPLAB_PACKS` | Colon-separated search directories for Microchip DFP packs |
+| `UECC_QEMU_SYSTEM_ARM` | Path to `qemu-system-arm` |
+| `UECC_QEMU_ARM` | Path to `qemu-arm` |
+| `UECC_QEMU_MIPSEL` | Path to `qemu-mipsel` |
+| `UECC_SIM_BUILD_DIR` | Build cache directory for auto-compiled simulators and `qcount` (default: `$TMPDIR/uecc_sim_build_<uid>`) |
+
+If you explicitly pass `--arches <target>` for a target whose toolchain or emulator is missing, the script exits immediately with an explanation of what is missing. Without `--arches`, unavailable targets are skipped cleanly.
+
+---
+
+## Standalone C Tests
+
+The standalone C tests can also be compiled and run directly with any C compiler:
+
+```bash
+cc -O2 -I. uECC.c test/public_key_test_vectors.c -o public_key_test_vectors && ./public_key_test_vectors
+cc -O2 -I. uECC.c test/ecdsa_test_vectors.c -o ecdsa_test_vectors && ./ecdsa_test_vectors
+cc -O2 -I. uECC.c test/test_ecdh.c -o test_ecdh && ./test_ecdh
+cc -O2 -I. uECC.c test/test_ecdsa.c -o test_ecdsa && ./test_ecdsa
+cc -O2 -I. uECC.c test/test_compute.c -o test_compute && ./test_compute
+cc -O2 -I. uECC.c test/test_compress.c -o test_compress && ./test_compress
+```
+
+---
+
+## Simulators & Harnesses
+
+* **`test/simulators/`**: Cycle-accurate C simulators for **AVR**, **MSP430/MSP430X**, **PIC18**, **PIC24/dsPIC33**, and **dsPIC33A**. See [`test/simulators/README.md`](simulators/README.md) for usage instructions, build targets, and full verification results against official datasheets, QEMU, `msp430-elf-run`, and Microchip MPLAB X `mdb`.
+* **`test/harness/`**: Bare-metal linker scripts and helpers used by the ARM Cortex-M (`mps2.ld`) and MIPS32/PIC32M (`pic32_crt0.S`, `pic32_qemu.ld`, `qcount.c`) test and benchmark scripts.

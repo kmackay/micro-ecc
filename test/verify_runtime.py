@@ -1,0 +1,694 @@
+#!/usr/bin/env python3
+"""Runtime functional verification across all available host and embedded targets.
+
+Auto-detects installed compilers, DFPs, and QEMU binaries, builds any required
+bundled simulators on demand into a temp cache directory, and runs functional
+ECDH / KeyGen / ECDSA / compression / VLI tests (plus the upstream C tests on
+host) across optimization levels and compile-time options.
+"""
+import argparse
+import concurrent.futures
+import os
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import toolchains as tc_mod
+from toolchains import (
+    ALL5, HARNESS_DIR, REPO_ROOT, TEST_DIR, XC16_LOCK, XCDSC_LOCK,
+    cdefs, print_target_status, select_targets,
+)
+
+HOST_TARGETS = ["x64_gcc", "x64_clang", "x64_gxx", "gen_w1", "gen_w2", "gen_w4"]
+EMB_TARGETS = [
+    "arm_m4", "arm_m3", "arm_m0", "arm32_qemu", "avr",
+    "msp430_mpy32", "msp430_mpy32_large", "msp430_mpy16", "msp430_sw",
+    "pic18", "pic24", "dspic33a", "mips",
+]
+ALL_TARGETS = HOST_TARGETS + EMB_TARGETS
+
+UPSTREAM_C_TESTS = [
+    "public_key_test_vectors.c",
+    "ecdsa_test_vectors.c",
+    "test_ecdh.c",
+    "test_ecdsa.c",
+    "test_compute.c",
+    "test_compress.c",
+]
+
+# Compact, word-aligned functional test body that fits even 8 KB RAM targets (AVR/PIC18).
+# Tests all enabled curves: make_key, compute_public_key, valid_public_key, shared_secret
+# (both sides + known P-256 vector when LE=0), sign, verify (valid + tampered hash rejected),
+# compress/decompress, and public VLI API when uECC_ENABLE_VLI_API=1.
+TEST_BODY = r"""
+static uint32_t g_prng = 0x13579BDFUL;
+static int det_rng(uint8_t *d, unsigned s) {
+    while (s--) {
+        g_prng ^= g_prng << 13;
+        g_prng ^= g_prng >> 17;
+        g_prng ^= g_prng << 5;
+        *d++ = (uint8_t)g_prng;
+    }
+    return 1;
+}
+
+/* Word-aligned static buffers so uECC_VLI_NATIVE_LITTLE_ENDIAN=1 works on strict-alignment targets */
+static uECC_word_t b_priv1[uECC_MAX_WORDS], b_priv2[uECC_MAX_WORDS];
+static uECC_word_t b_pub1[uECC_MAX_WORDS * 2], b_pub2[uECC_MAX_WORDS * 2], b_pub_chk[uECC_MAX_WORDS * 2];
+static uECC_word_t b_sec1[uECC_MAX_WORDS], b_sec2[uECC_MAX_WORDS];
+static uECC_word_t b_sig[uECC_MAX_WORDS * 2], b_hash[uECC_MAX_WORDS];
+#if uECC_SUPPORT_COMPRESSED_POINT
+static uint8_t b_comp[33];
+#endif
+
+static int mem_eq(const uint8_t *a, const uint8_t *b, unsigned n) {
+    unsigned i;
+    for (i = 0; i < n; ++i) if (a[i] != b[i]) return 0;
+    return 1;
+}
+
+#if uECC_SUPPORTS_secp256r1 && !uECC_VLI_NATIVE_LITTLE_ENDIAN
+static const uint8_t P256_PRIV1[32] = {0xc9,0xaf,0xa9,0xd8,0x45,0xba,0x75,0x16,0x6b,0x5c,0x21,0x57,0x67,0xb1,0xd6,0x93,0x4e,0x50,0xc3,0xdb,0x36,0xe8,0x9b,0x12,0x7b,0x8a,0x62,0x2b,0x12,0x0f,0x67,0x21};
+static const uint8_t P256_PUB2[64]  = {0x1c,0xcb,0xe9,0x1c,0x07,0x5f,0xc7,0xf4,0xf0,0x33,0xbf,0xa2,0x48,0xdb,0x8f,0xcc,0xd3,0x56,0x5d,0xe9,0x4b,0xbf,0xb1,0x2f,0x3c,0x59,0xff,0x46,0xc2,0x71,0xbf,0x83,0xce,0x40,0x14,0xc6,0x88,0x11,0xf9,0xa2,0x1a,0x1f,0xdb,0x2c,0x0e,0x61,0x13,0xe0,0x6d,0xb7,0xca,0x93,0xb7,0x40,0x4e,0x78,0xdc,0x7c,0xcd,0x5c,0xa8,0x9a,0x4c,0xa9};
+static const uint8_t P256_SEXP[32]  = {0x87,0x4c,0xc8,0x8b,0xaf,0x56,0x77,0x2e,0xba,0x61,0xb4,0xcc,0xb2,0x40,0xed,0x93,0xd9,0x6f,0x23,0x45,0xb3,0x46,0xd0,0xe7,0xf9,0xd5,0x8a,0x3a,0x55,0x55,0x35,0xd0};
+#endif
+
+static int test_one_curve(uECC_Curve c, int is_p256) {
+    uint8_t *priv1 = (uint8_t *)b_priv1;
+    uint8_t *priv2 = (uint8_t *)b_priv2;
+    uint8_t *pub1  = (uint8_t *)b_pub1;
+    uint8_t *pub2  = (uint8_t *)b_pub2;
+    uint8_t *pubc  = (uint8_t *)b_pub_chk;
+    uint8_t *sec1  = (uint8_t *)b_sec1;
+    uint8_t *sec2  = (uint8_t *)b_sec2;
+    uint8_t *sig   = (uint8_t *)b_sig;
+    uint8_t *hash  = (uint8_t *)b_hash;
+    unsigned pub_sz = (unsigned)uECC_curve_public_key_size(c);
+    unsigned sec_sz = pub_sz / 2;
+    unsigned i;
+    (void)is_p256;
+
+    for (i = 0; i < sizeof(b_hash); ++i) hash[i] = (uint8_t)(0xA5u ^ i);
+
+    if (!uECC_make_key(pub1, priv1, c)) return 0;
+    if (!uECC_make_key(pub2, priv2, c)) return 0;
+    if (!uECC_valid_public_key(pub1, c)) return 0;
+    if (!uECC_compute_public_key(priv1, pubc, c)) return 0;
+    if (!mem_eq(pub1, pubc, pub_sz)) return 0;
+
+    if (!uECC_shared_secret(pub2, priv1, sec1, c)) return 0;
+    if (!uECC_shared_secret(pub1, priv2, sec2, c)) return 0;
+    if (!mem_eq(sec1, sec2, sec_sz)) return 0;
+
+#if uECC_SUPPORTS_secp256r1 && !uECC_VLI_NATIVE_LITTLE_ENDIAN
+    if (is_p256) {
+        for (i = 0; i < 32; ++i) priv2[i] = P256_PRIV1[i];
+        for (i = 0; i < 64; ++i) pub2[i] = P256_PUB2[i];
+        if (!uECC_shared_secret(pub2, priv2, sec1, c)) return 0;
+        if (!mem_eq(sec1, P256_SEXP, 32)) return 0;
+    }
+#endif
+
+    if (!uECC_sign(priv1, hash, sec_sz, sig, c)) return 0;
+    if (!uECC_verify(pub1, hash, sec_sz, sig, c)) return 0;
+    hash[0] ^= 0x01;
+    if (uECC_verify(pub1, hash, sec_sz, sig, c)) return 0;
+    hash[0] ^= 0x01;
+
+#if uECC_SUPPORT_COMPRESSED_POINT
+    uECC_compress(pub1, b_comp, c);
+    uECC_decompress(b_comp, pubc, c);
+    if (!mem_eq(pub1, pubc, pub_sz)) return 0;
+#endif
+
+#if uECC_ENABLE_VLI_API
+    {
+        wordcount_t nw = (wordcount_t)uECC_curve_num_words(c);
+        const uECC_word_t *p = uECC_curve_p(c);
+        uECC_vli_clear(b_sec1, nw);
+        b_sec1[0] = 7;
+        uECC_vli_modInv(b_sec2, b_sec1, p, nw);
+        uECC_vli_modMult_fast(b_hash, b_sec1, b_sec2, c);
+        if (b_hash[0] != 1) return 0;
+        for (i = 1; i < (unsigned)nw; ++i) if (b_hash[i] != 0) return 0;
+        uECC_vli_modSquare_fast(b_sec2, b_sec1, c);
+        uECC_vli_modMult_fast(b_hash, b_sec1, b_sec1, c);
+        if (!uECC_vli_equal(b_sec2, b_hash, nw)) return 0;
+        if (!uECC_valid_point(uECC_curve_G(c), c)) return 0;
+    }
+#endif
+    return 1;
+}
+
+static int run_all_tests(void) {
+    int ok = 1;
+    uECC_set_rng(det_rng);
+#if uECC_SUPPORTS_secp160r1
+    if (!test_one_curve(uECC_secp160r1(), 0)) ok = 0;
+#endif
+#if uECC_SUPPORTS_secp192r1
+    if (!test_one_curve(uECC_secp192r1(), 0)) ok = 0;
+#endif
+#if uECC_SUPPORTS_secp224r1
+    if (!test_one_curve(uECC_secp224r1(), 0)) ok = 0;
+#endif
+#if uECC_SUPPORTS_secp256r1
+    if (!test_one_curve(uECC_secp256r1(), 1)) ok = 0;
+#endif
+#if uECC_SUPPORTS_secp256k1
+    if (!test_one_curve(uECC_secp256k1(), 0)) ok = 0;
+#endif
+    return ok;
+}
+"""
+
+HOST_TPL = '#include <stdint.h>\n#include <stdio.h>\n#include "uECC.c"\n' + TEST_BODY + r"""
+int main(void) {
+    int ok = run_all_tests();
+    printf("OK=%d\n", ok);
+    return ok ? 0 : 1;
+}
+"""
+
+ARM_RT_TPL = r"""
+#include <stdint.h>
+#include <stddef.h>
+#include "uECC.c"
+__attribute__((optimize("no-tree-loop-distribute-patterns")))
+void *memset(void *s, int c, size_t n) { uint8_t *p = s; while (n--) *p++ = (uint8_t)c; return s; }
+__attribute__((optimize("no-tree-loop-distribute-patterns")))
+void *memcpy(void *d, const void *s, size_t n) { uint8_t *a = d; const uint8_t *b = s; while (n--) *a++ = *b++; return d; }
+static void semi_puts(const char *s) { __asm__ volatile("movs r0, #4\n\tmov r1, %0\n\tbkpt 0xab" : : "l"(s) : "r0", "r1", "memory"); }
+static void semi_exit(int c) { uint32_t a = c ? 1u : 0x20026u; __asm__ volatile("movs r0, #0x18\n\tmov r1, %0\n\tbkpt 0xab" : : "l"(a) : "r0", "r1", "memory"); for (;;); }
+""" + TEST_BODY + r"""
+extern uint32_t __etext, __data_start__, __data_end__, __bss_start__, __bss_end__, __StackTop;
+void Reset_Handler(void) {
+    uint32_t *s=&__etext, *d=&__data_start__; while (d<&__data_end__) *d++=*s++;
+    d=&__bss_start__; while (d<&__bss_end__) *d++=0;
+    int ok = run_all_tests();
+    semi_puts(ok ? "OK=1\n" : "OK=0\n");
+    semi_exit(ok ? 0 : 1);
+}
+__attribute__((section(".isr_vector"), used)) const void *vt[16] = { &__StackTop, Reset_Handler };
+"""
+
+AVR_RT_TPL = r"""
+#include <stdint.h>
+#include "uECC.c"
+#ifndef UDR0
+#define UDR0 (*(volatile uint8_t *)0x00C6)
+#endif
+#define EXIT(x) (*(volatile uint8_t *)0x00FF = (x))
+static void ps(const char *s) { while (*s) UDR0 = *s++; }
+""" + TEST_BODY + r"""
+int main(void) {
+    int ok = run_all_tests();
+    ps(ok ? "OK=1\n" : "OK=0\n");
+    EXIT(ok ? 0 : 1);
+    return 0;
+}
+"""
+
+MSP_RT_TPL = r"""
+#include <stdint.h>
+#include "uECC.c"
+#define PUTC(c) (*(volatile uint8_t *)0x01F2 = (c))
+#define EXIT(x) (*(volatile uint8_t *)0x01FF = (x))
+static void ps(const char *s) { while (*s) PUTC(*s++); }
+""" + TEST_BODY + r"""
+int main(void) {
+    int ok = run_all_tests();
+    ps(ok ? "OK=1\n" : "OK=0\n");
+    EXIT(ok ? 0 : 1);
+    return 0;
+}
+"""
+
+PIC18_RT_TPL = r"""
+#include <xc.h>
+#include <stdint.h>
+#pragma config WDTE = OFF
+#include "uECC.c"
+volatile uint8_t result, expected;
+void __attribute__((noinline)) done(void) { for (;;) {} }
+""" + TEST_BODY + r"""
+int main(void) {
+    expected = 1;
+    result = (uint8_t)run_all_tests();
+    done();
+    return 0;
+}
+"""
+
+PIC24_RT_TPL = r"""
+#include <xc.h>
+#include <stdint.h>
+#pragma config FWDTEN = OFF
+#include "uECC.c"
+volatile uint16_t result, expected;
+void __attribute__((noinline)) done(void) { for (;;) {} }
+""" + TEST_BODY + r"""
+int main(void) {
+    expected = 1;
+    result = (uint16_t)run_all_tests();
+    done();
+    return 0;
+}
+"""
+
+PIC33A_RT_TPL = r"""
+#include <xc.h>
+#include <stdint.h>
+#include "uECC.c"
+volatile uint32_t result, expected;
+void __attribute__((noinline)) done(void) { for (;;) {} }
+""" + TEST_BODY + r"""
+int main(void) {
+    expected = 1;
+    result = (uint32_t)run_all_tests();
+    done();
+    return 0;
+}
+"""
+
+MIPS_RT_TPL = r"""
+#include <stdint.h>
+#include "uECC.c"
+static void qwrite(const char *s, unsigned n) {
+    register long v0 __asm__("$2") = 4004;
+    register long a0 __asm__("$4") = 1;
+    register long a1 __asm__("$5") = (long)s;
+    register long a2 __asm__("$6") = (long)n;
+    __asm__ volatile("syscall" : "+r"(v0) : "r"(a0), "r"(a1), "r"(a2) : "$7", "memory");
+}
+static void qexit(int code) {
+    register long v0 __asm__("$2") = 4001;
+    register long a0 __asm__("$4") = code;
+    __asm__ volatile("syscall" : "+r"(v0) : "r"(a0));
+    for (;;);
+}
+""" + TEST_BODY + r"""
+int main(void) {
+    int ok = run_all_tests();
+    qwrite(ok ? "OK=1\n" : "OK=0\n", 5);
+    qexit(ok ? 0 : 1);
+    return 0;
+}
+"""
+
+
+def run_job(tc, tools, tag, arch, extra, curves, td):
+    d = os.path.join(td, tag)
+    os.makedirs(d, exist_ok=True)
+    cf = cdefs(curves) + extra
+    try:
+        if arch in ("x64_gcc", "x64_clang", "x64_gxx", "gen_w1", "gen_w2", "gen_w4"):
+            c = os.path.join(d, "t.c")
+            exe = os.path.join(d, "t")
+            with open(c, "w") as f:
+                f.write(HOST_TPL)
+            if arch == "x64_gcc":
+                cmd = [tc.gcc, "-O2", "-std=gnu99", "-I", REPO_ROOT, *cf, c, "-o", exe]
+            elif arch == "x64_clang":
+                cmd = [tc.clang, "-O2", "-std=gnu99", "-I", REPO_ROOT, *cf, c, "-o", exe]
+            elif arch == "x64_gxx":
+                cmd = [tc.cxx, "-x", "c++", "-O2", "-I", REPO_ROOT, *cf, c, "-o", exe]
+            elif arch == "gen_w1":
+                cmd = [tc.host_cc, "-O2", "-std=gnu99", "-DuECC_PLATFORM=0", "-DuECC_WORD_SIZE=1", "-I", REPO_ROOT, *cf, c, "-o", exe]
+            elif arch == "gen_w2":
+                cmd = [tc.host_cc, "-O2", "-std=gnu99", "-DuECC_PLATFORM=0", "-DuECC_WORD_SIZE=2", "-I", REPO_ROOT, *cf, c, "-o", exe]
+            else:
+                cmd = [tc.host_cc, "-O2", "-std=gnu99", "-DuECC_PLATFORM=0", "-DuECC_WORD_SIZE=4", "-I", REPO_ROOT, *cf, c, "-o", exe]
+            r = subprocess.run(cmd, capture_output=True, text=True)
+            if r.returncode != 0:
+                return tag, f"BUILD FAIL: {r.stderr[:300]}"
+            ro = subprocess.run([exe], capture_output=True, text=True, timeout=60)
+            if ro.returncode != 0 or "OK=1" not in ro.stdout:
+                return tag, f"RUN FAIL rc={ro.returncode} out={ro.stdout} err={ro.stderr}"
+            return tag, None
+
+        if arch == "arm32_qemu":
+            c = os.path.join(d, "t.c")
+            exe = os.path.join(d, "t")
+            with open(c, "w") as f:
+                f.write(HOST_TPL)
+            cmd = [tc.arm_linux_cc, "-O2", "-static", "-marm", "-march=armv7-a", "-I", REPO_ROOT, *cf, c, "-o", exe]
+            r = subprocess.run(cmd, capture_output=True, text=True)
+            if r.returncode != 0:
+                return tag, f"BUILD FAIL: {r.stderr[:300]}"
+            ro = subprocess.run([tc.qemu_arm, exe], capture_output=True, text=True, timeout=120)
+            if ro.returncode != 0 or "OK=1" not in ro.stdout:
+                return tag, f"RUN FAIL rc={ro.returncode} out={ro.stdout} err={ro.stderr}"
+            return tag, None
+
+        if arch in ("arm_m4", "arm_m3", "arm_m0"):
+            cpu, mach = {
+                "arm_m4": ("cortex-m4", "mps2-an386"),
+                "arm_m3": ("cortex-m3", "mps2-an385"),
+                "arm_m0": ("cortex-m0plus", "mps2-an385"),
+            }[arch]
+            c = os.path.join(d, "t.c")
+            elf = os.path.join(d, "t.elf")
+            with open(c, "w") as f:
+                f.write(ARM_RT_TPL)
+            r = subprocess.run(
+                [tc.arm_gcc, f"-mcpu={cpu}", "-mthumb", "-Os", "-I", REPO_ROOT, *cf,
+                 "-nostdlib", "-nostartfiles", "-ffreestanding",
+                 "-T", os.path.join(HARNESS_DIR, "mps2.ld"), c, "-o", elf, "-lgcc"],
+                capture_output=True, text=True,
+            )
+            if r.returncode != 0:
+                return tag, f"BUILD FAIL: {r.stderr[:300]}"
+            ro = subprocess.run(
+                [tc.qemu_system_arm, "-M", mach, "-nographic",
+                 "-semihosting-config", "enable=on,target=native", "-kernel", elf],
+                stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=180,
+            )
+            if ro.returncode != 0 or "OK=1" not in (ro.stdout + ro.stderr):
+                return tag, f"RUN FAIL rc={ro.returncode} out={(ro.stdout + ro.stderr)[:300]}"
+            return tag, None
+
+        if arch == "avr":
+            env = tc.avr_env()
+            c = os.path.join(d, "t.c")
+            elf = os.path.join(d, "t.elf")
+            bn = os.path.join(d, "t.bin")
+            with open(c, "w") as f:
+                f.write(AVR_RT_TPL)
+            r = subprocess.run(
+                [tc.avr_gcc, "-mmcu=atmega2560", "-Os", "-std=gnu99", "-I", REPO_ROOT, *cf, c, "-o", elf],
+                env=env, capture_output=True, text=True,
+            )
+            if r.returncode != 0:
+                return tag, f"BUILD FAIL: {r.stderr[:300]}"
+            subprocess.check_call([tc.avr_objcopy, "-O", "binary", elf, bn], env=env)
+            ro = subprocess.run([tools["avr_full_sim"], bn, "40000000000"], capture_output=True, text=True, timeout=300)
+            if ro.returncode != 0 or "OK=1" not in ro.stdout:
+                return tag, f"RUN FAIL rc={ro.returncode} out={ro.stdout[:300]} err={ro.stderr[:200]}"
+            return tag, None
+
+        if arch in ("msp430_mpy32", "msp430_mpy32_large", "msp430_mpy16", "msp430_sw"):
+            c = os.path.join(d, "t.c")
+            elf = os.path.join(d, "t.elf")
+            with open(c, "w") as f:
+                f.write(MSP_RT_TPL)
+            if arch == "msp430_mpy32":
+                fl = ["-mmcu=msp430f5529", "-mhwmult=f5series"]
+                sim = [tools["msp430sim"], "-r", "-X2", "--mpy=32", "--mpy-base=0x4C0", "--mpy-check", elf, "40000000000"]
+            elif arch == "msp430_mpy32_large":
+                fl = ["-mmcu=msp430f5529", "-mlarge", "-mhwmult=f5series"]
+                sim = [tools["msp430sim"], "-r", "-X2", "--mpy=32", "--mpy-base=0x4C0", "--mpy-check", elf, "40000000000"]
+            elif arch == "msp430_mpy16":
+                fl = ["-mmcu=msp430f2618", "-mhwmult=16bit"]
+                sim = [tools["msp430sim"], "-r", "-X1", "--mpy=16", "--mpy-base=0x130", elf, "40000000000"]
+            else:
+                fl = ["-mmcu=msp430f5529", "-mhwmult=none", "-DuECC_MSP430_HWMULT=0"]
+                sim = [tools["msp430sim"], "-r", "-X2", "--mpy=none", elf, "40000000000"]
+            r = subprocess.run(
+                [tc.msp_gcc, *fl, f"-I{tc.msp_inc}", f"-L{tc.msp_inc}", "-Os", "-std=gnu99",
+                 "-I", REPO_ROOT, *cf, c, "-o", elf],
+                capture_output=True, text=True,
+            )
+            if r.returncode != 0:
+                return tag, f"BUILD FAIL: {r.stderr[:300]}"
+            ro = subprocess.run(sim, capture_output=True, text=True, timeout=300)
+            if ro.returncode != 0 or "OK=1" not in ro.stdout:
+                return tag, f"RUN FAIL rc={ro.returncode} out={ro.stdout[:300]} err={ro.stderr[:200]}"
+            return tag, None
+
+        if arch == "pic18":
+            c = os.path.join(d, "t.c")
+            elf = os.path.join(d, "t.elf")
+            with open(c, "w") as f:
+                f.write(PIC18_RT_TPL)
+            r = subprocess.run(
+                [tc.xc8, "-mcpu=PIC18F57Q84", f"-mdfp={tc.dfp_pic18}", "-O2", "-I", REPO_ROOT, *cf, c, "-o", elf],
+                cwd=d, capture_output=True, text=True,
+            )
+            if r.returncode != 0:
+                return tag, f"BUILD FAIL: {(r.stderr + r.stdout)[:350]}"
+            ro = subprocess.run(
+                [tools["pic18sim"], "-d", "PIC18F57Q84", "-l", "50000000000", "--done", "_done", elf],
+                capture_output=True, text=True, timeout=360,
+            )
+            if ro.returncode != 0 or "result=1 expected=1" not in ro.stdout:
+                return tag, f"RUN FAIL rc={ro.returncode} out={ro.stdout[:300]} err={ro.stderr[:200]}"
+            return tag, None
+
+        if arch == "pic24":
+            c = os.path.join(d, "t.c")
+            elf = os.path.join(d, "t.elf")
+            with open(c, "w") as f:
+                f.write(PIC24_RT_TPL)
+            with XC16_LOCK:
+                r = subprocess.run(
+                    [tc.xc16, "-mcpu=24FJ1024GB610", *tc.pic24_dfp_flags(),
+                     f"-Wl,--script={tc.pic24_gld},--heap=0", "-O2", "-std=gnu99",
+                     "-I", REPO_ROOT, *cf, c, "-o", elf],
+                    capture_output=True, text=True,
+                )
+            if r.returncode != 0:
+                return tag, f"BUILD FAIL: {r.stderr[:300]}"
+            ro = subprocess.run(
+                [tools["pic24sim"], "-d", "PIC24FJ1024GB610", "--done", "_done", elf],
+                capture_output=True, text=True, timeout=300,
+            )
+            if ro.returncode != 0 or "result=1 expected=1" not in ro.stdout:
+                return tag, f"RUN FAIL rc={ro.returncode} out={ro.stdout[:300]} err={ro.stderr[:200]}"
+            return tag, None
+
+        if arch == "dspic33a":
+            c = os.path.join(d, "t.c")
+            elf = os.path.join(d, "t.elf")
+            with open(c, "w") as f:
+                f.write(PIC33A_RT_TPL)
+            with XCDSC_LOCK:
+                r = subprocess.run(
+                    [tc.xcdsc, "-mcpu=33AK128MC106", f"-mdfp={tc.dfp_33a}",
+                     f"-Wl,--script={tc.pic33a_gld},--heap=0", "-O2", "-std=gnu99",
+                     "-I", REPO_ROOT, *cf, c, "-o", elf],
+                    capture_output=True, text=True,
+                )
+            if r.returncode != 0:
+                return tag, f"BUILD FAIL: {r.stderr[:300]}"
+            ro = subprocess.run(
+                [tools["pic33asim"], "-d", "dsPIC33AK128MC106", "--done", "_done", elf],
+                capture_output=True, text=True, timeout=240,
+            )
+            if ro.returncode != 0 or "result=1 expected=1" not in ro.stdout:
+                return tag, f"RUN FAIL rc={ro.returncode} out={ro.stdout[:300]} err={ro.stderr[:200]}"
+            return tag, None
+
+        if arch == "mips":
+            c = os.path.join(d, "t.c")
+            elf = os.path.join(d, "t.elf")
+            with open(c, "w") as f:
+                f.write(MIPS_RT_TPL)
+            r = subprocess.run(
+                [tc.xc32, "-mprocessor=32MX795F512L", f"-mdfp={tc.dfp_m32mx}", "-O2", "-std=gnu99",
+                 "-I", REPO_ROOT, *cf, "-nostartfiles",
+                 "-T", os.path.join(HARNESS_DIR, "pic32_qemu.ld"),
+                 os.path.join(HARNESS_DIR, "pic32_crt0.S"), c, "-o", elf],
+                capture_output=True, text=True,
+            )
+            if r.returncode != 0:
+                return tag, f"BUILD FAIL: {r.stderr[:300]}"
+            ro = subprocess.run([tc.qemu_mipsel, "-cpu", "4KEc", elf], capture_output=True, text=True, timeout=180)
+            if ro.returncode != 0 or "OK=1" not in ro.stdout:
+                return tag, f"RUN FAIL rc={ro.returncode} out={ro.stdout[:300]} err={ro.stderr[:200]}"
+            return tag, None
+
+        raise ValueError(arch)
+    except Exception as e:
+        return tag, f"EXCEPTION: {e}"
+
+
+def run_upstream_test(tc, test_file, level, td):
+    tag = f"upstream_{os.path.splitext(test_file)[0]}_L{level}"
+    exe = os.path.join(td, tag)
+    cmd = [
+        tc.host_cc, "-O2", "-std=gnu99", "-I", REPO_ROOT,
+        f"-DuECC_OPTIMIZATION_LEVEL={level}",
+        os.path.join(REPO_ROOT, "uECC.c"),
+        os.path.join(TEST_DIR, test_file),
+        "-o", exe,
+    ]
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        return tag, f"BUILD FAIL: {r.stderr[:300]}"
+    ro = subprocess.run([exe], capture_output=True, text=True, timeout=120)
+    out_l = ro.stdout.lower()
+    if ro.returncode != 0 or any(bad in out_l for bad in ("failed", "not identical", "incorrect", "unexpected")):
+        return tag, f"RUN FAIL rc={ro.returncode} out={ro.stdout[:300]} err={ro.stderr[:200]}"
+    return tag, None
+
+
+def build_jobs(avail, quick=False):
+    avail_set = set(avail)
+    jobs = []
+
+    def add(tag, arch, extra, curves=ALL5):
+        if arch in avail_set:
+            jobs.append((tag, arch, extra, curves))
+
+    if quick:
+        for a in avail:
+            add(f"rt_{a}_p256_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ("secp256r1",))
+            add(f"rt_{a}_p256_L5", a, ["-DuECC_OPTIMIZATION_LEVEL=5"], ("secp256r1",))
+            add(f"rt_{a}_mc5_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ALL5)
+            add(f"rt_{a}_ct1_L5", a, ["-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_CONSTANT_TIME=1"], ("secp256r1",))
+            add(f"rt_{a}_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp256r1",))
+            add(f"rt_{a}_glv_vm2", a, ["-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2"], ("secp256k1",))
+        return jobs
+
+    # Part A: Host & generic C runtime matrix
+    for a in HOST_TARGETS:
+        for L in range(6):
+            if L == 0 and a in ("gen_w1", "gen_w2"):
+                add(f"rt_{a}_p256_L0", a, ["-DuECC_OPTIMIZATION_LEVEL=0"], ("secp256r1",))
+            else:
+                add(f"rt_{a}_mc5_L{L}", a, [f"-DuECC_OPTIMIZATION_LEVEL={L}"], ALL5)
+        add(f"rt_{a}_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ALL5)
+        add(f"rt_{a}_le1_L5", a, ["-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_ENABLE_VLI_API=1"], ALL5)
+        add(f"rt_{a}_le1_mont0", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_P256_MONTGOMERY=0"], ("secp256r1",))
+        add(f"rt_{a}_ct1_L5", a, ["-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_CONSTANT_TIME=1"], ALL5)
+        add(f"rt_{a}_comp0_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_COMPRESSED_POINT=0"], ALL5)
+        add(f"rt_{a}_glv_vm1_k1", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=1"], ("secp256k1",))
+        add(f"rt_{a}_glv_vm2_mc5", a, ["-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2"], ALL5)
+        add(f"rt_{a}_glv_le1_k1", a, ["-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp256k1",))
+
+    # Full pairwise option coverage on host
+    pair_host = "x64_gcc" if "x64_gcc" in avail_set else ("x64_clang" if "x64_clang" in avail_set else None)
+    if pair_host:
+        for m in (0, 1):
+            for sq in (0, 1):
+                add(f"rt_host_m{m}_sq{sq}", pair_host, ["-DuECC_OPTIMIZATION_LEVEL=2", f"-DuECC_P256_MONTGOMERY={m}", f"-DuECC_SQUARE_FUNC={sq}"], ALL5)
+        for g in (0, 1, 2):
+            add(f"rt_host_gcd{g}", pair_host, ["-DuECC_OPTIMIZATION_LEVEL=2", f"-DuECC_SAFEGCD={g}"], ALL5)
+        for c in (0, 1, 2):
+            for mw in (0, 3, 4):
+                add(f"rt_host_c{c}_mw{mw}", pair_host, ["-DuECC_OPTIMIZATION_LEVEL=2", f"-DuECC_FIXED_BASE_COMB={c}", f"-DuECC_MULT_WINDOW={mw}"], ALL5)
+        for vm in (0, 1, 2):
+            for glv in (0, 1):
+                add(f"rt_host_vm{vm}_glv{glv}", pair_host, ["-DuECC_OPTIMIZATION_LEVEL=2", f"-DuECC_VERIFY_METHOD={vm}", f"-DuECC_SECP256K1_GLV={glv}"], ALL5)
+        add("rt_host_sink", pair_host, [
+            "-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_CONSTANT_TIME=1", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1",
+            "-DuECC_SUPPORT_COMPRESSED_POINT=0", "-DuECC_ENABLE_VLI_API=1", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2",
+        ], ALL5)
+
+    for g in (0, 1, 2):
+        add(f"rt_w1_gcd{g}", "gen_w1", ["-DuECC_OPTIMIZATION_LEVEL=2", f"-DuECC_SAFEGCD={g}"], ("secp256r1",))
+        add(f"rt_w2_gcd{g}", "gen_w2", ["-DuECC_OPTIMIZATION_LEVEL=2", f"-DuECC_SAFEGCD={g}"], ("secp256r1",))
+
+    # Part B: Embedded / cross-architecture simulators & QEMU
+    emb_main = [a for a in EMB_TARGETS if a != "msp430_mpy32_large"]
+    for a in emb_main:
+        no_gcd1 = a in ("avr", "pic18")
+        for L in (1, 2, 3, 4, 5):
+            add(f"rt_{a}_p256_L{L}", a, [f"-DuECC_OPTIMIZATION_LEVEL={L}"], ("secp256r1",))
+        add(f"rt_{a}_mc5_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ALL5)
+        add(f"rt_{a}_mc5_L5", a, ["-DuECC_OPTIMIZATION_LEVEL=5"], ALL5)
+        add(f"rt_{a}_ct1_L1", a, ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1"], ("secp256r1",))
+        add(f"rt_{a}_ct1_L5", a, ["-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_CONSTANT_TIME=1"], ("secp256r1",))
+        add(f"rt_{a}_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp256r1",))
+        add(f"rt_{a}_le1_mont0_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_P256_MONTGOMERY=0"], ("secp256r1",))
+        add(f"rt_{a}_le1_L5", a, ["-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ALL5)
+        add(f"rt_{a}_comp0_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_COMPRESSED_POINT=0"], ("secp256r1",))
+        add(f"rt_{a}_vli_L5", a, ["-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_ENABLE_VLI_API=1"], ("secp256r1",))
+        add(f"rt_{a}_glv_vm1", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=1"], ("secp256k1",))
+        add(f"rt_{a}_glv_vm2_le1", a, ["-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp256k1",))
+        add(f"rt_{a}_mont0_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_P256_MONTGOMERY=0"], ("secp256r1",))
+        add(f"rt_{a}_sq1_L1", a, ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_SQUARE_FUNC=1"], ("secp256r1",))
+        add(f"rt_{a}_gcd2_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SAFEGCD=2"], ("secp256r1",))
+        if not no_gcd1:
+            add(f"rt_{a}_gcd1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SAFEGCD=1"], ("secp256r1",))
+        add(f"rt_{a}_c1_mw3_vm2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_FIXED_BASE_COMB=1", "-DuECC_MULT_WINDOW=3", "-DuECC_VERIFY_METHOD=2"], ("secp256r1",))
+
+    # Extra platform-specific checks
+    for a in ("arm_m4", "arm32_qemu", "dspic33a", "mips"):
+        add(f"rt_{a}_L0", a, ["-DuECC_OPTIMIZATION_LEVEL=0"], ("secp160r1",))
+    add("rt_msp_large_L2", "msp430_mpy32_large", ["-DuECC_OPTIMIZATION_LEVEL=2"], ALL5)
+    add("rt_msp_large_L5", "msp430_mpy32_large", ["-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_MSP430_DISABLE_INTERRUPTS=0"], ("secp256r1",))
+    add("rt_m4_noumaal_L5", "arm_m4", ["-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_ARM_USE_UMAAL=0"], ALL5)
+    add("rt_p18_loop2_0_L2", "pic18", ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_PIC18_LOOP2=0"], ("secp256r1",))
+    return jobs
+
+
+def prepare_simulators(tc, avail):
+    tools = {}
+    avail_set = set(avail)
+    needed = []
+    if "avr" in avail_set:
+        needed.append("avr_full_sim")
+    if avail_set & {"msp430_mpy32", "msp430_mpy32_large", "msp430_mpy16", "msp430_sw"}:
+        needed.append("msp430sim")
+    if "pic18" in avail_set:
+        needed.append("pic18sim")
+    if "pic24" in avail_set:
+        needed.append("pic24sim")
+    if "dspic33a" in avail_set:
+        needed.append("pic33asim")
+    for name in needed:
+        tools[name] = tc.ensure_tool(name)
+    return tools
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--list", action="store_true", help="List detected/skipped targets and exit")
+    ap.add_argument("--arches", help=f"Comma-separated subset of targets ({','.join(ALL_TARGETS)})")
+    ap.add_argument("--quick", action="store_true", help="Run a fast smoke subset per available target")
+    ap.add_argument("--skip-upstream-tests", action="store_true", help="Skip running upstream test/*.c programs on host")
+    ap.add_argument("-j", "--jobs", type=int, default=min(12, max(4, os.cpu_count() or 4)),
+                    help="Max parallel test jobs")
+    args = ap.parse_args()
+
+    tc = tc_mod.Toolchains()
+    req = [a.strip() for a in args.arches.split(",") if a.strip()] if args.arches else None
+    avail, skipped = select_targets(ALL_TARGETS, req, lambda a: tc.check_runtime(a, need_timing=False))
+    print_target_status(avail, skipped)
+
+    if args.list:
+        return
+    if not avail:
+        raise SystemExit("No runnable targets found.")
+
+    tools = prepare_simulators(tc, avail)
+    jobs = build_jobs(avail, quick=args.quick)
+
+    run_upstream = (
+        not args.skip_upstream_tests
+        and tc.host_cc is not None
+        and (req is None or any(a in ("x64_gcc", "x64_clang") for a in avail))
+    )
+    upstream_levels = (2, 5) if args.quick else (0, 1, 2, 3, 4, 5)
+    upstream_jobs = [(tf, L) for tf in UPSTREAM_C_TESTS for L in upstream_levels] if run_upstream else []
+
+    total = len(jobs) + len(upstream_jobs)
+    print(f"Running {len(jobs)} cross-arch runtime tests"
+          + (f" + {len(upstream_jobs)} upstream host C tests" if upstream_jobs else "")
+          + f" across {len(avail)} targets...")
+
+    fails = []
+    done = 0
+    with tempfile.TemporaryDirectory(prefix="uecc_rt_") as td:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as ex:
+            futs = [ex.submit(run_job, tc, tools, tag, a, extra, cs, td) for tag, a, extra, cs in jobs]
+            futs.extend(ex.submit(run_upstream_test, tc, tf, L, td) for tf, L in upstream_jobs)
+            for f in concurrent.futures.as_completed(futs):
+                tag, err = f.result()
+                done += 1
+                if err:
+                    fails.append((tag, err))
+                    print(f"FAIL {tag}: {err}")
+                elif done % 40 == 0 or done == total:
+                    print(f"  progress: {done}/{total} ok ({len(fails)} fails)")
+
+    print(f"\nRUNTIME SUMMARY: {total - len(fails)}/{total} passed, {len(fails)} failed.")
+    if fails:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,532 @@
+#!/usr/bin/env python3
+"""Verify 0-cycle / 0-instruction secret-dependent timing spread for uECC_CONSTANT_TIME=1.
+
+Auto-detects installed cross-compilers, DFPs, and QEMU binaries, builds any needed
+bundled simulators on demand, and measures timing across 4 contrasting secret keys/nonces
+on ECDH, KeyGen (compute_public_key), and ECDSA Sign across all available embedded targets.
+"""
+import argparse
+import concurrent.futures
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import toolchains as tc_mod
+from toolchains import (
+    HARNESS_DIR, REPO_ROOT, XC16_LOCK, XCDSC_LOCK,
+    print_target_status, select_targets,
+)
+
+ALL_TARGETS = [
+    "arm_m4", "arm_m3", "arm_m0", "avr",
+    "msp430_mpy32", "msp430_sw",
+    "pic18", "pic24", "dspic33a", "mips",
+]
+
+COMMON_FLAGS = [
+    "-DuECC_CONSTANT_TIME=1",
+    "-DuECC_SUPPORTS_secp160r1=0",
+    "-DuECC_SUPPORTS_secp192r1=0",
+    "-DuECC_SUPPORTS_secp224r1=0",
+    "-DuECC_SUPPORTS_secp256k1=0",
+    "-DuECC_SUPPORTS_secp256r1=1",
+]
+
+# Four contrasting secret scalars (random, tiny/low-Hamming, alternating bits, high+low bits)
+KEYS_BODY = r"""
+static const uint8_t PRIVS[4][32] = {
+    {0xc9,0xaf,0xa9,0xd8,0x45,0xba,0x75,0x16,0x6b,0x5c,0x21,0x57,0x67,0xb1,0xd6,0x93,0x4e,0x50,0xc3,0xdb,0x36,0xe8,0x9b,0x12,0x7b,0x8a,0x62,0x2b,0x12,0x0f,0x67,0x21},
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x7f,0xff},
+    {0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55},
+    {0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x01},
+};
+static const uint8_t PUB2[64]  = {0x1c,0xcb,0xe9,0x1c,0x07,0x5f,0xc7,0xf4,0xf0,0x33,0xbf,0xa2,0x48,0xdb,0x8f,0xcc,0xd3,0x56,0x5d,0xe9,0x4b,0xbf,0xb1,0x2f,0x3c,0x59,0xff,0x46,0xc2,0x71,0xbf,0x83,0xce,0x40,0x14,0xc6,0x88,0x11,0xf9,0xa2,0x1a,0x1f,0xdb,0x2c,0x0e,0x61,0x13,0xe0,0x6d,0xb7,0xca,0x93,0xb7,0x40,0x4e,0x78,0xdc,0x7c,0xcd,0x5c,0xa8,0x9a,0x4c,0xa9};
+static const uint8_t HASH[32]  = {0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5};
+static uint8_t priv[32], pub2[64], hash[32], out[64];
+static unsigned rng_idx;
+static int fixed_k_rng(uint8_t *d, unsigned s) {
+    unsigned i;
+    for (i = 0; i < s; i++) d[i] = PRIVS[rng_idx][i & 31];
+    return 1;
+}
+static void load_static(void) {
+    unsigned i;
+    for (i = 0; i < 64; i++) pub2[i] = PUB2[i];
+    for (i = 0; i < 32; i++) hash[i] = HASH[i];
+}
+static void load_priv(unsigned k) {
+    unsigned i;
+    for (i = 0; i < 32; i++) priv[i] = PRIVS[k][i];
+}
+"""
+
+
+def check_ct(tc, arch):
+    ok, reason = tc.check_runtime(arch, need_timing=False)
+    if not ok:
+        return False, reason
+    if arch == "mips":
+        if not (tc.xc32_nm and os.path.isfile(tc.xc32_nm)):
+            return False, "xc32-nm not found"
+        if not tc.host_cc:
+            return False, "host C compiler not found (needed to build qcount)"
+    return True, ""
+
+
+def parse_eks(out):
+    assert "PASS=1" in out, f"Failed: {out}"
+    es = [int(x) for x in re.findall(r"\bE=(\d+)", out)]
+    ks = [int(x) for x in re.findall(r"\bK=(\d+)", out)]
+    ss = [int(x) for x in re.findall(r"\bS=(\d+)", out)]
+    assert len(es) == 4 and len(ks) == 4 and len(ss) == 4, f"Bad counts: {out}"
+    return es, ks, ss
+
+
+def parse_marks(marks):
+    assert len(marks) == 24, f"Expected 24 marks, got {len(marks)}"
+    es = [marks[6 * i + 1] - marks[6 * i + 0] for i in range(4)]
+    ks = [marks[6 * i + 3] - marks[6 * i + 2] for i in range(4)]
+    ss = [marks[6 * i + 5] - marks[6 * i + 4] for i in range(4)]
+    return es, ks, ss
+
+
+def test_arm(tc, cpu, mach, L, td):
+    src = r"""
+#include <stdint.h>
+#include <stddef.h>
+#include "uECC.c"
+__attribute__((optimize("no-tree-loop-distribute-patterns")))
+void *memset(void *s, int c, size_t n) { uint8_t *p = s; while (n--) *p++ = (uint8_t)c; return s; }
+__attribute__((optimize("no-tree-loop-distribute-patterns")))
+void *memcpy(void *d, const void *s, size_t n) { uint8_t *a = d; const uint8_t *b = s; while (n--) *a++ = *b++; return d; }
+#define SYST_CSR (*(volatile uint32_t *)0xE000E010u)
+#define SYST_RVR (*(volatile uint32_t *)0xE000E014u)
+#define SYST_CVR (*(volatile uint32_t *)0xE000E018u)
+static void semi_puts(const char *s) { __asm__ volatile("movs r0, #4\n\tmov r1, %0\n\tbkpt 0xab" : : "l"(s) : "r0", "r1", "memory"); }
+static void semi_exit(int c) { uint32_t a = c ? 1u : 0x20026u; __asm__ volatile("movs r0, #0x18\n\tmov r1, %0\n\tbkpt 0xab" : : "l"(a) : "r0", "r1", "memory"); for (;;); }
+static void putu(uint32_t v) { char b[16], o[16]; int i=0, k=0; if (!v) b[i++]='0'; while (v) { b[i++]='0'+(v%10u); v/=10u; } while (i--) o[k++]=b[i]; o[k]=0; semi_puts(o); }
+static inline uint32_t t0(void) { SYST_CVR = 0; return SYST_CVR; }
+static inline uint32_t dt(uint32_t s) { uint32_t e = SYST_CVR; return ((s - e) & 0x00FFFFFFu) * 40u; }
+""" + KEYS_BODY + r"""
+static void run(void) {
+    SYST_RVR = 0x00FFFFFFu; SYST_CVR = 0; SYST_CSR = 5;
+    uECC_Curve c = uECC_secp256r1(); uECC_set_rng(fixed_k_rng); load_static();
+    int ok = 1; unsigned i;
+    for (i = 0; i < 4; i++) {
+        load_priv(i);
+        uint32_t s = t0(); ok &= uECC_shared_secret(pub2, priv, out, c); uint32_t te = dt(s);
+        s = t0(); ok &= uECC_compute_public_key(priv, out, c); uint32_t tk = dt(s);
+        rng_idx = (i + 1) & 3;
+        s = t0(); ok &= uECC_sign(priv, hash, 32, out, c); uint32_t ts = dt(s);
+        semi_puts(" E="); putu(te); semi_puts(" K="); putu(tk); semi_puts(" S="); putu(ts);
+    }
+    semi_puts(ok ? " PASS=1\n" : " PASS=0\n");
+    semi_exit(ok ? 0 : 1);
+}
+extern uint32_t __etext, __data_start__, __data_end__, __bss_start__, __bss_end__, __StackTop;
+void Reset_Handler(void) {
+    uint32_t *s=&__etext, *d=&__data_start__; while (d<&__data_end__) *d++=*s++;
+    d=&__bss_start__; while (d<&__bss_end__) *d++=0; run();
+}
+__attribute__((section(".isr_vector"), used)) const void *vt[16] = { &__StackTop, Reset_Handler };
+"""
+    c = os.path.join(td, f"arm_{cpu}_L{L}.c")
+    elf = os.path.join(td, f"arm_{cpu}_L{L}.elf")
+    with open(c, "w") as f:
+        f.write(src)
+    fl = [f"-mcpu={cpu}", "-mthumb", "-Os", "-I", REPO_ROOT, f"-DuECC_OPTIMIZATION_LEVEL={L}"] + COMMON_FLAGS
+    subprocess.check_call([tc.arm_gcc, *fl, "-nostdlib", "-nostartfiles", "-ffreestanding",
+                           "-T", os.path.join(HARNESS_DIR, "mps2.ld"), c, "-o", elf, "-lgcc"])
+    out = subprocess.check_output(
+        [tc.qemu_system_arm, "-M", mach, "-nographic", "-icount", "shift=0",
+         "-semihosting-config", "enable=on,target=native", "-kernel", elf],
+        stdin=subprocess.DEVNULL, stderr=subprocess.STDOUT, text=True, timeout=240,
+    )
+    return parse_eks(out)
+
+
+def test_avr(tc, tools, L, td):
+    env = tc.avr_env()
+    src = r"""
+#include <stdint.h>
+#include "uECC.c"
+#ifndef UDR0
+#define UDR0 (*(volatile uint8_t *)0x00C6)
+#endif
+#define MON()  (*(volatile uint8_t *)0x00F0 = 1)
+#define MOFF() (*(volatile uint8_t *)0x00F1 = 1)
+#define EXIT(x) (*(volatile uint8_t *)0x00FF = (x))
+static void ps(const char *s) { while (*s) UDR0 = *s++; }
+""" + KEYS_BODY + r"""
+int main(void) {
+    uECC_Curve c = uECC_secp256r1(); uECC_set_rng(fixed_k_rng); load_static();
+    int ok = 1; unsigned i;
+    for (i = 0; i < 4; i++) {
+        load_priv(i);
+        ps(" E="); MON(); ok &= uECC_shared_secret(pub2, priv, out, c); MOFF();
+        ps(" K="); MON(); ok &= uECC_compute_public_key(priv, out, c); MOFF();
+        rng_idx = (i + 1) & 3;
+        ps(" S="); MON(); ok &= uECC_sign(priv, hash, 32, out, c); MOFF();
+    }
+    ps(ok ? " PASS=1\n" : " PASS=0\n");
+    EXIT(ok ? 0 : 1);
+    return 0;
+}
+"""
+    c = os.path.join(td, f"avr_L{L}.c")
+    elf = os.path.join(td, f"avr_L{L}.elf")
+    bn = os.path.join(td, f"avr_L{L}.bin")
+    with open(c, "w") as f:
+        f.write(src)
+    fl = ["-mmcu=atmega2560", "-Os", "-std=gnu99", "-I", REPO_ROOT, f"-DuECC_OPTIMIZATION_LEVEL={L}"] + COMMON_FLAGS
+    subprocess.check_call([tc.avr_gcc, *fl, c, "-o", elf], env=env)
+    subprocess.check_call([tc.avr_objcopy, "-O", "binary", elf, bn], env=env)
+    out = subprocess.check_output([tools["avr_full_sim"], bn, "50000000000"], text=True, timeout=240)
+    return parse_eks(out)
+
+
+def test_msp(tc, tools, L, td, sw=False):
+    src = r"""
+#include <stdint.h>
+#include "uECC.c"
+#define PUTC(c) (*(volatile uint8_t *)0x01F2 = (c))
+#define MON()   (*(volatile uint8_t *)0x01F0 = 1)
+#define MOFF()  (*(volatile uint8_t *)0x01F1 = 1)
+#define EXIT(x) (*(volatile uint8_t *)0x01FF = (x))
+static void ps(const char *s) { while (*s) PUTC(*s++); }
+""" + KEYS_BODY + r"""
+int main(void) {
+    uECC_Curve c = uECC_secp256r1(); uECC_set_rng(fixed_k_rng); load_static();
+    int ok = 1; unsigned i;
+    for (i = 0; i < 4; i++) {
+        load_priv(i);
+        ps(" E="); MON(); ok &= uECC_shared_secret(pub2, priv, out, c); MOFF();
+        ps(" K="); MON(); ok &= uECC_compute_public_key(priv, out, c); MOFF();
+        rng_idx = (i + 1) & 3;
+        ps(" S="); MON(); ok &= uECC_sign(priv, hash, 32, out, c); MOFF();
+    }
+    ps(ok ? " PASS=1\n" : " PASS=0\n");
+    EXIT(ok ? 0 : 1);
+    return 0;
+}
+"""
+    tag = "msp_sw" if sw else "msp"
+    c = os.path.join(td, f"{tag}_L{L}.c")
+    elf = os.path.join(td, f"{tag}_L{L}.elf")
+    with open(c, "w") as f:
+        f.write(src)
+    fl = ["-mmcu=msp430f5529", f"-I{tc.msp_inc}", f"-L{tc.msp_inc}", "-Os", "-std=gnu99",
+          "-I", REPO_ROOT, f"-DuECC_OPTIMIZATION_LEVEL={L}"] + COMMON_FLAGS
+    if sw:
+        fl += ["-mhwmult=none", "-DuECC_MSP430_HWMULT=0"]
+        sim = [tools["msp430sim"], "-r", "-X2", "--mpy=none", elf, "50000000000"]
+    else:
+        sim = [tools["msp430sim"], "-r", "-X2", "--mpy=32", "--mpy-base=0x4C0", elf, "50000000000"]
+    subprocess.check_call([tc.msp_gcc, *fl, c, "-o", elf])
+    out = subprocess.check_output(sim, text=True, timeout=240)
+    return parse_eks(out)
+
+
+def test_pic18(tc, tools, L, td):
+    src = r"""
+#include <xc.h>
+#include <stdint.h>
+#pragma config WDTE = OFF
+#include "uECC.c"
+volatile uint8_t result, expected, mcnt;
+void __attribute__((noinline)) mark(void) { mcnt++; }
+void __attribute__((noinline)) done(void) { for (;;) {} }
+""" + KEYS_BODY + r"""
+int main(void) {
+    uECC_Curve c = uECC_secp256r1(); uECC_set_rng(fixed_k_rng); load_static();
+    expected = 1;
+    uint8_t ok = 1;
+    unsigned i;
+    /* Warm up one-time flash-to-RAM curve copy before measuring CT spread. */
+    load_priv(0);
+    if (!uECC_shared_secret(pub2, priv, out, c)) ok = 0;
+    for (i = 0; i < 4; i++) {
+        load_priv(i);
+        mark(); if (!uECC_shared_secret(pub2, priv, out, c)) ok = 0; mark();
+        mark(); if (!uECC_compute_public_key(priv, out, c)) ok = 0; mark();
+        rng_idx = (i + 1) & 3;
+        mark(); if (!uECC_sign(priv, hash, 32, out, c)) ok = 0; mark();
+    }
+    result = ok;
+    done();
+    return 0;
+}
+"""
+    d = os.path.join(td, f"p18_L{L}")
+    os.makedirs(d, exist_ok=True)
+    c = os.path.join(d, "t.c")
+    elf = os.path.join(d, "t.elf")
+    with open(c, "w") as f:
+        f.write(src)
+    res = subprocess.run(
+        [tc.xc8, "-mcpu=PIC18F57Q84", f"-mdfp={tc.dfp_pic18}", "-O2", "-std=c99", "-I", REPO_ROOT,
+         f"-DuECC_OPTIMIZATION_LEVEL={L}", *COMMON_FLAGS, c, "-o", elf],
+        cwd=d, capture_output=True, text=True,
+    )
+    assert res.returncode == 0, f"PIC18 L{L} fail: {res.stderr}\n{res.stdout}"
+    out = subprocess.check_output(
+        [tools["pic18sim"], "-d", "PIC18F57Q84", "-l", "50000000000", "--mark", "_mark", "--done", "_done", elf],
+        text=True, timeout=300,
+    )
+    assert "result=1 expected=1" in out and "RDVIOL" not in out, f"PIC18 L{L} sim fail: {out}"
+    marks = [int(x) for x in re.findall(r"@_mark (\d+)", out)]
+    return parse_marks(marks)
+
+
+def test_pic24(tc, tools, L, td):
+    src = r"""
+#include <xc.h>
+#include <stdint.h>
+#pragma config FWDTEN = OFF
+#include "uECC.c"
+volatile uint16_t result, expected, mcnt;
+void __attribute__((noinline)) mark(void) { mcnt++; }
+void __attribute__((noinline)) done(void) { for (;;) {} }
+""" + KEYS_BODY + r"""
+int main(void) {
+    uECC_Curve c = uECC_secp256r1(); uECC_set_rng(fixed_k_rng); load_static();
+    expected = 1;
+    int ok = 1; unsigned i;
+    for (i = 0; i < 4; i++) {
+        load_priv(i);
+        mark(); ok &= uECC_shared_secret(pub2, priv, out, c); mark();
+        mark(); ok &= uECC_compute_public_key(priv, out, c); mark();
+        rng_idx = (i + 1) & 3;
+        mark(); ok &= uECC_sign(priv, hash, 32, out, c); mark();
+    }
+    result = (uint16_t)ok;
+    done();
+    return 0;
+}
+"""
+    d = os.path.join(td, f"p24_L{L}")
+    os.makedirs(d, exist_ok=True)
+    c = os.path.join(d, "t.c")
+    elf = os.path.join(d, "t.elf")
+    with open(c, "w") as f:
+        f.write(src)
+    with XC16_LOCK:
+        subprocess.check_call(
+            [tc.xc16, "-mcpu=24FJ1024GB610", *tc.pic24_dfp_flags(),
+             f"-Wl,--script={tc.pic24_gld},--heap=0", "-O2", "-std=gnu99", "-I", REPO_ROOT,
+             f"-DuECC_OPTIMIZATION_LEVEL={L}", *COMMON_FLAGS, c, "-o", elf],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+    out = subprocess.check_output(
+        [tools["pic24sim"], "-d", "PIC24FJ1024GB610", "--mark", "_mark", "--done", "_done", elf],
+        text=True, timeout=240,
+    )
+    assert "result=1 expected=1" in out, f"PIC24 L{L} fail: {out}"
+    marks = [int(x) for x in re.findall(r"@_mark (\d+)", out)]
+    return parse_marks(marks)
+
+
+def test_dspic33a(tc, tools, L, td):
+    src = r"""
+#include <xc.h>
+#include <stdint.h>
+#include "uECC.c"
+volatile uint32_t result, expected, mcnt;
+void __attribute__((noinline)) mark(void) { mcnt++; }
+void __attribute__((noinline)) done(void) { for (;;) {} }
+""" + KEYS_BODY + r"""
+int main(void) {
+    uECC_Curve c = uECC_secp256r1(); uECC_set_rng(fixed_k_rng); load_static();
+    expected = 1;
+    int ok = 1; unsigned i;
+    for (i = 0; i < 4; i++) {
+        load_priv(i);
+        mark(); ok &= uECC_shared_secret(pub2, priv, out, c); mark();
+        mark(); ok &= uECC_compute_public_key(priv, out, c); mark();
+        rng_idx = (i + 1) & 3;
+        mark(); ok &= uECC_sign(priv, hash, 32, out, c); mark();
+    }
+    result = (uint32_t)ok;
+    done();
+    return 0;
+}
+"""
+    d = os.path.join(td, f"p33a_L{L}")
+    os.makedirs(d, exist_ok=True)
+    c = os.path.join(d, "t.c")
+    elf = os.path.join(d, "t.elf")
+    with open(c, "w") as f:
+        f.write(src)
+    with XCDSC_LOCK:
+        subprocess.check_call(
+            [tc.xcdsc, "-mcpu=33AK128MC106", f"-mdfp={tc.dfp_33a}",
+             f"-Wl,--script={tc.pic33a_gld},--heap=0", "-O2", "-std=gnu99", "-I", REPO_ROOT,
+             f"-DuECC_OPTIMIZATION_LEVEL={L}", *COMMON_FLAGS, c, "-o", elf],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+    out = subprocess.check_output(
+        [tools["pic33asim"], "-d", "dsPIC33AK128MC106", "--mark", "_mark", "--done", "_done", elf],
+        text=True, timeout=240,
+    )
+    assert "result=1 expected=1" in out, f"dsPIC33A L{L} fail: {out}"
+    marks = [int(x) for x in re.findall(r"@_mark (\d+)", out)]
+    return parse_marks(marks)
+
+
+def test_mips(tc, tools, L, td):
+    src = r"""
+#include <stdint.h>
+#include "uECC.c"
+extern void q_write(const char *buf, unsigned n);
+volatile uint32_t mcnt;
+void __attribute__((noinline)) mark(void) { mcnt++; }
+""" + KEYS_BODY + r"""
+int main(void) {
+    uECC_Curve c = uECC_secp256r1(); uECC_set_rng(fixed_k_rng); load_static();
+    int ok = 1; unsigned i;
+    for (i = 0; i < 4; i++) {
+        load_priv(i);
+        mark(); ok &= uECC_shared_secret(pub2, priv, out, c); mark();
+        mark(); ok &= uECC_compute_public_key(priv, out, c); mark();
+        rng_idx = (i + 1) & 3;
+        mark(); ok &= uECC_sign(priv, hash, 32, out, c); mark();
+    }
+    q_write(ok ? "PASS=1\n" : "PASS=0\n", 7);
+    return ok ? 0 : 1;
+}
+"""
+    d = os.path.join(td, f"mips_L{L}")
+    os.makedirs(d, exist_ok=True)
+    c = os.path.join(d, "t.c")
+    elf = os.path.join(d, "t.elf")
+    with open(c, "w") as f:
+        f.write(src)
+    fl = ["-mprocessor=32MX795F512L", f"-mdfp={tc.dfp_m32mx}", "-O2", "-std=gnu99", "-DQEMU_HARNESS",
+          "-I", REPO_ROOT, f"-DuECC_OPTIMIZATION_LEVEL={L}", *COMMON_FLAGS]
+    subprocess.check_call(
+        [tc.xc32, *fl, "-nostartfiles",
+         "-T", os.path.join(HARNESS_DIR, "pic32_qemu.ld"),
+         os.path.join(HARNESS_DIR, "pic32_crt0.S"), c, "-o", elf],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    nm_out = subprocess.check_output([tc.xc32_nm, elf], text=True)
+    mark_hex = next(p.split()[0] for p in nm_out.splitlines() if len(p.split()) == 3 and p.split()[2] == "mark")
+    p = subprocess.Popen(
+        [tc.qemu_mipsel, "-cpu", "4KEc", "-d", "nochain,in_asm,exec", "-D", "/dev/stderr", elf],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
+    qc = subprocess.Popen([tools["qcount"], mark_hex], stdin=p.stderr, stdout=subprocess.PIPE, text=True)
+    p.stderr.close()
+    qout, _ = qc.communicate(timeout=300)
+    pout = p.stdout.read()
+    p.wait(timeout=30)
+    assert "PASS=1" in pout, f"MIPS L{L} fail: {pout}"
+    marks = [int(x) for x in re.findall(r"@mark (\d+)", qout)]
+    return parse_marks(marks)
+
+
+def run_one(tc, tools, arch, L, td):
+    if arch == "arm_m4":
+        return test_arm(tc, "cortex-m4", "mps2-an386", L, td)
+    if arch == "arm_m3":
+        return test_arm(tc, "cortex-m3", "mps2-an385", L, td)
+    if arch == "arm_m0":
+        return test_arm(tc, "cortex-m0plus", "mps2-an385", L, td)
+    if arch == "avr":
+        return test_avr(tc, tools, L, td)
+    if arch == "msp430_mpy32":
+        return test_msp(tc, tools, L, td, sw=False)
+    if arch == "msp430_sw":
+        return test_msp(tc, tools, L, td, sw=True)
+    if arch == "pic18":
+        return test_pic18(tc, tools, L, td)
+    if arch == "pic24":
+        return test_pic24(tc, tools, L, td)
+    if arch == "dspic33a":
+        return test_dspic33a(tc, tools, L, td)
+    if arch == "mips":
+        return test_mips(tc, tools, L, td)
+    raise ValueError(arch)
+
+
+def prepare_tools(tc, avail):
+    tools = {}
+    avail_set = set(avail)
+    needed = []
+    if "avr" in avail_set:
+        needed.append("avr_full_sim")
+    if avail_set & {"msp430_mpy32", "msp430_sw"}:
+        needed.append("msp430sim")
+    if "pic18" in avail_set:
+        needed.append("pic18sim")
+    if "pic24" in avail_set:
+        needed.append("pic24sim")
+    if "dspic33a" in avail_set:
+        needed.append("pic33asim")
+    if "mips" in avail_set:
+        needed.append("qcount")
+    for name in needed:
+        tools[name] = tc.ensure_tool(name)
+    return tools
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--list", action="store_true", help="List detected/skipped targets and exit")
+    ap.add_argument("--arches", help=f"Comma-separated subset of targets ({','.join(ALL_TARGETS)})")
+    ap.add_argument("--levels", default="1,2,3,4,5", help="Comma-separated optimization levels (default: 1,2,3,4,5)")
+    ap.add_argument("-j", "--jobs", type=int, default=min(8, max(2, os.cpu_count() or 4)),
+                    help="Max parallel jobs")
+    args = ap.parse_args()
+
+    tc = tc_mod.Toolchains()
+    req = [a.strip() for a in args.arches.split(",") if a.strip()] if args.arches else None
+    avail, skipped = select_targets(ALL_TARGETS, req, lambda a: check_ct(tc, a))
+    print_target_status(avail, skipped)
+
+    if args.list:
+        return
+    if not avail:
+        raise SystemExit("No cycle/instruction-accurate targets available for constant-time verification.")
+
+    levels = [int(x.strip()) for x in args.levels.split(",") if x.strip()]
+    tools = prepare_tools(tc, avail)
+    print(f"Checking 0-spread constant-time execution across {len(avail)} targets x levels {levels}...")
+
+    fails = []
+    rows = []
+    with tempfile.TemporaryDirectory(prefix="uecc_ct_") as td:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as ex:
+            futs = {(a, L): ex.submit(run_one, tc, tools, a, L, td) for a in avail for L in levels}
+            for (a, L), f in futs.items():
+                try:
+                    es, ks, ss = f.result()
+                    se, sk, ssi = max(es) - min(es), max(ks) - min(ks), max(ss) - min(ss)
+                    rows.append((a, L, min(es), se, min(ks), sk, min(ss), ssi, None))
+                    if se or sk or ssi:
+                        fails.append((a, L, se, sk, ssi))
+                except Exception as e:
+                    rows.append((a, L, 0, -1, 0, -1, 0, -1, str(e)))
+                    fails.append((a, L, str(e)))
+
+    rows.sort(key=lambda r: (avail.index(r[0]), r[1]))
+    print(f"\n{'arch':13s} {'L':2s} | {'ECDH':>10s} {'spr':>6s} | {'KeyGen':>10s} {'spr':>6s} | {'Sign':>10s} {'spr':>6s}")
+    print("-" * 76)
+    for a, L, me, se, mk, sk, ms, ssi, err in rows:
+        if err:
+            print(f"{a:13s} L{L} | ERROR: {err}")
+        else:
+            st = "OK" if (se == 0 and sk == 0 and ssi == 0) else "LEAK!"
+            print(f"{a:13s} L{L} | {me:10d} {se:6d} | {mk:10d} {sk:6d} | {ms:10d} {ssi:6d}  {st}")
+
+    if fails:
+        print(f"\nFAILED ({len(fails)}): {fails}")
+        sys.exit(1)
+    print(f"\nALL {len(rows)} CONFIGURATIONS VERIFIED 0-SPREAD ON ECDH, KEYGEN, AND SIGN!")
+
+
+if __name__ == "__main__":
+    main()

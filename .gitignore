@@ -9,3 +9,4 @@ __pycache__
 *.o
 *.so
 .DS_Store
+test/simulators/build/

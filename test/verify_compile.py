@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+"""Compile and preprocessor-diagnostic matrix verification for micro-ecc.
+
+Automatically detects installed cross-compilers, host compilers, and Microchip DFPs,
+testing all valid compile-time option combinations and expected #error/#warning
+diagnostics across every available target while skipping unavailable ones.
+"""
+import argparse
+import concurrent.futures
+import os
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import toolchains as tc_mod
+from toolchains import ALL5, REPO_ROOT, cdefs, print_target_status, select_targets
+
+ALL_TARGETS = [
+    "arm_m4", "arm_m3", "arm_m0", "arm32_umaal", "arm32_noumaal",
+    "avr_m2560", "avr_m328p",
+    "msp430_mpy32", "msp430_mpy32_large", "msp430_mpy16", "msp430_sw",
+    "pic18", "pic24", "dspic33ck", "dspic33a",
+    "mips_mx", "mips_mm",
+    "x64_gcc", "x64_clang", "x64_gxx", "gen_w1", "gen_w2", "gen_w4",
+]
+
+PRIMARY_TARGETS = [
+    "arm_m4", "arm_m3", "arm_m0", "arm32_umaal", "arm32_noumaal",
+    "avr_m2560", "msp430_mpy32", "msp430_mpy16", "msp430_sw",
+    "pic18", "pic24", "dspic33a", "mips_mx", "x64_gcc", "gen_w1", "gen_w2", "gen_w4",
+]
+
+
+def compile_cmd(tc, arch, extra, obj):
+    env = dict(os.environ)
+    src = os.path.join(REPO_ROOT, "uECC.c")
+    gcc_no_mu = [] if tc.gcc_is_clang else ["-Wno-maybe-uninitialized"]
+    host_no_mu = [] if tc.host_cc_is_clang else ["-Wno-maybe-uninitialized"]
+
+    if arch == "arm_m4":
+        cmd = [tc.arm_gcc, "-c", "-mcpu=cortex-m4", "-mthumb", "-Os", "-Wall", "-I", REPO_ROOT, *extra, src, "-o", obj]
+    elif arch == "arm_m3":
+        cmd = [tc.arm_gcc, "-c", "-mcpu=cortex-m3", "-mthumb", "-Os", "-Wall", "-I", REPO_ROOT, *extra, src, "-o", obj]
+    elif arch == "arm_m0":
+        cmd = [tc.arm_gcc, "-c", "-mcpu=cortex-m0plus", "-mthumb", "-Os", "-Wall", "-I", REPO_ROOT, *extra, src, "-o", obj]
+    elif arch == "arm32_umaal":
+        cmd = [tc.arm_gcc, "-c", "-march=armv7-a", "-marm", "-Os", "-Wall", "-I", REPO_ROOT, *extra, src, "-o", obj]
+    elif arch == "arm32_noumaal":
+        cmd = [tc.arm_gcc, "-c", "-mcpu=arm926ej-s", "-marm", "-Os", "-Wall", "-I", REPO_ROOT, *extra, src, "-o", obj]
+    elif arch == "avr_m2560":
+        env = tc.avr_env()
+        cmd = [tc.avr_gcc, "-c", "-mmcu=atmega2560", "-Os", "-std=gnu99", "-Wall", "-I", REPO_ROOT, *extra, src, "-o", obj]
+    elif arch == "avr_m328p":
+        env = tc.avr_env()
+        cmd = [tc.avr_gcc, "-c", "-mmcu=atmega328p", "-Os", "-std=gnu99", "-Wall", "-I", REPO_ROOT, *extra, src, "-o", obj]
+    elif arch == "msp430_mpy32":
+        cmd = [tc.msp_gcc, "-c", "-mmcu=msp430f5529", "-mhwmult=f5series", "-I", tc.msp_inc, "-Os", "-std=gnu99", "-Wall", "-I", REPO_ROOT, *extra, src, "-o", obj]
+    elif arch == "msp430_mpy32_large":
+        cmd = [tc.msp_gcc, "-c", "-mmcu=msp430f5529", "-mlarge", "-mhwmult=f5series", "-I", tc.msp_inc, "-Os", "-std=gnu99", "-Wall", "-I", REPO_ROOT, *extra, src, "-o", obj]
+    elif arch == "msp430_mpy16":
+        cmd = [tc.msp_gcc, "-c", "-mmcu=msp430f2618", "-mhwmult=16bit", "-I", tc.msp_inc, "-Os", "-std=gnu99", "-Wall", "-I", REPO_ROOT, *extra, src, "-o", obj]
+    elif arch == "msp430_sw":
+        cmd = [tc.msp_gcc, "-c", "-mmcu=msp430f5529", "-mhwmult=none", "-DuECC_MSP430_HWMULT=0", "-I", tc.msp_inc, "-Os", "-std=gnu99", "-Wall", "-I", REPO_ROOT, *extra, src, "-o", obj]
+    elif arch == "pic18":
+        cmd = [tc.xc8, "-c", "-mcpu=PIC18F57Q84", f"-mdfp={tc.dfp_pic18}", "-O2", "-I", REPO_ROOT, *extra, src, "-o", obj]
+    elif arch == "pic24":
+        cmd = [tc.xc16, "-c", "-mcpu=24FJ1024GB610", *tc.pic24_dfp_flags(), "-O2", "-std=gnu99", "-Wall", "-I", REPO_ROOT, *extra, src, "-o", obj]
+    elif arch == "dspic33ck":
+        cmd = [tc.xcdsc, "-c", "-mcpu=33CK256MP508", f"-mdfp={tc.dfp_33ck}", "-O2", "-std=gnu99", "-Wall", "-I", REPO_ROOT, *extra, src, "-o", obj]
+    elif arch == "dspic33a":
+        cmd = [tc.xcdsc, "-c", "-mcpu=33AK128MC106", f"-mdfp={tc.dfp_33a}", "-O2", "-std=gnu99", "-Wall", "-I", REPO_ROOT, *extra, src, "-o", obj]
+    elif arch == "mips_mx":
+        cmd = [tc.xc32, "-c", "-mprocessor=32MX795F512L", f"-mdfp={tc.dfp_m32mx}", "-O2", "-std=gnu99", "-Wall", "-I", REPO_ROOT, *extra, src, "-o", obj]
+    elif arch == "mips_mm":
+        cmd = [tc.xc32, "-c", "-mprocessor=32MM0256GPM064", "-mmicromips", f"-mdfp={tc.dfp_m32mm}", "-O2", "-std=gnu99", "-Wall", "-I", REPO_ROOT, *extra, src, "-o", obj]
+    elif arch == "x64_gcc":
+        cmd = [tc.gcc, "-c", "-O2", "-std=gnu99", "-Wall", "-Wextra", *gcc_no_mu, "-I", REPO_ROOT, *extra, src, "-o", obj]
+    elif arch == "x64_clang":
+        cmd = [tc.clang, "-c", "-O2", "-std=gnu99", "-Wall", "-Wextra", "-I", REPO_ROOT, *extra, src, "-o", obj]
+    elif arch == "x64_gxx":
+        cmd = [tc.cxx, "-c", "-x", "c++", "-O2", "-Wall", "-I", REPO_ROOT, *extra, src, "-o", obj]
+    elif arch == "gen_w1":
+        cmd = [tc.host_cc, "-c", "-O2", "-std=gnu99", "-Wall", *host_no_mu, "-DuECC_PLATFORM=0", "-DuECC_WORD_SIZE=1", "-I", REPO_ROOT, *extra, src, "-o", obj]
+    elif arch == "gen_w2":
+        cmd = [tc.host_cc, "-c", "-O2", "-std=gnu99", "-Wall", *host_no_mu, "-DuECC_PLATFORM=0", "-DuECC_WORD_SIZE=2", "-I", REPO_ROOT, *extra, src, "-o", obj]
+    elif arch == "gen_w4":
+        cmd = [tc.host_cc, "-c", "-O2", "-std=gnu99", "-Wall", *host_no_mu, "-DuECC_PLATFORM=0", "-DuECC_WORD_SIZE=4", "-I", REPO_ROOT, *extra, src, "-o", obj]
+    else:
+        raise ValueError(arch)
+    return cmd, env
+
+
+def filter_warnings(comb):
+    lines = []
+    for line in comb.splitlines():
+        ll = line.lower()
+        if "warning:" in ll or "warning (" in ll:
+            if any(x in ll for x in ("license", "free mode", "advisory", "extended pointer", "eds")):
+                continue
+            lines.append(line.strip())
+    return lines
+
+
+def run_check(tc, tag, arch, extra, expect, td):
+    obj = os.path.join(td, f"{tag}.o")
+    cmd, env = compile_cmd(tc, arch, extra, obj)
+    r = subprocess.run(cmd, capture_output=True, text=True, env=env)
+    comb = (r.stdout + "\n" + r.stderr).strip()
+    if expect == "clean":
+        if r.returncode != 0:
+            return tag, f"COMPILE FAIL (rc={r.returncode}): {comb[:400]}"
+        w = filter_warnings(comb)
+        if w:
+            return tag, f"WARNING: {' | '.join(w[:4])}"
+        return tag, None
+    if expect == "ok_any_warn":
+        if r.returncode != 0:
+            return tag, f"COMPILE FAIL (rc={r.returncode}): {comb[:400]}"
+        # Allow intentional #warning diagnostics only (catch real C warnings).
+        w = [l for l in filter_warnings(comb) if "#warning" not in l and "[-Wcpp]" not in l and "(162)" not in l]
+        if w:
+            return tag, f"C WARNING (non-#warning): {' | '.join(w[:4])}"
+        return tag, None
+    if expect == "error":
+        if r.returncode == 0:
+            return tag, f"EXPECTED #error BUT COMPILED OK! output={comb[:300]}"
+        return tag, None
+    if expect == "warning":
+        if r.returncode != 0:
+            return tag, f"EXPECTED #warning BUT FAILED (rc={r.returncode}): {comb[:400]}"
+        if "warning" not in comb.lower():
+            return tag, f"EXPECTED #warning BUT GOT NONE! output={comb[:300]}"
+        return tag, None
+    raise ValueError(expect)
+
+
+def build_jobs(avail, quick=False):
+    avail_set = set(avail)
+    jobs = []
+
+    def add(tag, arch, extra, expect="clean"):
+        if arch in avail_set:
+            jobs.append((tag, arch, extra, expect))
+
+    if quick:
+        for a in avail:
+            for L in (0, 2, 5):
+                add(f"def_{a}_p256_L{L}", a, cdefs(("secp256r1",)) + [f"-DuECC_OPTIMIZATION_LEVEL={L}"])
+                add(f"def_{a}_mc5_L{L}", a, cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}"])
+            add(f"ct1_{a}_mc5_L5", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_CONSTANT_TIME=1"])
+            add(f"le1_{a}_mc5_L2", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
+            add(f"sink_{a}_L5", a, cdefs(ALL5) + [
+                "-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_CONSTANT_TIME=1",
+                "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_SUPPORT_COMPRESSED_POINT=0",
+                "-DuECC_ENABLE_VLI_API=1", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2",
+                "-DuECC_RNG_MAX_TRIES=16",
+            ])
+    else:
+        # 1. All available targets x L0..L5 x {p256, mc5} (warning-free)
+        for a in avail:
+            for L in range(6):
+                add(f"def_{a}_p256_L{L}", a, cdefs(("secp256r1",)) + [f"-DuECC_OPTIMIZATION_LEVEL={L}"])
+                add(f"def_{a}_mc5_L{L}", a, cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}"])
+
+        # 2. Single curves + tricky 2-curve subsets across primary targets
+        curve_sets = [
+            ("p160", ("secp160r1",)),
+            ("p192", ("secp192r1",)),
+            ("p224", ("secp224r1",)),
+            ("k1", ("secp256k1",)),
+            ("p256k1", ("secp256r1", "secp256k1")),
+            ("p160p192", ("secp160r1", "secp192r1")),
+            ("p192p256", ("secp192r1", "secp256r1")),
+        ]
+        for a in [t for t in PRIMARY_TARGETS if t in avail_set]:
+            for cname, cs in curve_sets:
+                for L in (0, 1, 2, 3, 5):
+                    add(f"cs_{a}_{cname}_L{L}", a, cdefs(cs) + [f"-DuECC_OPTIMIZATION_LEVEL={L}"])
+
+        # 3. Feature toggles across all available targets (warning-free)
+        for a in avail:
+            for L in range(6):
+                add(f"ct1_{a}_p256_L{L}", a, cdefs(("secp256r1",)) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_CONSTANT_TIME=1"])
+            add(f"ct1_{a}_mc5_L5", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_CONSTANT_TIME=1"])
+            for L in (0, 1, 2, 5):
+                add(f"le1_{a}_p256_L{L}", a, cdefs(("secp256r1",)) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
+                add(f"le1_{a}_mc5_L{L}", a, cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
+            add(f"le1_mont0_{a}_p256_L2", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_P256_MONTGOMERY=0"])
+            for L in (0, 1, 2, 5):
+                add(f"comp0_{a}_mc5_L{L}", a, cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_SUPPORT_COMPRESSED_POINT=0"])
+            for L in range(6):
+                add(f"vli_{a}_mc5_L{L}", a, cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_ENABLE_VLI_API=1"])
+            add(f"vli_{a}_p160_L2", a, cdefs(("secp160r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_ENABLE_VLI_API=1"])
+            add(f"vli_{a}_p256_L5", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_ENABLE_VLI_API=1"])
+            for vm in (0, 1, 2):
+                add(f"glv_{a}_k1_vm{vm}_L2", a, cdefs(("secp256k1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SECP256K1_GLV=1", f"-DuECC_VERIFY_METHOD={vm}"])
+                add(f"glv_{a}_mc5_vm{vm}_L5", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_SECP256K1_GLV=1", f"-DuECC_VERIFY_METHOD={vm}"])
+            add(f"glv_le1_{a}_k1_L5", a, cdefs(("secp256k1",)) + ["-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_SECP256K1_GLV=1", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
+            add(f"glv_ct1_{a}_k1_L0", a, cdefs(("secp256k1",)) + ["-DuECC_OPTIMIZATION_LEVEL=0", "-DuECC_SECP256K1_GLV=1", "-DuECC_CONSTANT_TIME=1"])
+            add(f"sink_{a}_L5", a, cdefs(ALL5) + [
+                "-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_CONSTANT_TIME=1",
+                "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_SUPPORT_COMPRESSED_POINT=0",
+                "-DuECC_ENABLE_VLI_API=1", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2",
+                "-DuECC_RNG_MAX_TRIES=16",
+            ])
+
+        # 4. Manual overrides of every algorithmic knob across primary targets
+        for a in [t for t in PRIMARY_TARGETS if t in avail_set]:
+            no_gcd1 = a in ("avr_m2560", "pic18")
+            for L in (0, 1, 2, 5):
+                for m in (0, 1):
+                    add(f"ovr_mont{m}_{a}_L{L}", a, cdefs(("secp256r1",)) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", f"-DuECC_P256_MONTGOMERY={m}"], "ok_any_warn")
+            for L in range(6):
+                for sq in (0, 1):
+                    add(f"ovr_sq{sq}_{a}_L{L}", a, cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", f"-DuECC_SQUARE_FUNC={sq}"], "ok_any_warn")
+            for L in (0, 1, 2, 5):
+                for g in (0, 2) if no_gcd1 else (0, 1, 2):
+                    add(f"ovr_gcd{g}_{a}_L{L}", a, cdefs(("secp256r1",)) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", f"-DuECC_SAFEGCD={g}"], "ok_any_warn")
+                    add(f"ovr_gcd{g}_ct1_{a}_L{L}", a, cdefs(("secp256r1",)) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", f"-DuECC_SAFEGCD={g}", "-DuECC_CONSTANT_TIME=1"], "ok_any_warn")
+            for c in (0, 1, 2):
+                for mw in (0, 3, 4):
+                    add(f"ovr_c{c}_mw{mw}_{a}_L2", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=2", f"-DuECC_FIXED_BASE_COMB={c}", f"-DuECC_MULT_WINDOW={mw}"], "ok_any_warn")
+            add(f"ovr_c2_mw4_L0_{a}", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=0", "-DuECC_FIXED_BASE_COMB=2", "-DuECC_MULT_WINDOW=4", "-DuECC_VERIFY_METHOD=2"], "ok_any_warn")
+            add(f"ovr_c1_mw3_mont0_{a}", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_FIXED_BASE_COMB=1", "-DuECC_MULT_WINDOW=3", "-DuECC_P256_MONTGOMERY=0"], "ok_any_warn")
+            add(f"ovr_c2_mw4_mont0_{a}", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_FIXED_BASE_COMB=2", "-DuECC_MULT_WINDOW=4", "-DuECC_P256_MONTGOMERY=0"], "ok_any_warn")
+            for vm in (0, 1, 2):
+                add(f"ovr_vm{vm}_mont0_{a}_L2", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", f"-DuECC_VERIFY_METHOD={vm}", "-DuECC_P256_MONTGOMERY=0"], "ok_any_warn")
+                add(f"ovr_vm{vm}_mont1_{a}_L2", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", f"-DuECC_VERIFY_METHOD={vm}", "-DuECC_P256_MONTGOMERY=1"], "ok_any_warn")
+
+        # 5. Platform-specific overrides
+        for L in range(1, 6):
+            add(f"plat_m4_noumaal_L{L}", "arm_m4", cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_ARM_USE_UMAAL=0"])
+            add(f"plat_a32_noumaal_L{L}", "arm32_umaal", cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_ARM_USE_UMAAL=0"])
+        for a in ("msp430_mpy32", "msp430_mpy16", "msp430_mpy32_large"):
+            for L in (1, 2, 3, 5):
+                add(f"plat_{a}_noint_L{L}", a, cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_MSP430_DISABLE_INTERRUPTS=0"])
+        add("plat_msp_f5529_hw16_L5", "msp430_mpy32", cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_MSP430_HWMULT=16"])
+        add("plat_pic18_loop2_0_L1", "pic18", cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_PIC18_LOOP2=0"])
+        add("plat_pic18_loop2_0_L2", "pic18", cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_PIC18_LOOP2=0"])
+
+    # 6. Expected #error diagnostics
+    host_err_target = "x64_gcc" if "x64_gcc" in avail_set else ("x64_clang" if "x64_clang" in avail_set else "gen_w4")
+    add("err_avr_gcd1", "avr_m2560", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SAFEGCD=1"], "error")
+    add("err_pic18_gcd1", "pic18", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SAFEGCD=1"], "error")
+    add("err_mw2", host_err_target, cdefs(("secp256r1",)) + ["-DuECC_MULT_WINDOW=2"], "error")
+    add("err_ws3", host_err_target, cdefs(("secp256r1",)) + ["-DuECC_WORD_SIZE=3"], "error")
+
+    # 7. Expected #warning diagnostics (all 19)
+    warn_cases = [
+        ("warn_m4_gcd2", "arm_m4", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SAFEGCD=2"]),
+        ("warn_d33a_gcd2", "dspic33a", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SAFEGCD=2"]),
+        ("warn_mips_gcd2", "mips_mx", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SAFEGCD=2"]),
+        ("warn_x64_gcd2", "x64_gcc", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SAFEGCD=2"]),
+        ("warn_gen4_gcd2", "gen_w4", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SAFEGCD=2"]),
+        ("warn_m0_gcd1", "arm_m0", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SAFEGCD=1"]),
+        ("warn_msp_gcd1", "msp430_mpy32", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SAFEGCD=1"]),
+        ("warn_pic24_gcd1", "pic24", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SAFEGCD=1"]),
+        ("warn_m0_gcd2_ct0", "arm_m0", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SAFEGCD=2"]),
+        ("warn_msp_gcd2_ct0", "msp430_mpy32", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SAFEGCD=2"]),
+        ("warn_p18_gcd2_ct0", "pic18", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SAFEGCD=2"]),
+        ("warn_avr_mont_l1", "avr_m2560", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_P256_MONTGOMERY=1"]),
+        ("warn_msp_mont_l1", "msp430_mpy32", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_P256_MONTGOMERY=1"]),
+        ("warn_p18_mont_l1", "pic18", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_P256_MONTGOMERY=1"]),
+        ("warn_p24_mont_l1", "pic24", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_P256_MONTGOMERY=1"]),
+        ("warn_m4_mw3_p256", "arm_m4", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_MULT_WINDOW=3"]),
+        ("warn_m4_mw4_p256", "arm_m4", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_MULT_WINDOW=4"]),
+        ("warn_m4_sq1_p160", "arm_m4", cdefs(("secp160r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=3", "-DuECC_SQUARE_FUNC=1"]),
+        ("warn_m3_mw3_p160", "arm_m3", cdefs(("secp160r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=3", "-DuECC_MULT_WINDOW=3"]),
+    ]
+    for tag, a, extra in warn_cases:
+        add(tag, a, extra, "warning")
+
+    return jobs
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--list", action="store_true", help="List detected/skipped targets and exit")
+    ap.add_argument("--arches", help=f"Comma-separated subset of targets ({','.join(ALL_TARGETS)})")
+    ap.add_argument("--quick", action="store_true", help="Run a fast smoke subset per available target")
+    ap.add_argument("-j", "--jobs", type=int, default=min(14, max(4, os.cpu_count() or 4)),
+                    help="Max parallel compiler jobs")
+    args = ap.parse_args()
+
+    tc = tc_mod.Toolchains()
+    req = [a.strip() for a in args.arches.split(",") if a.strip()] if args.arches else None
+    avail, skipped = select_targets(ALL_TARGETS, req, tc.check_compile)
+    print_target_status(avail, skipped)
+
+    if args.list:
+        return
+    if not avail:
+        raise SystemExit("No supported compilers found.")
+
+    jobs = build_jobs(avail, quick=args.quick)
+    print(f"Launching {len(jobs)} compile & diagnostic checks across {len(avail)} targets...")
+
+    fails = []
+    with tempfile.TemporaryDirectory(prefix="uecc_compile_") as td:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as ex:
+            futs = [ex.submit(run_check, tc, tag, a, extra, exp, td) for tag, a, extra, exp in jobs]
+            for f in concurrent.futures.as_completed(futs):
+                tag, err = f.result()
+                if err:
+                    fails.append((tag, err))
+                    print(f"FAIL {tag}: {err}")
+
+    print(f"\nSUMMARY: {len(jobs) - len(fails)}/{len(jobs)} passed, {len(fails)} failed.")
+    if fails:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
