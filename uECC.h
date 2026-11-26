@@ -22,6 +22,19 @@ Possible values for uECC_PLATFORM are defined below: */
 #define uECC_mips       11
 #define uECC_dspic33a   12
 
+/* Platform notes:
+ * MSP430 and MSP430X (CPUX; small and large memory models, selected with the compiler
+   options) use the same platform, uECC_msp430, with assembly code.
+
+ * PIC18 with Microchip's XC8 compiler uses the platform uECC_pic18, with assembly code. See
+   README.md for the requirements (XC8 stack model, interrupts, RAM pointers with uECC_vli.h).
+
+ * 16-bit PICs (PIC24, dsPIC30 and dsPIC33, except the 32-bit dsPIC33A) with Microchip's XC16 or
+   XC-DSC compiler use the platform uECC_pic24, with assembly code (see README.md).
+
+ * The dsPIC33A (32-bit DSC core) with Microchip's XC-DSC compiler uses the platform uECC_dspic33a,
+   with assembly code (see README.md). */
+
 /* If desired, you can define uECC_WORD_SIZE as appropriate for your platform (1, 2, 4, or 8
 bytes). If uECC_WORD_SIZE is not explicitly defined then it will be automatically set based on
 your platform. */
@@ -35,59 +48,6 @@ your platform. */
     #define uECC_OPTIMIZATION_LEVEL 2
 #endif
 
-/* uECC_SQUARE_FUNC - If enabled (defined as nonzero), this will cause a specific function to be
-used for (scalar) squaring instead of the generic multiplication function. This can make things
-faster, at the cost of increased code size.
-If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_LEVEL. */
-
-/* uECC_FIXED_BASE_COMB - Precomputed signed fixed-base comb for G (speeds up uECC_make_key,
-   uECC_compute_public_key and uECC_sign by ~2.5-3.5x in constant time):
-   0 - disabled (uses general EccPoint_mult, smallest code size).
-   1 - 1-table 8-point signed comb (320-512 bytes ROM per enabled curve).
-   2 - 2-table 16-point signed comb (640-1024 bytes ROM per enabled curve).
-If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_LEVEL
-(0 at levels 0-2, 1 at levels 3-4 or level 4 depending on platform, and 2 at level 5). */
-
-/* uECC_MULT_WINDOW - Selects the constant-time variable-base scalar multiplication algorithm
-   used by uECC_shared_secret() (and uECC_make_key()/uECC_sign() when uECC_FIXED_BASE_COMB is 0):
-   0 - Co-Z Montgomery ladder (smallest code size and stack/RAM).
-   3 - 3-bit regular signed-digit windowed Jacobian (stores {3P, 5P, 7P} in RAM via one batch
-       inversion; ~4-14% faster secp256r1 ECDH / ~10-20% faster secp256k1 ECDH,
-       ~180-460 bytes more stack/RAM than 0).
-   4 - 4-bit regular signed-digit windowed Jacobian (stores {3P..15P} in RAM via one batch
-       inversion; ~8-20% faster secp256r1 ECDH / ~14-28% faster secp256k1 ECDH, similar code size
-       to 3, ~560-850 bytes more stack/RAM than 0).
-If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_LEVEL. */
-
-/* uECC_VERIFY_METHOD - Selects the multi-scalar multiplication algorithm in uECC_verify():
-   0 - binary Shamir's trick with {G, Q, G+Q} (smallest code size and stack/RAM).
-   1 - Solinas Joint Sparse Form with {G, Q, G+Q, G-Q} (~12-18% faster verification,
-       ~0.6-1.9 KB more code, ~130-280 bytes more stack/RAM than method 0).
-   2 - interleaved 4-bit wNAF with {1,3,5,7}G and {1,3,5,7}Q (~17-24% faster verification,
-       ~0.2-1.0 KB more code than method 1, 0 ROM tables, ~500-850 bytes more stack/RAM
-       than method 0).
-If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_LEVEL. */
-
-/* uECC_SECP256K1_GLV - If enabled (defined as nonzero) and uECC_SUPPORTS_secp256k1 is enabled,
-   uECC_verify() uses the secp256k1 GLV endomorphism to halve point doublings from 255 to 128:
-   - With uECC_VERIFY_METHOD 0 or 1: 2x JSF (~1.41-1.71x faster than method 0; ~900-1050 B more
-     stack/RAM than method 0).
-   - With uECC_VERIFY_METHOD 2: 4x 4-bit wNAF (~1.57-1.88x faster than method 0; ~800-850 B more
-     stack/RAM than method 0, and slightly smaller code than GLV + method 1).
-   Adds ~1.6-5.5 KB code (depending on architecture and whether other curves are enabled) plus
-   192 B of constants in ROM/PROGMEM. Disabled (0) by default. */
-#ifndef uECC_SECP256K1_GLV
-    #define uECC_SECP256K1_GLV 0
-#endif
-
-/* uECC_P256_MONTGOMERY - If enabled (defined as nonzero) and uECC_SUPPORTS_secp256r1 is enabled
-   at optimization level >= 1, secp256r1 field arithmetic uses Montgomery representation with a
-   zero-multiply 96-bit block Montgomery reduction (~35-65% faster reduction, smaller code on
-   most platforms, and little or no extra stack). Public APIs (including uECC_vli.h) still use
-   standard representation.
-   If not defined, automatically set to 1 at level >= 1 on dsPIC33A and generic C platforms,
-   and at level >= 2 on all other platforms (0 at level 0). */
-
 /* uECC_CONSTANT_TIME - If enabled (defined as nonzero), all operations on secret data
    (uECC_shared_secret, uECC_make_key, uECC_compute_public_key, and the secret inputs of
    uECC_sign) execute in constant time at optimization levels >= 1 on supported embedded
@@ -98,57 +58,6 @@ If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_L
 #ifndef uECC_CONSTANT_TIME
     #define uECC_CONSTANT_TIME 0
 #endif
-
-/* uECC_SAFEGCD - Selects the modular inversion (uECC_vli_modInv()) implementation:
-   0 - binary extended Euclidean algorithm (variable-time).
-   1 - constant-time safegcd with signed 30-bit limbs (needs a fast 32x32->64-bit
-       multiply; not supported on AVR or PIC18).
-   2 - constant-time safegcd with signed 14-bit limbs (only needs 16x16->32-bit
-       multiplies). Intended for 8-bit, 16-bit, and Thumb-1 targets when
-       uECC_CONSTANT_TIME is enabled.
-If uECC_SAFEGCD is not explicitly defined then it is automatically set based on your
-platform, uECC_OPTIMIZATION_LEVEL, and uECC_CONSTANT_TIME. */
-
-/* MSP430 and MSP430X (CPUX; small and large memory models, selected with the compiler
-options) use the same platform, uECC_msp430, with assembly code. */
-
-/* PIC18 with Microchip's XC8 compiler uses the platform uECC_pic18, with assembly code. See
-README.md for the requirements (XC8 stack model, interrupts, RAM pointers with uECC_vli.h). */
-
-/* 16-bit PICs (PIC24, dsPIC30 and dsPIC33, except the 32-bit dsPIC33A) with Microchip's XC16 or
-XC-DSC compiler use the platform uECC_pic24, with assembly code (see README.md). */
-
-/* The dsPIC33A (32-bit DSC core) with Microchip's XC-DSC compiler uses the platform uECC_dspic33a,
-with assembly code (see README.md). */
-
-/* uECC_MSP430_HWMULT - MSP430 only: selects how uECC multiplies (the assembly multiplication,
-   reductions and inversion helpers, and the multiplications in the C code that can involve
-   secret data):
-   32 - the 32x32-bit hardware multiplier (MPY32).
-   16 - the 16x16-bit hardware multiplier (MPY, or the MPY16-compatible registers of MPY32).
-   0  - constant-time software multiplication.
-If uECC_MSP430_HWMULT is not explicitly defined then it is set from the device header
-(<msp430.h>, selected with -mmcu): 32 if the device has MPY32, 16 if it has MPY, otherwise 0
-(also 0 if there is no device header, e.g. when compiling with only -mcpu). GCC's -mhwmult option
-does not affect it; -mhwmult only selects the multiplication routines used by compiler-generated
-code. To avoid using the hardware multiplier on a device that has one, define
-uECC_MSP430_HWMULT as 0 (and optionally compile with -mhwmult=none). */
-
-/* uECC_MSP430_MPY_BASE - MSP430 only: address of the multiplier registers (MPY at +0, MPYS +2,
-MAC +4, MACS +6, OP2 +8, RESLO +0xA, RESHI +0xC, SUMEXT +0xE, and for MPY32 the registers from
-MPY32L at +0x10 to MPY32CTL0 at +0x2C). If not explicitly defined, it is taken from the device
-header when that defines it (0x04C0 on F5xx/F6xx/FRxx devices), otherwise it is 0x0130 (the
-address on all classic MSP430 devices and on the F2xx/F4xx MSP430X devices). The device header
-is also read for this when uECC_MSP430_HWMULT is defined explicitly. */
-
-/* uECC_MSP430_DISABLE_INTERRUPTS - MSP430 only, with a hardware multiplier. If enabled
-(defined as nonzero, the default), the assembly code disables interrupts while it uses the
-hardware multiplier, since an interrupt handler that also uses the multiplier would corrupt
-the result. SR is saved and restored, so GIE returns to its previous state. This delays
-interrupts by up to one multiplication: for 256-bit curves on the classic CPU with MPY16, about
-3,500 cycles at optimization levels 3 and 4, and about 5,300 cycles at levels 1 and 2 (less with
-MPY32). Define it as 0 if no interrupt handler uses the multiplier (or if they save and restore
-its state). */
 
 /* uECC_VLI_NATIVE_LITTLE_ENDIAN - If enabled (defined as nonzero), this will switch to native
 little-endian format for *all* arrays passed in and out of the public API. This includes public

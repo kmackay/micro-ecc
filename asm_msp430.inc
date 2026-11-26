@@ -21,22 +21,6 @@
     #define uECC_MSP430_LARGE 0
 #endif
 
-/* Address of the multiplier register block (see uECC.h). */
-#ifndef uECC_MSP430_MPY_BASE
-    #if defined(__MSP430_BASEADDRESS_MPY32__)
-        #define uECC_MSP430_MPY_BASE __MSP430_BASEADDRESS_MPY32__
-    #elif defined(__MSP430_BASEADDRESS_MPY__)
-        #define uECC_MSP430_MPY_BASE __MSP430_BASEADDRESS_MPY__
-    #else
-        #define uECC_MSP430_MPY_BASE 0x0130
-    #endif
-#endif
-
-/* Disable interrupts while the asm uses the hardware multiplier (see uECC.h). */
-#ifndef uECC_MSP430_DISABLE_INTERRUPTS
-    #define uECC_MSP430_DISABLE_INTERRUPTS 1
-#endif
-
 /* Constant-time software multiplication (uECC_MSP430_HWMULT == 0). */
 
 /* One step of the constant-time software 16x16 multiply: with C = the inverted multiplier

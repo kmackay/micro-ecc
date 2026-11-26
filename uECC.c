@@ -13,412 +13,8 @@
     #define uECC_VLI_API static
 #endif
 
-#if (uECC_PLATFORM == uECC_avr)
-    #define CONCATX(a, ...) a ## __VA_ARGS__
-    #define CONCAT(a, ...) CONCATX(a, __VA_ARGS__)
-
-    #define STRX(a) #a
-    #define STR(a) STRX(a)
-
-    #define EVAL(...)  EVAL1(EVAL1(EVAL1(EVAL1(__VA_ARGS__))))
-    #define EVAL1(...) EVAL2(EVAL2(EVAL2(EVAL2(__VA_ARGS__))))
-    #define EVAL2(...) EVAL3(EVAL3(EVAL3(EVAL3(__VA_ARGS__))))
-    #define EVAL3(...) EVAL4(EVAL4(EVAL4(EVAL4(__VA_ARGS__))))
-    #define EVAL4(...) __VA_ARGS__
-
-    #define DEC_1  0
-    #define DEC_2  1
-    #define DEC_3  2
-    #define DEC_4  3
-    #define DEC_5  4
-    #define DEC_6  5
-    #define DEC_7  6
-    #define DEC_8  7
-    #define DEC_9  8
-    #define DEC_10 9
-    #define DEC_11 10
-    #define DEC_12 11
-    #define DEC_13 12
-    #define DEC_14 13
-    #define DEC_15 14
-    #define DEC_16 15
-    #define DEC_17 16
-    #define DEC_18 17
-    #define DEC_19 18
-    #define DEC_20 19
-    #define DEC_21 20
-    #define DEC_22 21
-    #define DEC_23 22
-    #define DEC_24 23
-    #define DEC_25 24
-    #define DEC_26 25
-    #define DEC_27 26
-    #define DEC_28 27
-    #define DEC_29 28
-    #define DEC_30 29
-    #define DEC_31 30
-    #define DEC_32 31
-
-    #define DEC(N) CONCAT(DEC_, N)
-
-    #define SECOND_ARG(_, val, ...) val
-    #define SOME_CHECK_0 ~, 0
-    #define GET_SECOND_ARG(...) SECOND_ARG(__VA_ARGS__, SOME,)
-    #define SOME_OR_0(N) GET_SECOND_ARG(CONCAT(SOME_CHECK_, N))
-
-    #define EMPTY(...)
-    #define DEFER(...) __VA_ARGS__ EMPTY()
-
-    #define REPEAT_NAME_0() REPEAT_0
-    #define REPEAT_NAME_SOME() REPEAT_SOME
-    #define REPEAT_0(...)
-    #define REPEAT_SOME(N, stuff) DEFER(CONCAT(REPEAT_NAME_, SOME_OR_0(DEC(N))))()(DEC(N), stuff) stuff
-    #define REPEAT(N, stuff) EVAL(REPEAT_SOME(N, stuff))
-#endif
-
 #include "platform-specific.inc"
-
-/* On MSP430, detect hardware multiplier availability before setting per-architecture defaults. */
-#if (uECC_PLATFORM == uECC_msp430)
-    #if !defined(uECC_MSP430_HWMULT) || !defined(uECC_MSP430_MPY_BASE)
-        #if defined(__has_include) && !defined(__MSP430GENERIC__) && \
-            !defined(__MSP430I2XXGENERIC__) && !defined(__MSP430i2XXGENERIC__)
-            #if __has_include(<msp430.h>)
-                #include <msp430.h>
-                /* The device headers define short status-register bit names. */
-                #undef C
-                #undef Z
-                #undef N
-                #undef V
-            #endif
-        #endif
-    #endif
-    #ifndef uECC_MSP430_HWMULT
-        #if defined(__MSP430_HAS_MPY32__)
-            #define uECC_MSP430_HWMULT 32
-        #elif defined(__MSP430_HAS_MPY__)
-            #define uECC_MSP430_HWMULT 16
-        #else
-            #define uECC_MSP430_HWMULT 0
-        #endif
-    #endif
-#endif
-
-#define uECC_ONLY_SECP160R1 (uECC_SUPPORTS_secp160r1 && \
-    !uECC_SUPPORTS_secp192r1 && !uECC_SUPPORTS_secp224r1 && \
-    !uECC_SUPPORTS_secp256r1 && !uECC_SUPPORTS_secp256k1)
-#define uECC_ONLY_SECP192R1 (uECC_SUPPORTS_secp192r1 && \
-    !uECC_SUPPORTS_secp160r1 && !uECC_SUPPORTS_secp224r1 && \
-    !uECC_SUPPORTS_secp256r1 && !uECC_SUPPORTS_secp256k1)
-#define uECC_ONLY_SECP256R1 (uECC_SUPPORTS_secp256r1 && \
-    !uECC_SUPPORTS_secp160r1 && !uECC_SUPPORTS_secp192r1 && \
-    !uECC_SUPPORTS_secp224r1 && !uECC_SUPPORTS_secp256k1)
-#define uECC_ONLY_SECP256K1 (uECC_SUPPORTS_secp256k1 && \
-    !uECC_SUPPORTS_secp160r1 && !uECC_SUPPORTS_secp192r1 && \
-    !uECC_SUPPORTS_secp224r1 && !uECC_SUPPORTS_secp256r1)
-#define uECC_IS_ARM32_OR_THUMB2 \
-    ((uECC_PLATFORM == uECC_arm) || (uECC_PLATFORM == uECC_arm_thumb2))
-#define uECC_IS_GENERIC_C \
-    ((uECC_PLATFORM == uECC_arch_other) || (uECC_PLATFORM == uECC_x86) || \
-     (uECC_PLATFORM == uECC_x86_64) || (uECC_PLATFORM == uECC_arm64))
-
-/* Level 1 on ARM favors code size: it uses the smaller (variable-time) C fast
-   reductions, the generic mod-n multiplication (uECC_vli_modMult) and the binary
-   extended Euclidean inversion. Levels >= 2 use the constant-time assembly
-   reductions and Montgomery multiplication mod n. */
-#if (uECC_OPTIMIZATION_LEVEL == 1) && !uECC_CONSTANT_TIME && \
-    (uECC_PLATFORM == uECC_arm || uECC_PLATFORM == uECC_arm_thumb || uECC_PLATFORM == uECC_arm_thumb2)
-    #define uECC_ARM_COMPACT_L1 1
-#else
-    #define uECC_ARM_COMPACT_L1 0
-#endif
-
-/* ---- Per-architecture optimization defaults (see uECC.h and README.md) ---- */
-
-#ifndef uECC_P256_MONTGOMERY
-    #if (uECC_OPTIMIZATION_LEVEL == 0)
-        #define uECC_P256_MONTGOMERY 0
-    #elif (uECC_PLATFORM == uECC_dspic33a) || uECC_IS_GENERIC_C
-        #define uECC_P256_MONTGOMERY 1
-    #elif (uECC_OPTIMIZATION_LEVEL >= 2)
-        #define uECC_P256_MONTGOMERY 1
-    #else
-        #define uECC_P256_MONTGOMERY 0
-    #endif
-#endif
-
-#ifndef uECC_SQUARE_FUNC
-    #if (uECC_OPTIMIZATION_LEVEL == 0)
-        #define uECC_SQUARE_FUNC 0
-    #elif uECC_IS_ARM32_OR_THUMB2
-        #if (uECC_OPTIMIZATION_LEVEL >= 3) && !(uECC_ARM_USE_UMAAL && uECC_ONLY_SECP160R1)
-            #define uECC_SQUARE_FUNC 1
-        #else
-            #define uECC_SQUARE_FUNC 0
-        #endif
-    #elif (uECC_PLATFORM == uECC_arm_thumb) || uECC_IS_GENERIC_C
-        #define uECC_SQUARE_FUNC (uECC_OPTIMIZATION_LEVEL >= 2)
-    #elif (uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18) || (uECC_PLATFORM == uECC_pic24)
-        #define uECC_SQUARE_FUNC ((uECC_OPTIMIZATION_LEVEL == 2) || (uECC_OPTIMIZATION_LEVEL >= 4))
-    #elif (uECC_PLATFORM == uECC_msp430)
-        #if (uECC_MSP430_HWMULT != 0)
-            #define uECC_SQUARE_FUNC (uECC_OPTIMIZATION_LEVEL >= 5)
-        #else
-            #define uECC_SQUARE_FUNC ((uECC_OPTIMIZATION_LEVEL == 2) || (uECC_OPTIMIZATION_LEVEL >= 5))
-        #endif
-    #elif (uECC_PLATFORM == uECC_dspic33a)
-        #define uECC_SQUARE_FUNC (uECC_OPTIMIZATION_LEVEL >= 3)
-    #elif (uECC_PLATFORM == uECC_mips)
-        #define uECC_SQUARE_FUNC (uECC_OPTIMIZATION_LEVEL >= 4)
-    #else
-        #define uECC_SQUARE_FUNC (uECC_OPTIMIZATION_LEVEL >= 2)
-    #endif
-#endif
-
-#ifndef uECC_SAFEGCD
-    #if (uECC_OPTIMIZATION_LEVEL == 0)
-        #define uECC_SAFEGCD 0
-    #elif uECC_CONSTANT_TIME
-        #if (uECC_WORD_SIZE <= 2) || (uECC_PLATFORM == uECC_arm_thumb)
-            #define uECC_SAFEGCD 2
-        #else
-            #define uECC_SAFEGCD 1
-        #endif
-    #else
-        #if uECC_IS_ARM32_OR_THUMB2 || (uECC_PLATFORM == uECC_dspic33a)
-            #define uECC_SAFEGCD ((uECC_OPTIMIZATION_LEVEL >= 4) ? 1 : 0)
-        #elif (uECC_PLATFORM == uECC_mips) || (uECC_IS_GENERIC_C && (uECC_WORD_SIZE >= 4))
-            #define uECC_SAFEGCD ((uECC_OPTIMIZATION_LEVEL >= 2) ? 1 : 0)
-        #else
-            #define uECC_SAFEGCD 0
-        #endif
-    #endif
-#endif
-
-#ifndef uECC_FIXED_BASE_COMB
-    #if (uECC_OPTIMIZATION_LEVEL >= 5)
-        #define uECC_FIXED_BASE_COMB 2
-    #elif (uECC_OPTIMIZATION_LEVEL >= 4)
-        #define uECC_FIXED_BASE_COMB 1
-    #elif (uECC_OPTIMIZATION_LEVEL >= 3)
-        #if uECC_IS_ARM32_OR_THUMB2 || \
-            ((uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT != 0)) || \
-            (uECC_PLATFORM == uECC_dspic33a) || (uECC_PLATFORM == uECC_mips) || uECC_IS_GENERIC_C
-            #define uECC_FIXED_BASE_COMB 1
-        #else
-            #define uECC_FIXED_BASE_COMB 0
-        #endif
-    #else
-        #define uECC_FIXED_BASE_COMB 0
-    #endif
-#endif
-
-#ifndef uECC_MULT_WINDOW
-    #if uECC_IS_ARM32_OR_THUMB2 && uECC_ARM_USE_UMAAL
-        #if uECC_ONLY_SECP256K1
-            #if (uECC_OPTIMIZATION_LEVEL >= 5)
-                #define uECC_MULT_WINDOW 4
-            #elif (uECC_OPTIMIZATION_LEVEL >= 4)
-                #define uECC_MULT_WINDOW 3
-            #else
-                #define uECC_MULT_WINDOW 0
-            #endif
-        #else
-            #define uECC_MULT_WINDOW 0
-        #endif
-    #elif uECC_IS_ARM32_OR_THUMB2
-        #if uECC_ONLY_SECP256K1
-            #if (uECC_OPTIMIZATION_LEVEL >= 5)
-                #define uECC_MULT_WINDOW 4
-            #elif (uECC_OPTIMIZATION_LEVEL >= 4)
-                #define uECC_MULT_WINDOW 3
-            #else
-                #define uECC_MULT_WINDOW 0
-            #endif
-        #elif uECC_ONLY_SECP160R1
-            #define uECC_MULT_WINDOW 0
-        #elif (uECC_OPTIMIZATION_LEVEL >= 5)
-            #define uECC_MULT_WINDOW 3
-        #else
-            #define uECC_MULT_WINDOW 0
-        #endif
-    #elif (uECC_PLATFORM == uECC_arm_thumb) || (uECC_PLATFORM == uECC_msp430) || uECC_IS_GENERIC_C
-        #if (uECC_OPTIMIZATION_LEVEL >= 5)
-            #define uECC_MULT_WINDOW 4
-        #elif (uECC_OPTIMIZATION_LEVEL >= 4)
-            #define uECC_MULT_WINDOW 3
-        #else
-            #define uECC_MULT_WINDOW 0
-        #endif
-    #else
-        #if (uECC_OPTIMIZATION_LEVEL >= 5)
-            #define uECC_MULT_WINDOW 4
-        #else
-            #define uECC_MULT_WINDOW 0
-        #endif
-    #endif
-#endif
-
-#ifndef uECC_VERIFY_METHOD
-    #if (uECC_OPTIMIZATION_LEVEL >= 5)
-        #if uECC_IS_GENERIC_C
-            #define uECC_VERIFY_METHOD 2
-        #else
-            #define uECC_VERIFY_METHOD 1
-        #endif
-    #elif (uECC_OPTIMIZATION_LEVEL >= 4)
-        #if (uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18) || (uECC_PLATFORM == uECC_pic24)
-            #define uECC_VERIFY_METHOD 0
-        #else
-            #define uECC_VERIFY_METHOD 1
-        #endif
-    #else
-        #define uECC_VERIFY_METHOD 0
-    #endif
-#endif
-
-#if uECC_MULT_WINDOW && (uECC_MULT_WINDOW != 3) && (uECC_MULT_WINDOW != 4)
-    #error "uECC_MULT_WINDOW must be 0, 3, or 4"
-#endif
-
-#define uECC_USE_P256_MONT \
-    (uECC_SUPPORTS_secp256r1 && (uECC_OPTIMIZATION_LEVEL > 0) && uECC_P256_MONTGOMERY)
-
-#define uECC_USE_SECP256K1_GLV (uECC_SECP256K1_GLV && uECC_SUPPORTS_secp256k1)
-#define uECC_NEED_NON_GLV_VERIFY (!(uECC_USE_SECP256K1_GLV && uECC_ONLY_SECP256K1))
-
-/* ---- Compile-time diagnostics for broken or strictly-lossy option combinations ---- */
-
-#if (uECC_SAFEGCD == 1) && ((uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18))
-    #error "uECC_SAFEGCD=1 (30-bit limbs) is not supported on 8-bit AVR/PIC18; use 0 or 2"
-#endif
-
-#if !defined(_MSC_VER)
-    #if (uECC_SAFEGCD == 2) && (uECC_WORD_SIZE >= 4) && (uECC_PLATFORM != uECC_arm_thumb)
-        #warning "uECC_SAFEGCD=2 (14-bit limbs) is slower and uses more RAM than uECC_SAFEGCD=1 on 32/64-bit targets"
-    #endif
-    #if (uECC_SAFEGCD == 1) && \
-        ((uECC_PLATFORM == uECC_arm_thumb) || (uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_pic24))
-        #warning "uECC_SAFEGCD=1 (30-bit limbs) is larger and slower than uECC_SAFEGCD=2 (or 0) on this target"
-    #endif
-    #if (uECC_SAFEGCD == 2) && !uECC_CONSTANT_TIME && \
-        ((uECC_PLATFORM == uECC_arm_thumb) || (uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_pic18))
-        #warning "uECC_SAFEGCD=2 is larger and slower than uECC_SAFEGCD=0 on this target when uECC_CONSTANT_TIME=0"
-    #endif
-    #if uECC_USE_P256_MONT && (uECC_OPTIMIZATION_LEVEL == 1) && \
-        ((uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_msp430) || \
-         (uECC_PLATFORM == uECC_pic18))
-        #warning "uECC_P256_MONTGOMERY=1 at optimization level 1 (without asm mmod) is much larger and slower on this target; use optimization level >= 2"
-    #endif
-    #if uECC_USE_P256_MONT && (uECC_OPTIMIZATION_LEVEL == 1) && (uECC_PLATFORM == uECC_pic24)
-        #warning "uECC_P256_MONTGOMERY=1 at optimization level 1 (without asm mmod) is larger, uses more RAM, and is slower than optimization level 2"
-    #endif
-    #if uECC_IS_ARM32_OR_THUMB2 && uECC_ARM_USE_UMAAL && (uECC_OPTIMIZATION_LEVEL >= 2)
-        #if (uECC_MULT_WINDOW == 3) && !uECC_ONLY_SECP256K1
-            #warning "uECC_MULT_WINDOW=3 is larger and slower than uECC_MULT_WINDOW=0 on ARM UMAAL for a=-3 curves"
-        #endif
-        #if (uECC_MULT_WINDOW == 4) && (uECC_ONLY_SECP160R1 || uECC_ONLY_SECP192R1 || uECC_ONLY_SECP256R1)
-            #warning "uECC_MULT_WINDOW=4 is larger and slower than uECC_MULT_WINDOW=0 on ARM UMAAL for this curve"
-        #endif
-        #if uECC_SQUARE_FUNC && uECC_ONLY_SECP160R1
-            #warning "uECC_SQUARE_FUNC=1 adds code with no speedup on ARM UMAAL for secp160r1"
-        #endif
-    #endif
-    #if uECC_IS_ARM32_OR_THUMB2 && !uECC_ARM_USE_UMAAL && (uECC_OPTIMIZATION_LEVEL >= 2) && \
-        (uECC_MULT_WINDOW == 3) && uECC_ONLY_SECP160R1
-        #warning "uECC_MULT_WINDOW=3 is larger and slower than uECC_MULT_WINDOW=0 on ARM non-UMAAL for secp160r1"
-    #endif
-#endif
-
-#if uECC_FIXED_BASE_COMB || uECC_USE_SECP256K1_GLV || uECC_USE_P256_MONT
-    #if (uECC_PLATFORM == uECC_avr)
-        #include <avr/pgmspace.h>
-        #define uECC_COMB_PROGMEM PROGMEM
-        #if (uECC_WORD_SIZE == 1)
-            #define uECC_COMB_READ_WORD(p) ((uECC_word_t)pgm_read_byte(p))
-        #elif (uECC_WORD_SIZE == 2)
-            #define uECC_COMB_READ_WORD(p) ((uECC_word_t)pgm_read_word(p))
-        #elif (uECC_WORD_SIZE == 4)
-            #define uECC_COMB_READ_WORD(p) ((uECC_word_t)pgm_read_dword(p))
-        #else
-            static inline uECC_word_t uECC_comb_read_word(const uECC_word_t *p) {
-                uint32_t lo = pgm_read_dword((const uint8_t *)p);
-                uint32_t hi = pgm_read_dword((const uint8_t *)p + 4);
-                return ((uECC_word_t)hi << 32) | lo;
-            }
-            #define uECC_COMB_READ_WORD(p) uECC_comb_read_word(p)
-        #endif
-    #else
-        #define uECC_COMB_PROGMEM
-        #define uECC_COMB_READ_WORD(p) (*(p))
-    #endif
-#endif
-
-#if (uECC_WORD_SIZE == 1)
-    #if uECC_SUPPORTS_secp160r1
-        #define uECC_MAX_WORDS 21 /* Due to the size of curve_n. */
-    #endif
-    #if uECC_SUPPORTS_secp192r1
-        #undef uECC_MAX_WORDS
-        #define uECC_MAX_WORDS 24
-    #endif
-    #if uECC_SUPPORTS_secp224r1
-        #undef uECC_MAX_WORDS
-        #define uECC_MAX_WORDS 28
-    #endif
-    #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
-        #undef uECC_MAX_WORDS
-        #define uECC_MAX_WORDS 32
-    #endif
-#elif (uECC_WORD_SIZE == 2)
-    #if uECC_SUPPORTS_secp160r1
-        #define uECC_MAX_WORDS 12 /* Due to the size of curve_n. */
-    #endif
-    #if uECC_SUPPORTS_secp192r1
-        #undef uECC_MAX_WORDS
-        #define uECC_MAX_WORDS 12
-    #endif
-    #if uECC_SUPPORTS_secp224r1
-        #undef uECC_MAX_WORDS
-        #define uECC_MAX_WORDS 14
-    #endif
-    #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
-        #undef uECC_MAX_WORDS
-        #define uECC_MAX_WORDS 16
-    #endif
-#elif (uECC_WORD_SIZE == 4)
-    #if uECC_SUPPORTS_secp160r1
-        #define uECC_MAX_WORDS 6 /* Due to the size of curve_n. */
-    #endif
-    #if uECC_SUPPORTS_secp192r1
-        #undef uECC_MAX_WORDS
-        #define uECC_MAX_WORDS 6
-    #endif
-    #if uECC_SUPPORTS_secp224r1
-        #undef uECC_MAX_WORDS
-        #define uECC_MAX_WORDS 7
-    #endif
-    #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
-        #undef uECC_MAX_WORDS
-        #define uECC_MAX_WORDS 8
-    #endif
-#elif (uECC_WORD_SIZE == 8)
-    #if uECC_SUPPORTS_secp160r1
-        #define uECC_MAX_WORDS 3
-    #endif
-    #if uECC_SUPPORTS_secp192r1
-        #undef uECC_MAX_WORDS
-        #define uECC_MAX_WORDS 3
-    #endif
-    #if uECC_SUPPORTS_secp224r1
-        #undef uECC_MAX_WORDS
-        #define uECC_MAX_WORDS 4
-    #endif
-    #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
-        #undef uECC_MAX_WORDS
-        #define uECC_MAX_WORDS 4
-    #endif
-#endif /* uECC_WORD_SIZE */
+#include "optimization-levels.inc"
 
 #define BITS_TO_WORDS(num_bits) ((num_bits + ((uECC_WORD_SIZE * 8) - 1)) / (uECC_WORD_SIZE * 8))
 #define BITS_TO_BYTES(num_bits) ((num_bits + 7) / 8)
@@ -1182,629 +778,7 @@ static void vli_field_square(uECC_word_t *result,
 
 #endif /* uECC_SQUARE_FUNC */
 
-#if uECC_SAFEGCD
-/* Byte k of a VLI (used by both safegcd implementations below). */
-#define VLI_BYTE(vli, k) \
-    ((uint8_t)((vli)[(k) / uECC_WORD_SIZE] >> (8 * ((k) % uECC_WORD_SIZE))))
-#endif
-
-#if (uECC_SAFEGCD == 1)
-
-/* Constant-time modular inversion using the "safegcd" algorithm of Bernstein and
-   Yang ("Fast constant-time gcd computation and modular inversion", 2019), in the
-   form used by libsecp256k1 (signed 30-bit limbs, batches of 30 "half-delta"
-   divsteps; see libsecp256k1's doc/safegcd_implementation.md). Works for any odd
-   modulus of up to 256 bits. */
-
-#define S30_LIMBS_MAX 9                        /* 9 * 30 = 270 >= 256 + 2 bits */
-#define S30_MASK ((int32_t)0x3FFFFFFF)
-#define S30_BATCHES 20                         /* 20 * 30 = 600 >= 590 divsteps,
-                                                  enough for any input < 2^256 */
-
-/* Transition matrix [u v; q r] for a batch of divsteps (scaled by 2^30). */
-typedef struct {
-    int32_t u, v, q, r;
-} s30_trans;
-
-/* Converts a (num_words words) to len unsigned 30-bit limbs in r. Works a byte
-   at a time so it is independent of uECC_WORD_SIZE. */
-static void vli_to_s30(int32_t *r,
-                       const uECC_word_t *a,
-                       wordcount_t num_words,
-                       wordcount_t len) {
-    uint64_t acc = 0;
-    int nbits = 0;
-    int k = 0;
-    const int nbytes = num_words * uECC_WORD_SIZE;
-    wordcount_t i;
-    for (i = 0; i < len; ++i) {
-        while (nbits < 30 && k < nbytes) {
-            acc |= (uint64_t)VLI_BYTE(a, k) << nbits;
-            nbits += 8;
-            ++k;
-        }
-        r[i] = (int32_t)acc & S30_MASK;
-        acc >>= 30;
-        nbits = (nbits > 30) ? nbits - 30 : 0;
-    }
-}
-
-/* Converts len 30-bit limbs in r back to a num_words-word VLI. r must be
-   normalized (all limbs in [0, 2^30)). */
-static void s30_to_vli(uECC_word_t *result,
-                       const int32_t *r,
-                       wordcount_t num_words,
-                       wordcount_t len) {
-    uint64_t acc = 0;
-    int nbits = 0;
-    wordcount_t i = 0;
-    int k;
-    const int nbytes = num_words * uECC_WORD_SIZE;
-    uECC_vli_clear(result, num_words);
-    for (k = 0; k < nbytes; ++k) {
-        while (nbits < 8 && i < len) {
-            acc |= (uint64_t)(uint32_t)r[i++] << nbits;
-            nbits += 30;
-        }
-        result[k / uECC_WORD_SIZE] |= (uECC_word_t)(uint8_t)acc << (8 * (k % uECC_WORD_SIZE));
-        acc >>= 8;
-        nbits -= 8;
-    }
-}
-
-/* Performs 30 half-delta divsteps on the low bits of f and g (f odd), returning
-   the updated zeta (= -(delta + 1/2)) and the transition matrix, scaled by 2^30. */
-__attribute__((noinline)) static int32_t s30_divsteps(int32_t zeta, uint32_t f, uint32_t g, s30_trans *t) {
-    uint32_t u = 1, v = 0, q = 0, r = 1;
-    uint32_t c1, c2, x, y, z;
-    int i;
-    for (i = 0; i < 30; ++i) {
-        c1 = (uint32_t)(zeta >> 31);           /* -1 if zeta < 0 (delta > 0) */
-        c2 = -(g & 1);                         /* -1 if g is odd */
-        /* Conditionally negate f, u, v (if delta > 0) and add them to g, q, r
-           (if g is odd). */
-        x = (f ^ c1) - c1;
-        y = (u ^ c1) - c1;
-        z = (v ^ c1) - c1;
-        g += x & c2;
-        q += y & c2;
-        r += z & c2;
-        /* If both: swap (f, u, v) with (g, q, r) and negate delta. */
-        c1 &= c2;
-        zeta = (zeta ^ (int32_t)c1) - 1;
-        f += g & c1;
-        u += q & c1;
-        v += r & c1;
-        g >>= 1;
-        u <<= 1;
-        v <<= 1;
-    }
-    t->u = (int32_t)u;
-    t->v = (int32_t)v;
-    t->q = (int32_t)q;
-    t->r = (int32_t)r;
-    return zeta;
-}
-
-#if !asm_s30_update
-/* (d, e) = t * (d, e) / 2^30 mod modulus, keeping d and e in (-2 * modulus, modulus). */
-__attribute__((noinline)) static void s30_update_de(int32_t *d,
-                          int32_t *e,
-                          const s30_trans *t,
-                          const int32_t *mod,
-                          uint32_t mod_inv30,
-                          wordcount_t len) {
-    const int32_t u = t->u, v = t->v, q = t->q, r = t->r;
-    int32_t di, ei, md, me, sd, se;
-    int64_t cd, ce;
-    wordcount_t i;
-    /* Add (u & sd) + (v & se) multiples of the modulus to d (and likewise for e)
-       so that the result stays in range when d or e is negative. */
-    sd = d[len - 1] >> 31;
-    se = e[len - 1] >> 31;
-    md = (u & sd) + (v & se);
-    me = (q & sd) + (r & se);
-    di = d[0];
-    ei = e[0];
-    cd = (int64_t)u * di + (int64_t)v * ei;
-    ce = (int64_t)q * di + (int64_t)r * ei;
-    /* Adjust md and me so that the bottom 30 bits of the results are zero. */
-    md -= (int32_t)((mod_inv30 * (uint32_t)cd + (uint32_t)md) & S30_MASK);
-    me -= (int32_t)((mod_inv30 * (uint32_t)ce + (uint32_t)me) & S30_MASK);
-    cd += (int64_t)mod[0] * md;
-    ce += (int64_t)mod[0] * me;
-    cd >>= 30;
-    ce >>= 30;
-    for (i = 1; i < len; ++i) {
-        di = d[i];
-        ei = e[i];
-        cd += (int64_t)u * di + (int64_t)v * ei + (int64_t)mod[i] * md;
-        ce += (int64_t)q * di + (int64_t)r * ei + (int64_t)mod[i] * me;
-        d[i - 1] = (int32_t)cd & S30_MASK;
-        e[i - 1] = (int32_t)ce & S30_MASK;
-        cd >>= 30;
-        ce >>= 30;
-    }
-    d[len - 1] = (int32_t)cd;
-    e[len - 1] = (int32_t)ce;
-}
-
-/* (f, g) = t * (f, g) / 2^30 (exact). */
-__attribute__((noinline)) static void s30_update_fg(int32_t *f, int32_t *g, const s30_trans *t, wordcount_t len) {
-    const int32_t u = t->u, v = t->v, q = t->q, r = t->r;
-    int32_t fi, gi;
-    int64_t cf, cg;
-    wordcount_t i;
-    fi = f[0];
-    gi = g[0];
-    cf = (int64_t)u * fi + (int64_t)v * gi;
-    cg = (int64_t)q * fi + (int64_t)r * gi;
-    cf >>= 30;
-    cg >>= 30;
-    for (i = 1; i < len; ++i) {
-        fi = f[i];
-        gi = g[i];
-        cf += (int64_t)u * fi + (int64_t)v * gi;
-        cg += (int64_t)q * fi + (int64_t)r * gi;
-        f[i - 1] = (int32_t)cf & S30_MASK;
-        g[i - 1] = (int32_t)cg & S30_MASK;
-        cf >>= 30;
-        cg >>= 30;
-    }
-    f[len - 1] = (int32_t)cf;
-    g[len - 1] = (int32_t)cg;
-}
-#endif /* !asm_s30_update */
-
-/* Brings r from (-2 * modulus, modulus) to [0, modulus), negating it first if
-   sign < 0. */
-static void s30_normalize(int32_t *r, int32_t sign, const int32_t *mod, wordcount_t len) {
-    int32_t cond;
-    wordcount_t i;
-    int pass;
-    cond = r[len - 1] >> 31;
-    for (i = 0; i < len; ++i) {
-        r[i] += mod[i] & cond;
-    }
-    cond = sign >> 31;
-    for (i = 0; i < len; ++i) {
-        r[i] = (r[i] ^ cond) - cond;
-    }
-    for (pass = 0; pass < 2; ++pass) {
-        /* Propagate carries so that all limbs but the top are in [0, 2^30). */
-        for (i = 0; i < len - 1; ++i) {
-            r[i + 1] += r[i] >> 30;
-            r[i] &= S30_MASK;
-        }
-        if (pass == 0) {
-            cond = r[len - 1] >> 31;
-            for (i = 0; i < len; ++i) {
-                r[i] += mod[i] & cond;
-            }
-        }
-    }
-}
-
-/* Computes result = (1 / input) % mod, in constant time. mod must be odd and input
-   must be < mod. Returns 0 if input is 0. */
-uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
-                                  const uECC_word_t *input,
-                                  const uECC_word_t *mod,
-                                  wordcount_t num_words) {
-    /* de = { d, e, modulus } and fg = { f, g }, each S30_LIMBS_MAX limbs (the
-       assembly updates rely on this layout). */
-    int32_t de[3 * S30_LIMBS_MAX], fg[2 * S30_LIMBS_MAX];
-    int32_t *d = de, *e = de + S30_LIMBS_MAX, *m = de + 2 * S30_LIMBS_MAX;
-    int32_t *f = fg, *g = fg + S30_LIMBS_MAX;
-    s30_trans t;
-    int32_t zeta = -1;                         /* delta = 1/2 */
-    uint32_t inv;
-    /* Enough 30-bit limbs for the modulus plus 2 bits of sign / range headroom. */
-    const wordcount_t len = (wordcount_t)((num_words * uECC_WORD_BITS + 2 + 29) / 30);
-    wordcount_t i;
-
-    vli_to_s30(m, mod, num_words, len);
-    /* inv = 1 / mod (mod 2^32), by Newton iteration (valid to 3 bits initially). */
-    inv = (uint32_t)m[0] | ((uint32_t)m[1] << 30);
-    {
-        uint32_t m0 = inv;
-        inv *= 2 - m0 * inv;
-        inv *= 2 - m0 * inv;
-        inv *= 2 - m0 * inv;
-        inv *= 2 - m0 * inv;
-    }
-    for (i = 0; i < len; ++i) {
-        d[i] = 0;
-        e[i] = 0;
-        f[i] = m[i];
-    }
-    e[0] = 1;
-    vli_to_s30(g, input, num_words, len);
-
-    for (i = 0; i < S30_BATCHES; ++i) {
-        zeta = s30_divsteps(zeta, (uint32_t)f[0], (uint32_t)g[0], &t);
-#if asm_s30_update
-        s30_update_de_asm(de, &t.u, inv, (uint32_t)len);
-        s30_update_fg_asm(fg, &t.u, (uint32_t)len);
-#else
-        s30_update_de(d, e, &t, m, inv, len);
-        s30_update_fg(f, g, &t, len);
-#endif
-    }
-    /* Now g == 0 and f == +/-1 (or +/-input, if input == 0, in which case d == 0). */
-    s30_normalize(d, f[len - 1], m, len);
-    s30_to_vli(result, d, num_words, len);
-}
-
-#elif (uECC_SAFEGCD == 2)
-
-/* Constant-time modular inversion using safegcd (see above), with signed 14-bit
-   limbs and batches of 14 divsteps, so that every product is 16x16->32 bits. For
-   platforms without a fast 32x32->64-bit multiply (8-bit AVR, Cortex-M0). */
-
-#define S14_LIMBS_MAX 19                       /* see uECC_vli_modInv */
-#define S14_MASK 0x3FFF
-#define S14_BATCHES 43                         /* 43 * 14 = 602 >= 590 divsteps,
-                                                  enough for any input < 2^256 */
-#define S14_SHRINK_FG ((uECC_OPTIMIZATION_LEVEL >= 3) && \
-    ((uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_pic24) || \
-     (uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18)))
-
-/* acc += a * b, for int32_t acc and int16_t a, b. */
-#ifndef S14_MAC
-    #define S14_MAC(acc, a, b) ((acc) += (int32_t)(a) * (b))
-#endif
-/* acc >>= 14 (arithmetic). */
-#ifndef S14_MUL_LO
-    #define S14_MUL_LO(a, b) ((0u + (a)) * (b))    /* low 16 bits are used */
-#endif
-#ifndef S14_SHR
-    #define S14_SHR(acc) ((acc) >>= 14)
-#endif
-
-/* Limbs and matrix entries fit in 16 bits; use native-width integers where that is
-   cheaper (on 32-bit platforms 16-bit types need extra sign / zero extensions). */
-#if (uECC_WORD_SIZE <= 2)
-typedef int16_t s14_t;
-typedef uint16_t s14_ut;
-#else
-typedef int32_t s14_t;
-typedef uint32_t s14_ut;
-#endif
-#define S14_SIGN_SHIFT (sizeof(s14_t) * 8 - 1)
-
-typedef struct {
-    s14_t u, v, q, r;
-} s14_trans;
-
-/* Converts a (num_words words) to len unsigned 14-bit limbs in r. */
-static void vli_to_s14(s14_t *r,
-                       const uECC_word_t *a,
-                       wordcount_t num_words,
-                       wordcount_t len) {
-    uint32_t acc = 0;
-    int nbits = 0;
-    int k = 0;
-    const int nbytes = num_words * uECC_WORD_SIZE;
-    wordcount_t i;
-    for (i = 0; i < len; ++i) {
-        while (nbits < 14 && k < nbytes) {
-            acc |= (uint32_t)VLI_BYTE(a, k) << nbits;
-            nbits += 8;
-            ++k;
-        }
-        r[i] = (s14_t)(acc & S14_MASK);
-        acc >>= 14;
-        nbits = (nbits > 14) ? nbits - 14 : 0;
-    }
-}
-
-/* Converts len 14-bit limbs in r back to a num_words-word VLI. r must be
-   normalized (all limbs in [0, 2^14)). */
-static void s14_to_vli(uECC_word_t *result,
-                       const s14_t *r,
-                       wordcount_t num_words,
-                       wordcount_t len) {
-    uint32_t acc = 0;
-    int nbits = 0;
-    wordcount_t i = 0;
-    int k;
-    const int nbytes = num_words * uECC_WORD_SIZE;
-    uECC_vli_clear(result, num_words);
-    for (k = 0; k < nbytes; ++k) {
-        while (nbits < 8 && i < len) {
-            acc |= (uint32_t)(uint16_t)r[i++] << nbits;
-            nbits += 14;
-        }
-        result[k / uECC_WORD_SIZE] |= (uECC_word_t)(uint8_t)acc << (8 * (k % uECC_WORD_SIZE));
-        acc >>= 8;
-        nbits -= 8;
-    }
-}
-
-/* 14 half-delta divsteps on the low bits of f and g (f odd); see s30_divsteps. */
-static s14_t s14_divsteps(s14_t zeta, s14_ut f, s14_ut g, s14_trans *t) {
-    s14_ut u = 1, v = 0, q = 0, r = 1;
-    s14_ut c1, c2, x, y, z;
-    uint8_t i;
-    for (i = 0; i < 14; ++i) {
-        c1 = (s14_ut)(zeta >> S14_SIGN_SHIFT);
-        c2 = (s14_ut)-(g & 1);
-        x = (f ^ c1) - c1;
-        y = (u ^ c1) - c1;
-        z = (v ^ c1) - c1;
-        g += x & c2;
-        q += y & c2;
-        r += z & c2;
-        c1 &= c2;
-        zeta = (s14_t)((zeta ^ (s14_t)c1) - 1);
-        f += g & c1;
-        u += q & c1;
-        v += r & c1;
-        g >>= 1;
-        u <<= 1;
-        v <<= 1;
-    }
-    /* Sign-extend from 16 bits (exact: |entries| <= 2^14). */
-    t->u = (int16_t)u;
-    t->v = (int16_t)v;
-    t->q = (int16_t)q;
-    t->r = (int16_t)r;
-    return zeta;
-}
-
-#if !asm_s14_update
-/* (d, e) = t * (d, e) / 2^14 mod modulus; see s30_update_de. */
-static void s14_update_de(s14_t *d,
-                          s14_t *e,
-                          const s14_trans *t,
-                          const s14_t *mod,
-                          uint16_t mod_inv14,
-                          wordcount_t len) {
-    const s14_t u = t->u, v = t->v, q = t->q, r = t->r;
-    s14_t di, ei, md, me, sd, se;
-    int32_t cd = 0, ce = 0;
-    wordcount_t i;
-    sd = d[len - 1] >> S14_SIGN_SHIFT;
-    se = e[len - 1] >> S14_SIGN_SHIFT;
-    md = (u & sd) + (v & se);
-    me = (q & sd) + (r & se);
-    di = d[0];
-    ei = e[0];
-    S14_MAC(cd, u, di);
-    S14_MAC(cd, v, ei);
-    S14_MAC(ce, q, di);
-    S14_MAC(ce, r, ei);
-    md -= (s14_t)((uint16_t)(S14_MUL_LO(mod_inv14, (uint16_t)cd) + (uint16_t)md) & S14_MASK);
-    me -= (s14_t)((uint16_t)(S14_MUL_LO(mod_inv14, (uint16_t)ce) + (uint16_t)me) & S14_MASK);
-    S14_MAC(cd, mod[0], md);
-    S14_MAC(ce, mod[0], me);
-    S14_SHR(cd);
-    S14_SHR(ce);
-    for (i = 1; i < len; ++i) {
-        di = d[i];
-        ei = e[i];
-        S14_MAC(cd, u, di);
-        S14_MAC(cd, v, ei);
-        S14_MAC(cd, mod[i], md);
-        S14_MAC(ce, q, di);
-        S14_MAC(ce, r, ei);
-        S14_MAC(ce, mod[i], me);
-        d[i - 1] = (s14_t)cd & S14_MASK;
-        e[i - 1] = (s14_t)ce & S14_MASK;
-        S14_SHR(cd);
-        S14_SHR(ce);
-    }
-    d[len - 1] = (s14_t)cd;
-    e[len - 1] = (s14_t)ce;
-}
-
-/* (f, g) = t * (f, g) / 2^14 (exact). */
-static void s14_update_fg(s14_t *f, s14_t *g, const s14_trans *t, wordcount_t len) {
-    const s14_t u = t->u, v = t->v, q = t->q, r = t->r;
-    s14_t fi, gi;
-    int32_t cf = 0, cg = 0;
-    wordcount_t i;
-    fi = f[0];
-    gi = g[0];
-    S14_MAC(cf, u, fi);
-    S14_MAC(cf, v, gi);
-    S14_MAC(cg, q, fi);
-    S14_MAC(cg, r, gi);
-    S14_SHR(cf);
-    S14_SHR(cg);
-    for (i = 1; i < len; ++i) {
-        fi = f[i];
-        gi = g[i];
-        S14_MAC(cf, u, fi);
-        S14_MAC(cf, v, gi);
-        S14_MAC(cg, q, fi);
-        S14_MAC(cg, r, gi);
-        f[i - 1] = (s14_t)cf & S14_MASK;
-        g[i - 1] = (s14_t)cg & S14_MASK;
-        S14_SHR(cf);
-        S14_SHR(cg);
-    }
-    f[len - 1] = (s14_t)cf;
-    g[len - 1] = (s14_t)cg;
-}
-#endif /* !asm_s14_update */
-
-/* Brings r from (-2 * modulus, modulus) to [0, modulus), negating it first if
-   sign < 0. */
-static void s14_normalize(s14_t *r, s14_t sign, const s14_t *mod, wordcount_t len) {
-    s14_t cond;
-    wordcount_t i;
-    uint8_t pass;
-    cond = r[len - 1] >> S14_SIGN_SHIFT;
-    for (i = 0; i < len; ++i) {
-        r[i] += mod[i] & cond;
-    }
-    cond = sign >> S14_SIGN_SHIFT;
-    for (i = 0; i < len; ++i) {
-        r[i] = (r[i] ^ cond) - cond;
-    }
-    for (pass = 0; pass < 2; ++pass) {
-        for (i = 0; i < len - 1; ++i) {
-            r[i + 1] += r[i] >> 14;
-            r[i] &= S14_MASK;
-        }
-        if (pass == 0) {
-            cond = r[len - 1] >> S14_SIGN_SHIFT;
-            for (i = 0; i < len; ++i) {
-                r[i] += mod[i] & cond;
-            }
-        }
-    }
-}
-
-/* Computes result = (1 / input) % mod, in constant time. mod must be odd and input
-   must be < mod. Returns 0 if input is 0. */
-uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
-                                  const uECC_word_t *input,
-                                  const uECC_word_t *mod,
-                                  wordcount_t num_words) {
-    /* de = { d, e, modulus } and fg = { f, g }, each S14_LIMBS_MAX limbs (the
-       assembly updates rely on this layout). */
-    s14_t de[3 * S14_LIMBS_MAX], fg[2 * S14_LIMBS_MAX];
-    s14_t *d = de, *e = de + S14_LIMBS_MAX, *m = de + 2 * S14_LIMBS_MAX;
-    s14_t *f = fg, *g = fg + S14_LIMBS_MAX;
-    s14_trans t;
-    s14_t zeta = -1;                         /* delta = 1/2 */
-    uint16_t inv, m0;
-    /* Enough limbs that values in (-2^(bits + 1), 2^(bits + 1)) keep the signed
-       top limb within 15 bits. */
-    const unsigned bits = (unsigned)num_words * uECC_WORD_BITS;
-    const wordcount_t len = (wordcount_t)(bits / 14u + 1u);
-#if S14_SHRINK_FG
-    /* Worst-case half-delta divstep count for B-bit inputs is floor((45907*B + 26313)/19929)
-       (590 for B = 256, 369 for B = 160); (37*B + 21) >> 4 is a tight upper bound for all
-       B <= 256 (593 for B = 256). With rem divsteps remaining, |f|,|g| < 2^(14*L) whenever
-       rem <= 18*L - 2 (>3 bits margin for all B in [8, 256]), so len_fg shrinks
-       deterministically in constant time. */
-    int len_fg = len;
-    int rem = (int)((37u * bits + 21u) >> 4);
-    int thresh = (len - 1) * 18 - 2;
-#endif
-    wordcount_t i;
-
-    vli_to_s14(m, mod, num_words, len);
-    /* inv = 1 / mod (mod 2^16), by Newton iteration (valid to 3 bits initially). */
-    m0 = (uint16_t)(VLI_BYTE(mod, 0) | ((uint16_t)VLI_BYTE(mod, 1) << 8));
-    inv = m0;
-    /* (0u + x): unsigned products, even where uint16_t promotes to int. */
-    inv = (uint16_t)((0u + inv) * (uint16_t)(2u - (0u + m0) * inv));
-    inv = (uint16_t)((0u + inv) * (uint16_t)(2u - (0u + m0) * inv));
-    inv = (uint16_t)((0u + inv) * (uint16_t)(2u - (0u + m0) * inv));
-    for (i = 0; i < len; ++i) {
-        d[i] = 0;
-        e[i] = 0;
-        f[i] = m[i];
-    }
-    e[0] = 1;
-    vli_to_s14(g, input, num_words, len);
-
-#if S14_SHRINK_FG
-    for (;;) {
-        zeta = s14_divsteps(zeta, (s14_ut)f[0], (s14_ut)g[0], &t);
-#if asm_s14_update
-        s14_update_de_asm(de, &t.u, inv, (uint16_t)len);
-        s14_update_fg_asm(fg, &t.u, (uint16_t)len_fg);
-#else
-        s14_update_de(d, e, &t, m, inv, len);
-        s14_update_fg(f, g, &t, (wordcount_t)len_fg);
-#endif
-        rem -= 14;
-        if (rem <= 0) {
-            break;
-        }
-        if (rem <= thresh) {
-            --len_fg;
-            f[len_fg - 1] |= (s14_t)((s14_ut)(f[len_fg] >> S14_SIGN_SHIFT) << 14);
-            g[len_fg - 1] |= (s14_t)((s14_ut)(g[len_fg] >> S14_SIGN_SHIFT) << 14);
-            thresh -= 18;
-        }
-    }
-    s14_normalize(d, f[len_fg - 1], m, len);
-#else
-    for (i = 0; i < S14_BATCHES; ++i) {
-        zeta = s14_divsteps(zeta, (s14_ut)f[0], (s14_ut)g[0], &t);
-#if asm_s14_update
-        s14_update_de_asm(de, &t.u, inv, (uint16_t)len);
-        s14_update_fg_asm(fg, &t.u, (uint16_t)len);
-#else
-        s14_update_de(d, e, &t, m, inv, len);
-        s14_update_fg(f, g, &t, len);
-#endif
-    }
-    s14_normalize(d, f[len - 1], m, len);
-#endif
-    s14_to_vli(result, d, num_words, len);
-}
-
-#else /* !uECC_SAFEGCD */
-
-#define EVEN(vli) (!(vli[0] & 1))
-static void vli_modInv_update(uECC_word_t *uv,
-                              const uECC_word_t *mod,
-                              wordcount_t num_words) {
-    uECC_word_t carry = 0;
-    if (!EVEN(uv)) {
-        carry = uECC_vli_add(uv, uv, mod, num_words);
-    }
-    uECC_vli_rshift1(uv, num_words);
-    if (carry) {
-        uv[num_words - 1] |= HIGH_BIT_SET;
-    }
-}
-
-/* Computes result = (1 / input) % mod. All VLIs are the same size.
-   See "From Euclid's GCD to Montgomery Multiplication to the Great Divide" */
-uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
-                                  const uECC_word_t *input,
-                                  const uECC_word_t *mod,
-                                  wordcount_t num_words) {
-    uECC_word_t a[uECC_MAX_WORDS], b[uECC_MAX_WORDS], u[uECC_MAX_WORDS], v[uECC_MAX_WORDS];
-    cmpresult_t cmpResult;
-
-    if (uECC_vli_isZero(input, num_words)) {
-        uECC_vli_clear(result, num_words);
-        return;
-    }
-
-    uECC_vli_set(a, input, num_words);
-    uECC_vli_set(b, mod, num_words);
-    uECC_vli_clear(u, num_words);
-    u[0] = 1;
-    uECC_vli_clear(v, num_words);
-    while ((cmpResult = uECC_vli_cmp_unsafe(a, b, num_words)) != 0) {
-        if (EVEN(a)) {
-            uECC_vli_rshift1(a, num_words);
-            vli_modInv_update(u, mod, num_words);
-        } else if (EVEN(b)) {
-            uECC_vli_rshift1(b, num_words);
-            vli_modInv_update(v, mod, num_words);
-        } else if (cmpResult > 0) {
-            uECC_vli_sub(a, a, b, num_words);
-            uECC_vli_rshift1(a, num_words);
-            if (uECC_vli_cmp_unsafe(u, v, num_words) < 0) {
-                uECC_vli_add(u, u, mod, num_words);
-            }
-            uECC_vli_sub(u, u, v, num_words);
-            vli_modInv_update(u, mod, num_words);
-        } else {
-            uECC_vli_sub(b, b, a, num_words);
-            uECC_vli_rshift1(b, num_words);
-            if (uECC_vli_cmp_unsafe(v, u, num_words) < 0) {
-                uECC_vli_add(v, v, mod, num_words);
-            }
-            uECC_vli_sub(v, v, u, num_words);
-            vli_modInv_update(v, mod, num_words);
-        }
-    }
-    uECC_vli_set(result, u, num_words);
-}
-#endif /* uECC_SAFEGCD */
+#include "modinv.inc"
 
 /* ------ Point operations ------ */
 
@@ -2012,7 +986,7 @@ static void EccPoint_mult(uECC_word_t * result,
     uECC_vli_modSub(z, Rx[1], Rx[0], curve->p, num_words); /* X1 - X0 */
     vli_field_mult(z, z, y0, curve);                /* Yb * (X1 - X0) */
     vli_field_mult(z, z, point, curve);             /* xP * Yb * (X1 - X0) */
-    uECC_vli_modInv(z, z, curve->p, num_words);            /* 1 / (xP * Yb * (X1 - X0)) */
+    uECC_vli_modInv(z, z, curve->p, num_words);     /* 1 / (xP * Yb * (X1 - X0)) */
     vli_field_mult(z, z, point + num_words, curve); /* yP / (xP * Yb * (X1 - X0)) */
     vli_field_mult(z, z, x0, curve);                /* Xb * yP / (xP * Yb * (X1 - X0)) */
 #if uECC_USE_P256_MONT
@@ -2078,30 +1052,30 @@ static uECC_word_t jacobian_madd_fast(uECC_word_t *X1,
     vli_field_mult(t2, x2, t1, curve);        /* t2 = x2 * Z1Z1 = U2 */
     vli_field_mult(t3, y2, Z1, curve);        /* t3 = y2 * Z1 */
     vli_field_mult(t3, t3, t1, curve);        /* t3 = y2 * Z1^3 = S2 */
-    uECC_vli_modSub(t2, t2, X1, p, nw);              /* t2 = U2 - X1 = H */
-    uECC_vli_modSub(t3, t3, Y1, p, nw);              /* t3 = S2 - Y1 */
+    uECC_vli_modSub(t2, t2, X1, p, nw);       /* t2 = U2 - X1 = H */
+    uECC_vli_modSub(t3, t3, Y1, p, nw);       /* t3 = S2 - Y1 */
     for (i = 0; i < nw; ++i) {
         hs_or |= t2[i] | t3[i];
     }
-    uECC_vli_modAdd(t3, t3, t3, p, nw);              /* t3 = 2 * (S2 - Y1) = r */
+    uECC_vli_modAdd(t3, t3, t3, p, nw);       /* t3 = 2 * (S2 - Y1) = r */
     vli_field_square(t4, t2, curve);          /* t4 = H^2 = HH */
     uECC_vli_modAdd(t5, t4, t4, p, nw);
-    uECC_vli_modAdd(t5, t5, t5, p, nw);              /* t5 = 4 * HH = I */
-    uECC_vli_modAdd(Z1, Z1, t2, p, nw);              /* Z1 + H */
+    uECC_vli_modAdd(t5, t5, t5, p, nw);       /* t5 = 4 * HH = I */
+    uECC_vli_modAdd(Z1, Z1, t2, p, nw);       /* Z1 + H */
     vli_field_square(Z1, Z1, curve);          /* (Z1 + H)^2 */
-    uECC_vli_modSub(Z1, Z1, t1, p, nw);              /* (Z1 + H)^2 - Z1Z1 */
-    uECC_vli_modSub(Z1, Z1, t4, p, nw);              /* Z3 = (Z1 + H)^2 - Z1Z1 - HH */
+    uECC_vli_modSub(Z1, Z1, t1, p, nw);       /* (Z1 + H)^2 - Z1Z1 */
+    uECC_vli_modSub(Z1, Z1, t4, p, nw);       /* Z3 = (Z1 + H)^2 - Z1Z1 - HH */
     vli_field_mult(t1, t2, t5, curve);        /* t1 = H * I = J */
     vli_field_mult(t2, X1, t5, curve);        /* t2 = X1 * I = V */
     vli_field_square(X1, t3, curve);          /* r^2 */
-    uECC_vli_modSub(X1, X1, t1, p, nw);              /* r^2 - J */
+    uECC_vli_modSub(X1, X1, t1, p, nw);       /* r^2 - J */
     uECC_vli_modSub(X1, X1, t2, p, nw);
-    uECC_vli_modSub(X1, X1, t2, p, nw);              /* X3 = r^2 - J - 2*V */
-    uECC_vli_modSub(t2, t2, X1, p, nw);              /* V - X3 */
+    uECC_vli_modSub(X1, X1, t2, p, nw);       /* X3 = r^2 - J - 2*V */
+    uECC_vli_modSub(t2, t2, X1, p, nw);       /* V - X3 */
     vli_field_mult(t2, t3, t2, curve);        /* r * (V - X3) */
     vli_field_mult(Y1, Y1, t1, curve);        /* Y1 * J */
-    uECC_vli_modAdd(Y1, Y1, Y1, p, nw);              /* 2 * Y1 * J */
-    uECC_vli_modSub(Y1, t2, Y1, p, nw);              /* Y3 = r*(V - X3) - 2*Y1*J */
+    uECC_vli_modAdd(Y1, Y1, Y1, p, nw);       /* 2 * Y1 * J */
+    uECC_vli_modSub(Y1, t2, Y1, p, nw);       /* Y3 = r*(V - X3) - 2*Y1*J */
 
     /* All-ones mask iff H == 0 && (S2 - Y1) == 0. */
     hs_or = (uECC_word_t)((uECC_word_t)(hs_or | (uECC_word_t)(0 - hs_or)) >> (uECC_WORD_BITS - 1));
@@ -2427,8 +1401,8 @@ static void jacobian_madd(uECC_word_t *X1,
     vli_field_mult(t2, x2, t1, curve);        /* t2 = x2 * Z1Z1 = U2 */
     vli_field_mult(t3, y2, Z1, curve);        /* t3 = y2 * Z1 */
     vli_field_mult(t3, t3, t1, curve);        /* t3 = y2 * Z1^3 = S2 */
-    uECC_vli_modSub(t2, t2, X1, p, nw);              /* t2 = U2 - X1 = H */
-    uECC_vli_modSub(t3, t3, Y1, p, nw);              /* t3 = S2 - Y1 */
+    uECC_vli_modSub(t2, t2, X1, p, nw);       /* t2 = U2 - X1 = H */
+    uECC_vli_modSub(t3, t3, Y1, p, nw);       /* t3 = S2 - Y1 */
     if (uECC_vli_isZero(t2, nw)) {
         if (uECC_vli_isZero(t3, nw)) {
             curve->double_jacobian(X1, Y1, Z1, curve);
@@ -2437,25 +1411,25 @@ static void jacobian_madd(uECC_word_t *X1,
         }
         return;
     }
-    uECC_vli_modAdd(t3, t3, t3, p, nw);              /* t3 = 2 * (S2 - Y1) = r */
+    uECC_vli_modAdd(t3, t3, t3, p, nw);       /* t3 = 2 * (S2 - Y1) = r */
     vli_field_square(t4, t2, curve);          /* t4 = H^2 = HH */
     uECC_vli_modAdd(t5, t4, t4, p, nw);
-    uECC_vli_modAdd(t5, t5, t5, p, nw);              /* t5 = 4 * HH = I */
-    uECC_vli_modAdd(Z1, Z1, t2, p, nw);              /* Z1 + H */
+    uECC_vli_modAdd(t5, t5, t5, p, nw);       /* t5 = 4 * HH = I */
+    uECC_vli_modAdd(Z1, Z1, t2, p, nw);       /* Z1 + H */
     vli_field_square(Z1, Z1, curve);          /* (Z1 + H)^2 */
-    uECC_vli_modSub(Z1, Z1, t1, p, nw);              /* (Z1 + H)^2 - Z1Z1 */
-    uECC_vli_modSub(Z1, Z1, t4, p, nw);              /* Z3 = (Z1 + H)^2 - Z1Z1 - HH */
+    uECC_vli_modSub(Z1, Z1, t1, p, nw);       /* (Z1 + H)^2 - Z1Z1 */
+    uECC_vli_modSub(Z1, Z1, t4, p, nw);       /* Z3 = (Z1 + H)^2 - Z1Z1 - HH */
     vli_field_mult(t1, t2, t5, curve);        /* t1 = H * I = J */
     vli_field_mult(t2, X1, t5, curve);        /* t2 = X1 * I = V */
     vli_field_square(X1, t3, curve);          /* r^2 */
-    uECC_vli_modSub(X1, X1, t1, p, nw);              /* r^2 - J */
+    uECC_vli_modSub(X1, X1, t1, p, nw);       /* r^2 - J */
     uECC_vli_modSub(X1, X1, t2, p, nw);
-    uECC_vli_modSub(X1, X1, t2, p, nw);              /* X3 = r^2 - J - 2*V */
-    uECC_vli_modSub(t2, t2, X1, p, nw);              /* V - X3 */
+    uECC_vli_modSub(X1, X1, t2, p, nw);       /* X3 = r^2 - J - 2*V */
+    uECC_vli_modSub(t2, t2, X1, p, nw);       /* V - X3 */
     vli_field_mult(t2, t3, t2, curve);        /* r * (V - X3) */
     vli_field_mult(Y1, Y1, t1, curve);        /* Y1 * J */
-    uECC_vli_modAdd(Y1, Y1, Y1, p, nw);              /* 2 * Y1 * J */
-    uECC_vli_modSub(Y1, t2, Y1, p, nw);              /* Y3 = r*(V - X3) - 2*Y1*J */
+    uECC_vli_modAdd(Y1, Y1, Y1, p, nw);       /* 2 * Y1 * J */
+    uECC_vli_modSub(Y1, t2, Y1, p, nw);       /* Y3 = r*(V - X3) - 2*Y1*J */
 }
 
 /* Constant-time selection of entry idx (0..7) from an 8-point affine comb table in ROM,
@@ -2570,7 +1544,7 @@ static void EccPoint_mult_comb_G(uECC_word_t *result,
             jacobian_madd(rx, ry, rz, tx, ty, curve);
         }
     }
-#else
+#else /* uECC_FIXED_BASE_COMB >= 2 */
     {
         const uECC_word_t *tbl0 = curve->comb_G;
         for (i = (bitcount_t)(d - 1); i >= 0; --i) {
@@ -2594,7 +1568,7 @@ static void EccPoint_mult_comb_G(uECC_word_t *result,
             }
         }
     }
-#endif
+#endif /* uECC_FIXED_BASE_COMB >= 2 */
 
     /* Convert from Jacobian to affine and conditionally negate Y if scalar was even. */
     vli_field_inv(rz, curve);
@@ -2695,11 +1669,11 @@ static uECC_word_t EccPoint_compute_public_key(uECC_word_t *result,
         EccPoint_mult_windowed(result, p256_mont_G, private_key, initial_Z, curve);
 #endif
     } else
-#endif
+#endif  /* uECC_USE_P256_MONT */
     {
         EccPoint_mult_windowed(result, curve->G, private_key, initial_Z, curve);
     }
-#else
+#else /* uECC_MULT_WINDOW */
     /* Regularize the bitcount for the private key so that attackers cannot use a side channel
        attack to learn the number of leading zeros. */
     carry = regularize_k(private_key, tmp1, tmp2, curve);
@@ -2714,7 +1688,7 @@ static uECC_word_t EccPoint_compute_public_key(uECC_word_t *result,
         initial_Z = other;
     }
     EccPoint_mult(result, curve->G, scalar, initial_Z, curve->num_n_bits + 1, curve);
-#endif
+#endif /* uECC_MULT_WINDOW */
 
     if (EccPoint_isZero(result, curve)) {
         return 0;
@@ -2865,7 +1839,7 @@ int uECC_shared_secret(const uint8_t *public_key,
     }
 #endif
     EccPoint_mult_windowed(_public, _public, _private, initial_Z, curve);
-#else
+#else /* uECC_MULT_WINDOW */
     /* Regularize the bitcount for the private key so that attackers cannot use a side channel
        attack to learn the number of leading zeros. */
     carry = regularize_k(_private, _private, tmp, curve);
@@ -2881,7 +1855,7 @@ int uECC_shared_secret(const uint8_t *public_key,
     }
 
     EccPoint_mult(_public, _public, scalar, initial_Z, curve->num_n_bits + 1, curve);
-#endif
+#endif /* uECC_MULT_WINDOW */
     vli_toBytes(secret, num_bytes, _public);
     return !EccPoint_isZero(_public, curve);
 }
@@ -3094,11 +2068,11 @@ static int uECC_sign_with_k_internal(const uint8_t *private_key,
         EccPoint_mult_windowed(p, p256_mont_G, k, initial_Z, curve);
 #endif
     } else
-#endif
+#endif /* uECC_USE_P256_MONT */
     {
         EccPoint_mult_windowed(p, curve->G, k, initial_Z, curve);
     }
-#else
+#else /* uECC_MULT_WINDOW */
     carry = regularize_k(k, tmp, s, curve);
     select_ptr(carry, tmp, s, &scalar, &other);
     /* If an RNG function was specified, try to get a random initial Z value to improve
@@ -3110,7 +2084,7 @@ static int uECC_sign_with_k_internal(const uint8_t *private_key,
         initial_Z = other;
     }
     EccPoint_mult(p, curve->G, scalar, initial_Z, num_n_bits + 1, curve);
-#endif
+#endif /* uECC_FIXED_BASE_COMB / uECC_MULT_WINDOW */
     if (uECC_vli_isZero(p, num_words)) {
         return 0;
     }
@@ -4057,20 +3031,21 @@ int uECC_verify(const uint8_t *public_key,
     uECC_word_t sum[uECC_MAX_WORDS * 2];
     uECC_word_t diff[uECC_MAX_WORDS * 2];
 #endif
-#endif
-#if uECC_LE_DIRECT && !uECC_USE_P256_MONT
-    uECC_word_t *_public = (uECC_word_t *)public_key;
-#else
-    uECC_word_t _public[uECC_MAX_WORDS * 2];
-#endif
-#if uECC_NEED_NON_GLV_VERIFY
+
 #if uECC_USE_P256_MONT && ((uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18))
     uECC_word_t G_ram[2 * num_words_secp256r1];
     const uECC_word_t *G_pt = curve->G;
 #else
     const uECC_word_t *G_pt = vli_field_G(curve);
 #endif
+#endif /* uECC_NEED_NON_GLV_VERIFY */
+
+#if uECC_LE_DIRECT && !uECC_USE_P256_MONT
+    uECC_word_t *_public = (uECC_word_t *)public_key;
+#else
+    uECC_word_t _public[uECC_MAX_WORDS * 2];
 #endif
+
     uECC_word_t r[uECC_MAX_WORDS], s[uECC_MAX_WORDS];
     wordcount_t num_words = curve->num_words;
     wordcount_t num_n_words = (wordcount_t)BITS_TO_WORDS(curve->num_n_bits);
@@ -4125,7 +3100,8 @@ int uECC_verify(const uint8_t *public_key,
 #if !uECC_ONLY_SECP256K1
     else
 #endif
-#endif
+#endif /* uECC_USE_SECP256K1_GLV */
+
 #if uECC_NEED_NON_GLV_VERIFY
     {
 #if uECC_USE_P256_MONT
@@ -4347,7 +3323,7 @@ void uECC_point_mult(uECC_word_t *result,
     }
 #endif
     EccPoint_mult_windowed(result, point, scalar, 0, curve);
-#else
+#else /* uECC_MULT_WINDOW */
     uECC_word_t tmp1[uECC_MAX_WORDS];
     uECC_word_t tmp2[uECC_MAX_WORDS];
     uECC_word_t *k, *other;
@@ -4355,7 +3331,7 @@ void uECC_point_mult(uECC_word_t *result,
 
     select_ptr(carry, tmp1, tmp2, &k, &other);
     EccPoint_mult(result, point, k, 0, curve->num_n_bits + 1, curve);
-#endif
+#endif /* uECC_MULT_WINDOW */
 }
 
 #endif /* uECC_ENABLE_VLI_API */

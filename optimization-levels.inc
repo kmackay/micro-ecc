@@ -1,0 +1,372 @@
+#define uECC_ONLY_SECP160R1 (uECC_SUPPORTS_secp160r1 && \
+    !uECC_SUPPORTS_secp192r1 && !uECC_SUPPORTS_secp224r1 && \
+    !uECC_SUPPORTS_secp256r1 && !uECC_SUPPORTS_secp256k1)
+#define uECC_ONLY_SECP192R1 (uECC_SUPPORTS_secp192r1 && \
+    !uECC_SUPPORTS_secp160r1 && !uECC_SUPPORTS_secp224r1 && \
+    !uECC_SUPPORTS_secp256r1 && !uECC_SUPPORTS_secp256k1)
+#define uECC_ONLY_SECP256R1 (uECC_SUPPORTS_secp256r1 && \
+    !uECC_SUPPORTS_secp160r1 && !uECC_SUPPORTS_secp192r1 && \
+    !uECC_SUPPORTS_secp224r1 && !uECC_SUPPORTS_secp256k1)
+#define uECC_ONLY_SECP256K1 (uECC_SUPPORTS_secp256k1 && \
+    !uECC_SUPPORTS_secp160r1 && !uECC_SUPPORTS_secp192r1 && \
+    !uECC_SUPPORTS_secp224r1 && !uECC_SUPPORTS_secp256r1)
+#define uECC_IS_ARM32_OR_THUMB2 \
+    ((uECC_PLATFORM == uECC_arm) || (uECC_PLATFORM == uECC_arm_thumb2))
+#define uECC_IS_GENERIC_C \
+    ((uECC_PLATFORM == uECC_arch_other) || (uECC_PLATFORM == uECC_x86) || \
+     (uECC_PLATFORM == uECC_x86_64) || (uECC_PLATFORM == uECC_arm64))
+
+/* Level 1 on ARM favors code size: it uses the smaller (variable-time) C fast
+   reductions, the generic mod-n multiplication (uECC_vli_modMult) and the binary
+   extended Euclidean inversion. Levels >= 2 use the constant-time assembly
+   reductions and Montgomery multiplication mod n. */
+#if (uECC_OPTIMIZATION_LEVEL == 1) && !uECC_CONSTANT_TIME && \
+    (uECC_PLATFORM == uECC_arm || uECC_PLATFORM == uECC_arm_thumb || uECC_PLATFORM == uECC_arm_thumb2)
+    #define uECC_ARM_COMPACT_L1 1
+#else
+    #define uECC_ARM_COMPACT_L1 0
+#endif
+
+/* ---- Per-architecture optimization defaults (see uECC.h and README.md) ---- */
+
+/* uECC_P256_MONTGOMERY - If enabled (defined as nonzero) and uECC_SUPPORTS_secp256r1 is enabled
+   at optimization level >= 1, secp256r1 field arithmetic uses Montgomery representation with a
+   zero-multiply 96-bit block Montgomery reduction (~35-65% faster reduction, smaller code on
+   most platforms, and little or no extra stack). Public APIs (including uECC_vli.h) still use
+   standard representation.
+   If not defined, automatically set to 1 at level >= 1 on dsPIC33A and generic C platforms,
+   and at level >= 2 on all other platforms (0 at level 0). */
+#ifndef uECC_P256_MONTGOMERY
+    #if (uECC_OPTIMIZATION_LEVEL == 0)
+        #define uECC_P256_MONTGOMERY 0
+    #elif (uECC_PLATFORM == uECC_dspic33a) || uECC_IS_GENERIC_C
+        #define uECC_P256_MONTGOMERY 1
+    #elif (uECC_OPTIMIZATION_LEVEL >= 2)
+        #define uECC_P256_MONTGOMERY 1
+    #else
+        #define uECC_P256_MONTGOMERY 0
+    #endif
+#endif
+
+/* uECC_SQUARE_FUNC - If enabled (defined as nonzero), this will cause a specific function to be
+used for (scalar) squaring instead of the generic multiplication function. This can make things
+faster, at the cost of increased code size.
+If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_LEVEL. */
+#ifndef uECC_SQUARE_FUNC
+    #if (uECC_OPTIMIZATION_LEVEL == 0)
+        #define uECC_SQUARE_FUNC 0
+    #elif uECC_IS_ARM32_OR_THUMB2
+        #if (uECC_OPTIMIZATION_LEVEL >= 3) && !(uECC_ARM_USE_UMAAL && uECC_ONLY_SECP160R1)
+            #define uECC_SQUARE_FUNC 1
+        #else
+            #define uECC_SQUARE_FUNC 0
+        #endif
+    #elif (uECC_PLATFORM == uECC_arm_thumb) || uECC_IS_GENERIC_C
+        #define uECC_SQUARE_FUNC (uECC_OPTIMIZATION_LEVEL >= 2)
+    #elif (uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18) || (uECC_PLATFORM == uECC_pic24)
+        #define uECC_SQUARE_FUNC ((uECC_OPTIMIZATION_LEVEL == 2) || (uECC_OPTIMIZATION_LEVEL >= 4))
+    #elif (uECC_PLATFORM == uECC_msp430)
+        #if (uECC_MSP430_HWMULT != 0)
+            #define uECC_SQUARE_FUNC (uECC_OPTIMIZATION_LEVEL >= 5)
+        #else
+            #define uECC_SQUARE_FUNC ((uECC_OPTIMIZATION_LEVEL == 2) || (uECC_OPTIMIZATION_LEVEL >= 5))
+        #endif
+    #elif (uECC_PLATFORM == uECC_dspic33a)
+        #define uECC_SQUARE_FUNC (uECC_OPTIMIZATION_LEVEL >= 3)
+    #elif (uECC_PLATFORM == uECC_mips)
+        #define uECC_SQUARE_FUNC (uECC_OPTIMIZATION_LEVEL >= 4)
+    #else
+        #define uECC_SQUARE_FUNC (uECC_OPTIMIZATION_LEVEL >= 2)
+    #endif
+#endif
+
+/* uECC_SAFEGCD - Selects the modular inversion (uECC_vli_modInv()) implementation:
+   0 - binary extended Euclidean algorithm (variable-time).
+   1 - constant-time safegcd with signed 30-bit limbs (needs a fast 32x32->64-bit
+       multiply; not supported on AVR or PIC18).
+   2 - constant-time safegcd with signed 14-bit limbs (only needs 16x16->32-bit
+       multiplies). Intended for 8-bit, 16-bit, and Thumb-1 targets when
+       uECC_CONSTANT_TIME is enabled.
+If uECC_SAFEGCD is not explicitly defined then it is automatically set based on your
+platform, uECC_OPTIMIZATION_LEVEL, and uECC_CONSTANT_TIME. */
+#ifndef uECC_SAFEGCD
+    #if (uECC_OPTIMIZATION_LEVEL == 0)
+        #define uECC_SAFEGCD 0
+    #elif uECC_CONSTANT_TIME
+        #if (uECC_WORD_SIZE <= 2) || (uECC_PLATFORM == uECC_arm_thumb)
+            #define uECC_SAFEGCD 2
+        #else
+            #define uECC_SAFEGCD 1
+        #endif
+    #else
+        #if uECC_IS_ARM32_OR_THUMB2 || (uECC_PLATFORM == uECC_dspic33a)
+            #define uECC_SAFEGCD ((uECC_OPTIMIZATION_LEVEL >= 4) ? 1 : 0)
+        #elif (uECC_PLATFORM == uECC_mips) || (uECC_IS_GENERIC_C && (uECC_WORD_SIZE >= 4))
+            #define uECC_SAFEGCD ((uECC_OPTIMIZATION_LEVEL >= 2) ? 1 : 0)
+        #else
+            #define uECC_SAFEGCD 0
+        #endif
+    #endif
+#endif
+
+/* uECC_FIXED_BASE_COMB - Precomputed signed fixed-base comb for G (speeds up uECC_make_key,
+   uECC_compute_public_key and uECC_sign by ~2.5-3.5x in constant time):
+   0 - disabled (uses general EccPoint_mult, smallest code size).
+   1 - 1-table 8-point signed comb (320-512 bytes ROM per enabled curve).
+   2 - 2-table 16-point signed comb (640-1024 bytes ROM per enabled curve).
+If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_LEVEL
+(0 at levels 0-2, 1 at levels 3-4 or level 4 depending on platform, and 2 at level 5). */
+#ifndef uECC_FIXED_BASE_COMB
+    #if (uECC_OPTIMIZATION_LEVEL >= 5)
+        #define uECC_FIXED_BASE_COMB 2
+    #elif (uECC_OPTIMIZATION_LEVEL >= 4)
+        #define uECC_FIXED_BASE_COMB 1
+    #elif (uECC_OPTIMIZATION_LEVEL >= 3)
+        #if uECC_IS_ARM32_OR_THUMB2 || \
+            ((uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT != 0)) || \
+            (uECC_PLATFORM == uECC_dspic33a) || (uECC_PLATFORM == uECC_mips) || uECC_IS_GENERIC_C
+            #define uECC_FIXED_BASE_COMB 1
+        #else
+            #define uECC_FIXED_BASE_COMB 0
+        #endif
+    #else
+        #define uECC_FIXED_BASE_COMB 0
+    #endif
+#endif
+
+/* uECC_MULT_WINDOW - Selects the constant-time variable-base scalar multiplication algorithm
+   used by uECC_shared_secret() (and uECC_make_key()/uECC_sign() when uECC_FIXED_BASE_COMB is 0):
+   0 - Co-Z Montgomery ladder (smallest code size and stack/RAM).
+   3 - 3-bit regular signed-digit windowed Jacobian (stores {3P, 5P, 7P} in RAM via one batch
+       inversion; ~4-14% faster secp256r1 ECDH / ~10-20% faster secp256k1 ECDH,
+       ~180-460 bytes more stack/RAM than 0).
+   4 - 4-bit regular signed-digit windowed Jacobian (stores {3P..15P} in RAM via one batch
+       inversion; ~8-20% faster secp256r1 ECDH / ~14-28% faster secp256k1 ECDH, similar code size
+       to 3, ~560-850 bytes more stack/RAM than 0).
+If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_LEVEL. */
+#ifndef uECC_MULT_WINDOW
+    #if uECC_IS_ARM32_OR_THUMB2 && uECC_ARM_USE_UMAAL
+        #if uECC_ONLY_SECP256K1
+            #if (uECC_OPTIMIZATION_LEVEL >= 5)
+                #define uECC_MULT_WINDOW 4
+            #elif (uECC_OPTIMIZATION_LEVEL >= 4)
+                #define uECC_MULT_WINDOW 3
+            #else
+                #define uECC_MULT_WINDOW 0
+            #endif
+        #else
+            #define uECC_MULT_WINDOW 0
+        #endif
+    #elif uECC_IS_ARM32_OR_THUMB2
+        #if uECC_ONLY_SECP256K1
+            #if (uECC_OPTIMIZATION_LEVEL >= 5)
+                #define uECC_MULT_WINDOW 4
+            #elif (uECC_OPTIMIZATION_LEVEL >= 4)
+                #define uECC_MULT_WINDOW 3
+            #else
+                #define uECC_MULT_WINDOW 0
+            #endif
+        #elif uECC_ONLY_SECP160R1
+            #define uECC_MULT_WINDOW 0
+        #elif (uECC_OPTIMIZATION_LEVEL >= 5)
+            #define uECC_MULT_WINDOW 3
+        #else
+            #define uECC_MULT_WINDOW 0
+        #endif
+    #elif (uECC_PLATFORM == uECC_arm_thumb) || (uECC_PLATFORM == uECC_msp430) || uECC_IS_GENERIC_C
+        #if (uECC_OPTIMIZATION_LEVEL >= 5)
+            #define uECC_MULT_WINDOW 4
+        #elif (uECC_OPTIMIZATION_LEVEL >= 4)
+            #define uECC_MULT_WINDOW 3
+        #else
+            #define uECC_MULT_WINDOW 0
+        #endif
+    #else
+        #if (uECC_OPTIMIZATION_LEVEL >= 5)
+            #define uECC_MULT_WINDOW 4
+        #else
+            #define uECC_MULT_WINDOW 0
+        #endif
+    #endif
+#endif
+
+#if uECC_MULT_WINDOW && (uECC_MULT_WINDOW != 3) && (uECC_MULT_WINDOW != 4)
+    #error "uECC_MULT_WINDOW must be 0, 3, or 4"
+#endif
+
+/* uECC_SECP256K1_GLV - If enabled (defined as nonzero) and uECC_SUPPORTS_secp256k1 is enabled,
+   uECC_verify() uses the secp256k1 GLV endomorphism to halve point doublings from 255 to 128:
+   - With uECC_VERIFY_METHOD 0 or 1: 2x JSF (~1.41-1.71x faster than method 0; ~900-1050 B more
+     stack/RAM than method 0).
+   - With uECC_VERIFY_METHOD 2: 4x 4-bit wNAF (~1.57-1.88x faster than method 0; ~800-850 B more
+     stack/RAM than method 0, and slightly smaller code than GLV + method 1).
+   Adds ~1.6-5.5 KB code (depending on architecture and whether other curves are enabled) plus
+   192 B of constants in ROM/PROGMEM. Disabled (0) by default. */
+#ifndef uECC_SECP256K1_GLV
+    #define uECC_SECP256K1_GLV 0
+#endif
+
+/* uECC_VERIFY_METHOD - Selects the multi-scalar multiplication algorithm in uECC_verify():
+   0 - binary Shamir's trick with {G, Q, G+Q} (smallest code size and stack/RAM).
+   1 - Solinas Joint Sparse Form with {G, Q, G+Q, G-Q} (~12-18% faster verification,
+       ~0.6-1.9 KB more code, ~130-280 bytes more stack/RAM than method 0).
+   2 - interleaved 4-bit wNAF with {1,3,5,7}G and {1,3,5,7}Q (~17-24% faster verification,
+       ~0.2-1.0 KB more code than method 1, 0 ROM tables, ~500-850 bytes more stack/RAM
+       than method 0).
+If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_LEVEL. */
+#ifndef uECC_VERIFY_METHOD
+    #if (uECC_OPTIMIZATION_LEVEL >= 5)
+        #if uECC_IS_GENERIC_C
+            #define uECC_VERIFY_METHOD 2
+        #else
+            #define uECC_VERIFY_METHOD 1
+        #endif
+    #elif (uECC_OPTIMIZATION_LEVEL >= 4)
+        #if (uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18) || (uECC_PLATFORM == uECC_pic24)
+            #define uECC_VERIFY_METHOD 0
+        #else
+            #define uECC_VERIFY_METHOD 1
+        #endif
+    #else
+        #define uECC_VERIFY_METHOD 0
+    #endif
+#endif
+
+#define uECC_USE_P256_MONT \
+    (uECC_SUPPORTS_secp256r1 && (uECC_OPTIMIZATION_LEVEL > 0) && uECC_P256_MONTGOMERY)
+
+#define uECC_USE_SECP256K1_GLV (uECC_SECP256K1_GLV && uECC_SUPPORTS_secp256k1)
+#define uECC_NEED_NON_GLV_VERIFY (!(uECC_USE_SECP256K1_GLV && uECC_ONLY_SECP256K1))
+
+/* ---- Compile-time diagnostics for broken or strictly-lossy option combinations ---- */
+
+#if (uECC_SAFEGCD == 1) && ((uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18))
+    #error "uECC_SAFEGCD=1 (30-bit limbs) is not supported on 8-bit AVR/PIC18; use 0 or 2"
+#endif
+
+#if !defined(_MSC_VER)
+    #if (uECC_SAFEGCD == 2) && (uECC_WORD_SIZE >= 4) && (uECC_PLATFORM != uECC_arm_thumb)
+        #warning "uECC_SAFEGCD=2 (14-bit limbs) is slower and uses more RAM than uECC_SAFEGCD=1 on 32/64-bit targets"
+    #endif
+    #if (uECC_SAFEGCD == 1) && \
+        ((uECC_PLATFORM == uECC_arm_thumb) || (uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_pic24))
+        #warning "uECC_SAFEGCD=1 (30-bit limbs) is larger and slower than uECC_SAFEGCD=2 (or 0) on this target"
+    #endif
+    #if (uECC_SAFEGCD == 2) && !uECC_CONSTANT_TIME && \
+        ((uECC_PLATFORM == uECC_arm_thumb) || (uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_pic18))
+        #warning "uECC_SAFEGCD=2 is larger and slower than uECC_SAFEGCD=0 on this target when uECC_CONSTANT_TIME=0"
+    #endif
+    #if uECC_USE_P256_MONT && (uECC_OPTIMIZATION_LEVEL == 1) && \
+        ((uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_msp430) || \
+         (uECC_PLATFORM == uECC_pic18))
+        #warning "uECC_P256_MONTGOMERY=1 at optimization level 1 (without asm mmod) is much larger and slower on this target; use optimization level >= 2"
+    #endif
+    #if uECC_USE_P256_MONT && (uECC_OPTIMIZATION_LEVEL == 1) && (uECC_PLATFORM == uECC_pic24)
+        #warning "uECC_P256_MONTGOMERY=1 at optimization level 1 (without asm mmod) is larger, uses more RAM, and is slower than optimization level 2"
+    #endif
+    #if uECC_IS_ARM32_OR_THUMB2 && uECC_ARM_USE_UMAAL && (uECC_OPTIMIZATION_LEVEL >= 2)
+        #if (uECC_MULT_WINDOW == 3) && !uECC_ONLY_SECP256K1
+            #warning "uECC_MULT_WINDOW=3 is larger and slower than uECC_MULT_WINDOW=0 on ARM UMAAL for a=-3 curves"
+        #endif
+        #if (uECC_MULT_WINDOW == 4) && (uECC_ONLY_SECP160R1 || uECC_ONLY_SECP192R1 || uECC_ONLY_SECP256R1)
+            #warning "uECC_MULT_WINDOW=4 is larger and slower than uECC_MULT_WINDOW=0 on ARM UMAAL for this curve"
+        #endif
+        #if uECC_SQUARE_FUNC && uECC_ONLY_SECP160R1
+            #warning "uECC_SQUARE_FUNC=1 adds code with no speedup on ARM UMAAL for secp160r1"
+        #endif
+    #endif
+    #if uECC_IS_ARM32_OR_THUMB2 && !uECC_ARM_USE_UMAAL && (uECC_OPTIMIZATION_LEVEL >= 2) && \
+        (uECC_MULT_WINDOW == 3) && uECC_ONLY_SECP160R1
+        #warning "uECC_MULT_WINDOW=3 is larger and slower than uECC_MULT_WINDOW=0 on ARM non-UMAAL for secp160r1"
+    #endif
+#endif
+
+#if uECC_FIXED_BASE_COMB || uECC_USE_SECP256K1_GLV || uECC_USE_P256_MONT
+    #if (uECC_PLATFORM == uECC_avr)
+        #include <avr/pgmspace.h>
+        #define uECC_COMB_PROGMEM PROGMEM
+        #if (uECC_WORD_SIZE == 1)
+            #define uECC_COMB_READ_WORD(p) ((uECC_word_t)pgm_read_byte(p))
+        #elif (uECC_WORD_SIZE == 2)
+            #define uECC_COMB_READ_WORD(p) ((uECC_word_t)pgm_read_word(p))
+        #elif (uECC_WORD_SIZE == 4)
+            #define uECC_COMB_READ_WORD(p) ((uECC_word_t)pgm_read_dword(p))
+        #else
+            static inline uECC_word_t uECC_comb_read_word(const uECC_word_t *p) {
+                uint32_t lo = pgm_read_dword((const uint8_t *)p);
+                uint32_t hi = pgm_read_dword((const uint8_t *)p + 4);
+                return ((uECC_word_t)hi << 32) | lo;
+            }
+            #define uECC_COMB_READ_WORD(p) uECC_comb_read_word(p)
+        #endif
+    #else
+        #define uECC_COMB_PROGMEM
+        #define uECC_COMB_READ_WORD(p) (*(p))
+    #endif
+#endif
+
+#if (uECC_WORD_SIZE == 1)
+    #if uECC_SUPPORTS_secp160r1
+        #define uECC_MAX_WORDS 21 /* Due to the size of curve_n. */
+    #endif
+    #if uECC_SUPPORTS_secp192r1
+        #undef uECC_MAX_WORDS
+        #define uECC_MAX_WORDS 24
+    #endif
+    #if uECC_SUPPORTS_secp224r1
+        #undef uECC_MAX_WORDS
+        #define uECC_MAX_WORDS 28
+    #endif
+    #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+        #undef uECC_MAX_WORDS
+        #define uECC_MAX_WORDS 32
+    #endif
+#elif (uECC_WORD_SIZE == 2)
+    #if uECC_SUPPORTS_secp160r1
+        #define uECC_MAX_WORDS 12 /* Due to the size of curve_n. */
+    #endif
+    #if uECC_SUPPORTS_secp192r1
+        #undef uECC_MAX_WORDS
+        #define uECC_MAX_WORDS 12
+    #endif
+    #if uECC_SUPPORTS_secp224r1
+        #undef uECC_MAX_WORDS
+        #define uECC_MAX_WORDS 14
+    #endif
+    #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+        #undef uECC_MAX_WORDS
+        #define uECC_MAX_WORDS 16
+    #endif
+#elif (uECC_WORD_SIZE == 4)
+    #if uECC_SUPPORTS_secp160r1
+        #define uECC_MAX_WORDS 6 /* Due to the size of curve_n. */
+    #endif
+    #if uECC_SUPPORTS_secp192r1
+        #undef uECC_MAX_WORDS
+        #define uECC_MAX_WORDS 6
+    #endif
+    #if uECC_SUPPORTS_secp224r1
+        #undef uECC_MAX_WORDS
+        #define uECC_MAX_WORDS 7
+    #endif
+    #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+        #undef uECC_MAX_WORDS
+        #define uECC_MAX_WORDS 8
+    #endif
+#elif (uECC_WORD_SIZE == 8)
+    #if uECC_SUPPORTS_secp160r1
+        #define uECC_MAX_WORDS 3
+    #endif
+    #if uECC_SUPPORTS_secp192r1
+        #undef uECC_MAX_WORDS
+        #define uECC_MAX_WORDS 3
+    #endif
+    #if uECC_SUPPORTS_secp224r1
+        #undef uECC_MAX_WORDS
+        #define uECC_MAX_WORDS 4
+    #endif
+    #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+        #undef uECC_MAX_WORDS
+        #define uECC_MAX_WORDS 4
+    #endif
+#endif /* uECC_WORD_SIZE */
