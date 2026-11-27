@@ -1746,7 +1746,178 @@ static void jacobian_madd(uECC_word_t *X1,
 }
 
 /* Constant-time selection of entry idx (0..7) from an 8-point affine comb table in ROM,
-   with constant-time conditional Y negation (neg = 0 or 1). */
+   with constant-time conditional Y negation (neg = 0 or 1). Every entry is read (full linear
+   scan, no secret-dependent branch or address). */
+#if (uECC_PLATFORM == uECC_pic18) && (uECC_OPTIMIZATION_LEVEL >= 1)
+/* PIC18: read sequentially with TBLRD*+ (XC8 places const tables in __mediumconst with 16-bit
+   pointers). out[0..2*nw-1] holds contiguous x then y. */
+#define uECC_COMB_SELECT_CONTIG 1
+#define uECC_PIC18_SC_MASK  uECC_PIC18_G(14)
+#define uECC_PIC18_SC_M     uECC_PIC18_G(15)
+#define uECC_PIC18_SC_NEG   uECC_PIC18_G(16)
+#define uECC_PIC18_SC_NMASK uECC_PIC18_G(17)
+#define uECC_PIC18_SC_N4    uECC_PIC18_G(18)
+#define uECC_PIC18_SC_IDX   uECC_PIC18_G(19)
+#define uECC_PIC18_SC_BYTE \
+    "tblrd*+ \n" \
+    "movf tablat,w,c \n" \
+    "andwf " uECC_PIC18_SC_MASK ",w,b \n" \
+    "iorwf postinc0,f,c \n"
+static void ct_select_comb_point(uECC_word_t *out,
+                                 const uECC_word_t *tbl,
+                                 uint8_t idx,
+                                 uint8_t neg,
+                                 uECC_Curve curve) {
+    typedef char uECC_pic18_constptr_check[(sizeof(tbl) == 2) ? 1 : -1];
+    (void)sizeof(uECC_pic18_constptr_check);
+    __asm(uECC_PIC18_ENTER);
+    uECC_pic18_g.result = (uint16_t)out;
+    uECC_pic18_g.left = (uint16_t)tbl;
+    uECC_pic18_g.right = (uint16_t)curve->p;
+    uECC_pic18_g.num = (uint8_t)curve->num_words;
+    uECC_pic18_g.scratch[8] = neg;
+    uECC_pic18_g.scratch[11] = idx;
+    uECC_pic18_g.scratch[13] = tbl[0]; /* inform XC8 of TBLPTR/TABLAT use */
+    uECC_PIC18_USES_REGS();
+    __asm(
+        uECC_PIC18_BANKSEL
+        uECC_PIC18_SAVE_FSR(0)
+        uECC_PIC18_SAVE_FSR(1)
+        "global __mediumconst \n"
+        "movf " uECC_PIC18_LEFT ",w,b \n"
+        "movwf tblptrl,c \n"
+        "movf " uECC_PIC18_LEFT1 ",w,b \n"
+        "movwf tblptrh,c \n"
+        "movlw low highword(__mediumconst) \n"
+        "movwf tblptru,c \n"
+        "movf " uECC_PIC18_NUM ",w,b \n"        /* N4 = 2 * num / 4 = num / 2 */
+        "movwf " uECC_PIC18_SC_N4 ",b \n"
+        "bcf status,0,c \n"
+        "rrcf " uECC_PIC18_SC_N4 ",f,b \n"
+        uECC_PIC18_LOAD_FSR(0, uECC_PIC18_RES, uECC_PIC18_RES1)
+        "movf " uECC_PIC18_NUM ",w,b \n"
+        "addwf " uECC_PIC18_NUM ",w,b \n"
+        "movwf " uECC_PIC18_CNT ",b \n"
+        "uecc_pic18_sc_clr: \n"
+        "clrf postinc0,c \n"
+        "decfsz " uECC_PIC18_CNT ",f,b \n"
+        "bra uecc_pic18_sc_clr \n"
+        "clrf " uECC_PIC18_SC_M ",b \n"
+        "uecc_pic18_sc_entry: \n"
+        "movf " uECC_PIC18_SC_M ",w,b \n"       /* MASK = 0xFF if M == IDX else 0 */
+        "xorwf " uECC_PIC18_SC_IDX ",w,b \n"
+        "addlw 0FFh \n"                          /* C = (M != IDX) */
+        "clrf " uECC_PIC18_SC_MASK ",b \n"
+        "rlcf " uECC_PIC18_SC_MASK ",f,b \n"
+        "decf " uECC_PIC18_SC_MASK ",f,b \n"
+        uECC_PIC18_LOAD_FSR(0, uECC_PIC18_RES, uECC_PIC18_RES1)
+        "movf " uECC_PIC18_SC_N4 ",w,b \n"
+        "movwf " uECC_PIC18_CNT ",b \n"
+        "uecc_pic18_sc_grp: \n"
+        uECC_PIC18_SC_BYTE uECC_PIC18_SC_BYTE uECC_PIC18_SC_BYTE uECC_PIC18_SC_BYTE
+        "decfsz " uECC_PIC18_CNT ",f,b \n"
+        "bra uecc_pic18_sc_grp \n"
+        "incf " uECC_PIC18_SC_M ",f,b \n"
+        "movlw 8 \n"
+        "cpfseq " uECC_PIC18_SC_M ",b \n"
+        "bra uecc_pic18_sc_entry \n"
+        /* y = (y ^ nmask) + (p & nmask) + neg */
+        "movf " uECC_PIC18_NUM ",w,b \n"
+        "addwf " uECC_PIC18_RES ",w,b \n"
+        "movwf fsr0l,c \n"
+        "movlw 0 \n"
+        "addwfc " uECC_PIC18_RES1 ",w,b \n"
+        "movwf fsr0h,c \n"
+        uECC_PIC18_LOAD_FSR(1, uECC_PIC18_RIGHT, uECC_PIC18_RIGHT1)
+        "movf " uECC_PIC18_SC_NEG ",w,b \n"
+        "sublw 0 \n"
+        "movwf " uECC_PIC18_SC_NMASK ",b \n"
+        "movf " uECC_PIC18_NUM ",w,b \n"
+        "movwf " uECC_PIC18_CNT ",b \n"
+        "rrcf " uECC_PIC18_SC_NEG ",w,b \n"     /* C = neg */
+        "uecc_pic18_sc_neg: \n"
+        "movf " uECC_PIC18_SC_NMASK ",w,b \n"
+        "xorwf indf0,f,c \n"
+        "movf postinc1,w,c \n"
+        "andwf " uECC_PIC18_SC_NMASK ",w,b \n"
+        "addwfc postinc0,f,c \n"
+        "decfsz " uECC_PIC18_CNT ",f,b \n"
+        "bra uecc_pic18_sc_neg \n"
+        uECC_PIC18_RESTORE_FSR(0)
+        uECC_PIC18_RESTORE_FSR(1)
+        uECC_PIC18_LEAVE
+    );
+}
+#undef uECC_PIC18_SC_BYTE
+#elif (uECC_PLATFORM == uECC_avr) && defined(__GNUC__) && (uECC_OPTIMIZATION_LEVEL >= 1)
+/* AVR: chunks of 8 bytes are accumulated in r18-r25 over all 8 entries (lpm Z+, 5 cycles/byte),
+   then y = (y ^ nmask) + (p & nmask) + neg. Table must be in the low 64 KB of flash (same as
+   pgm_read_byte()). */
+#define uECC_COMB_SELECT_CONTIG 1
+#define uECC_AVR_SC_BYTE(r) "lpm %[t], Z+ \n\t" "and %[t], %[mask] \n\t" "or " #r ", %[t] \n\t"
+__attribute__((noinline))
+static void ct_select_comb_point(uECC_word_t *out,
+                                 const uECC_word_t *tbl,
+                                 uint8_t idx,
+                                 uint8_t neg,
+                                 uECC_Curve curve) {
+    uint8_t nw = (uint8_t)curve->num_words;
+    uint8_t stride = (uint8_t)(2u * nw - 8u);
+    const uECC_word_t *pp = curve->p;
+    uint8_t m, mask, t, cnt;
+    __asm__ volatile (
+        "mov %[cnt], %[nw] \n\t"
+        "lsr %[cnt] \n\t"
+        "lsr %[cnt] \n\t"                    /* chunks = 2 * nw / 8 */
+        "1: \n\t"
+        "clr r18 \n\t" "clr r19 \n\t" "clr r20 \n\t" "clr r21 \n\t"
+        "clr r22 \n\t" "clr r23 \n\t" "clr r24 \n\t" "clr r25 \n\t"
+        "push r30 \n\t"
+        "push r31 \n\t"
+        "clr %[m] \n\t"
+        "2: \n\t"
+        "mov %[t], %[m] \n\t"                /* mask = 0xFF if m == idx else 0 */
+        "eor %[t], %[idx] \n\t"
+        "neg %[t] \n\t"                      /* C = (m != idx) */
+        "sbc %[mask], %[mask] \n\t"
+        "com %[mask] \n\t"
+        uECC_AVR_SC_BYTE(r18) uECC_AVR_SC_BYTE(r19) uECC_AVR_SC_BYTE(r20) uECC_AVR_SC_BYTE(r21)
+        uECC_AVR_SC_BYTE(r22) uECC_AVR_SC_BYTE(r23) uECC_AVR_SC_BYTE(r24) uECC_AVR_SC_BYTE(r25)
+        "add r30, %[stride] \n\t"
+        "adc r31, __zero_reg__ \n\t"
+        "inc %[m] \n\t"
+        "cpi %[m], 8 \n\t"
+        "brne 2b \n\t"
+        "st X+, r18 \n\t" "st X+, r19 \n\t" "st X+, r20 \n\t" "st X+, r21 \n\t"
+        "st X+, r22 \n\t" "st X+, r23 \n\t" "st X+, r24 \n\t" "st X+, r25 \n\t"
+        "pop r31 \n\t"
+        "pop r30 \n\t"
+        "adiw r30, 8 \n\t"
+        "dec %[cnt] \n\t"
+        "brne 1b \n\t"
+        /* X = out + 2 * nw: point it at y = out + nw, Z at p. */
+        "sub r26, %[nw] \n\t"
+        "sbc r27, __zero_reg__ \n\t"
+        "movw r30, %[pp] \n\t"
+        "mov %[mask], %[neg] \n\t"
+        "neg %[mask] \n\t"                   /* nmask */
+        "mov %[cnt], %[nw] \n\t"
+        "lsr %[cnt] \n\t"                    /* nw / 2 */
+        "lsr %[neg] \n\t"                    /* C = neg */
+        "3: \n\t"
+        "ld %[t], Z+ \n\t" "and %[t], %[mask] \n\t" "ld r0, X \n\t" "eor r0, %[mask] \n\t" "adc r0, %[t] \n\t" "st X+, r0 \n\t"
+        "ld %[t], Z+ \n\t" "and %[t], %[mask] \n\t" "ld r0, X \n\t" "eor r0, %[mask] \n\t" "adc r0, %[t] \n\t" "st X+, r0 \n\t"
+        "dec %[cnt] \n\t"
+        "brne 3b \n\t"
+        : "+x" (out), "+z" (tbl), [neg] "+r" (neg),
+          [m] "=&d" (m), [mask] "=&r" (mask), [t] "=&r" (t), [cnt] "=&r" (cnt)
+        : [nw] "r" (nw), [stride] "r" (stride), [idx] "r" (idx), [pp] "r" (pp)
+        : "r0", "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "cc", "memory"
+    );
+}
+#undef uECC_AVR_SC_BYTE
+#else
+#define uECC_COMB_SELECT_CONTIG 0
 static void ct_select_comb_point(uECC_word_t *ox,
                                  uECC_word_t *oy,
                                  const uECC_word_t *tbl,
@@ -1778,6 +1949,7 @@ static void ct_select_comb_point(uECC_word_t *ox,
         oy[j] = (oy[j] & (uECC_word_t)~nmask) | (ny[j] & nmask);
     }
 }
+#endif
 
 /* Returns bit pos of odd scalar k, with the implicit top bit at total_bits = 4*d equal to 1.
    pos and total_bits are public loop indices. */
@@ -1788,6 +1960,22 @@ static uint8_t comb_bit(const uECC_word_t *k, bitcount_t pos, bitcount_t total_b
     return (uint8_t)vli_bit(k, pos);
 }
 
+#if uECC_COMB_SELECT_CONTIG && (uECC_FIXED_BASE_COMB >= 2)
+/* Table index (0..7) and sign for comb column col. */
+static uint8_t comb_index(const uECC_word_t *k,
+                          bitcount_t col,
+                          bitcount_t d,
+                          bitcount_t total_bits,
+                          uint8_t *neg) {
+    uint8_t b0 = comb_bit(k, (bitcount_t)(col + 1), total_bits);
+    uint8_t b1 = comb_bit(k, (bitcount_t)(d + col + 1), total_bits);
+    uint8_t b2 = comb_bit(k, (bitcount_t)(2 * d + col + 1), total_bits);
+    uint8_t b3 = comb_bit(k, (bitcount_t)(3 * d + col + 1), total_bits);
+    *neg = (uint8_t)(b0 ^ 1);
+    return (uint8_t)((b0 ^ b1) | ((b0 ^ b2) << 1) | ((b0 ^ b3) << 2));
+}
+#endif
+
 /* Constant-time fixed-base scalar multiplication result = scalar * G using the precomputed
    4-chunk signed comb (0 < scalar < n). Applies initial_Z randomization when non-NULL. */
 static void EccPoint_mult_comb_G(uECC_word_t *result,
@@ -1795,11 +1983,23 @@ static void EccPoint_mult_comb_G(uECC_word_t *result,
                                  const uECC_word_t *initial_Z,
                                  uECC_Curve curve) {
     uECC_word_t k_odd[uECC_MAX_WORDS];
+#if uECC_COMB_SELECT_CONTIG
+    uECC_word_t rxy[2 * uECC_MAX_WORDS];
+    uECC_word_t rz[uECC_MAX_WORDS];
+    uECC_word_t txy[2 * uECC_MAX_WORDS];
+    uECC_word_t *rx = rxy;
+    uECC_word_t *ry = rxy + curve->num_words;
+    uECC_word_t *tx = txy;
+    uECC_word_t *ty = txy + curve->num_words;
+    #define uECC_COMB_SEL(a, b, tbl, idx, neg, c) ct_select_comb_point((a), (tbl), (idx), (neg), (c))
+#else
     uECC_word_t rx[uECC_MAX_WORDS];
     uECC_word_t ry[uECC_MAX_WORDS];
     uECC_word_t rz[uECC_MAX_WORDS];
     uECC_word_t tx[uECC_MAX_WORDS];
     uECC_word_t ty[uECC_MAX_WORDS];
+    #define uECC_COMB_SEL(a, b, tbl, idx, neg, c) ct_select_comb_point((a), (b), (tbl), (idx), (neg), (c))
+#endif
     wordcount_t nw = curve->num_words;
     wordcount_t nnw = (wordcount_t)BITS_TO_WORDS(curve->num_n_bits);
     bitcount_t d = curve->comb_d;
@@ -1818,7 +2018,37 @@ static void EccPoint_mult_comb_G(uECC_word_t *result,
         k_odd[w] = (scalar[w] & (uECC_word_t)~emask) | (rx[w] & emask);
     }
 
-#if (uECC_FIXED_BASE_COMB >= 2)
+#if uECC_COMB_SELECT_CONTIG && (uECC_FIXED_BASE_COMB >= 2)
+    {
+        bitcount_t cols = (bitcount_t)(d / 2);
+        unsigned tbl_words = 16u * (unsigned)nw;
+        const uECC_word_t *last_tbl = curve->comb_G + tbl_words;
+        uint8_t idx, neg;
+        idx = comb_index(k_odd, (bitcount_t)(d - 1), d, total_bits, &neg);
+        uECC_COMB_SEL(rx, ry, last_tbl, idx, neg, curve);
+        if (initial_Z) {
+            uECC_vli_set(rz, initial_Z, nw);
+            apply_z(rx, ry, rz, curve);
+        } else {
+            vli_field_set_one(rz, curve);
+        }
+        for (i = (bitcount_t)(cols - 1); i >= 0; --i) {
+            const uECC_word_t *tbl = last_tbl;
+            bitcount_t col = (bitcount_t)(d - cols + i);
+            if (i < (bitcount_t)(cols - 1)) {
+                curve->double_jacobian(rx, ry, rz, curve);
+            } else {
+                tbl -= tbl_words;
+                col = (bitcount_t)(col - cols);
+            }
+            for (; col >= 0; col = (bitcount_t)(col - cols), tbl -= tbl_words) {
+                idx = comb_index(k_odd, col, d, total_bits, &neg);
+                uECC_COMB_SEL(tx, ty, tbl, idx, neg, curve);
+                jacobian_madd(rx, ry, rz, tx, ty, curve);
+            }
+        }
+    }
+#elif (uECC_FIXED_BASE_COMB >= 2)
     {
         bitcount_t half = (bitcount_t)(d / 2);
         const uECC_word_t *tbl0 = curve->comb_G;
@@ -1836,7 +2066,7 @@ static void EccPoint_mult_comb_G(uECC_word_t *result,
             b3 = comb_bit(k_odd, (bitcount_t)(3 * d + j + 1), total_bits);
             idx = (uint8_t)((b0 ^ b1) | ((b0 ^ b2) << 1) | ((b0 ^ b3) << 2));
             if (i == (bitcount_t)(half - 1)) {
-                ct_select_comb_point(rx, ry, tbl1, idx, (uint8_t)(b0 ^ 1), curve);
+                uECC_COMB_SEL(rx, ry, tbl1, idx, (uint8_t)(b0 ^ 1), curve);
                 if (initial_Z) {
                     uECC_vli_set(rz, initial_Z, nw);
                     apply_z(rx, ry, rz, curve);
@@ -1844,7 +2074,7 @@ static void EccPoint_mult_comb_G(uECC_word_t *result,
                     vli_field_set_one(rz, curve);
                 }
             } else {
-                ct_select_comb_point(tx, ty, tbl1, idx, (uint8_t)(b0 ^ 1), curve);
+                uECC_COMB_SEL(tx, ty, tbl1, idx, (uint8_t)(b0 ^ 1), curve);
                 jacobian_madd(rx, ry, rz, tx, ty, curve);
             }
             /* Low half column i -> Table 0 */
@@ -1853,7 +2083,7 @@ static void EccPoint_mult_comb_G(uECC_word_t *result,
             b2 = comb_bit(k_odd, (bitcount_t)(2 * d + i + 1), total_bits);
             b3 = comb_bit(k_odd, (bitcount_t)(3 * d + i + 1), total_bits);
             idx = (uint8_t)((b0 ^ b1) | ((b0 ^ b2) << 1) | ((b0 ^ b3) << 2));
-            ct_select_comb_point(tx, ty, tbl0, idx, (uint8_t)(b0 ^ 1), curve);
+            uECC_COMB_SEL(tx, ty, tbl0, idx, (uint8_t)(b0 ^ 1), curve);
             jacobian_madd(rx, ry, rz, tx, ty, curve);
         }
     }
@@ -1867,7 +2097,7 @@ static void EccPoint_mult_comb_G(uECC_word_t *result,
             uint8_t b3 = comb_bit(k_odd, (bitcount_t)(3 * d + i + 1), total_bits);
             uint8_t idx = (uint8_t)((b0 ^ b1) | ((b0 ^ b2) << 1) | ((b0 ^ b3) << 2));
             if (i == (bitcount_t)(d - 1)) {
-                ct_select_comb_point(rx, ry, tbl0, idx, (uint8_t)(b0 ^ 1), curve);
+                uECC_COMB_SEL(rx, ry, tbl0, idx, (uint8_t)(b0 ^ 1), curve);
                 if (initial_Z) {
                     uECC_vli_set(rz, initial_Z, nw);
                     apply_z(rx, ry, rz, curve);
@@ -1876,7 +2106,7 @@ static void EccPoint_mult_comb_G(uECC_word_t *result,
                 }
             } else {
                 curve->double_jacobian(rx, ry, rz, curve);
-                ct_select_comb_point(tx, ty, tbl0, idx, (uint8_t)(b0 ^ 1), curve);
+                uECC_COMB_SEL(tx, ty, tbl0, idx, (uint8_t)(b0 ^ 1), curve);
                 jacobian_madd(rx, ry, rz, tx, ty, curve);
             }
         }
@@ -1901,6 +2131,8 @@ static void EccPoint_mult_comb_G(uECC_word_t *result,
         uECC_vli_set(result + nw, ry, nw);
     }
 }
+#undef uECC_COMB_SEL
+#undef uECC_COMB_SELECT_CONTIG
 #endif /* uECC_FIXED_BASE_COMB */
 
 #if !uECC_MULT_WINDOW
