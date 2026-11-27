@@ -206,6 +206,83 @@ static cmpresult_t uECC_vli_cmp_unsafe(const uECC_word_t *left,
 }
 #define asm_cmp_unsafe 1
 
+#if uECC_MSP430_ASM_SET
+/* Sets dest = src: computed jump into 16 unrolled MOV @r13+, x(r12) (4 cycles per word). */
+__attribute__((noinline))
+uECC_VLI_API void uECC_vli_set(uECC_word_t *dest, const uECC_word_t *src, wordcount_t num_words) {
+    register uECC_word_t *r12 __asm__("r12") = dest;
+    register const uECC_word_t *r13 __asm__("r13") = src;
+    register uint16_t r14 __asm__("r14") = (uint16_t)num_words;
+    __asm__ volatile (
+        "cmp #17, r14 \n\t"
+        "jlo 8f \n\t"
+        "7: \n\t"                           /* more than 16 words (VLI API): plain loop */
+        "mov @r13+, 0(r12) \n\t"
+        uECC_MSP430_ADDA " #2, r12 \n\t"
+        "dec r14 \n\t"
+        "jnz 7b \n\t"
+        "jmp 9f \n\t"
+        "8: \n\t"
+        "rla r14 \n\t"                      /* r14 = 2 * num_words */
+        uECC_MSP430_ADDA " r14, r12 \n\t"
+        uECC_MSP430_SUBA " #32, r12 \n\t"   /* word k of a 16-word copy goes to 2k(r12) */
+        "rla r14 \n\t"                      /* 4 bytes of code per word */
+        uECC_MSP430_MOVA " #9f, r15 \n\t"
+        uECC_MSP430_SUBA " r14, r15 \n\t"
+        uECC_MSP430_BR " r15 \n\t"
+        "mov @r13+, 0(r12) \n\t"
+        "mov @r13+, 2(r12) \n\t"
+        "mov @r13+, 4(r12) \n\t"
+        "mov @r13+, 6(r12) \n\t"
+        "mov @r13+, 8(r12) \n\t"
+        "mov @r13+, 10(r12) \n\t"
+        "mov @r13+, 12(r12) \n\t"
+        "mov @r13+, 14(r12) \n\t"
+        "mov @r13+, 16(r12) \n\t"
+        "mov @r13+, 18(r12) \n\t"
+        "mov @r13+, 20(r12) \n\t"
+        "mov @r13+, 22(r12) \n\t"
+        "mov @r13+, 24(r12) \n\t"
+        "mov @r13+, 26(r12) \n\t"
+        "mov @r13+, 28(r12) \n\t"
+        "mov @r13+, 30(r12) \n\t"
+        "9: \n\t"
+        : "+r" (r12), "+r" (r13), "+r" (r14)
+        :
+        : "r15", "cc", "memory"
+    );
+}
+#define asm_set 1
+#endif /* uECC_MSP430_ASM_SET */
+
+#if uECC_MSP430_ASM_ISZERO
+/* Returns 1 if vli == 0, 0 otherwise (constant time). 5 cycles per word. */
+__attribute__((noinline))
+uECC_VLI_API uECC_word_t uECC_vli_isZero(const uECC_word_t *vli, wordcount_t num_words) {
+    register const uECC_word_t *r12 __asm__("r12") = vli;
+    register uint16_t r13 __asm__("r13") = (uint16_t)num_words;
+    register uint16_t r14 __asm__("r14");
+    __asm__ volatile (
+        "clr r14 \n\t"
+        "tst r13 \n\t"
+        "jz 2f \n\t"
+        "1: \n\t"
+        "bis @r12+, r14 \n\t"
+        "dec r13 \n\t"
+        "jnz 1b \n\t"
+        "2: \n\t"
+        "cmp #1, r14 \n\t"                  /* C = (bits != 0) */
+        "subc r14, r14 \n\t"                /* r14 = C - 1 */
+        "and #1, r14 \n\t"
+        : "+r" (r12), "+r" (r13), "=r" (r14)
+        :
+        : "cc", "memory"
+    );
+    return r14;
+}
+#define asm_isZero 1
+#endif /* uECC_MSP430_ASM_ISZERO */
+
 /* ---- Looped implementations ----
    Add/sub/rshift are only used at level 1. Multiply/square are used at levels 1 and 2,
    and at level 3 and up as the fallback for sizes without unrolled code (which only the

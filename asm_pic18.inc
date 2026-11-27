@@ -314,6 +314,149 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
 }
 #define asm_rshift1 1
 
+#if uECC_PIC18_ASM_SET
+/* Sets dest = src. 5 cycles per byte. */
+uECC_VLI_API void uECC_vli_set(uECC_word_t *dest, const uECC_word_t *src, wordcount_t num_words) {
+    __asm(uECC_PIC18_ENTER);
+    uECC_pic18_g.result = (uint16_t)dest;
+    uECC_pic18_g.left = (uint16_t)src;
+    uECC_pic18_g.num = (uint8_t)num_words;
+    uECC_PIC18_USES_REGS();
+    __asm(
+        uECC_PIC18_BANKSEL
+        uECC_PIC18_SAVE_FSR(0)
+        uECC_PIC18_SAVE_FSR(2)
+        uECC_PIC18_LOAD_FSR(0, uECC_PIC18_LEFT, uECC_PIC18_LEFT1)
+        uECC_PIC18_LOAD_FSR(2, uECC_PIC18_RES, uECC_PIC18_RES1)
+        "movf " uECC_PIC18_NUM ",f,b \n"
+        "bz uecc_pic18_set_exit \n"
+        "uecc_pic18_set_loop: \n"
+        "movf postinc0,w,c \n"             /* MOVFF cannot reach all SFRs on every PIC18 */
+        "movwf postinc2,c \n"
+        "decfsz " uECC_PIC18_NUM ",f,b \n"
+        "bra uecc_pic18_set_loop \n"
+        "uecc_pic18_set_exit: \n"
+        uECC_PIC18_RESTORE_FSR(0)
+        uECC_PIC18_RESTORE_FSR(2)
+        uECC_PIC18_LEAVE
+    );
+}
+#define asm_set 1
+#endif /* uECC_PIC18_ASM_SET */
+
+#if uECC_PIC18_ASM_CLEAR
+/* Sets vli = 0. 4 cycles per byte. */
+uECC_VLI_API void uECC_vli_clear(uECC_word_t *vli, wordcount_t num_words) {
+    __asm(uECC_PIC18_ENTER);
+    uECC_pic18_g.left = (uint16_t)vli;
+    uECC_pic18_g.num = (uint8_t)num_words;
+    uECC_PIC18_USES_REGS();
+    __asm(
+        uECC_PIC18_BANKSEL
+        uECC_PIC18_SAVE_FSR(0)
+        uECC_PIC18_LOAD_FSR(0, uECC_PIC18_LEFT, uECC_PIC18_LEFT1)
+        "movf " uECC_PIC18_NUM ",f,b \n"
+        "bz uecc_pic18_clear_exit \n"
+        "uecc_pic18_clear_loop: \n"
+        "clrf postinc0,c \n"
+        "decfsz " uECC_PIC18_NUM ",f,b \n"
+        "bra uecc_pic18_clear_loop \n"
+        "uecc_pic18_clear_exit: \n"
+        uECC_PIC18_RESTORE_FSR(0)
+        uECC_PIC18_LEAVE
+    );
+}
+#define asm_clear 1
+#endif /* uECC_PIC18_ASM_CLEAR */
+
+#if uECC_PIC18_ASM_ISZERO
+/* Returns 1 if vli == 0, 0 otherwise (constant time). 5 cycles per byte. */
+uECC_VLI_API uECC_word_t uECC_vli_isZero(const uECC_word_t *vli, wordcount_t num_words) {
+    __asm(uECC_PIC18_ENTER);
+    uECC_pic18_g.left = (uint16_t)vli;
+    uECC_pic18_g.num = (uint8_t)num_words;
+    uECC_PIC18_USES_REGS();
+    __asm(
+        uECC_PIC18_BANKSEL
+        uECC_PIC18_SAVE_FSR(0)
+        uECC_PIC18_LOAD_FSR(0, uECC_PIC18_LEFT, uECC_PIC18_LEFT1)
+        "clrf " uECC_PIC18_RET ",b \n"
+        "movf " uECC_PIC18_NUM ",f,b \n"
+        "bz uecc_pic18_iszero_done \n"
+        "uecc_pic18_iszero_loop: \n"
+        "movf postinc0,w,c \n"
+        "iorwf " uECC_PIC18_RET ",f,b \n"
+        "decfsz " uECC_PIC18_NUM ",f,b \n"
+        "bra uecc_pic18_iszero_loop \n"
+        "uecc_pic18_iszero_done: \n"
+        "movf " uECC_PIC18_RET ",w,b \n"
+        "addlw 0FFh \n"                    /* C = (bits != 0) */
+        "movlw 0 \n"
+        "rlcf wreg,w,c \n"                 /* W = C */
+        "xorlw 1 \n"                       /* W = (bits == 0) */
+        "movwf prodl,c \n"
+        uECC_PIC18_RESTORE_FSR(0)
+        uECC_PIC18_LEAVE
+    );
+    return PRODL;
+}
+#define asm_isZero 1
+#endif /* uECC_PIC18_ASM_ISZERO */
+
+#if uECC_PIC18_ASM_CMP_UNSAFE
+/* Returns sign of left - right (variable time: stops at the first differing byte from the top).
+   6 cycles per equal byte. */
+uECC_MAYBE_UNUSED static cmpresult_t uECC_vli_cmp_unsafe(const uECC_word_t *left,
+                                                         const uECC_word_t *right,
+                                                         wordcount_t num_words) {
+    __asm(uECC_PIC18_ENTER);
+    uECC_pic18_g.left = (uint16_t)left;
+    uECC_pic18_g.right = (uint16_t)right;
+    uECC_pic18_g.num = (uint8_t)num_words;
+    uECC_PIC18_USES_REGS();
+    __asm(
+        uECC_PIC18_BANKSEL
+        uECC_PIC18_SAVE_FSR(0)
+        uECC_PIC18_SAVE_FSR(1)
+        "clrf " uECC_PIC18_RET ",b \n"
+        "movf " uECC_PIC18_NUM ",f,b \n"
+        "bz uecc_pic18_cmp_exit \n"
+        "decf " uECC_PIC18_NUM ",w,b \n"   /* FSR0 = &left[num_words - 1] */
+        "addwf " uECC_PIC18_LEFT ",w,b \n"
+        "movwf fsr0l,c \n"
+        "movlw 0 \n"
+        "addwfc " uECC_PIC18_LEFT1 ",w,b \n"
+        "movwf fsr0h,c \n"
+        "decf " uECC_PIC18_NUM ",w,b \n"   /* FSR1 = &right[num_words - 1] */
+        "addwf " uECC_PIC18_RIGHT ",w,b \n"
+        "movwf fsr1l,c \n"
+        "movlw 0 \n"
+        "addwfc " uECC_PIC18_RIGHT1 ",w,b \n"
+        "movwf fsr1h,c \n"
+        "uecc_pic18_cmp_loop: \n"
+        "movf postdec1,w,c \n"
+        "subwf postdec0,w,c \n"            /* W = left - right, C = !borrow */
+        "bnz uecc_pic18_cmp_diff \n"
+        "decfsz " uECC_PIC18_NUM ",f,b \n"
+        "bra uecc_pic18_cmp_loop \n"
+        "bra uecc_pic18_cmp_exit \n"
+        "uecc_pic18_cmp_diff: \n"
+        "movlw 1 \n"
+        "btfss status,0,c \n"
+        "movlw 0FFh \n"
+        "movwf " uECC_PIC18_RET ",b \n"
+        "uecc_pic18_cmp_exit: \n"
+        "movf " uECC_PIC18_RET ",w,b \n"
+        "movwf prodl,c \n"
+        uECC_PIC18_RESTORE_FSR(0)
+        uECC_PIC18_RESTORE_FSR(1)
+        uECC_PIC18_LEAVE
+    );
+    return (cmpresult_t)PRODL;
+}
+#define asm_cmp_unsafe 1
+#endif /* uECC_PIC18_ASM_CMP_UNSAFE */
+
 /* ---- Modular addition and subtraction (constant time) ----
    mod is stored in scratch bytes 14-15 (MOD); CC holds the carry of the sum, M the mask, HALF
    and ODD num_words / 2 and num_words & 1. */

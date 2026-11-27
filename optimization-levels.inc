@@ -425,6 +425,36 @@ If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_L
     #define uECC_ARM_P256_FUSED_MULTICURVE 0
 #endif
 
+/* uECC_PIC18_HELPERS - Enables small PIC18 assembly helpers (vli_set, vli_clear, vli_isZero,
+   vli_cmp_unsafe). Individual sub-toggles may be overridden independently. Disabled (0) by default. */
+#ifndef uECC_PIC18_HELPERS
+    #define uECC_PIC18_HELPERS 0
+#endif
+#ifndef uECC_PIC18_ASM_SET
+    #define uECC_PIC18_ASM_SET uECC_PIC18_HELPERS
+#endif
+#ifndef uECC_PIC18_ASM_CLEAR
+    #define uECC_PIC18_ASM_CLEAR uECC_PIC18_HELPERS
+#endif
+#ifndef uECC_PIC18_ASM_ISZERO
+    #define uECC_PIC18_ASM_ISZERO uECC_PIC18_HELPERS
+#endif
+#ifndef uECC_PIC18_ASM_CMP_UNSAFE
+    #define uECC_PIC18_ASM_CMP_UNSAFE uECC_PIC18_HELPERS
+#endif
+
+/* uECC_MSP430_HELPERS - Enables small MSP430 assembly helpers (vli_set, vli_isZero).
+   Individual sub-toggles may be overridden independently. Disabled (0) by default. */
+#ifndef uECC_MSP430_HELPERS
+    #define uECC_MSP430_HELPERS 0
+#endif
+#ifndef uECC_MSP430_ASM_SET
+    #define uECC_MSP430_ASM_SET uECC_MSP430_HELPERS
+#endif
+#ifndef uECC_MSP430_ASM_ISZERO
+    #define uECC_MSP430_ASM_ISZERO uECC_MSP430_HELPERS
+#endif
+
 /* ---- Compile-time diagnostics for broken or strictly-lossy option combinations ---- */
 
 #if (uECC_SAFEGCD == 1) && ((uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18))
