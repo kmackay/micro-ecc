@@ -2325,7 +2325,7 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
         "stm   r0, {r2-r9} \n\t"
 #endif /* uECC_ARM_USE_UMAAL */
 
-#if (uECC_OPTIMIZATION_LEVEL >= 2) && uECC_ONLY_SECP256R1
+#if (uECC_OPTIMIZATION_LEVEL >= 2) && (uECC_ONLY_SECP256R1 || uECC_ARM_P256_FUSED_MULTICURVE)
 #if (__ARM_ARCH >= 5) || (uECC_PLATFORM == uECC_arm_thumb2)
 #define uECC_ARM_RET_POP "pop   {r4-r11, pc} \n\t"
 #else

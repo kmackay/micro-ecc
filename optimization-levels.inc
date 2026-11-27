@@ -418,6 +418,13 @@ If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_L
 #define uECC_USE_SECP256K1_GLV_ECDH (uECC_SECP256K1_GLV_ECDH && uECC_SUPPORTS_secp256k1 && uECC_MULT_WINDOW)
 #define uECC_NEED_NON_GLV_VERIFY (!(uECC_USE_SECP256K1_GLV && uECC_ONLY_SECP256K1))
 
+/* uECC_ARM_P256_FUSED_MULTICURVE - If nonzero on ARM Thumb-2 with UMAAL (Cortex-M4), enables
+   the fused secp256r1 Montgomery multiply/square in multi-curve builds (not only secp256r1-only).
+   Disabled (0) by default. */
+#ifndef uECC_ARM_P256_FUSED_MULTICURVE
+    #define uECC_ARM_P256_FUSED_MULTICURVE 0
+#endif
+
 /* ---- Compile-time diagnostics for broken or strictly-lossy option combinations ---- */
 
 #if (uECC_SAFEGCD == 1) && ((uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18))
@@ -445,11 +452,11 @@ If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_L
         #warning "uECC_P256_MONTGOMERY=1 at optimization level 1 (without asm mmod) is larger, uses more RAM, and is slower than optimization level 2"
     #endif
     #if uECC_IS_ARM32_OR_THUMB2 && uECC_ARM_USE_UMAAL && (uECC_OPTIMIZATION_LEVEL >= 2)
-        #if (uECC_MULT_WINDOW == 3) && !uECC_ONLY_SECP256K1
-            #warning "uECC_MULT_WINDOW=3 is larger and slower than uECC_MULT_WINDOW=0 on ARM UMAAL for a=-3 curves"
+        #if (uECC_MULT_WINDOW == 3) && uECC_ONLY_SECP160R1
+            #warning "uECC_MULT_WINDOW=3 is larger and slower than uECC_MULT_WINDOW=0 on ARM UMAAL for secp160r1"
         #endif
-        #if (uECC_MULT_WINDOW == 4) && (uECC_ONLY_SECP160R1 || uECC_ONLY_SECP192R1 || uECC_ONLY_SECP256R1)
-            #warning "uECC_MULT_WINDOW=4 is larger and slower than uECC_MULT_WINDOW=0 on ARM UMAAL for this curve"
+        #if (uECC_MULT_WINDOW == 4) && uECC_ONLY_SECP160R1
+            #warning "uECC_MULT_WINDOW=4 is larger and slower than uECC_MULT_WINDOW=0 on ARM UMAAL for secp160r1"
         #endif
         #if uECC_SQUARE_FUNC && uECC_ONLY_SECP160R1
             #warning "uECC_SQUARE_FUNC=1 adds code with no speedup on ARM UMAAL for secp160r1"

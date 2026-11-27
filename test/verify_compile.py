@@ -263,8 +263,8 @@ def build_jobs(avail, quick=False):
         ("warn_msp_mont_l1", "msp430_mpy32", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_P256_MONTGOMERY=1"]),
         ("warn_p18_mont_l1", "pic18", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_P256_MONTGOMERY=1"]),
         ("warn_p24_mont_l1", "pic24", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_P256_MONTGOMERY=1"]),
-        ("warn_m4_mw3_p256", "arm_m4", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_MULT_WINDOW=3"]),
-        ("warn_m4_mw4_p256", "arm_m4", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_MULT_WINDOW=4"]),
+        ("warn_m4_mw3_p160", "arm_m4", cdefs(("secp160r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_MULT_WINDOW=3"]),
+        ("warn_m4_mw4_p160", "arm_m4", cdefs(("secp160r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_MULT_WINDOW=4"]),
         ("warn_m4_sq1_p160", "arm_m4", cdefs(("secp160r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=3", "-DuECC_SQUARE_FUNC=1"]),
         ("warn_m3_mw3_p160", "arm_m3", cdefs(("secp160r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=3", "-DuECC_MULT_WINDOW=3"]),
     ]
