@@ -686,7 +686,7 @@ static const struct uECC_Curve_t curve_secp160r1 = {
         BYTES_TO_WORDS_4(FC, BE, 97, 1C) },
     #if uECC_FIXED_BASE_COMB
     comb_G_secp160r1,
-    42,
+    uECC_COMB_D_secp160r1,
 #endif
     CURVE_FN(double_jacobian_default),
 #if uECC_SUPPORT_COMPRESSED_POINT
@@ -981,7 +981,7 @@ static const struct uECC_Curve_t curve_secp192r1 = {
         BYTES_TO_WORDS_8(E7, 80, 9C, E5, 19, 05, 21, 64) },
     #if uECC_FIXED_BASE_COMB
     comb_G_secp192r1,
-    48,
+    uECC_COMB_D_secp192r1,
 #endif
     CURVE_FN(double_jacobian_default),
 #if uECC_SUPPORT_COMPRESSED_POINT
@@ -1166,7 +1166,7 @@ static const struct uECC_Curve_t curve_secp224r1 = {
         BYTES_TO_WORDS_4(85, 0A, 05, B4) },
     #if uECC_FIXED_BASE_COMB
     comb_G_secp224r1,
-    56,
+    uECC_COMB_D_secp224r1,
 #endif
     CURVE_FN(double_jacobian_default),
 #if uECC_SUPPORT_COMPRESSED_POINT
@@ -1511,7 +1511,7 @@ static const struct uECC_Curve_t curve_secp256r1 = {
         BYTES_TO_WORDS_8(E7, 93, 3A, AA, D8, 35, C6, 5A) },
     #if uECC_FIXED_BASE_COMB
     comb_G_secp256r1,
-    64,
+    uECC_COMB_D_secp256r1,
 #endif
     CURVE_FN(double_jacobian_default),
 #if uECC_SUPPORT_COMPRESSED_POINT
@@ -1997,7 +1997,7 @@ static const struct uECC_Curve_t curve_secp256k1 = {
         BYTES_TO_WORDS_8(00, 00, 00, 00, 00, 00, 00, 00) },
     #if uECC_FIXED_BASE_COMB
     comb_G_secp256k1,
-    64,
+    uECC_COMB_D_secp256k1,
 #endif
     CURVE_FN(double_jacobian_secp256k1),
 #if uECC_SUPPORT_COMPRESSED_POINT

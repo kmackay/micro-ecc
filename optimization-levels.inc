@@ -159,6 +159,40 @@ If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_L
     #endif
 #endif
 
+/* uECC_COMB_TEETH - Number of teeth in the fixed-base signed comb for G (4 or 5).
+   4 teeth = 8 points per table (512 B per 256-bit table); 5 teeth = 16 points per table
+   (1024 B per 256-bit table). uECC_FIXED_BASE_COMB = c selects 2^(c-1) tables (1, 2, or 4).
+   Defaults to 4 (opt-in to 5 via -DuECC_COMB_TEETH=5). */
+#ifndef uECC_COMB_TEETH
+    #define uECC_COMB_TEETH 4
+#endif
+#if uECC_FIXED_BASE_COMB
+    #define uECC_COMB_TABLES (1 << (uECC_FIXED_BASE_COMB - 1))
+    #define uECC_COMB_PTS (1 << (uECC_COMB_TEETH - 1))
+    #if (uECC_COMB_TEETH != 4) && (uECC_COMB_TEETH != 5)
+        #error "uECC_COMB_TEETH must be 4 or 5"
+    #endif
+    #if (uECC_FIXED_BASE_COMB > 3)
+        #error "uECC_FIXED_BASE_COMB must be 0..3"
+    #endif
+#endif
+
+/* uECC_COMB_SELECT_FAST - Selects the constant-time comb table selection implementation:
+   0 - baseline (small AVR/PIC18 asm for 4-teeth; portable loop for other platforms).
+   1 - portable unrolled register-accumulated C scan.
+   2 - platform-specific inline assembly scan (Thumb-2, Thumb-1, MSP430, PIC24/dsPIC33A, MIPS,
+       AVR, PIC18), falling back to 1 on other platforms.
+   Disabled (0) by default. */
+#ifndef uECC_COMB_SELECT_FAST
+    #define uECC_COMB_SELECT_FAST 0
+#endif
+
+/* uECC_ARM_SELC_MLA - If nonzero on Thumb-2 (Cortex-M3/M4) with uECC_COMB_SELECT_FAST==2,
+   uses MUL/MLA instead of AND/ORR for comb table selection. */
+#ifndef uECC_ARM_SELC_MLA
+    #define uECC_ARM_SELC_MLA 0
+#endif
+
 /* uECC_DBL_3M5S - Selects the a = -3 Jacobian doubling formula:
    0 - Reordered copy-free 4M + 4S (best when squaring is close to multiplication).
    1 - dbl-2001-b 3M + 5S without halving (best when S/M <= ~0.7). */
