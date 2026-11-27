@@ -144,34 +144,129 @@ static void p256_load_const(uECC_word_t *dst, const uECC_word_t *src, wordcount_
 
 /* dst = src * R mod p (dst may alias src). Kept noinline to avoid code/stack bloat
    at the cold Montgomery entry/exit boundaries. */
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
-static void p256_to_mont(uECC_word_t *dst, const uECC_word_t *src, uECC_Curve curve) {
 #if (uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18)
+uECC_NOINLINE
+static void p256_to_mont(uECC_word_t *dst, const uECC_word_t *src, uECC_Curve curve) {
     uECC_word_t r2[num_words_secp256r1];
     p256_load_const(r2, p256_mont_r2, num_words_secp256r1);
     vli_field_mult(dst, src, r2, curve);
-#else
-    vli_field_mult(dst, src, p256_mont_r2, curve);
-#endif
 }
+#else
+uECC_NOINLINE
+static void p256_to_mont(uECC_word_t *dst, const uECC_word_t *src, uECC_Curve curve) {
+    vli_field_mult(dst, src, p256_mont_r2, curve);
+}
+#endif
 
 /* dst = src * R^-1 mod p (dst may alias src). */
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static void p256_from_mont(uECC_word_t *dst, const uECC_word_t *src) {
     uECC_word_t product[2 * num_words_secp256r1];
     uECC_vli_set(product, src, num_words_secp256r1);
     uECC_vli_clear(product + num_words_secp256r1, num_words_secp256r1);
     vli_mmod_fast_secp256r1(dst, product);
 }
+
+/* Domain-conversion helpers (zero-overhead macros for both GCC and non-inlining compilers). */
+#define vli_field_to_mont(vli, curve) do { \
+    if (uECC_IS_MONT_CURVE(curve)) { \
+        p256_to_mont((vli), (vli), (curve)); \
+    } \
+} while (0)
+
+#define vli_field_from_mont(vli, curve) do { \
+    if (uECC_IS_MONT_CURVE(curve)) { \
+        p256_from_mont((vli), (vli)); \
+    } \
+} while (0)
+
+#define vli_field_from_internal(dst, src, curve) do { \
+    if (uECC_IS_MONT_CURVE(curve)) { \
+        p256_from_mont((dst), (src)); \
+    } else { \
+        uECC_vli_set((dst), (src), (curve)->num_words); \
+    } \
+} while (0)
+
+#define vli_field_point_to_internal(dx, dy, src, curve) do { \
+    wordcount_t fm_nw_ = (curve)->num_words; \
+    if (uECC_IS_MONT_CURVE(curve)) { \
+        p256_to_mont((dx), (src), (curve)); \
+        p256_to_mont((dy), (src) + fm_nw_, (curve)); \
+    } else { \
+        uECC_vli_set((dx), (src), fm_nw_); \
+        uECC_vli_set((dy), (src) + fm_nw_, fm_nw_); \
+    } \
+} while (0)
+
+#define vli_field_point_from_internal(dst, sx, sy, curve) do { \
+    wordcount_t fm_nw_ = (curve)->num_words; \
+    if (uECC_IS_MONT_CURVE(curve)) { \
+        p256_from_mont((dst), (sx)); \
+        p256_from_mont((dst) + fm_nw_, (sy)); \
+    } else { \
+        uECC_vli_set((dst), (sx), fm_nw_); \
+        uECC_vli_set((dst) + fm_nw_, (sy), fm_nw_); \
+    } \
+} while (0)
+
+#define vli_field_point_to_mont(pt, curve) do { \
+    if (uECC_IS_MONT_CURVE(curve)) { \
+        p256_to_mont((pt), (pt), (curve)); \
+        p256_to_mont((pt) + num_words_secp256r1, (pt) + num_words_secp256r1, (curve)); \
+    } \
+} while (0)
+
+#define vli_field_point_from_mont(pt, curve) do { \
+    if (uECC_IS_MONT_CURVE(curve)) { \
+        p256_from_mont((pt), (pt)); \
+        p256_from_mont((pt) + num_words_secp256r1, (pt) + num_words_secp256r1); \
+    } \
+} while (0)
+
+#if (uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18)
+uECC_INLINE const uECC_word_t *vli_field_load_G(uECC_word_t *buf, uECC_Curve curve) {
+    if (uECC_IS_MONT_CURVE(curve)) {
+        p256_load_const(buf, p256_mont_G, 2 * num_words_secp256r1);
+        return buf;
+    }
+    return curve->G;
+}
+#define uECC_DECL_FIELD_G(var, curve) \
+    uECC_word_t var##_ram[2 * num_words_secp256r1]; \
+    const uECC_word_t *var = (uECC_IS_MONT_CURVE(curve) \
+        ? (p256_load_const(var##_ram, p256_mont_G, 2 * num_words_secp256r1), (const uECC_word_t *)var##_ram) \
+        : (curve)->G)
+#else
+#define vli_field_load_G(buf, curve) (uECC_IS_MONT_CURVE(curve) ? p256_mont_G : (curve)->G)
+#define uECC_DECL_FIELD_G(var, curve) \
+    const uECC_word_t *var = (uECC_IS_MONT_CURVE(curve) ? p256_mont_G : (curve)->G)
+#endif
+#else /* !uECC_USE_P256_MONT */
+#define vli_field_to_mont(vli, curve) ((void)0)
+#define vli_field_from_mont(vli, curve) ((void)0)
+#define vli_field_from_internal(dst, src, curve) uECC_vli_set((dst), (src), (curve)->num_words)
+#define vli_field_point_to_internal(dx, dy, src, curve) do { \
+    uECC_vli_set((dx), (src), (curve)->num_words); \
+    uECC_vli_set((dy), (src) + (curve)->num_words, (curve)->num_words); \
+} while (0)
+#define vli_field_point_from_internal(dst, sx, sy, curve) do { \
+    uECC_vli_set((dst), (sx), (curve)->num_words); \
+    uECC_vli_set((dst) + (curve)->num_words, (sy), (curve)->num_words); \
+} while (0)
+#define vli_field_point_to_mont(pt, curve) ((void)0)
+#define vli_field_point_from_mont(pt, curve) ((void)0)
+#define vli_field_load_G(buf, curve) ((curve)->G)
+#define uECC_DECL_FIELD_G(var, curve) const uECC_word_t *var = (curve)->G
 #endif /* uECC_USE_P256_MONT */
 
-#if defined(__GNUC__) && uECC_USE_P256_MONT
-__attribute__((noinline))
+#if uECC_USE_P256_MONT
+    #define uECC_MONT_NOINLINE uECC_NOINLINE
+#else
+    #define uECC_MONT_NOINLINE
 #endif
+
+uECC_MONT_NOINLINE
 static void vli_field_set_one(uECC_word_t *z, uECC_Curve curve) {
 #if uECC_USE_P256_MONT
     if (uECC_IS_MONT_CURVE(curve)) {
@@ -184,11 +279,9 @@ static void vli_field_set_one(uECC_word_t *z, uECC_Curve curve) {
 }
 
 /* Inversions of public data (verification, ECDH window table) use vli_field_inv_pub(). */
-#define uECC_NEED_FIELD_INV_PUB (uECC_MULT_WINDOW || (uECC_VERIFY_METHOD == 2) || (uECC_VERIFY_METHOD == 3) || uECC_NEED_NON_GLV_VERIFY)
+#define uECC_NEED_FIELD_INV_PUB (uECC_MULT_WINDOW || (uECC_VERIFY_METHOD == 2) || (uECC_VERIFY_METHOD == 3) || uECC_NEED_NON_GLV_VERIFY || !uECC_VERIFY_NO_FINAL_INV)
 #if uECC_MULT_WINDOW || uECC_FIXED_BASE_COMB || (uECC_NEED_FIELD_INV_PUB && !uECC_PUB_INV_DISTINCT)
-#if defined(__GNUC__) && uECC_USE_P256_MONT
-__attribute__((noinline))
-#endif
+uECC_MONT_NOINLINE
 uECC_MAYBE_UNUSED static void vli_field_inv(uECC_word_t *z, uECC_Curve curve) {
 #if uECC_USE_P256_MONT
     if (uECC_IS_MONT_CURVE(curve)) {
@@ -204,9 +297,7 @@ uECC_MAYBE_UNUSED static void vli_field_inv(uECC_word_t *z, uECC_Curve curve) {
 
 #if uECC_PUB_INV_DISTINCT
 #if uECC_NEED_FIELD_INV_PUB
-#if defined(__GNUC__) && uECC_USE_P256_MONT
-__attribute__((noinline))
-#endif
+uECC_MONT_NOINLINE
 uECC_MAYBE_UNUSED static void vli_field_inv_pub(uECC_word_t *z, uECC_Curve curve) {
 #if uECC_USE_P256_MONT
     if (uECC_IS_MONT_CURVE(curve)) {
@@ -222,75 +313,64 @@ uECC_MAYBE_UNUSED static void vli_field_inv_pub(uECC_word_t *z, uECC_Curve curve
 #else
     #define vli_field_inv_pub vli_field_inv
 #endif
-
-#if !(uECC_USE_P256_MONT && ((uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18)))
-#if uECC_NEED_NON_GLV_VERIFY && (uECC_VERIFY_METHOD != 3)
-static const uECC_word_t *vli_field_G(uECC_Curve curve) {
-#if uECC_USE_P256_MONT
-    if (uECC_IS_MONT_CURVE(curve)) {
-        return p256_mont_G;
-    }
-#endif
-    return curve->G;
-}
-#endif
-#endif
+#undef uECC_MONT_NOINLINE
 
 #if !uECC_DBL_3M5S || uECC_SUPPORTS_secp256k1
 /* a = a / 2 mod p (a < p, p odd), constant time. */
+#if uECC_MODHALF_SINGLE_PASS && ((uECC_WORD_SIZE < 8) || SUPPORTS_INT128)
 static void vli_modHalf(uECC_word_t *a,
                         uECC_word_t *scratch,
                         const uECC_word_t *p,
                         wordcount_t num_words) {
     uECC_word_t bit = a[0] & 1;
-    uECC_word_t mask;
-#if defined(__GNUC__)
-    __asm__ volatile ("" : "+r" (bit));
-#endif
+    uECC_word_t mask, lo;
+    uECC_dword_t acc;
+    wordcount_t i;
+    (void)scratch;
+    uECC_BARRIER_R(bit);
     mask = (uECC_word_t)0 - bit;
-#if uECC_MODHALF_SINGLE_PASS && ((uECC_WORD_SIZE < 8) || SUPPORTS_INT128)
-    {
-        uECC_dword_t acc;
-        uECC_word_t lo;
-        wordcount_t i;
-        (void)scratch;
-        acc = (uECC_dword_t)a[0] + (p[0] & mask);
-        lo = (uECC_word_t)acc;
+    acc = (uECC_dword_t)a[0] + (p[0] & mask);
+    lo = (uECC_word_t)acc;
+    acc >>= uECC_WORD_BITS;
+    for (i = 1; i < num_words; ++i) {
+        uECC_word_t w;
+        acc += (uECC_dword_t)a[i] + (p[i] & mask);
+        w = (uECC_word_t)acc;
         acc >>= uECC_WORD_BITS;
-        for (i = 1; i < num_words; ++i) {
-            uECC_word_t w;
-            acc += (uECC_dword_t)a[i] + (p[i] & mask);
-            w = (uECC_word_t)acc;
-            acc >>= uECC_WORD_BITS;
-            a[i - 1] = (uECC_word_t)((lo >> 1) | (uECC_word_t)(w << (uECC_WORD_BITS - 1)));
-            lo = w;
-        }
-        a[num_words - 1] = (uECC_word_t)((lo >> 1) | (uECC_word_t)((uECC_word_t)acc << (uECC_WORD_BITS - 1)));
+        a[i - 1] = (uECC_word_t)((lo >> 1) | (uECC_word_t)(w << (uECC_WORD_BITS - 1)));
+        lo = w;
     }
-#else
-    {
-        uECC_word_t carry;
-        unsigned i, nw_u = (unsigned)num_words;
-        for (i = 0; i < nw_u; ++i) {
-            scratch[i] = p[i] & mask;
-        }
-        carry = uECC_vli_add(a, a, scratch, num_words);
-        uECC_vli_rshift1(a, num_words);
-        a[num_words - 1] |= carry << (uECC_WORD_BITS - 1);
-    }
-#endif
+    a[num_words - 1] = (uECC_word_t)((lo >> 1) | (uECC_word_t)((uECC_word_t)acc << (uECC_WORD_BITS - 1)));
 }
+#else
+static void vli_modHalf(uECC_word_t *a,
+                        uECC_word_t *scratch,
+                        const uECC_word_t *p,
+                        wordcount_t num_words) {
+    uECC_word_t bit = a[0] & 1;
+    uECC_word_t mask, carry;
+    unsigned i, nw_u = (unsigned)num_words;
+    uECC_BARRIER_R(bit);
+    mask = (uECC_word_t)0 - bit;
+    for (i = 0; i < nw_u; ++i) {
+        scratch[i] = p[i] & mask;
+    }
+    carry = uECC_vli_add(a, a, scratch, num_words);
+    uECC_vli_rshift1(a, num_words);
+    a[num_words - 1] |= carry << (uECC_WORD_BITS - 1);
+}
+#endif
 #endif
 
 #if uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1 || \
     uECC_SUPPORTS_secp224r1 || uECC_SUPPORTS_secp256r1
+#if uECC_DBL_3M5S
+/* dbl-2001-b (a = -3): 3M + 5S, 7 modAdd + 7 modSub, no halving, no copies.
+   Z1 == 0 maps to Z3 == 0 (callers with uninitialized X1/Y1 skip when Z1 == 0). */
 static void double_jacobian_default(uECC_word_t * X1,
                                     uECC_word_t * Y1,
                                     uECC_word_t * Z1,
                                     uECC_Curve curve) {
-#if uECC_DBL_3M5S
-    /* dbl-2001-b (a = -3): 3M + 5S, 7 modAdd + 7 modSub, no halving, no copies.
-       Z1 == 0 maps to Z3 == 0 (callers with uninitialized X1/Y1 skip when Z1 == 0). */
     uECC_word_t t1[uECC_MAX_WORDS];
     uECC_word_t t2[uECC_MAX_WORDS];
     wordcount_t num_words = curve->num_words;
@@ -318,9 +398,14 @@ static void double_jacobian_default(uECC_word_t * X1,
     vli_field_square(t2, t2, curve);           /* t2 = 4*gamma^2 */
     uECC_vli_modAdd(t2, t2, t2, p, num_words); /* t2 = 8*gamma^2 */
     uECC_vli_modSub(Y1, t1, t2, p, num_words); /* y3 = alpha*(4*beta - x3) - 8*gamma^2 */
+}
 #else
-    /* Reordered 4M + 4S so that x3, y3, z3 are produced in place (no trailing copies).
-       Z1 == 0 maps to Z3 == 0 (callers with uninitialized X1/Y1 skip when Z1 == 0). */
+/* Reordered 4M + 4S so that x3, y3, z3 are produced in place (no trailing copies).
+   Z1 == 0 maps to Z3 == 0 (callers with uninitialized X1/Y1 skip when Z1 == 0). */
+static void double_jacobian_default(uECC_word_t * X1,
+                                    uECC_word_t * Y1,
+                                    uECC_word_t * Z1,
+                                    uECC_Curve curve) {
     uECC_word_t t4[uECC_MAX_WORDS];
     uECC_word_t t5[uECC_MAX_WORDS];
     wordcount_t num_words = curve->num_words;
@@ -343,8 +428,8 @@ static void double_jacobian_default(uECC_word_t * X1,
     uECC_vli_modSub(t4, t4, X1, p, num_words); /* t4 = A - x3 */
     vli_field_mult(t4, t5, t4, curve);         /* t4 = B * (A - x3) */
     uECC_vli_modSub(Y1, t4, Y1, p, num_words); /* y3 = B * (A - x3) - y1^4 */
-#endif
 }
+#endif
 
 /* Computes result = x^3 + ax + b (standard form in/out). result must not overlap x. */
 static void x_side_default(uECC_word_t *result, const uECC_word_t *x, uECC_Curve curve) {
@@ -384,17 +469,13 @@ X_SIDE_WRAPPER(x_side_default)
 static void mod_sqrt_default(uECC_word_t *a, uECC_Curve curve) {
     bitcount_t i;
     uECC_word_t p1[uECC_MAX_WORDS] = {1};
-    uECC_word_t l_result[uECC_MAX_WORDS] = {1};
+    uECC_word_t l_result[uECC_MAX_WORDS];
     wordcount_t num_words = curve->num_words;
 
     /* When curve->p == 3 (mod 4), we can compute
        sqrt(a) = a^((curve->p + 1) / 4) (mod curve->p). */
-#if uECC_USE_P256_MONT
-    if (uECC_IS_MONT_CURVE(curve)) {
-        p256_to_mont(a, a, curve);
-        p256_load_const(l_result, p256_mont_one, num_words_secp256r1);
-    }
-#endif
+    vli_field_to_mont(a, curve);
+    vli_field_set_one(l_result, curve);
     uECC_vli_add(p1, curve->p, p1, num_words); /* p1 = curve_p + 1 */
     for (i = uECC_vli_numBits(p1, num_words) - 1; i > 1; --i) {
         vli_field_square(l_result, l_result, curve);
@@ -402,13 +483,7 @@ static void mod_sqrt_default(uECC_word_t *a, uECC_Curve curve) {
             vli_field_mult(l_result, l_result, a, curve);
         }
     }
-#if uECC_USE_P256_MONT
-    if (uECC_IS_MONT_CURVE(curve)) {
-        p256_from_mont(a, l_result);
-        return;
-    }
-#endif
-    uECC_vli_set(a, l_result, num_words);
+    vli_field_from_internal(a, l_result, curve);
 }
 MOD_SQRT_WRAPPER(mod_sqrt_default)
 #endif /* uECC_SUPPORTS_secp... */
@@ -1697,9 +1772,7 @@ static void vli_mmod_fast_secp256r1(uint64_t *result, uint64_t *product) {
     acc += (__int128)r3 - (__int128)0xFFFFFFFF00000001ull; d3 = (uint64_t)acc; acc >>= 64;
 
     mask = ~(uint64_t)(top + (int64_t)acc);
-#if defined(__GNUC__)
-    __asm__ volatile ("" : "+g" (mask));
-#endif
+    uECC_BARRIER_G(mask);
     result[0] = r0 ^ ((r0 ^ d0) & mask);
     result[1] = r1 ^ ((r1 ^ d1) & mask);
     result[2] = r2 ^ ((r2 ^ d2) & mask);
@@ -1755,9 +1828,7 @@ static void vli_mmod_fast_secp256r1_mont32(uint32_t *result, const uint32_t *t) 
 
     borrow = (uint32_t)(s & 1);
     mask = 0u - (top | (borrow ^ 1u));
-#if defined(__GNUC__)
-    __asm__ volatile ("" : "+g" (mask));
-#endif
+    uECC_BARRIER_G(mask);
     result[0] = r0 ^ ((r0 ^ d0) & mask);
     result[1] = r1 ^ ((r1 ^ d1) & mask);
     result[2] = r2 ^ ((r2 ^ d2) & mask);
@@ -1768,10 +1839,12 @@ static void vli_mmod_fast_secp256r1_mont32(uint32_t *result, const uint32_t *t) 
     result[7] = r7 ^ ((r7 ^ d7) & mask);
 }
 
-static void vli_mmod_fast_secp256r1(uECC_word_t *result, uECC_word_t *product) {
 #if (uECC_WORD_SIZE == 4)
+static void vli_mmod_fast_secp256r1(uECC_word_t *result, uECC_word_t *product) {
     vli_mmod_fast_secp256r1_mont32(result, product);
+}
 #elif (uECC_WORD_SIZE == 8)
+static void vli_mmod_fast_secp256r1(uECC_word_t *result, uECC_word_t *product) {
     uint32_t t[16], r[8];
     unsigned i;
     for (i = 0; i < 8; ++i) {
@@ -1782,7 +1855,9 @@ static void vli_mmod_fast_secp256r1(uECC_word_t *result, uECC_word_t *product) {
     for (i = 0; i < 4; ++i) {
         result[i] = (uint64_t)r[2 * i] | ((uint64_t)r[2 * i + 1] << 32);
     }
+}
 #elif (uECC_WORD_SIZE == 2)
+static void vli_mmod_fast_secp256r1(uECC_word_t *result, uECC_word_t *product) {
     uint32_t t[16], r[8];
     unsigned i;
     for (i = 0; i < 16; ++i) {
@@ -1793,7 +1868,9 @@ static void vli_mmod_fast_secp256r1(uECC_word_t *result, uECC_word_t *product) {
         result[2 * i] = (uint16_t)r[i];
         result[2 * i + 1] = (uint16_t)(r[i] >> 16);
     }
+}
 #else /* uECC_WORD_SIZE == 1 */
+static void vli_mmod_fast_secp256r1(uECC_word_t *result, uECC_word_t *product) {
     uint32_t t[16], r[8];
     unsigned i;
     for (i = 0; i < 16; ++i) {
@@ -1807,8 +1884,8 @@ static void vli_mmod_fast_secp256r1(uECC_word_t *result, uECC_word_t *product) {
         result[4 * i + 2] = (uint8_t)(r[i] >> 16);
         result[4 * i + 3] = (uint8_t)(r[i] >> 24);
     }
-#endif
 }
+#endif
 #endif /* (uECC_WORD_SIZE == 8) && SUPPORTS_INT128 */
 #else /* !uECC_USE_P256_MONT */
 /* Computes result = product % curve_p

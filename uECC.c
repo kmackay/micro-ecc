@@ -23,6 +23,22 @@
 #else
     #define uECC_MAYBE_UNUSED
 #endif
+#if defined(__GNUC__)
+    #define uECC_NOINLINE __attribute__((noinline))
+    #define uECC_INLINE static __inline__ __attribute__((always_inline))
+    #define uECC_BARRIER_R(x) __asm__ volatile ("" : "+r" (x))
+    #define uECC_BARRIER_G(x) __asm__ volatile ("" : "+g" (x))
+#elif defined(_MSC_VER)
+    #define uECC_NOINLINE
+    #define uECC_INLINE static __forceinline
+    #define uECC_BARRIER_R(x) ((void)0)
+    #define uECC_BARRIER_G(x) ((void)0)
+#else
+    #define uECC_NOINLINE
+    #define uECC_INLINE static
+    #define uECC_BARRIER_R(x) ((void)0)
+    #define uECC_BARRIER_G(x) ((void)0)
+#endif
 
 #include "platform-specific.inc"
 #include "optimization-levels.inc"
@@ -329,12 +345,12 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 
 #if !asm_mult || (uECC_SQUARE_FUNC && !asm_square) || \
     (uECC_SUPPORTS_secp256k1 && (uECC_OPTIMIZATION_LEVEL > 0) && (uECC_WORD_SIZE == 8))
+#if uECC_WORD_SIZE == 8 && !SUPPORTS_INT128
 static void muladd(uECC_word_t a,
                    uECC_word_t b,
                    uECC_word_t *r0,
                    uECC_word_t *r1,
                    uECC_word_t *r2) {
-#if uECC_WORD_SIZE == 8 && !SUPPORTS_INT128
     uint64_t a0 = a & 0xffffffffull;
     uint64_t a1 = a >> 32;
     uint64_t b0 = b & 0xffffffffull;
@@ -359,15 +375,21 @@ static void muladd(uECC_word_t a,
     *r0 += p0;
     *r1 += (p1 + (*r0 < p0));
     *r2 += ((*r1 < p1) || (*r1 == p1 && *r0 < p0));
+}
 #else
+static void muladd(uECC_word_t a,
+                   uECC_word_t b,
+                   uECC_word_t *r0,
+                   uECC_word_t *r1,
+                   uECC_word_t *r2) {
     uECC_dword_t p = uECC_MUL_WORD(a, b);
     uECC_dword_t r01 = ((uECC_dword_t)(*r1) << uECC_WORD_BITS) | *r0;
     r01 += p;
     *r2 += (r01 < p);
     *r1 = r01 >> uECC_WORD_BITS;
     *r0 = (uECC_word_t)r01;
-#endif
 }
+#endif
 #endif /* muladd needed */
 
 #if !asm_mult
@@ -406,12 +428,12 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 #if uECC_SQUARE_FUNC
 
 #if !asm_square
+#if uECC_WORD_SIZE == 8 && !SUPPORTS_INT128
 static void mul2add(uECC_word_t a,
                     uECC_word_t b,
                     uECC_word_t *r0,
                     uECC_word_t *r1,
                     uECC_word_t *r2) {
-#if uECC_WORD_SIZE == 8 && !SUPPORTS_INT128
     uint64_t a0 = a & 0xffffffffull;
     uint64_t a1 = a >> 32;
     uint64_t b0 = b & 0xffffffffull;
@@ -426,8 +448,7 @@ static void mul2add(uECC_word_t a,
 
     i2 += (i0 >> 32);
     i2 += i1;
-    if (i2 < i1)
-    { /* overflow */
+    if (i2 < i1) { /* overflow */
         i3 += 0x100000000ull;
     }
 
@@ -441,7 +462,13 @@ static void mul2add(uECC_word_t a,
     *r0 += p0;
     *r1 += (p1 + (*r0 < p0));
     *r2 += ((*r1 < p1) || (*r1 == p1 && *r0 < p0));
+}
 #else
+static void mul2add(uECC_word_t a,
+                    uECC_word_t b,
+                    uECC_word_t *r0,
+                    uECC_word_t *r1,
+                    uECC_word_t *r2) {
     uECC_dword_t p = uECC_MUL_WORD(a, b);
     uECC_dword_t r01 = ((uECC_dword_t)(*r1) << uECC_WORD_BITS) | *r0;
     *r2 += (p >> (uECC_WORD_BITS * 2 - 1));
@@ -450,8 +477,8 @@ static void mul2add(uECC_word_t a,
     *r2 += (r01 < p);
     *r1 = r01 >> uECC_WORD_BITS;
     *r0 = (uECC_word_t)r01;
-#endif
 }
+#endif
 
 uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
                                   const uECC_word_t *left,
@@ -496,62 +523,70 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 /* Computes result = (left + right) % mod.
    Assumes that left < mod and right < mod, and that result does not overlap mod. */
 #if !asm_modAdd
+#if uECC_CONSTANT_TIME && (uECC_OPTIMIZATION_LEVEL > 0)
 uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
-#if uECC_CONSTANT_TIME && (uECC_OPTIMIZATION_LEVEL > 0)
     uECC_word_t tmp[uECC_MAX_WORDS];
     uECC_word_t carry = uECC_vli_add(result, left, right, num_words);
     uECC_word_t borrow = uECC_vli_sub(tmp, result, mod, num_words);
     uECC_word_t mask = (uECC_word_t)0 - (uECC_word_t)(carry | (borrow ^ 1));
     wordcount_t i;
-#if defined(__GNUC__)
-    __asm__ volatile ("" : "+r" (mask));
-#endif
+    uECC_BARRIER_R(mask);
     for (i = 0; i < num_words; ++i) {
         result[i] ^= (result[i] ^ tmp[i]) & mask;
     }
+}
 #else
+uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  const uECC_word_t *right,
+                                  const uECC_word_t *mod,
+                                  wordcount_t num_words) {
     uECC_word_t carry = uECC_vli_add(result, left, right, num_words);
     if (carry || uECC_vli_cmp_unsafe(mod, result, num_words) != 1) {
         /* result > mod (result = mod + remainder), so subtract mod to get remainder. */
         uECC_vli_sub(result, result, mod, num_words);
     }
-#endif
 }
+#endif
 #endif /* !asm_modAdd */
 
 /* Computes result = (left - right) % mod.
    Assumes that left < mod and right < mod, and that result does not overlap mod. */
 #if !asm_modSub
+#if uECC_CONSTANT_TIME && (uECC_OPTIMIZATION_LEVEL > 0)
 uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
-#if uECC_CONSTANT_TIME && (uECC_OPTIMIZATION_LEVEL > 0)
     uECC_word_t tmp[uECC_MAX_WORDS];
     uECC_word_t borrow = uECC_vli_sub(result, left, right, num_words);
     uECC_word_t mask = (uECC_word_t)0 - borrow;
     wordcount_t i;
     uECC_vli_add(tmp, result, mod, num_words);
-#if defined(__GNUC__)
-    __asm__ volatile ("" : "+r" (mask));
-#endif
+    uECC_BARRIER_R(mask);
     for (i = 0; i < num_words; ++i) {
         result[i] ^= (result[i] ^ tmp[i]) & mask;
     }
+}
 #else
+uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  const uECC_word_t *right,
+                                  const uECC_word_t *mod,
+                                  wordcount_t num_words) {
     uECC_word_t l_borrow = uECC_vli_sub(result, left, right, num_words);
     if (l_borrow) {
         /* In this case, result == -diff == (max int) - diff. Since -x % d == d - x,
            we can get the correct result from result + mod (with overflow). */
         uECC_vli_add(result, result, mod, num_words);
     }
-#endif
 }
+#endif
 #endif /* !asm_modSub */
 
 /* The generic mod-n multiplication is only needed when Montgomery multiplication
@@ -629,19 +664,21 @@ static uECC_word_t vli_montInv(const uECC_word_t *mod) {
 #if (uECC_MODN_MULT == 0)
 
 /* Returns the low word of a * b + c + *carry, and sets *carry to the high word. */
-static uECC_word_t vli_mac(uECC_word_t a, uECC_word_t b, uECC_word_t c, uECC_word_t *carry) {
 #if (uECC_WORD_SIZE == 8) && !SUPPORTS_INT128
+static uECC_word_t vli_mac(uECC_word_t a, uECC_word_t b, uECC_word_t c, uECC_word_t *carry) {
     uECC_word_t r0 = c, r1 = 0, r2 = 0;
     muladd(a, b, &r0, &r1, &r2);
     r0 += *carry;
     *carry = r1 + (r0 < *carry);
     return r0;
+}
 #else
+static uECC_word_t vli_mac(uECC_word_t a, uECC_word_t b, uECC_word_t c, uECC_word_t *carry) {
     uECC_dword_t p = uECC_MUL_WORD(a, b) + c + *carry;
     *carry = (uECC_word_t)(p >> uECC_WORD_BITS);
     return (uECC_word_t)p;
-#endif
 }
+#endif
 
 /* t = (t + m * mod) / 2^uECC_WORD_BITS for t of num_words + 1 words, where
    m = t[0] * inv makes the division exact. */
@@ -754,14 +791,36 @@ static void vli_montReduce(uECC_word_t *result,
 /* Size of the scratch space of vli_montRedc(). */
 #define uECC_MODN_X_WORDS ((uECC_MODN_COPY ? 4 : 3) * uECC_MAX_WORDS)
 
+#if uECC_MODN_COPY
+#define MONT_LOAD_INV(X, mod_inv, num_words) do { \
+    uECC_word_t *mc_inv_ = (X) + 3 * (num_words); \
+    wordcount_t mc_i_; \
+    for (mc_i_ = 0; mc_i_ < (num_words); ++mc_i_) { \
+        mc_inv_[mc_i_] = uECC_COMB_READ_WORD((mod_inv) + mc_i_); \
+    } \
+    (mod_inv) = mc_inv_; \
+} while (0)
+#else
+#define MONT_LOAD_INV(X, mod_inv, num_words) ((void)0)
+#endif
+
+#if (uECC_MODN_COPY == 2)
+#define MONT_MULT_MOD(dst, a, mod, X, num_words) do { \
+    uECC_word_t *mc_tmp_ = (X) + 3 * (num_words); \
+    uECC_vli_set(mc_tmp_, (mod), (num_words)); \
+    uECC_vli_mult((dst), (a), mc_tmp_, (num_words)); \
+} while (0)
+#else
+#define MONT_MULT_MOD(dst, a, mod, X, num_words) \
+    uECC_vli_mult((dst), (a), (mod), (num_words))
+#endif
+
 /* Montgomery reduction on top of uECC_vli_mult: result = T / R % mod, for T = T_hi * R + T_lo
    < mod * R. X is scratch space of uECC_MODN_X_WORDS words. If has_hi, X holds T (and T_lo == X);
    otherwise T_hi = 0 and T_lo may alias result.
    With m = T_lo / mod (mod R), m * mod = T_lo (mod R), so T - m * mod = (T_hi - (m * mod)_hi) * R
    exactly, where T_hi and (m * mod)_hi are both < mod. Constant time. */
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static void vli_montRedc(uECC_word_t *result,
                          const uECC_word_t *T_lo,
                          uECC_word_t *X,
@@ -772,13 +831,7 @@ static void vli_montRedc(uECC_word_t *result,
     uECC_word_t *X1 = X + num_words;
     uECC_word_t mask;
     wordcount_t i;
-#if uECC_MODN_COPY
-    uECC_word_t *X3 = X + 3 * num_words;
-    for (i = 0; i < num_words; ++i) {
-        X3[i] = uECC_COMB_READ_WORD(mod_inv + i);
-    }
-    mod_inv = X3;
-#endif
+    MONT_LOAD_INV(X, mod_inv, num_words);
     if (has_hi) {
         uECC_vli_set(result, X1, num_words);        /* T_hi */
         uECC_vli_mult(X1, X, mod_inv, num_words);   /* low half: m = T_lo / mod (mod R) */
@@ -787,28 +840,21 @@ static void vli_montRedc(uECC_word_t *result,
         uECC_vli_mult(X, T_lo, mod_inv, num_words);
         uECC_vli_clear(result, num_words);
     }
-#if (uECC_MODN_COPY == 2)
-    uECC_vli_set(X3, mod, num_words);
-    uECC_vli_mult(X1, X, X3, num_words);
-#else
-    uECC_vli_mult(X1, X, mod, num_words);           /* m * mod */
-#endif
+    MONT_MULT_MOD(X1, X, mod, X, num_words);        /* m * mod */
     /* result = T_hi - (m * mod)_hi, + mod if negative (in constant time). */
     mask = (uECC_word_t)0 - uECC_vli_sub(result, result, X1 + num_words, num_words);
-#if defined(__GNUC__)
-    __asm__ volatile ("" : "+r" (mask));
-#endif
+    uECC_BARRIER_R(mask);
     for (i = 0; i < num_words; ++i) {
         X[i] = mod[i] & mask;
     }
     uECC_vli_add(result, result, X, num_words);
 }
+#undef MONT_LOAD_INV
+#undef MONT_MULT_MOD
 
 /* Computes result = left * right / R % mod. left * right < mod * R (e.g. right < mod).
    result may alias left or right. */
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static void vli_montMult(uECC_word_t *result,
                          const uECC_word_t *left,
                          const uECC_word_t *right,
@@ -821,9 +867,7 @@ static void vli_montMult(uECC_word_t *result,
 }
 
 /* Computes result = left / R % mod (Montgomery reduction). result may alias left. */
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static void vli_montReduce(uECC_word_t *result,
                            const uECC_word_t *left,
                            const uECC_word_t *mod,
@@ -837,9 +881,7 @@ static void vli_montReduce(uECC_word_t *result,
 /* Computes mod_inv = 1 / mod (mod R) for odd mod, by Newton iteration from the inverse
    mod 2^uECC_WORD_BITS: inv' = inv * (2 - mod * inv) doubles the number of correct words.
    mod is public, so this does not need to be constant time. */
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static void vli_montSetup(uECC_word_t *mod_inv, const uECC_word_t *mod, wordcount_t num_words) {
     uECC_word_t P[2 * uECC_MAX_WORDS];
     uECC_word_t T[uECC_MAX_WORDS];
@@ -886,6 +928,13 @@ uECC_VLI_API void uECC_vli_modMult(uECC_word_t *result,
 }
 #endif /* uECC_ENABLE_VLI_API || uECC_MODN_GENERIC */
 
+#if (uECC_OPTIMIZATION_LEVEL > 0)
+#define vli_field_mmod(result, product, curve) (curve)->mmod_fast((result), (product))
+#else
+#define vli_field_mmod(result, product, curve) \
+    uECC_vli_mmod((result), (product), (curve)->p, (curve)->num_words)
+#endif
+
 static void vli_field_mult(uECC_word_t *result,
                            const uECC_word_t *left,
                            const uECC_word_t *right,
@@ -899,11 +948,7 @@ static void vli_field_mult(uECC_word_t *result,
     {
         uECC_word_t product[2 * uECC_MAX_WORDS];
         uECC_vli_mult(product, left, right, curve->num_words);
-#if (uECC_OPTIMIZATION_LEVEL > 0)
-        curve->mmod_fast(result, product);
-#else
-        uECC_vli_mmod(result, product, curve->p, curve->num_words);
-#endif
+        vli_field_mmod(result, product, curve);
     }
 }
 
@@ -933,11 +978,7 @@ static void vli_field_square(uECC_word_t *result,
     {
         uECC_word_t product[2 * uECC_MAX_WORDS];
         uECC_vli_square(product, left, curve->num_words);
-#if (uECC_OPTIMIZATION_LEVEL > 0)
-        curve->mmod_fast(result, product);
-#else
-        uECC_vli_mmod(result, product, curve->p, curve->num_words);
-#endif
+        vli_field_mmod(result, product, curve);
     }
 }
 
@@ -1110,9 +1151,7 @@ static void select_ptr(uECC_word_t condition,
     uintptr_t a = (uintptr_t)val0;
     uintptr_t b = (uintptr_t)val1;
     uintptr_t x;
-#if defined(__GNUC__)
-    __asm__ volatile ("" : "+g" (mask));
-#endif
+    uECC_BARRIER_G(mask);
     /* Written with temporaries because XC8 cannot compile the and/or form on pointer casts. */
     x = (a ^ b) & mask;
     *out0 = (uECC_word_t *)(b ^ x);
@@ -1136,16 +1175,7 @@ static void EccPoint_mult(uECC_word_t * result,
     wordcount_t num_words = curve->num_words;
     uECC_word_t *x0, *x1, *y0, *y1;
 
-#if uECC_USE_P256_MONT
-    if (uECC_IS_MONT_CURVE(curve)) {
-        p256_to_mont(Rx[1], point, curve);
-        p256_to_mont(Ry[1], point + num_words, curve);
-    } else
-#endif
-    {
-        uECC_vli_set(Rx[1], point, num_words);
-        uECC_vli_set(Ry[1], point + num_words, num_words);
-    }
+    vli_field_point_to_internal(Rx[1], Ry[1], point, curve);
 
     XYcZ_initial_double(Rx[1], Ry[1], Rx[0], Ry[0], initial_Z, curve);
     uECC_vli_modSub(sub, Rx[0], Rx[1], curve->p, num_words);
@@ -1182,16 +1212,7 @@ static void EccPoint_mult(uECC_word_t * result,
     XYcZ_add(x1, y1, x0, y0, sub, curve);
     apply_z(Rx[0], Ry[0], z, curve);
 
-#if uECC_USE_P256_MONT
-    if (uECC_IS_MONT_CURVE(curve)) {
-        p256_from_mont(result, Rx[0]);
-        p256_from_mont(result + num_words, Ry[0]);
-    } else
-#endif
-    {
-        uECC_vli_set(result, Rx[0], num_words);
-        uECC_vli_set(result + num_words, Ry[0], num_words);
-    }
+    vli_field_point_from_internal(result, Rx[0], Ry[0], curve);
 }
 #endif /* !uECC_MULT_WINDOW */
 
@@ -1200,28 +1221,32 @@ static void EccPoint_mult(uECC_word_t * result,
 uECC_MAYBE_UNUSED static uECC_word_t ct_eq_mask(uint8_t a, uint8_t b) {
     uECC_word_t d = (uECC_word_t)(a ^ b);
     uECC_word_t mask = (uECC_word_t)0 - (uECC_word_t)((uECC_word_t)(d - 1) >> (uECC_WORD_BITS - 1));
-#if defined(__GNUC__)
-    __asm__ volatile ("" : "+g" (mask));
-#endif
+    uECC_BARRIER_G(mask);
     return mask;
 }
 #endif /* uECC_FIXED_BASE_COMB || uECC_MULT_WINDOW */
 
 #if uECC_MULT_WINDOW
-/* Branchless constant-time Jacobian mixed addition (madd-2007-bl: 7M + 4S, 5 temporaries).
+/* Constant-time all-ones mask iff v == 0. */
+uECC_INLINE uECC_word_t ct_is_zero_mask(uECC_word_t v) {
+    v = (uECC_word_t)((uECC_word_t)(v | (uECC_word_t)(0 - v)) >> (uECC_WORD_BITS - 1));
+    v = (uECC_word_t)0 - (uECC_word_t)(v ^ 1);
+    uECC_BARRIER_G(v);
+    return v;
+}
+
+/* Branchless constant-time Jacobian mixed addition.
    Assumes Z1 != 0. Returns all-ones mask iff H == 0 && (S2 - Y1) == 0 (i.e. P == Q, doubling).
    When H == 0 && S2 != Y1 (P == -Q), computes Z1 = 0 automatically. */
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+#if uECC_MADD_HMV
+/* madd-2004-hmv: 8M + 3S, 1 modAdd + 6 modSub, 4 temporaries. */
+uECC_NOINLINE
 static uECC_word_t jacobian_madd_fast(uECC_word_t *X1,
                                       uECC_word_t *Y1,
                                       uECC_word_t *Z1,
                                       const uECC_word_t *x2,
                                       const uECC_word_t *y2,
                                       uECC_Curve curve) {
-#if uECC_MADD_HMV
-    /* madd-2004-hmv: 8M + 3S, 1 modAdd + 6 modSub, 4 temporaries. */
     uECC_word_t t1[uECC_MAX_WORDS];
     uECC_word_t t2[uECC_MAX_WORDS];
     uECC_word_t t3[uECC_MAX_WORDS];
@@ -1252,7 +1277,17 @@ static uECC_word_t jacobian_madd_fast(uECC_word_t *X1,
     vli_field_mult(t3, t3, t2, curve);        /* t3 = R * (X1 * H^2 - X3) */
     vli_field_mult(t4, t4, Y1, curve);        /* t4 = Y1 * H^3 */
     uECC_vli_modSub(Y1, t3, t4, p, nw);       /* Y3 = R * (X1 * H^2 - X3) - Y1 * H^3 */
+    return ct_is_zero_mask(hs_or);
+}
 #else
+/* madd-2007-bl: 7M + 4S, 5 temporaries. */
+uECC_NOINLINE
+static uECC_word_t jacobian_madd_fast(uECC_word_t *X1,
+                                      uECC_word_t *Y1,
+                                      uECC_word_t *Z1,
+                                      const uECC_word_t *x2,
+                                      const uECC_word_t *y2,
+                                      uECC_Curve curve) {
     uECC_word_t t1[uECC_MAX_WORDS];
     uECC_word_t t2[uECC_MAX_WORDS];
     uECC_word_t t3[uECC_MAX_WORDS];
@@ -1291,23 +1326,14 @@ static uECC_word_t jacobian_madd_fast(uECC_word_t *X1,
     vli_field_mult(Y1, Y1, t1, curve);        /* Y1 * J */
     uECC_vli_modAdd(Y1, Y1, Y1, p, nw);       /* 2 * Y1 * J */
     uECC_vli_modSub(Y1, t2, Y1, p, nw);       /* Y3 = r*(V - X3) - 2*Y1*J */
-#endif /* uECC_MADD_HMV */
-
-    /* All-ones mask iff H == 0 && (S2 - Y1) == 0. */
-    hs_or = (uECC_word_t)((uECC_word_t)(hs_or | (uECC_word_t)(0 - hs_or)) >> (uECC_WORD_BITS - 1));
-    hs_or = (uECC_word_t)0 - (uECC_word_t)(hs_or ^ 1);
-#if defined(__GNUC__)
-    __asm__ volatile ("" : "+g" (hs_or));
-#endif
-    return hs_or;
+    return ct_is_zero_mask(hs_or);
 }
+#endif /* uECC_MADD_HMV */
 
 /* Post-madd branchless doubling fallback for the final window (j == 0): when dbl_mask is
    all-ones, the pre-madd accumulator equaled affine (x2, y2), so 2*(x2, y2, 1) is the exact
    result. Runs after jacobian_madd_fast() returns so their stack frames never overlap. */
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static void ct_select_doubled_affine(uECC_word_t *X1,
                                      uECC_word_t *Y1,
                                      uECC_word_t *Z1,
@@ -1337,6 +1363,10 @@ static void ct_select_doubled_affine(uECC_word_t *X1,
 /* Constant-time selection of entry idx (0 .. uECC_MW_NUM_PTS) from {point, tab_x/tab_y} in RAM,
    with constant-time conditional Y negation (neg = 0 or 1).
    Loops outer over words so ox[j]/oy[j] are accumulated in registers and stored once. */
+#if uECC_SELW_TREE
+#define uECC_CSEL(a, b, m) ((a) ^ (((a) ^ (b)) & (m)))
+#if (uECC_MULT_WINDOW == 4)
+/* Binary tree of constant-time 2:1 selections (8 entries, 3 index bits). */
 static void ct_select_ram_point(uECC_word_t *ox,
                                 uECC_word_t *oy,
                                 const uECC_word_t *point,
@@ -1345,74 +1375,103 @@ static void ct_select_ram_point(uECC_word_t *ox,
                                 uint8_t idx,
                                 uint8_t neg,
                                 uECC_Curve curve) {
-#if uECC_SELW_TREE
-    /* Binary tree of constant-time 2:1 selections driven by the index bits:
-       every table word is still loaded on every call, with only 2 or 3 live masks. */
     uECC_word_t ny[uECC_MAX_WORDS];
     uECC_word_t b0 = (uECC_word_t)(idx & 1);
     uECC_word_t b1 = (uECC_word_t)((idx >> 1) & 1);
-#if (uECC_MULT_WINDOW == 4)
     uECC_word_t b2 = (uECC_word_t)((idx >> 2) & 1);
-#endif
     uECC_word_t bn = (uECC_word_t)neg;
-    uECC_word_t m0, m1, nmask;
-#if (uECC_MULT_WINDOW == 4)
-    uECC_word_t m2;
-#endif
+    uECC_word_t m0, m1, m2, nmask;
     wordcount_t nw = curve->num_words;
     unsigned nw_u = (unsigned)nw;
     unsigned j;
-#if defined(__GNUC__)
-    __asm__ volatile ("" : "+r" (b0));
-    __asm__ volatile ("" : "+r" (b1));
-#if (uECC_MULT_WINDOW == 4)
-    __asm__ volatile ("" : "+r" (b2));
-#endif
-    __asm__ volatile ("" : "+r" (bn));
-#endif
+    uECC_BARRIER_R(b0);
+    uECC_BARRIER_R(b1);
+    uECC_BARRIER_R(b2);
+    uECC_BARRIER_R(bn);
     m0 = (uECC_word_t)0 - b0;
     m1 = (uECC_word_t)0 - b1;
-#if (uECC_MULT_WINDOW == 4)
     m2 = (uECC_word_t)0 - b2;
-#endif
     nmask = (uECC_word_t)0 - bn;
-#define uECC_CSEL(a, b, m) ((a) ^ (((a) ^ (b)) & (m)))
     for (j = 0; j < nw_u; ++j) {
         uECC_word_t a0, a1, ax, ay;
         a0 = uECC_CSEL(point[j], tab_x[j], m0);
         a1 = uECC_CSEL(tab_x[nw_u + j], tab_x[2u * nw_u + j], m0);
         ax = uECC_CSEL(a0, a1, m1);
-#if (uECC_MULT_WINDOW == 4)
         a0 = uECC_CSEL(tab_x[3u * nw_u + j], tab_x[4u * nw_u + j], m0);
         a1 = uECC_CSEL(tab_x[5u * nw_u + j], tab_x[6u * nw_u + j], m0);
         ax = uECC_CSEL(ax, uECC_CSEL(a0, a1, m1), m2);
-#endif
         ox[j] = ax;
         a0 = uECC_CSEL(point[nw_u + j], tab_y[j], m0);
         a1 = uECC_CSEL(tab_y[nw_u + j], tab_y[2u * nw_u + j], m0);
         ay = uECC_CSEL(a0, a1, m1);
-#if (uECC_MULT_WINDOW == 4)
         a0 = uECC_CSEL(tab_y[3u * nw_u + j], tab_y[4u * nw_u + j], m0);
         a1 = uECC_CSEL(tab_y[5u * nw_u + j], tab_y[6u * nw_u + j], m0);
         ay = uECC_CSEL(ay, uECC_CSEL(a0, a1, m1), m2);
-#endif
         oy[j] = ay;
     }
-#undef uECC_CSEL
     uECC_vli_sub(ny, curve->p, oy, nw);
     for (j = 0; j < nw_u; ++j) {
         oy[j] ^= (oy[j] ^ ny[j]) & nmask;
     }
-#else
+}
+#else /* uECC_MULT_WINDOW == 3 */
+/* Binary tree of constant-time 2:1 selections (4 entries, 2 index bits). */
+static void ct_select_ram_point(uECC_word_t *ox,
+                                uECC_word_t *oy,
+                                const uECC_word_t *point,
+                                const uECC_word_t *tab_x,
+                                const uECC_word_t *tab_y,
+                                uint8_t idx,
+                                uint8_t neg,
+                                uECC_Curve curve) {
     uECC_word_t ny[uECC_MAX_WORDS];
-    uECC_word_t masks[uECC_MW_NUM_PTS + 1];
+    uECC_word_t b0 = (uECC_word_t)(idx & 1);
+    uECC_word_t b1 = (uECC_word_t)((idx >> 1) & 1);
+    uECC_word_t bn = (uECC_word_t)neg;
+    uECC_word_t m0, m1, nmask;
+    wordcount_t nw = curve->num_words;
+    unsigned nw_u = (unsigned)nw;
+    unsigned j;
+    uECC_BARRIER_R(b0);
+    uECC_BARRIER_R(b1);
+    uECC_BARRIER_R(bn);
+    m0 = (uECC_word_t)0 - b0;
+    m1 = (uECC_word_t)0 - b1;
+    nmask = (uECC_word_t)0 - bn;
+    for (j = 0; j < nw_u; ++j) {
+        uECC_word_t a0, a1;
+        a0 = uECC_CSEL(point[j], tab_x[j], m0);
+        a1 = uECC_CSEL(tab_x[nw_u + j], tab_x[2u * nw_u + j], m0);
+        ox[j] = uECC_CSEL(a0, a1, m1);
+        a0 = uECC_CSEL(point[nw_u + j], tab_y[j], m0);
+        a1 = uECC_CSEL(tab_y[nw_u + j], tab_y[2u * nw_u + j], m0);
+        oy[j] = uECC_CSEL(a0, a1, m1);
+    }
+    uECC_vli_sub(ny, curve->p, oy, nw);
+    for (j = 0; j < nw_u; ++j) {
+        oy[j] ^= (oy[j] ^ ny[j]) & nmask;
+    }
+}
+#endif
+#undef uECC_CSEL
+#elif (uECC_MULT_WINDOW == 4)
+static void ct_select_ram_point(uECC_word_t *ox,
+                                uECC_word_t *oy,
+                                const uECC_word_t *point,
+                                const uECC_word_t *tab_x,
+                                const uECC_word_t *tab_y,
+                                uint8_t idx,
+                                uint8_t neg,
+                                uECC_Curve curve) {
+    uECC_word_t ny[uECC_MAX_WORDS];
+    uECC_word_t masks[8];
     uECC_word_t nmask = (uECC_word_t)0 - (uECC_word_t)neg;
     wordcount_t nw = curve->num_words;
     unsigned nw_u = (unsigned)nw;
     unsigned j;
     uint8_t m;
 
-    for (m = 0; m <= (uint8_t)uECC_MW_NUM_PTS; ++m) {
+    for (m = 0; m < 8; ++m) {
         masks[m] = ct_eq_mask(m, idx);
     }
     for (j = 0; j < nw_u; ++j) {
@@ -1424,7 +1483,6 @@ static void ct_select_ram_point(uECC_word_t *ox,
         ay |= tab_y[nw_u + j] & masks[2];
         ax |= tab_x[2u * nw_u + j] & masks[3];
         ay |= tab_y[2u * nw_u + j] & masks[3];
-#if (uECC_MULT_WINDOW == 4)
         ax |= tab_x[3u * nw_u + j] & masks[4];
         ay |= tab_y[3u * nw_u + j] & masks[4];
         ax |= tab_x[4u * nw_u + j] & masks[5];
@@ -1433,26 +1491,59 @@ static void ct_select_ram_point(uECC_word_t *ox,
         ay |= tab_y[5u * nw_u + j] & masks[6];
         ax |= tab_x[6u * nw_u + j] & masks[7];
         ay |= tab_y[6u * nw_u + j] & masks[7];
-#endif
         ox[j] = ax;
         oy[j] = ay;
     }
     uECC_vli_sub(ny, curve->p, oy, nw);
-#if defined(__GNUC__)
-    __asm__ volatile ("" : "+g" (nmask));
-#endif
+    uECC_BARRIER_G(nmask);
     for (j = 0; j < nw_u; ++j) {
         oy[j] ^= (oy[j] ^ ny[j]) & nmask;
     }
-#endif /* uECC_SELW_TREE */
 }
+#else /* !uECC_SELW_TREE && (uECC_MULT_WINDOW == 3) */
+static void ct_select_ram_point(uECC_word_t *ox,
+                                uECC_word_t *oy,
+                                const uECC_word_t *point,
+                                const uECC_word_t *tab_x,
+                                const uECC_word_t *tab_y,
+                                uint8_t idx,
+                                uint8_t neg,
+                                uECC_Curve curve) {
+    uECC_word_t ny[uECC_MAX_WORDS];
+    uECC_word_t masks[4];
+    uECC_word_t nmask = (uECC_word_t)0 - (uECC_word_t)neg;
+    wordcount_t nw = curve->num_words;
+    unsigned nw_u = (unsigned)nw;
+    unsigned j;
+    uint8_t m;
+
+    for (m = 0; m < 4; ++m) {
+        masks[m] = ct_eq_mask(m, idx);
+    }
+    for (j = 0; j < nw_u; ++j) {
+        uECC_word_t ax = point[j] & masks[0];
+        uECC_word_t ay = point[nw_u + j] & masks[0];
+        ax |= tab_x[j] & masks[1];
+        ay |= tab_y[j] & masks[1];
+        ax |= tab_x[nw_u + j] & masks[2];
+        ay |= tab_y[nw_u + j] & masks[2];
+        ax |= tab_x[2u * nw_u + j] & masks[3];
+        ay |= tab_y[2u * nw_u + j] & masks[3];
+        ox[j] = ax;
+        oy[j] = ay;
+    }
+    uECC_vli_sub(ny, curve->p, oy, nw);
+    uECC_BARRIER_G(nmask);
+    for (j = 0; j < nw_u; ++j) {
+        oy[j] ^= (oy[j] ^ ny[j]) & nmask;
+    }
+}
+#endif /* uECC_SELW_TREE / uECC_MULT_WINDOW */
 
 /* Build Co-Z odd multiples {3P, 5P, ..., (2^w-1)P} into tab_x[]/tab_y[], storing the
    intermediate Z-update deltas in dz[0 .. NUM_PTS-2] and final cumulative Z in z_out.
    Kept out-of-line so its temporaries do not overlap with uECC_vli_modInv() on the stack. */
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static void precomp_windowed_coz(uECC_word_t *tab_x,
                                  uECC_word_t *tab_y,
                                  uECC_word_t *dz,
@@ -1495,9 +1586,7 @@ static void precomp_windowed_coz(uECC_word_t *tab_x,
 
 /* Convert {3P, ..., (2^w-1)P} to affine coordinates using a single batch uECC_vli_modInv().
    Kept out-of-line so dz[] and uECC_vli_modInv() do not overlap with the main loop. */
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static void precomp_windowed(uECC_word_t *tab_x,
                              uECC_word_t *tab_y,
                              const uECC_word_t *point,
@@ -1519,6 +1608,15 @@ static void precomp_windowed(uECC_word_t *tab_x,
     }
 }
 
+#if uECC_PUB_INV_DISTINCT
+/* Table depends only on the public point; skip initial_Z so batch inversion is public. */
+#define precomp_windowed_pub(tab_x, tab_y, point, initial_Z, curve) \
+    precomp_windowed((tab_x), (tab_y), (point), 0, (curve))
+#else
+#define precomp_windowed_pub(tab_x, tab_y, point, initial_Z, curve) \
+    precomp_windowed((tab_x), (tab_y), (point), (initial_Z), (curve))
+#endif
+
 static uint8_t scalar_bit_pub(const uECC_word_t *k, bitcount_t pos, bitcount_t num_n_bits) {
     if (pos >= num_n_bits) {
         return 0;
@@ -1526,9 +1624,7 @@ static uint8_t scalar_bit_pub(const uECC_word_t *k, bitcount_t pos, bitcount_t n
     return (uint8_t)vli_bit(k, pos);
 }
 
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 uECC_MAYBE_UNUSED static void EccPoint_mult_windowed_loop(uECC_word_t *result,
                                         uECC_word_t *rz_out,
                                         const uECC_word_t *point,
@@ -1605,9 +1701,7 @@ uECC_MAYBE_UNUSED static void EccPoint_mult_windowed(uECC_word_t *result,
     k_odd[0] = 0;
     borrow = uECC_vli_sub(k_odd, scalar, curve->n, nnw);
     bmask = (uECC_word_t)0 - borrow;
-#if defined(__GNUC__)
-    __asm__ volatile ("" : "+g" (bmask));
-#endif
+    uECC_BARRIER_G(bmask);
     for (w = 0; w < nnw_u; ++w) {
         tab_x[w] = (k_odd[w] & (uECC_word_t)~bmask) | (scalar[w] & bmask);
     }
@@ -1616,20 +1710,13 @@ uECC_MAYBE_UNUSED static void EccPoint_mult_windowed(uECC_word_t *result,
     even = (uECC_word_t)((((k_odd[0] & (uECC_word_t)~bmask) | (scalar[0] & bmask)) & 1) ^ 1);
     emask = (uECC_word_t)0 - even;
     uECC_vli_sub(k_odd, curve->n, tab_x, nnw);
-#if defined(__GNUC__)
-    __asm__ volatile ("" : "+g" (emask));
-#endif
+    uECC_BARRIER_G(emask);
     for (w = 0; w < nnw_u; ++w) {
         k_odd[w] = (tab_x[w] & (uECC_word_t)~emask) | (k_odd[w] & emask);
     }
 
-#if uECC_PUB_INV_DISTINCT
-    /* Table depends only on the public point; skip initial_Z so batch inversion is public. */
-    precomp_windowed(tab_x, tab_y, point, 0, curve);
-#else
-    precomp_windowed(tab_x, tab_y, point, initial_Z, curve);
-#endif
-    /* Reuse k_odd as rz_out? No, pass tab_x as rz_out (tab_x is dead once the loop finishes!). */
+    precomp_windowed_pub(tab_x, tab_y, point, initial_Z, curve);
+    /* Reuse tab_x as rz_out (tab_x is dead once the loop finishes). */
     EccPoint_mult_windowed_loop(result, tab_x, point, tab_x, tab_y, k_odd, initial_Z, curve);
     {
         wordcount_t nw = curve->num_words;
@@ -1643,31 +1730,30 @@ uECC_MAYBE_UNUSED static void EccPoint_mult_windowed(uECC_word_t *result,
         for (w = 0; w < nw_u; ++w) {
             result[nw_u + w] ^= (result[nw_u + w] ^ k_odd[w]) & emask;
         }
-#if uECC_USE_P256_MONT
-        if (uECC_IS_MONT_CURVE(curve)) {
-            p256_from_mont(result, result);
-            p256_from_mont(result + nw, result + nw);
-        }
-#endif
+        vli_field_point_from_mont(result, curve);
     }
 }
 #endif /* uECC_MULT_WINDOW */
 
 #if uECC_FIXED_BASE_COMB
-/* Constant-time Jacobian mixed addition (madd-2007-bl: 7M + 4S, 5 temporaries).
+#if uECC_COMB_SELECT_FAST || (uECC_COMB_TEETH > 4) || (uECC_FIXED_BASE_COMB > 2)
+    #define uECC_COMB_MADD_NOINLINE uECC_NOINLINE
+#else
+    #define uECC_COMB_MADD_NOINLINE
+#endif
+
+/* Constant-time Jacobian mixed addition.
    Adds affine point (x2, y2) into Jacobian point (X1, Y1, Z1). Handles Z1 == 0 and H == 0
    (P == +-Q) so the result is mathematically complete for every scalar in [1, n - 1]. */
-#if defined(__GNUC__) && (uECC_COMB_SELECT_FAST || (uECC_COMB_TEETH > 4) || (uECC_FIXED_BASE_COMB > 2))
-__attribute__((noinline))
-#endif
+#if uECC_MADD_HMV
+/* madd-2004-hmv: 8M + 3S, 1 modAdd + 6 modSub, 4 temporaries. */
+uECC_COMB_MADD_NOINLINE
 static void jacobian_madd(uECC_word_t *X1,
                           uECC_word_t *Y1,
                           uECC_word_t *Z1,
                           const uECC_word_t *x2,
                           const uECC_word_t *y2,
                           uECC_Curve curve) {
-#if uECC_MADD_HMV
-    /* madd-2004-hmv: 8M + 3S, 1 modAdd + 6 modSub, 4 temporaries. */
     uECC_word_t t1[uECC_MAX_WORDS];
     uECC_word_t t2[uECC_MAX_WORDS];
     uECC_word_t t3[uECC_MAX_WORDS];
@@ -1708,7 +1794,16 @@ static void jacobian_madd(uECC_word_t *X1,
     vli_field_mult(t3, t3, t2, curve);
     vli_field_mult(t4, t4, Y1, curve);
     uECC_vli_modSub(Y1, t3, t4, p, nw);       /* Y3 */
+}
 #else
+/* madd-2007-bl: 7M + 4S, 5 temporaries. */
+uECC_COMB_MADD_NOINLINE
+static void jacobian_madd(uECC_word_t *X1,
+                          uECC_word_t *Y1,
+                          uECC_word_t *Z1,
+                          const uECC_word_t *x2,
+                          const uECC_word_t *y2,
+                          uECC_Curve curve) {
     uECC_word_t t1[uECC_MAX_WORDS];
     uECC_word_t t2[uECC_MAX_WORDS];
     uECC_word_t t3[uECC_MAX_WORDS];
@@ -1757,8 +1852,9 @@ static void jacobian_madd(uECC_word_t *X1,
     vli_field_mult(Y1, Y1, t1, curve);        /* Y1 * J */
     uECC_vli_modAdd(Y1, Y1, Y1, p, nw);       /* 2 * Y1 * J */
     uECC_vli_modSub(Y1, t2, Y1, p, nw);       /* Y3 = r*(V - X3) - 2*Y1*J */
-#endif /* uECC_MADD_HMV */
 }
+#endif /* uECC_MADD_HMV */
+#undef uECC_COMB_MADD_NOINLINE
 
 #define uECC_COMB_EXTENDED (uECC_COMB_SELECT_FAST || (uECC_COMB_TEETH != 4) || (uECC_FIXED_BASE_COMB > 2))
 
@@ -1954,6 +2050,8 @@ static void ct_select_comb_point(uECC_word_t *out,
     "ldm %[p], {r4, r5, r6, r8} \n\t" \
     "add %[p], %[p], %[st] \n\t"
 #if uECC_ARM_SELC_MLA
+#define uECC_ARM_SC_MASK(x) ((x) & 1u)
+#define uECC_ARM_SC_ACC(a, w, mk) ((a) += (w) * (mk))
 #define uECC_ARM_SC_FIRST \
     uECC_ARM_SC_LD(0) \
     "mul %[a0], r4, %[mk] \n\t" \
@@ -1967,6 +2065,8 @@ static void ct_select_comb_point(uECC_word_t *out,
     "mla %[a2], r6, %[mk], %[a2] \n\t" \
     "mla %[a3], r8, %[mk], %[a3] \n\t"
 #else
+#define uECC_ARM_SC_MASK(x) (x)
+#define uECC_ARM_SC_ACC(a, w, mk) ((a) |= (w) & (mk))
 #define uECC_ARM_SC_FIRST \
     uECC_ARM_SC_LD(0) \
     "and %[a0], r4, %[mk] \n\t" \
@@ -2011,11 +2111,7 @@ static void ct_select_comb_point(uECC_word_t *out,
     uint8_t m;
 
     for (m = 0; m < (uint8_t)uECC_COMB_PTS; ++m) {
-#if uECC_ARM_SELC_MLA
-        masks[m] = ct_eq_mask(m, idx) & 1u;
-#else
-        masks[m] = ct_eq_mask(m, idx);
-#endif
+        masks[m] = uECC_ARM_SC_MASK(ct_eq_mask(m, idx));
     }
     for (j = 0; j + 4u <= n2; j += 4u) {
         const uECC_word_t *p = tbl + j;
@@ -2037,13 +2133,8 @@ static void ct_select_comb_point(uECC_word_t *out,
         const uECC_word_t *p = tbl + j;
         uECC_word_t a0 = 0, a1 = 0;
         for (m = 0; m < (uint8_t)uECC_COMB_PTS; ++m, p += n2) {
-#if uECC_ARM_SELC_MLA
-            a0 += p[0] * masks[m];
-            a1 += p[1] * masks[m];
-#else
-            a0 |= p[0] & masks[m];
-            a1 |= p[1] & masks[m];
-#endif
+            uECC_ARM_SC_ACC(a0, p[0], masks[m]);
+            uECC_ARM_SC_ACC(a1, p[1], masks[m]);
         }
         out[j] = a0;
         out[j + 1] = a1;
@@ -2055,6 +2146,8 @@ static void ct_select_comb_point(uECC_word_t *out,
     }
 }
 #undef uECC_ARM_SC_LD
+#undef uECC_ARM_SC_MASK
+#undef uECC_ARM_SC_ACC
 #undef uECC_ARM_SC_FIRST
 #undef uECC_ARM_SC_NEXT
 #undef uECC_ARM_SC_ALL
@@ -2364,15 +2457,16 @@ static void ct_select_comb_point(uECC_word_t *out,
 #elif uECC_COMB_SELECT_FAST
 /* Portable register-accumulated unrolled comb table scan. */
 #define uECC_COMB_SELECT_CONTIG 1
+#if (uECC_COMB_PTS == 16)
+#define uECC_SELC_STEPS_HI \
+    uECC_SELC_STEP(8) uECC_SELC_STEP(9) uECC_SELC_STEP(10) uECC_SELC_STEP(11) \
+    uECC_SELC_STEP(12) uECC_SELC_STEP(13) uECC_SELC_STEP(14) uECC_SELC_STEP(15)
+#else
+#define uECC_SELC_STEPS_HI
+#endif
 #if (uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_pic24) || \
     (uECC_PLATFORM == uECC_dspic33a) || (uECC_PLATFORM == uECC_mips)
-    #define uECC_SELC_2WORD 1
-#else
-    #define uECC_SELC_2WORD 0
-#endif
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static void ct_select_comb_point(uECC_word_t *out,
                                  const uECC_word_t *tbl,
                                  uint8_t idx,
@@ -2389,7 +2483,6 @@ static void ct_select_comb_point(uECC_word_t *out,
     for (m = 0; m < (uint8_t)uECC_COMB_PTS; ++m) {
         masks[m] = ct_eq_mask(m, idx);
     }
-#if uECC_SELC_2WORD
     for (j = 0; j < n2; j += 2) {
         const uECC_word_t *p = tbl + j;
         uECC_word_t mk = masks[0];
@@ -2401,15 +2494,35 @@ static void ct_select_comb_point(uECC_word_t *out,
         a1 |= uECC_COMB_READ_WORD(p + 1) & mk;
         uECC_SELC_STEP(1) uECC_SELC_STEP(2) uECC_SELC_STEP(3)
         uECC_SELC_STEP(4) uECC_SELC_STEP(5) uECC_SELC_STEP(6) uECC_SELC_STEP(7)
-#if (uECC_COMB_PTS == 16)
-        uECC_SELC_STEP(8) uECC_SELC_STEP(9) uECC_SELC_STEP(10) uECC_SELC_STEP(11)
-        uECC_SELC_STEP(12) uECC_SELC_STEP(13) uECC_SELC_STEP(14) uECC_SELC_STEP(15)
-#endif
+        uECC_SELC_STEPS_HI
 #undef uECC_SELC_STEP
         out[j] = a0;
         out[j + 1] = a1;
     }
+    uECC_vli_sub(ny, curve->p, oy, nw);
+    uECC_BARRIER_G(nmask);
+    for (j = 0; j < nw_u; ++j) {
+        oy[j] ^= (oy[j] ^ ny[j]) & nmask;
+    }
+}
 #else
+uECC_NOINLINE
+static void ct_select_comb_point(uECC_word_t *out,
+                                 const uECC_word_t *tbl,
+                                 uint8_t idx,
+                                 uint8_t neg,
+                                 uECC_Curve curve) {
+    uECC_word_t ny[uECC_MAX_WORDS];
+    uECC_word_t masks[uECC_COMB_PTS];
+    uECC_word_t nmask = (uECC_word_t)0 - (uECC_word_t)neg;
+    wordcount_t nw = curve->num_words;
+    unsigned nw_u = (unsigned)nw, n2 = 2u * nw_u, j;
+    uECC_word_t *oy = out + nw_u;
+    uint8_t m;
+
+    for (m = 0; m < (uint8_t)uECC_COMB_PTS; ++m) {
+        masks[m] = ct_eq_mask(m, idx);
+    }
     for (j = 0; j < n2; ++j) {
         const uECC_word_t *p = tbl + j;
         uECC_word_t a = uECC_COMB_READ_WORD(p) & masks[0];
@@ -2417,23 +2530,18 @@ static void ct_select_comb_point(uECC_word_t *out,
         p += n2; a |= uECC_COMB_READ_WORD(p) & masks[k];
         uECC_SELC_STEP(1) uECC_SELC_STEP(2) uECC_SELC_STEP(3)
         uECC_SELC_STEP(4) uECC_SELC_STEP(5) uECC_SELC_STEP(6) uECC_SELC_STEP(7)
-#if (uECC_COMB_PTS == 16)
-        uECC_SELC_STEP(8) uECC_SELC_STEP(9) uECC_SELC_STEP(10) uECC_SELC_STEP(11)
-        uECC_SELC_STEP(12) uECC_SELC_STEP(13) uECC_SELC_STEP(14) uECC_SELC_STEP(15)
-#endif
+        uECC_SELC_STEPS_HI
 #undef uECC_SELC_STEP
         out[j] = a;
     }
-#endif
     uECC_vli_sub(ny, curve->p, oy, nw);
-#if defined(__GNUC__)
-    __asm__ volatile ("" : "+g" (nmask));
-#endif
+    uECC_BARRIER_G(nmask);
     for (j = 0; j < nw_u; ++j) {
         oy[j] ^= (oy[j] ^ ny[j]) & nmask;
     }
 }
-#undef uECC_SELC_2WORD
+#endif
+#undef uECC_SELC_STEPS_HI
 #else
 #define uECC_COMB_SELECT_CONTIG 0
 static void ct_select_comb_point(uECC_word_t *ox,
@@ -2460,13 +2568,24 @@ static void ct_select_comb_point(uECC_word_t *ox,
         }
     }
     uECC_vli_sub(ny, curve->p, oy, nw);
-#if defined(__GNUC__)
-    __asm__ volatile ("" : "+g" (nmask));
-#endif
+    uECC_BARRIER_G(nmask);
     for (j = 0; j < nw; ++j) {
         oy[j] = (oy[j] & (uECC_word_t)~nmask) | (ny[j] & nmask);
     }
 }
+#endif
+
+#if uECC_COMB_SELECT_CONTIG
+#define uECC_COMB_SEL(a, b, tbl, idx, neg, c) ct_select_comb_point((a), (tbl), (idx), (neg), (c))
+#define uECC_DECL_COMB_XY(buf, x, y, nw) \
+    uECC_word_t buf[2 * uECC_MAX_WORDS]; \
+    uECC_word_t *x = buf; \
+    uECC_word_t *y = buf + (nw)
+#else
+#define uECC_COMB_SEL(a, b, tbl, idx, neg, c) ct_select_comb_point((a), (b), (tbl), (idx), (neg), (c))
+#define uECC_DECL_COMB_XY(buf, x, y, nw) \
+    uECC_word_t x[uECC_MAX_WORDS]; \
+    uECC_word_t y[uECC_MAX_WORDS]
 #endif
 
 /* Returns bit pos of odd scalar k, with the implicit top bit at total_bits = teeth * d equal to 1.
@@ -2502,8 +2621,145 @@ static uint8_t comb_index(const uECC_word_t *k,
 #if (uECC_COMB_TEETH == 5) || (uECC_FIXED_BASE_COMB > 2)
 /* k_odd is zero-padded so comb_bit() can read up to total_bits - 1 (at most 40 bits past n). */
 #define uECC_COMB_KPAD (40 / uECC_WORD_BITS + 1)
+static void comb_pad_scalar(uECC_word_t *k_odd, wordcount_t w) {
+    for (; w < uECC_MAX_WORDS + uECC_COMB_KPAD; ++w) {
+        k_odd[w] = 0;
+    }
+}
 #else
 #define uECC_COMB_KPAD 0
+#define comb_pad_scalar(k_odd, w) ((void)0)
+#endif
+
+#if uECC_COMB_EXTENDED || (uECC_COMB_SELECT_CONTIG && (uECC_FIXED_BASE_COMB >= 2))
+/* Main comb loop for extended multi-table / 5-tooth / contiguous-select configurations. */
+uECC_INLINE void comb_G_loop(uECC_word_t *rx,
+                             uECC_word_t *ry,
+                             uECC_word_t *rz,
+                             const uECC_word_t *k_odd,
+                             const uECC_word_t *initial_Z,
+                             uECC_Curve curve) {
+    wordcount_t nw = curve->num_words;
+    uECC_DECL_COMB_XY(txy, tx, ty, nw);
+    bitcount_t d = curve->comb_d;
+    bitcount_t total_bits = (bitcount_t)(d * uECC_COMB_TEETH);
+    bitcount_t cols = (bitcount_t)(d / uECC_COMB_TABLES);
+    unsigned tbl_words = (unsigned)uECC_COMB_PTS * 2u * (unsigned)nw;
+    const uECC_word_t *last_tbl = curve->comb_G + (unsigned)(uECC_COMB_TABLES - 1) * tbl_words;
+    uint8_t idx, neg;
+    bitcount_t i;
+
+    idx = comb_index(k_odd, (bitcount_t)(d - 1), d, total_bits, &neg);
+    uECC_COMB_SEL(rx, ry, last_tbl, idx, neg, curve);
+    if (initial_Z) {
+        uECC_vli_set(rz, initial_Z, nw);
+        apply_z(rx, ry, rz, curve);
+    } else {
+        vli_field_set_one(rz, curve);
+    }
+    for (i = (bitcount_t)(cols - 1); i >= 0; --i) {
+        const uECC_word_t *tbl = last_tbl;
+        bitcount_t col = (bitcount_t)(d - cols + i);
+        if (i < (bitcount_t)(cols - 1)) {
+            curve->double_jacobian(rx, ry, rz, curve);
+        } else {
+            tbl -= tbl_words;
+            col = (bitcount_t)(col - cols);
+        }
+        for (; col >= 0; col = (bitcount_t)(col - cols), tbl -= tbl_words) {
+            idx = comb_index(k_odd, col, d, total_bits, &neg);
+            uECC_COMB_SEL(tx, ty, tbl, idx, neg, curve);
+            jacobian_madd(rx, ry, rz, tx, ty, curve);
+        }
+    }
+}
+#elif (uECC_FIXED_BASE_COMB >= 2)
+/* Main comb loop for 2-table 4-tooth portable comb. */
+uECC_INLINE void comb_G_loop(uECC_word_t *rx,
+                             uECC_word_t *ry,
+                             uECC_word_t *rz,
+                             const uECC_word_t *k_odd,
+                             const uECC_word_t *initial_Z,
+                             uECC_Curve curve) {
+    wordcount_t nw = curve->num_words;
+    uECC_DECL_COMB_XY(txy, tx, ty, nw);
+    bitcount_t d = curve->comb_d;
+    bitcount_t total_bits = (bitcount_t)(d * uECC_COMB_TEETH);
+    bitcount_t half = (bitcount_t)(d / 2);
+    const uECC_word_t *tbl0 = curve->comb_G;
+    const uECC_word_t *tbl1 = tbl0 + 16u * (unsigned)nw;
+    bitcount_t i;
+
+    for (i = (bitcount_t)(half - 1); i >= 0; --i) {
+        bitcount_t j = (bitcount_t)(i + half);
+        uint8_t b0, b1, b2, b3, idx;
+        if (i < (bitcount_t)(half - 1)) {
+            curve->double_jacobian(rx, ry, rz, curve);
+        }
+        /* High half column j -> Table 1 */
+        b0 = comb_bit(k_odd, (bitcount_t)(j + 1), total_bits);
+        b1 = comb_bit(k_odd, (bitcount_t)(d + j + 1), total_bits);
+        b2 = comb_bit(k_odd, (bitcount_t)(2 * d + j + 1), total_bits);
+        b3 = comb_bit(k_odd, (bitcount_t)(3 * d + j + 1), total_bits);
+        idx = (uint8_t)((b0 ^ b1) | ((b0 ^ b2) << 1) | ((b0 ^ b3) << 2));
+        if (i == (bitcount_t)(half - 1)) {
+            uECC_COMB_SEL(rx, ry, tbl1, idx, (uint8_t)(b0 ^ 1), curve);
+            if (initial_Z) {
+                uECC_vli_set(rz, initial_Z, nw);
+                apply_z(rx, ry, rz, curve);
+            } else {
+                vli_field_set_one(rz, curve);
+            }
+        } else {
+            uECC_COMB_SEL(tx, ty, tbl1, idx, (uint8_t)(b0 ^ 1), curve);
+            jacobian_madd(rx, ry, rz, tx, ty, curve);
+        }
+        /* Low half column i -> Table 0 */
+        b0 = comb_bit(k_odd, (bitcount_t)(i + 1), total_bits);
+        b1 = comb_bit(k_odd, (bitcount_t)(d + i + 1), total_bits);
+        b2 = comb_bit(k_odd, (bitcount_t)(2 * d + i + 1), total_bits);
+        b3 = comb_bit(k_odd, (bitcount_t)(3 * d + i + 1), total_bits);
+        idx = (uint8_t)((b0 ^ b1) | ((b0 ^ b2) << 1) | ((b0 ^ b3) << 2));
+        uECC_COMB_SEL(tx, ty, tbl0, idx, (uint8_t)(b0 ^ 1), curve);
+        jacobian_madd(rx, ry, rz, tx, ty, curve);
+    }
+}
+#else /* uECC_FIXED_BASE_COMB == 1 */
+/* Main comb loop for 1-table 4-tooth comb. */
+uECC_INLINE void comb_G_loop(uECC_word_t *rx,
+                             uECC_word_t *ry,
+                             uECC_word_t *rz,
+                             const uECC_word_t *k_odd,
+                             const uECC_word_t *initial_Z,
+                             uECC_Curve curve) {
+    wordcount_t nw = curve->num_words;
+    uECC_DECL_COMB_XY(txy, tx, ty, nw);
+    bitcount_t d = curve->comb_d;
+    bitcount_t total_bits = (bitcount_t)(d * uECC_COMB_TEETH);
+    const uECC_word_t *tbl0 = curve->comb_G;
+    bitcount_t i;
+
+    for (i = (bitcount_t)(d - 1); i >= 0; --i) {
+        uint8_t b0 = comb_bit(k_odd, (bitcount_t)(i + 1), total_bits);
+        uint8_t b1 = comb_bit(k_odd, (bitcount_t)(d + i + 1), total_bits);
+        uint8_t b2 = comb_bit(k_odd, (bitcount_t)(2 * d + i + 1), total_bits);
+        uint8_t b3 = comb_bit(k_odd, (bitcount_t)(3 * d + i + 1), total_bits);
+        uint8_t idx = (uint8_t)((b0 ^ b1) | ((b0 ^ b2) << 1) | ((b0 ^ b3) << 2));
+        if (i == (bitcount_t)(d - 1)) {
+            uECC_COMB_SEL(rx, ry, tbl0, idx, (uint8_t)(b0 ^ 1), curve);
+            if (initial_Z) {
+                uECC_vli_set(rz, initial_Z, nw);
+                apply_z(rx, ry, rz, curve);
+            } else {
+                vli_field_set_one(rz, curve);
+            }
+        } else {
+            curve->double_jacobian(rx, ry, rz, curve);
+            uECC_COMB_SEL(tx, ty, tbl0, idx, (uint8_t)(b0 ^ 1), curve);
+            jacobian_madd(rx, ry, rz, tx, ty, curve);
+        }
+    }
+}
 #endif
 
 /* Constant-time fixed-base scalar multiplication result = scalar * G using the precomputed
@@ -2513,160 +2769,36 @@ static void EccPoint_mult_comb_G(uECC_word_t *result,
                                  const uECC_word_t *initial_Z,
                                  uECC_Curve curve) {
     uECC_word_t k_odd[uECC_MAX_WORDS + uECC_COMB_KPAD];
-#if uECC_COMB_SELECT_CONTIG
-    uECC_word_t rxy[2 * uECC_MAX_WORDS];
-    uECC_word_t rz[uECC_MAX_WORDS];
-    uECC_word_t txy[2 * uECC_MAX_WORDS];
-    uECC_word_t *rx = rxy;
-    uECC_word_t *ry = rxy + curve->num_words;
-    uECC_word_t *tx = txy;
-    uECC_word_t *ty = txy + curve->num_words;
-    #define uECC_COMB_SEL(a, b, tbl, idx, neg, c) ct_select_comb_point((a), (tbl), (idx), (neg), (c))
-#else
-    uECC_word_t rx[uECC_MAX_WORDS];
-    uECC_word_t ry[uECC_MAX_WORDS];
-    uECC_word_t rz[uECC_MAX_WORDS];
-    uECC_word_t tx[uECC_MAX_WORDS];
-    uECC_word_t ty[uECC_MAX_WORDS];
-    #define uECC_COMB_SEL(a, b, tbl, idx, neg, c) ct_select_comb_point((a), (b), (tbl), (idx), (neg), (c))
-#endif
     wordcount_t nw = curve->num_words;
     wordcount_t nnw = (wordcount_t)BITS_TO_WORDS(curve->num_n_bits);
-    bitcount_t d = curve->comb_d;
-    bitcount_t total_bits = (bitcount_t)(d * uECC_COMB_TEETH);
+    uECC_DECL_COMB_XY(rxy, rx, ry, nw);
+    uECC_word_t rz[uECC_MAX_WORDS];
     uECC_word_t even = (uECC_word_t)((scalar[0] & 1) ^ 1);
     uECC_word_t emask = (uECC_word_t)0 - even;
     wordcount_t w;
-    bitcount_t i;
 
     /* Convert scalar to an odd value in [1, n - 1]: if even, use n - scalar and negate final Y. */
     uECC_vli_sub(rx, curve->n, scalar, nnw);
-#if defined(__GNUC__)
-    __asm__ volatile ("" : "+g" (emask));
-#endif
+    uECC_BARRIER_G(emask);
     for (w = 0; w < nnw; ++w) {
         k_odd[w] = (scalar[w] & (uECC_word_t)~emask) | (rx[w] & emask);
     }
-#if uECC_COMB_KPAD
-    for (; w < uECC_MAX_WORDS + uECC_COMB_KPAD; ++w) {
-        k_odd[w] = 0;
-    }
-#endif
+    comb_pad_scalar(k_odd, w);
 
-#if uECC_COMB_EXTENDED || (uECC_COMB_SELECT_CONTIG && (uECC_FIXED_BASE_COMB >= 2))
-    {
-        bitcount_t cols = (bitcount_t)(d / uECC_COMB_TABLES);
-        unsigned tbl_words = (unsigned)uECC_COMB_PTS * 2u * (unsigned)nw;
-        const uECC_word_t *last_tbl = curve->comb_G + (unsigned)(uECC_COMB_TABLES - 1) * tbl_words;
-        uint8_t idx, neg;
-        idx = comb_index(k_odd, (bitcount_t)(d - 1), d, total_bits, &neg);
-        uECC_COMB_SEL(rx, ry, last_tbl, idx, neg, curve);
-        if (initial_Z) {
-            uECC_vli_set(rz, initial_Z, nw);
-            apply_z(rx, ry, rz, curve);
-        } else {
-            vli_field_set_one(rz, curve);
-        }
-        for (i = (bitcount_t)(cols - 1); i >= 0; --i) {
-            const uECC_word_t *tbl = last_tbl;
-            bitcount_t col = (bitcount_t)(d - cols + i);
-            if (i < (bitcount_t)(cols - 1)) {
-                curve->double_jacobian(rx, ry, rz, curve);
-            } else {
-                tbl -= tbl_words;
-                col = (bitcount_t)(col - cols);
-            }
-            for (; col >= 0; col = (bitcount_t)(col - cols), tbl -= tbl_words) {
-                idx = comb_index(k_odd, col, d, total_bits, &neg);
-                uECC_COMB_SEL(tx, ty, tbl, idx, neg, curve);
-                jacobian_madd(rx, ry, rz, tx, ty, curve);
-            }
-        }
-    }
-#elif (uECC_FIXED_BASE_COMB >= 2)
-    {
-        bitcount_t half = (bitcount_t)(d / 2);
-        const uECC_word_t *tbl0 = curve->comb_G;
-        const uECC_word_t *tbl1 = tbl0 + 16u * (unsigned)nw;
-        for (i = (bitcount_t)(half - 1); i >= 0; --i) {
-            bitcount_t j = (bitcount_t)(i + half);
-            uint8_t b0, b1, b2, b3, idx;
-            if (i < (bitcount_t)(half - 1)) {
-                curve->double_jacobian(rx, ry, rz, curve);
-            }
-            /* High half column j -> Table 1 */
-            b0 = comb_bit(k_odd, (bitcount_t)(j + 1), total_bits);
-            b1 = comb_bit(k_odd, (bitcount_t)(d + j + 1), total_bits);
-            b2 = comb_bit(k_odd, (bitcount_t)(2 * d + j + 1), total_bits);
-            b3 = comb_bit(k_odd, (bitcount_t)(3 * d + j + 1), total_bits);
-            idx = (uint8_t)((b0 ^ b1) | ((b0 ^ b2) << 1) | ((b0 ^ b3) << 2));
-            if (i == (bitcount_t)(half - 1)) {
-                uECC_COMB_SEL(rx, ry, tbl1, idx, (uint8_t)(b0 ^ 1), curve);
-                if (initial_Z) {
-                    uECC_vli_set(rz, initial_Z, nw);
-                    apply_z(rx, ry, rz, curve);
-                } else {
-                    vli_field_set_one(rz, curve);
-                }
-            } else {
-                uECC_COMB_SEL(tx, ty, tbl1, idx, (uint8_t)(b0 ^ 1), curve);
-                jacobian_madd(rx, ry, rz, tx, ty, curve);
-            }
-            /* Low half column i -> Table 0 */
-            b0 = comb_bit(k_odd, (bitcount_t)(i + 1), total_bits);
-            b1 = comb_bit(k_odd, (bitcount_t)(d + i + 1), total_bits);
-            b2 = comb_bit(k_odd, (bitcount_t)(2 * d + i + 1), total_bits);
-            b3 = comb_bit(k_odd, (bitcount_t)(3 * d + i + 1), total_bits);
-            idx = (uint8_t)((b0 ^ b1) | ((b0 ^ b2) << 1) | ((b0 ^ b3) << 2));
-            uECC_COMB_SEL(tx, ty, tbl0, idx, (uint8_t)(b0 ^ 1), curve);
-            jacobian_madd(rx, ry, rz, tx, ty, curve);
-        }
-    }
-#else /* uECC_FIXED_BASE_COMB == 1 */
-    {
-        const uECC_word_t *tbl0 = curve->comb_G;
-        for (i = (bitcount_t)(d - 1); i >= 0; --i) {
-            uint8_t b0 = comb_bit(k_odd, (bitcount_t)(i + 1), total_bits);
-            uint8_t b1 = comb_bit(k_odd, (bitcount_t)(d + i + 1), total_bits);
-            uint8_t b2 = comb_bit(k_odd, (bitcount_t)(2 * d + i + 1), total_bits);
-            uint8_t b3 = comb_bit(k_odd, (bitcount_t)(3 * d + i + 1), total_bits);
-            uint8_t idx = (uint8_t)((b0 ^ b1) | ((b0 ^ b2) << 1) | ((b0 ^ b3) << 2));
-            if (i == (bitcount_t)(d - 1)) {
-                uECC_COMB_SEL(rx, ry, tbl0, idx, (uint8_t)(b0 ^ 1), curve);
-                if (initial_Z) {
-                    uECC_vli_set(rz, initial_Z, nw);
-                    apply_z(rx, ry, rz, curve);
-                } else {
-                    vli_field_set_one(rz, curve);
-                }
-            } else {
-                curve->double_jacobian(rx, ry, rz, curve);
-                uECC_COMB_SEL(tx, ty, tbl0, idx, (uint8_t)(b0 ^ 1), curve);
-                jacobian_madd(rx, ry, rz, tx, ty, curve);
-            }
-        }
-    }
-#endif
+    comb_G_loop(rx, ry, rz, k_odd, initial_Z, curve);
 
     /* Convert from Jacobian to affine and conditionally negate Y if scalar was even. */
     vli_field_inv(rz, curve);
     apply_z(rx, ry, rz, curve);
-    uECC_vli_sub(ty, curve->p, ry, nw);
+    uECC_vli_sub(rz, curve->p, ry, nw); /* rz is dead; reuse as negated Y scratch */
     for (w = 0; w < nw; ++w) {
-        ry[w] = (ry[w] & (uECC_word_t)~emask) | (ty[w] & emask);
+        ry[w] = (ry[w] & (uECC_word_t)~emask) | (rz[w] & emask);
     }
-#if uECC_USE_P256_MONT
-    if (uECC_IS_MONT_CURVE(curve)) {
-        p256_from_mont(result, rx);
-        p256_from_mont(result + nw, ry);
-    } else
-#endif
-    {
-        uECC_vli_set(result, rx, nw);
-        uECC_vli_set(result + nw, ry, nw);
-    }
+    vli_field_point_from_internal(result, rx, ry, curve);
 }
 #undef uECC_COMB_KPAD
+#undef comb_pad_scalar
+#undef uECC_DECL_COMB_XY
 #undef uECC_COMB_SEL
 #undef uECC_COMB_SELECT_CONTIG
 #undef uECC_COMB_EXTENDED
@@ -2716,51 +2848,56 @@ uECC_VLI_API int uECC_generate_random_int(uECC_word_t *random,
     return 0;
 }
 
-static uECC_word_t EccPoint_compute_public_key(uECC_word_t *result,
-                                               uECC_word_t *private_key,
-                                               uECC_Curve curve) {
-    uECC_word_t tmp1[uECC_MAX_WORDS];
-#if !uECC_FIXED_BASE_COMB && !uECC_MULT_WINDOW
-    uECC_word_t tmp2[uECC_MAX_WORDS];
-    uECC_word_t *scalar, *other;
-    uECC_word_t carry;
-#endif
-    uECC_word_t *initial_Z = 0;
-
+/* Constant-time generator multiplication result = scalar * G using caller-supplied scratch
+   buffers tmp1 (and tmp2 when !uECC_FIXED_BASE_COMB && !uECC_MULT_WINDOW) so sign() reuses
+   its own tmp/s buffers without adding stack depth. Returns 0 on RNG failure, 1 otherwise. */
 #if uECC_FIXED_BASE_COMB
+static int EccPoint_mult_G(uECC_word_t *result,
+                           const uECC_word_t *scalar,
+                           uECC_word_t *tmp1,
+                           uECC_word_t *tmp2,
+                           uECC_Curve curve) {
+    uECC_word_t *initial_Z = 0;
+    (void)tmp2;
     if (g_rng_function) {
         if (!uECC_generate_random_int(tmp1, curve->p, curve->num_words)) {
             return 0;
         }
         initial_Z = tmp1;
     }
-    EccPoint_mult_comb_G(result, private_key, initial_Z, curve);
+    EccPoint_mult_comb_G(result, scalar, initial_Z, curve);
+    return 1;
+}
 #elif uECC_MULT_WINDOW
+static int EccPoint_mult_G(uECC_word_t *result,
+                           const uECC_word_t *scalar,
+                           uECC_word_t *tmp1,
+                           uECC_word_t *tmp2,
+                           uECC_Curve curve) {
+    uECC_word_t *initial_Z = 0;
+    (void)tmp2;
     if (g_rng_function) {
         if (!uECC_generate_random_int(tmp1, curve->p, curve->num_words)) {
             return 0;
         }
         initial_Z = tmp1;
     }
-#if uECC_USE_P256_MONT
-    if (uECC_IS_MONT_CURVE(curve)) {
-#if (uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18)
-        p256_load_const(result, p256_mont_G, 2 * num_words_secp256r1);
-        EccPoint_mult_windowed(result, result, private_key, initial_Z, curve);
+    EccPoint_mult_windowed(result, vli_field_load_G(result, curve), scalar, initial_Z, curve);
+    return 1;
+}
 #else
-        EccPoint_mult_windowed(result, p256_mont_G, private_key, initial_Z, curve);
-#endif
-    } else
-#endif  /* uECC_USE_P256_MONT */
-    {
-        EccPoint_mult_windowed(result, curve->G, private_key, initial_Z, curve);
-    }
-#else /* uECC_MULT_WINDOW */
-    /* Regularize the bitcount for the private key so that attackers cannot use a side channel
+uECC_INLINE int EccPoint_mult_G(uECC_word_t *result,
+                                const uECC_word_t *scalar,
+                                uECC_word_t *tmp1,
+                                uECC_word_t *tmp2,
+                                uECC_Curve curve) {
+    uECC_word_t *k_reg, *other;
+    uECC_word_t *initial_Z = 0;
+    /* Regularize the bitcount for the scalar so that attackers cannot use a side channel
        attack to learn the number of leading zeros. */
-    carry = regularize_k(private_key, tmp1, tmp2, curve);
-    select_ptr(carry, tmp1, tmp2, &scalar, &other);
+    uECC_word_t carry = regularize_k(scalar, tmp1, tmp2, curve);
 
+    select_ptr(carry, tmp1, tmp2, &k_reg, &other);
     /* If an RNG function was specified, try to get a random initial Z value to improve
        protection against side-channel attacks. */
     if (g_rng_function) {
@@ -2769,14 +2906,33 @@ static uECC_word_t EccPoint_compute_public_key(uECC_word_t *result,
         }
         initial_Z = other;
     }
-    EccPoint_mult(result, curve->G, scalar, initial_Z, curve->num_n_bits + 1, curve);
-#endif /* uECC_MULT_WINDOW */
-
-    if (EccPoint_isZero(result, curve)) {
-        return 0;
-    }
+    EccPoint_mult(result, curve->G, k_reg, initial_Z, curve->num_n_bits + 1, curve);
     return 1;
 }
+#endif
+
+#if uECC_FIXED_BASE_COMB || uECC_MULT_WINDOW
+static uECC_word_t EccPoint_compute_public_key(uECC_word_t *result,
+                                               const uECC_word_t *private_key,
+                                               uECC_Curve curve) {
+    uECC_word_t tmp[uECC_MAX_WORDS];
+    if (!EccPoint_mult_G(result, private_key, tmp, 0, curve)) {
+        return 0;
+    }
+    return !EccPoint_isZero(result, curve);
+}
+#else
+static uECC_word_t EccPoint_compute_public_key(uECC_word_t *result,
+                                               const uECC_word_t *private_key,
+                                               uECC_Curve curve) {
+    uECC_word_t tmp1[uECC_MAX_WORDS];
+    uECC_word_t tmp2[uECC_MAX_WORDS];
+    if (!EccPoint_mult_G(result, private_key, tmp1, tmp2, curve)) {
+        return 0;
+    }
+    return !EccPoint_isZero(result, curve);
+}
+#endif
 
 #if !uECC_VLI_NATIVE_LITTLE_ENDIAN || uECC_ENABLE_VLI_API
 #if uECC_WORD_SIZE == 1
@@ -2851,20 +3007,44 @@ static void vli_fromBytes(uECC_word_t *native, const uint8_t *bytes, int num_byt
 #define uECC_LE_DIRECT_PRIVATE 0
 #endif
 
+/* Buffer-view helpers for native-little-endian direct aliasing vs. stack conversion. */
+#if uECC_LE_DIRECT
+#define uECC_DECL_POINT_BUF(name, bytes_ptr) uECC_word_t *name = (uECC_word_t *)(bytes_ptr)
+#define uECC_LOAD_POINT(pt, bytes_ptr, curve) ((void)0)
+#define uECC_STORE_POINT(bytes_ptr, pt, curve) ((void)0)
+#define uECC_STORE_POINT_XY(bytes_ptr, x, y, curve) ((void)0)
+#else
+#define uECC_DECL_POINT_BUF(name, bytes_ptr) uECC_word_t name[uECC_MAX_WORDS * 2]
+#define uECC_LOAD_POINT(pt, bytes_ptr, curve) do { \
+    vli_fromBytes((pt), (bytes_ptr), (curve)->num_bytes); \
+    vli_fromBytes((pt) + (curve)->num_words, (bytes_ptr) + (curve)->num_bytes, (curve)->num_bytes); \
+} while (0)
+#define uECC_STORE_POINT_XY(bytes_ptr, x, y, curve) do { \
+    vli_toBytes((bytes_ptr), (curve)->num_bytes, (x)); \
+    vli_toBytes((bytes_ptr) + (curve)->num_bytes, (curve)->num_bytes, (y)); \
+} while (0)
+#define uECC_STORE_POINT(bytes_ptr, pt, curve) \
+    uECC_STORE_POINT_XY((bytes_ptr), (pt), (pt) + (curve)->num_words, (curve))
+#endif
+
+#if uECC_LE_DIRECT_PRIVATE
+#define uECC_DECL_PRIV_BUF(name, bytes_ptr) uECC_word_t *name = (uECC_word_t *)(bytes_ptr)
+#define uECC_LOAD_PRIV(priv, bytes_ptr, curve) ((void)0)
+#define uECC_STORE_PRIV(bytes_ptr, priv, curve) ((void)0)
+#else
+#define uECC_DECL_PRIV_BUF(name, bytes_ptr) uECC_word_t name[uECC_MAX_WORDS]
+#define uECC_LOAD_PRIV(priv, bytes_ptr, curve) \
+    vli_fromBytes((priv), (bytes_ptr), BITS_TO_BYTES((curve)->num_n_bits))
+#define uECC_STORE_PRIV(bytes_ptr, priv, curve) \
+    vli_toBytes((bytes_ptr), BITS_TO_BYTES((curve)->num_n_bits), (priv))
+#endif
+
 int uECC_make_key(uint8_t *public_key,
                   uint8_t *private_key,
                   uECC_Curve curve_in) {
     uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
-#if uECC_LE_DIRECT_PRIVATE
-    uECC_word_t *_private = (uECC_word_t *)private_key;
-#else
-    uECC_word_t _private[uECC_MAX_WORDS];
-#endif
-#if uECC_LE_DIRECT
-    uECC_word_t *_public = (uECC_word_t *)public_key;
-#else
-    uECC_word_t _public[uECC_MAX_WORDS * 2];
-#endif
+    uECC_DECL_PRIV_BUF(_private, private_key);
+    uECC_DECL_POINT_BUF(_public, public_key);
     uECC_word_t tries;
 
     for (tries = 0; tries < uECC_RNG_MAX_TRIES; ++tries) {
@@ -2873,13 +3053,8 @@ int uECC_make_key(uint8_t *public_key,
         }
 
         if (EccPoint_compute_public_key(_public, _private, curve)) {
-#if !uECC_LE_DIRECT_PRIVATE
-            vli_toBytes(private_key, BITS_TO_BYTES(curve->num_n_bits), _private);
-#endif
-#if !uECC_LE_DIRECT
-            vli_toBytes(public_key, curve->num_bytes, _public);
-            vli_toBytes(public_key + curve->num_bytes, curve->num_bytes, _public + curve->num_words);
-#endif
+            uECC_STORE_PRIV(private_key, _private, curve);
+            uECC_STORE_POINT(public_key, _public, curve);
             return 1;
         }
     }
@@ -2894,6 +3069,89 @@ static void EccPoint_mult_glv(uECC_word_t *result,
                               uECC_Curve curve);
 #endif
 
+/* Constant-time variable-base multiplication point = scalar * point with random Z blinding. */
+#if uECC_MULT_WINDOW && uECC_USE_SECP256K1_GLV_ECDH && uECC_ONLY_SECP256K1
+static int EccPoint_mult_randomZ(uECC_word_t *point,
+                                 uECC_word_t *scalar,
+                                 uECC_Curve curve,
+                                 uECC_Curve curve_in) {
+    uECC_word_t tmp[uECC_MAX_WORDS];
+    uECC_word_t *initial_Z = 0;
+    (void)curve_in;
+    if (g_rng_function) {
+        if (!uECC_generate_random_int(tmp, curve->p, curve->num_words)) {
+            return 0;
+        }
+        initial_Z = tmp;
+    }
+    EccPoint_mult_glv(point, point, scalar, initial_Z, curve);
+    return 1;
+}
+#elif uECC_MULT_WINDOW && uECC_USE_SECP256K1_GLV_ECDH
+static int EccPoint_mult_randomZ(uECC_word_t *point,
+                                 uECC_word_t *scalar,
+                                 uECC_Curve curve,
+                                 uECC_Curve curve_in) {
+    uECC_word_t tmp[uECC_MAX_WORDS];
+    uECC_word_t *initial_Z = 0;
+    if (g_rng_function) {
+        if (!uECC_generate_random_int(tmp, curve->p, curve->num_words)) {
+            return 0;
+        }
+        initial_Z = tmp;
+    }
+    if (curve_in == &curve_secp256k1) {
+        EccPoint_mult_glv(point, point, scalar, initial_Z, curve);
+    } else {
+        vli_field_point_to_mont(point, curve);
+        EccPoint_mult_windowed(point, point, scalar, initial_Z, curve);
+    }
+    return 1;
+}
+#elif uECC_MULT_WINDOW
+static int EccPoint_mult_randomZ(uECC_word_t *point,
+                                 uECC_word_t *scalar,
+                                 uECC_Curve curve,
+                                 uECC_Curve curve_in) {
+    uECC_word_t tmp[uECC_MAX_WORDS];
+    uECC_word_t *initial_Z = 0;
+    (void)curve_in;
+    if (g_rng_function) {
+        if (!uECC_generate_random_int(tmp, curve->p, curve->num_words)) {
+            return 0;
+        }
+        initial_Z = tmp;
+    }
+    vli_field_point_to_mont(point, curve);
+    EccPoint_mult_windowed(point, point, scalar, initial_Z, curve);
+    return 1;
+}
+#else
+static int EccPoint_mult_randomZ(uECC_word_t *point,
+                                 uECC_word_t *scalar,
+                                 uECC_Curve curve,
+                                 uECC_Curve curve_in) {
+    uECC_word_t tmp[uECC_MAX_WORDS];
+    uECC_word_t *k_reg, *other;
+    uECC_word_t *initial_Z = 0;
+    /* Regularize the bitcount for the private key so that attackers cannot use a side channel
+       attack to learn the number of leading zeros. */
+    uECC_word_t carry = regularize_k(scalar, scalar, tmp, curve);
+    (void)curve_in;
+    select_ptr(carry, scalar, tmp, &k_reg, &other);
+    /* If an RNG function was specified, try to get a random initial Z value to improve
+       protection against side-channel attacks. */
+    if (g_rng_function) {
+        if (!uECC_generate_random_int(other, curve->p, curve->num_words)) {
+            return 0;
+        }
+        initial_Z = other;
+    }
+    EccPoint_mult(point, point, k_reg, initial_Z, curve->num_n_bits + 1, curve);
+    return 1;
+}
+#endif
+
 int uECC_shared_secret(const uint8_t *public_key,
                        const uint8_t *private_key,
                        uint8_t *secret,
@@ -2901,13 +3159,6 @@ int uECC_shared_secret(const uint8_t *public_key,
     uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
     uECC_word_t _public[uECC_MAX_WORDS * 2];
     uECC_word_t _private[uECC_MAX_WORDS];
-
-    uECC_word_t tmp[uECC_MAX_WORDS];
-#if !uECC_MULT_WINDOW
-    uECC_word_t *scalar, *other;
-    uECC_word_t carry;
-#endif
-    uECC_word_t *initial_Z = 0;
     wordcount_t num_words = curve->num_words;
     wordcount_t num_bytes = curve->num_bytes;
 
@@ -2915,52 +3166,9 @@ int uECC_shared_secret(const uint8_t *public_key,
     vli_fromBytes(_public, public_key, num_bytes);
     vli_fromBytes(_public + num_words, public_key + num_bytes, num_bytes);
 
-#if uECC_MULT_WINDOW
-    if (g_rng_function) {
-        if (!uECC_generate_random_int(tmp, curve->p, num_words)) {
-            return 0;
-        }
-        initial_Z = tmp;
+    if (!EccPoint_mult_randomZ(_public, _private, curve, curve_in)) {
+        return 0;
     }
-#if uECC_USE_SECP256K1_GLV_ECDH
-#if !uECC_ONLY_SECP256K1
-    if (curve_in == &curve_secp256k1)
-#endif
-    {
-        EccPoint_mult_glv(_public, _public, _private, initial_Z, curve);
-    }
-#if !uECC_ONLY_SECP256K1
-    else
-#endif
-#endif
-#if !(uECC_USE_SECP256K1_GLV_ECDH && uECC_ONLY_SECP256K1)
-    {
-#if uECC_USE_P256_MONT
-        if (uECC_IS_MONT_CURVE(curve)) {
-            p256_to_mont(_public, _public, curve);
-            p256_to_mont(_public + num_words, _public + num_words, curve);
-        }
-#endif
-        EccPoint_mult_windowed(_public, _public, _private, initial_Z, curve);
-    }
-#endif
-#else /* uECC_MULT_WINDOW */
-    /* Regularize the bitcount for the private key so that attackers cannot use a side channel
-       attack to learn the number of leading zeros. */
-    carry = regularize_k(_private, _private, tmp, curve);
-    select_ptr(carry, _private, tmp, &scalar, &other);
-
-    /* If an RNG function was specified, try to get a random initial Z value to improve
-       protection against side-channel attacks. */
-    if (g_rng_function) {
-        if (!uECC_generate_random_int(other, curve->p, num_words)) {
-            return 0;
-        }
-        initial_Z = other;
-    }
-
-    EccPoint_mult(_public, _public, scalar, initial_Z, curve->num_n_bits + 1, curve);
-#endif /* uECC_MULT_WINDOW */
     vli_toBytes(secret, num_bytes, _public);
     return !EccPoint_isZero(_public, curve);
 }
@@ -2980,14 +3188,10 @@ void uECC_compress(const uint8_t *public_key, uint8_t *compressed, uECC_Curve cu
 
 void uECC_decompress(const uint8_t *compressed, uint8_t *public_key, uECC_Curve curve_in) {
     uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
-#if uECC_LE_DIRECT
-    uECC_word_t *point = (uECC_word_t *)public_key;
-#else
-    uECC_word_t point[uECC_MAX_WORDS * 2];
-#endif
+    uECC_DECL_POINT_BUF(point, public_key);
     uECC_word_t *y = point + curve->num_words;
 #if uECC_LE_DIRECT
-    uECC_bcopy(public_key, compressed+1, (unsigned)curve->num_bytes);
+    uECC_bcopy(public_key, compressed + 1, (unsigned)curve->num_bytes);
 #else
     vli_fromBytes(point, compressed + 1, curve->num_bytes);
 #endif
@@ -2998,10 +3202,7 @@ void uECC_decompress(const uint8_t *compressed, uint8_t *public_key, uECC_Curve 
         uECC_vli_sub(y, curve->p, y, curve->num_words);
     }
 
-#if !uECC_LE_DIRECT
-    vli_toBytes(public_key, curve->num_bytes, point);
-    vli_toBytes(public_key + curve->num_bytes, curve->num_bytes, y);
-#endif
+    uECC_STORE_POINT_XY(public_key, point, y, curve);
 }
 #endif /* uECC_SUPPORT_COMPRESSED_POINT */
 
@@ -3023,11 +3224,7 @@ uECC_VLI_API int uECC_valid_point(const uECC_word_t *point, uECC_Curve curve_in)
     }
 
     vli_field_square(tmp1, point + num_words, curve);
-#if uECC_USE_P256_MONT
-    if (uECC_IS_MONT_CURVE(curve)) {
-        p256_to_mont(tmp1, tmp1, curve);
-    }
-#endif
+    vli_field_to_mont(tmp1, curve);
     curve->x_side(tmp2, point, curve); /* tmp2 = x^3 + ax + b */
 
     /* Make sure that y^2 == x^3 + ax + b */
@@ -3035,33 +3232,17 @@ uECC_VLI_API int uECC_valid_point(const uECC_word_t *point, uECC_Curve curve_in)
 }
 
 int uECC_valid_public_key(const uint8_t *public_key, uECC_Curve curve) {
-#if uECC_LE_DIRECT
-    uECC_word_t *_public = (uECC_word_t *)public_key;
-#else
-    uECC_word_t _public[uECC_MAX_WORDS * 2];
-
-    vli_fromBytes(_public, public_key, curve->num_bytes);
-    vli_fromBytes(_public + curve->num_words, public_key + curve->num_bytes, curve->num_bytes);
-#endif
+    uECC_DECL_POINT_BUF(_public, public_key);
+    uECC_LOAD_POINT(_public, public_key, curve);
     return uECC_valid_point(_public, curve);
 }
 
 int uECC_compute_public_key(const uint8_t *private_key, uint8_t *public_key, uECC_Curve curve_in) {
     uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
-#if uECC_LE_DIRECT_PRIVATE
-    uECC_word_t *_private = (uECC_word_t *)private_key;
-#else
-    uECC_word_t _private[uECC_MAX_WORDS];
-#endif
-#if uECC_LE_DIRECT
-    uECC_word_t *_public = (uECC_word_t *)public_key;
-#else
-    uECC_word_t _public[uECC_MAX_WORDS * 2];
-#endif
+    uECC_DECL_PRIV_BUF(_private, private_key);
+    uECC_DECL_POINT_BUF(_public, public_key);
 
-#if !uECC_LE_DIRECT_PRIVATE
-    vli_fromBytes(_private, private_key, BITS_TO_BYTES(curve->num_n_bits));
-#endif
+    uECC_LOAD_PRIV(_private, private_key, curve);
 
     /* Make sure the private key is in the range [1, n-1]. */
     if (uECC_vli_isZero(_private, (wordcount_t)BITS_TO_WORDS(curve->num_n_bits))) {
@@ -3077,10 +3258,7 @@ int uECC_compute_public_key(const uint8_t *private_key, uint8_t *public_key, uEC
         return 0;
     }
 
-#if !uECC_LE_DIRECT
-    vli_toBytes(public_key, curve->num_bytes, _public);
-    vli_toBytes(public_key + curve->num_bytes, curve->num_bytes, _public + curve->num_words);
-#endif
+    uECC_STORE_POINT(public_key, _public, curve);
     return 1;
 }
 
@@ -3125,9 +3303,7 @@ static void bits2int(uECC_word_t *native,
 /* Computes s = (r * d + e) / R % n, with r in s (r < R) and d in tmp (d < n), where e =
    bits2int(message_hash): e is added to the product r * d before the Montgomery reduction
    (r * d + e < n * R), which saves a separate reduction and modular addition. tmp is clobbered. */
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static void ecdsa_sign_rde(uECC_word_t *s,
                            uECC_word_t *tmp,
                            const uint8_t *message_hash,
@@ -3147,84 +3323,95 @@ static void ecdsa_sign_rde(uECC_word_t *s,
 }
 #endif
 
-static int uECC_sign_with_k_internal(const uint8_t *private_key,
-                            const uint8_t *message_hash,
-                            unsigned hash_size,
-                            uECC_word_t *k,
-                            uint8_t *signature,
-                            uECC_Curve curve) {
+/* Computes s = (e + r * d) / k mod n (with blinding of k^-1) and writes s to sig_s. */
+#if !uECC_MODN_GENERIC && (uECC_MODN_MULT != 0) && uECC_MODN_RDE
+uECC_INLINE void ecdsa_sign_compute_s(uECC_word_t *s,
+                                      uECC_word_t *k,
+                                      uECC_word_t *tmp,
+                                      const uint8_t *private_key,
+                                      const uint8_t *message_hash,
+                                      unsigned hash_size,
+                                      wordcount_t num_n_words,
+                                      uECC_Curve curve) {
+    MODN_DECL_INV
+    MODN_SETUP(curve, num_n_words);
+    vli_montMultN(k, k, tmp, curve, num_n_words);      /* k' = rand * k / R */
+    vli_montReduceN(k, k, curve, num_n_words);         /* k' = rand * k / R^2 */
+    vli_montReduceN(k, k, curve, num_n_words);         /* k' = rand * k / R^3 */
+    uECC_vli_modInv(k, k, curve->n, num_n_words);      /* k = R^3 / (rand * k) */
+    vli_montMultN(k, k, tmp, curve, num_n_words);      /* k = R^2 / k */
+    vli_fromBytes(tmp, private_key, BITS_TO_BYTES(curve->num_n_bits)); /* tmp = d */
+    ecdsa_sign_rde(s, tmp, message_hash, hash_size, curve, MODN_INV(curve)); /* (e + r * d) / R */
+    vli_montMultN(s, s, k, curve, num_n_words);        /* s = (e + r * d) / k */
+}
+#elif !uECC_MODN_GENERIC
+uECC_INLINE void ecdsa_sign_compute_s(uECC_word_t *s,
+                                      uECC_word_t *k,
+                                      uECC_word_t *tmp,
+                                      const uint8_t *private_key,
+                                      const uint8_t *message_hash,
+                                      unsigned hash_size,
+                                      wordcount_t num_n_words,
+                                      uECC_Curve curve) {
+    MODN_DECL_INV
+    /* The arithmetic mod n uses Montgomery multiplication, M(a, b) = a * b / R
+       (R = 2^(uECC_WORD_BITS * num_n_words)); the powers of R cancel out cleanly. */
+    MODN_SETUP(curve, num_n_words);
+    vli_montMultN(k, k, tmp, curve, num_n_words);      /* k' = rand * k / R */
+    vli_montReduceN(k, k, curve, num_n_words);         /* k' = rand * k / R^2 */
+    vli_montReduceN(k, k, curve, num_n_words);         /* k' = rand * k / R^3 */
+    uECC_vli_modInv(k, k, curve->n, num_n_words);      /* k = R^3 / (rand * k) */
+    vli_montMultN(k, k, tmp, curve, num_n_words);      /* k = R^2 / k */
+    vli_fromBytes(tmp, private_key, BITS_TO_BYTES(curve->num_n_bits)); /* tmp = d */
+    vli_montMultN(s, s, tmp, curve, num_n_words);      /* s = r * d / R */
+    bits2int(tmp, message_hash, hash_size, curve);
+    vli_montReduceN(tmp, tmp, curve, num_n_words);     /* tmp = e / R */
+    uECC_vli_modAdd(s, tmp, s, curve->n, num_n_words); /* s = (e + r * d) / R */
+    vli_montMultN(s, s, k, curve, num_n_words);        /* s = (e + r * d) / k */
+}
+#else
+uECC_INLINE void ecdsa_sign_compute_s(uECC_word_t *s,
+                                      uECC_word_t *k,
+                                      uECC_word_t *tmp,
+                                      const uint8_t *private_key,
+                                      const uint8_t *message_hash,
+                                      unsigned hash_size,
+                                      wordcount_t num_n_words,
+                                      uECC_Curve curve) {
+    uECC_vli_modMult(k, k, tmp, curve->n, num_n_words); /* k' = rand * k */
+    uECC_vli_modInv(k, k, curve->n, num_n_words);       /* k = 1 / k' */
+    uECC_vli_modMult(k, k, tmp, curve->n, num_n_words); /* k = 1 / k */
+    vli_fromBytes(tmp, private_key, BITS_TO_BYTES(curve->num_n_bits)); /* tmp = d */
+    uECC_vli_modMult(s, tmp, s, curve->n, num_n_words); /* s = r*d */
+    bits2int(tmp, message_hash, hash_size, curve);
+    uECC_vli_modAdd(s, tmp, s, curve->n, num_n_words); /* s = e + r*d */
+    uECC_vli_modMult(s, s, k, curve->n, num_n_words);  /* s = (e + r*d) / k */
+}
+#endif
 
+static int uECC_sign_with_k_internal(const uint8_t *private_key,
+                                     const uint8_t *message_hash,
+                                     unsigned hash_size,
+                                     uECC_word_t *k,
+                                     uint8_t *signature,
+                                     uECC_Curve curve) {
     uECC_word_t tmp[uECC_MAX_WORDS];
     uECC_word_t s[uECC_MAX_WORDS];
-#if !uECC_FIXED_BASE_COMB && !uECC_MULT_WINDOW
-    uECC_word_t *scalar, *other;
-    uECC_word_t carry;
-    bitcount_t num_n_bits = curve->num_n_bits;
-#endif
-    uECC_word_t *initial_Z = 0;
-#if uECC_LE_DIRECT
-    uECC_word_t *p = (uECC_word_t *)signature;
-#else
-    uECC_word_t p[uECC_MAX_WORDS * 2];
-#endif
+    uECC_DECL_POINT_BUF(p, signature);
     wordcount_t num_words = curve->num_words;
     wordcount_t num_n_words = (wordcount_t)BITS_TO_WORDS(curve->num_n_bits);
-#if !uECC_MODN_GENERIC
-    MODN_DECL_INV
-#endif
 
     /* Make sure 0 < k < curve_n */
     if (uECC_vli_isZero(k, num_words) || uECC_vli_cmp(curve->n, k, num_n_words) != 1) {
         return 0;
     }
 
-#if uECC_FIXED_BASE_COMB
-    if (g_rng_function) {
-        if (!uECC_generate_random_int(tmp, curve->p, num_words)) {
-            return 0;
-        }
-        initial_Z = tmp;
-    }
-    EccPoint_mult_comb_G(p, k, initial_Z, curve);
-#elif uECC_MULT_WINDOW
-    if (g_rng_function) {
-        if (!uECC_generate_random_int(tmp, curve->p, num_words)) {
-            return 0;
-        }
-        initial_Z = tmp;
-    }
-#if uECC_USE_P256_MONT
-    if (uECC_IS_MONT_CURVE(curve)) {
-#if (uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18)
-        p256_load_const(p, p256_mont_G, 2 * num_words_secp256r1);
-        EccPoint_mult_windowed(p, p, k, initial_Z, curve);
-#else
-        EccPoint_mult_windowed(p, p256_mont_G, k, initial_Z, curve);
-#endif
-    } else
-#endif /* uECC_USE_P256_MONT */
-    {
-        EccPoint_mult_windowed(p, curve->G, k, initial_Z, curve);
-    }
-#else /* uECC_MULT_WINDOW */
-    carry = regularize_k(k, tmp, s, curve);
-    select_ptr(carry, tmp, s, &scalar, &other);
-    /* If an RNG function was specified, try to get a random initial Z value to improve
-       protection against side-channel attacks. */
-    if (g_rng_function) {
-        if (!uECC_generate_random_int(other, curve->p, num_words)) {
-            return 0;
-        }
-        initial_Z = other;
-    }
-    EccPoint_mult(p, curve->G, scalar, initial_Z, num_n_bits + 1, curve);
-#endif /* uECC_FIXED_BASE_COMB / uECC_MULT_WINDOW */
-    if (uECC_vli_isZero(p, num_words)) {
+    if (!EccPoint_mult_G(p, k, tmp, s, curve) || uECC_vli_isZero(p, num_words)) {
         return 0;
     }
 
     /* If an RNG function was specified, get a random number
-       to prevent side channel analysis of k. */
+       to prevent side channel analysis of uECC_vli_modInv() on k. */
     if (!g_rng_function) {
         uECC_vli_clear(tmp, num_n_words);
         tmp[0] = 1;
@@ -3232,49 +3419,13 @@ static int uECC_sign_with_k_internal(const uint8_t *private_key,
         return 0;
     }
 
-    /* Prevent side channel analysis of uECC_vli_modInv() to determine
-       bits of k / the private key by premultiplying by a random number.
-       The arithmetic mod n uses Montgomery multiplication, M(a, b) = a * b / R
-       (R = 2^(uECC_WORD_BITS * num_n_words)); the powers of R are arranged to cancel
-       out, so that no Montgomery-form constants are needed. */
-#if !uECC_MODN_GENERIC
-    MODN_SETUP(curve, num_n_words);
-    vli_montMultN(k, k, tmp, curve, num_n_words);      /* k' = rand * k / R */
-    vli_montReduceN(k, k, curve, num_n_words);         /* k' = rand * k / R^2 */
-    vli_montReduceN(k, k, curve, num_n_words);         /* k' = rand * k / R^3 */
-    uECC_vli_modInv(k, k, curve->n, num_n_words);      /* k = R^3 / (rand * k) */
-    vli_montMultN(k, k, tmp, curve, num_n_words);      /* k = R^2 / k */
-#else
-    uECC_vli_modMult(k, k, tmp, curve->n, num_n_words); /* k' = rand * k */
-    uECC_vli_modInv(k, k, curve->n, num_n_words);       /* k = 1 / k' */
-    uECC_vli_modMult(k, k, tmp, curve->n, num_n_words); /* k = 1 / k */
-#endif
-
 #if !uECC_LE_DIRECT
     vli_toBytes(signature, curve->num_bytes, p); /* store r */
 #endif
-
-    vli_fromBytes(tmp, private_key, BITS_TO_BYTES(curve->num_n_bits)); /* tmp = d */
-
     s[num_n_words - 1] = 0;
     uECC_vli_set(s, p, num_words);
-#if !uECC_MODN_GENERIC && (uECC_MODN_MULT != 0) && uECC_MODN_RDE
-    ecdsa_sign_rde(s, tmp, message_hash, hash_size, curve, MODN_INV(curve)); /* (e + r * d) / R */
-    vli_montMultN(s, s, k, curve, num_n_words);        /* s = (e + r * d) / k */
-#elif !uECC_MODN_GENERIC
-    vli_montMultN(s, s, tmp, curve, num_n_words);      /* s = r * d / R */
+    ecdsa_sign_compute_s(s, k, tmp, private_key, message_hash, hash_size, num_n_words, curve);
 
-    bits2int(tmp, message_hash, hash_size, curve);
-    vli_montReduceN(tmp, tmp, curve, num_n_words);     /* tmp = e / R */
-    uECC_vli_modAdd(s, tmp, s, curve->n, num_n_words); /* s = (e + r * d) / R */
-    vli_montMultN(s, s, k, curve, num_n_words);        /* s = (e + r * d) / k */
-#else
-    uECC_vli_modMult(s, tmp, s, curve->n, num_n_words); /* s = r*d */
-
-    bits2int(tmp, message_hash, hash_size, curve);
-    uECC_vli_modAdd(s, tmp, s, curve->n, num_n_words); /* s = e + r*d */
-    uECC_vli_modMult(s, s, k, curve->n, num_n_words);  /* s = (e + r*d) / k */
-#endif
     if (curve->num_n_bits > (bitcount_t)curve->num_bytes * 8) {
         bitcount_t max_bits = (bitcount_t)curve->num_bytes * 8;
         wordcount_t w = (wordcount_t)(max_bits >> uECC_WORD_BITS_SHIFT);
@@ -3465,9 +3616,7 @@ static bitcount_t smax(bitcount_t a, bitcount_t b) {
     (uECC_USE_SECP256K1_GLV && (uECC_VERIFY_METHOD != 3))
 /* Complete affine-to-Jacobian mixed addition R += (+-P) for public verification points.
    Handles R == O (z == 0), R == P (doubling), and R == -P (cancellation to O). */
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static void verify_add_affine(uECC_word_t *rx,
                               uECC_word_t *ry,
                               uECC_word_t *z,
@@ -3579,9 +3728,7 @@ static bitcount_t jsf_encode(uint8_t *jsf,
 /* Computes (rx, *, z) = u1*G + u2*Q in Jacobian coordinates using JSF.
    Kept separate from uECC_verify() so its stack frame (including jsf[]) does not
    overlap with uECC_vli_modInv(). Sets z = 0 if the result is the point at infinity. */
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static void EccPoint_double_mult_jsf(uECC_word_t *rx,
                                      uECC_word_t *z,
                                      const uECC_word_t *u1,
@@ -3727,9 +3874,7 @@ static void finish_odd3_affine(uECC_word_t *tab,
 /* Precompute affine {3G, 5G, 7G} and {3Q, 5Q, 7Q} using a single batch uECC_vli_modInv().
    Kept out-of-line so dz[] and uECC_vli_modInv() do not overlap with naf[] on the stack.
    Returns 0 if Z_all == 0 (invalid/degenerate Q). */
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static int precomp_wnaf4_tables(uECC_word_t *tabG,
                                 uECC_word_t *tabQ,
                                 const uECC_word_t *G,
@@ -3756,9 +3901,7 @@ static int precomp_wnaf4_tables(uECC_word_t *tabG,
 }
 
 #if uECC_NEED_NON_GLV_VERIFY
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static void EccPoint_double_mult_wnaf4_loop(uECC_word_t *rx,
                                             uECC_word_t *z,
                                             const uECC_word_t *u1,
@@ -3798,9 +3941,7 @@ static void EccPoint_double_mult_wnaf4_loop(uECC_word_t *rx,
     }
 }
 
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static int EccPoint_double_mult_wnaf4(uECC_word_t *rx,
                                       uECC_word_t *z,
                                       const uECC_word_t *u1,
@@ -3826,9 +3967,7 @@ static int EccPoint_double_mult_wnaf4(uECC_word_t *rx,
 /* Complete affine-to-Jacobian mixed addition R += T for public verification points, where
    T = (tx, ty) is an affine point in RAM (clobbered). Handles R == O (z == 0), R == T
    (doubling), and R == -T (cancellation to O). */
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static void verify_add_affine_ram(uECC_word_t *rx,
                                   uECC_word_t *ry,
                                   uECC_word_t *z,
@@ -3942,9 +4081,7 @@ static void verify_cond_neg(uECC_word_t *y, int neg, uECC_Curve curve) {
 
 /* Co-Z chain for the Q table: tab[i] = (2i + 3) * Q in Jacobian coordinates, where tab[i] has
    Z = z_i = z_(i-1) * dz_i. Outputs z = z_last and dz[i - 1] = dz_i for i >= 1. */
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static void precomp_wmof_q_chain(uECC_word_t *tab,
                                  uECC_word_t *dz,
                                  uECC_word_t *z,
@@ -3979,9 +4116,7 @@ static void precomp_wmof_q_chain(uECC_word_t *tab,
 
 /* Precompute affine tab[i] = (2i + 3) * Q (i = 0 .. uECC_VERIFY_Q_EXTRA - 1) with Co-Z
    additions and a single inversion. Returns 0 if degenerate (invalid Q). */
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static int precomp_wmof_q_table(uECC_word_t *tab, const uECC_word_t *Q, uECC_Curve curve) {
 #if (uECC_VERIFY_Q_EXTRA > 1)
     uECC_word_t dz[(uECC_VERIFY_Q_EXTRA - 1) * uECC_MAX_WORDS];
@@ -4008,9 +4143,7 @@ static int precomp_wmof_q_table(uECC_word_t *tab, const uECC_word_t *Q, uECC_Cur
 }
 
 #if uECC_NEED_NON_GLV_VERIFY
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static void EccPoint_double_mult_wmof_loop(uECC_word_t *rx,
                                            uECC_word_t *z,
                                            const uECC_word_t *u1,
@@ -4062,9 +4195,7 @@ static void EccPoint_double_mult_wmof_loop(uECC_word_t *rx,
 
 /* Computes (rx, *, z) = u1*G + u2*Q in Jacobian coordinates (z = 0 for infinity).
    Returns 0 if Q is degenerate. */
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static int EccPoint_double_mult_wmof(uECC_word_t *rx,
                                      uECC_word_t *z,
                                      const uECC_word_t *u1,
@@ -4136,9 +4267,7 @@ static void glv_load_const(uECC_word_t *dst, const uECC_word_t *src, wordcount_t
 /* Returns all-ones if bit == 1, 0 if bit == 0. The empty asm hides that bit is 0 or 1 so
    compilers cannot turn the negation into a branch or skip instruction (e.g. AVR sbrs). */
 static uECC_word_t ct_bit_mask(uECC_word_t bit) {
-#if defined(__GNUC__)
-    __asm__ volatile ("" : "+r" (bit));
-#endif
+    uECC_BARRIER_R(bit);
     return (uECC_word_t)((uECC_word_t)0 - bit);
 }
 
@@ -4176,9 +4305,7 @@ static void glv_load_masked(uECC_word_t *dst, const uECC_word_t *src, uECC_word_
 /* Constant-time GLV decomposition: k == s1*k1 + s2*k2*lambda (mod n) with s1, s2 = +-1
    (returned as masks, all-ones = negative), k1 and k2 odd, and 0 < k1, k2 < 2^130.
    k must not alias k1 or k2. */
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static void glv_split_ct_secp256k1(uECC_word_t *k1, uECC_word_t *s1m,
                                    uECC_word_t *k2, uECC_word_t *s2m,
                                    const uECC_word_t *k) {
@@ -4261,9 +4388,7 @@ static uint8_t glv_digit(const uECC_word_t *k, bitcount_t j, uint8_t *neg) {
     return (uint8_t)(raw ^ ((uint8_t)(0 - ng) & (uint8_t)uECC_MW_NUM_PTS));
 }
 
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static void EccPoint_mult_glv_loop(uECC_word_t *result,
                                    uECC_word_t *rz_out,
                                    const uECC_word_t *point,
@@ -4354,20 +4479,13 @@ static void EccPoint_mult_glv(uECC_word_t *result,
     /* Reduce scalar mod n if scalar >= n (constant time), into tab_x (scratch until precompute). */
     borrow = uECC_vli_sub(k1, scalar, curve->n, nw);
     bmask = (uECC_word_t)0 - borrow;
-#if defined(__GNUC__)
-    __asm__ volatile ("" : "+g" (bmask));
-#endif
+    uECC_BARRIER_G(bmask);
     for (w = 0; w < nw; ++w) {
         tab_x[w] = (k1[w] & (uECC_word_t)~bmask) | (scalar[w] & bmask);
     }
     glv_split_ct_secp256k1(k1, &s1m, k2, &s2m, tab_x);
 
-#if uECC_PUB_INV_DISTINCT
-    /* Table depends only on the public point; skip initial_Z so batch inversion is public. */
-    precomp_windowed(tab_x, tab_y, point, 0, curve);
-#else
-    precomp_windowed(tab_x, tab_y, point, initial_Z, curve);
-#endif
+    precomp_windowed_pub(tab_x, tab_y, point, initial_Z, curve);
     EccPoint_mult_glv_loop(result, tab_x, point, tab_x, tab_y, k1, s1m, k2, s2m, initial_Z, curve);
     vli_field_inv(tab_x, curve);
     apply_z(result, result + nw, tab_x, curve);
@@ -4443,9 +4561,7 @@ static void glv_split_secp256k1(uECC_word_t *k1, int *neg1,
 /* GLV + 4 interleaved on-the-fly wMOF streams: k[0]*G + k[1]*phi(G) (ROM table for G, window
    uECC_VERIFY_G_WINDOW) and k[2]*Q + k[3]*phi(Q) (RAM table for Q, window
    uECC_VERIFY_Q_WINDOW), with phi(x, y) = (beta * x, y) applied on the fly (1 M per add). */
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static void EccPoint_double_mult_glv_wmof_loop(uECC_word_t *rx,
                                                uECC_word_t *z,
                                                const uECC_word_t *k,
@@ -4507,9 +4623,7 @@ static void EccPoint_double_mult_glv_wmof_loop(uECC_word_t *rx,
     }
 }
 
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static int EccPoint_double_mult_glv(uECC_word_t *rx,
                                     uECC_word_t *z,
                                     const uECC_word_t *u1,
@@ -4529,9 +4643,7 @@ static int EccPoint_double_mult_glv(uECC_word_t *rx,
     return 1;
 }
 #elif (uECC_VERIFY_METHOD == 2)
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static void EccPoint_double_mult_glv_wnaf4_loop(uECC_word_t *rx,
                                                 uECC_word_t *z,
                                                 const uECC_word_t *k1a, int n1a,
@@ -4593,9 +4705,7 @@ static void EccPoint_double_mult_glv_wnaf4_loop(uECC_word_t *rx,
     }
 }
 
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static int EccPoint_double_mult_glv(uECC_word_t *rx,
                                     uECC_word_t *z,
                                     const uECC_word_t *u1,
@@ -4619,9 +4729,7 @@ static int EccPoint_double_mult_glv(uECC_word_t *rx,
     return 1;
 }
 #else /* GLV + 2x JSF (when uECC_VERIFY_METHOD == 0 or 1) */
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static void EccPoint_double_mult_glv_jsf_loop(uECC_word_t *rx,
                                               uECC_word_t *z,
                                               const uECC_word_t *k1a,
@@ -4668,9 +4776,7 @@ static void EccPoint_double_mult_glv_jsf_loop(uECC_word_t *rx,
     }
 }
 
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static int EccPoint_double_mult_glv(uECC_word_t *rx,
                                     uECC_word_t *z,
                                     const uECC_word_t *u1,
@@ -4752,13 +4858,233 @@ static int EccPoint_double_mult_glv(uECC_word_t *rx,
 #endif /* uECC_USE_SECP256K1_GLV */
 #endif /* uECC_USE_SECP256K1_GLV || uECC_USE_SECP256K1_GLV_ECDH */
 
+/* Computes u1 = e / s mod n and u2 = r / s mod n, using z as scratch. */
+#if !uECC_MODN_GENERIC
+uECC_INLINE void ecdsa_verify_u1_u2(uECC_word_t *u1,
+                                    uECC_word_t *u2,
+                                    uECC_word_t *z,
+                                    const uECC_word_t *r,
+                                    const uECC_word_t *s,
+                                    const uint8_t *message_hash,
+                                    unsigned hash_size,
+                                    wordcount_t num_n_words,
+                                    uECC_Curve curve) {
+    MODN_DECL_INV
+    MODN_SETUP(curve, num_n_words);
+    vli_montReduceN(z, s, curve, num_n_words);      /* z = s / R */
+    vli_modInv_pub(z, z, curve->n, num_n_words);    /* z = R / s */
+    bits2int(u1, message_hash, hash_size, curve);
+    vli_montMultN(u1, u1, z, curve, num_n_words);   /* u1 = e / s */
+    vli_montMultN(u2, r, z, curve, num_n_words);    /* u2 = r / s */
+}
+#else
+uECC_INLINE void ecdsa_verify_u1_u2(uECC_word_t *u1,
+                                    uECC_word_t *u2,
+                                    uECC_word_t *z,
+                                    const uECC_word_t *r,
+                                    const uECC_word_t *s,
+                                    const uint8_t *message_hash,
+                                    unsigned hash_size,
+                                    wordcount_t num_n_words,
+                                    uECC_Curve curve) {
+    vli_modInv_pub(z, s, curve->n, num_n_words);    /* z = 1/s */
+    bits2int(u1, message_hash, hash_size, curve);
+    uECC_vli_modMult(u1, u1, z, curve->n, num_n_words); /* u1 = e/s */
+    uECC_vli_modMult(u2, r, z, curve->n, num_n_words);  /* u2 = r/s */
+}
+#endif
+
+#if uECC_NEED_NON_GLV_VERIFY
+#if (uECC_VERIFY_METHOD == 3)
+uECC_INLINE int EccPoint_verify_non_glv(uECC_word_t *rx,
+                                        uECC_word_t *z,
+                                        uECC_word_t *u1,
+                                        uECC_word_t *u2,
+                                        uECC_word_t *Q,
+                                        uECC_Curve curve) {
+    vli_field_point_to_mont(Q, curve);
+    return EccPoint_double_mult_wmof(rx, z, u1, u2, Q, curve);
+}
+#elif (uECC_VERIFY_METHOD == 2)
+uECC_INLINE int EccPoint_verify_non_glv(uECC_word_t *rx,
+                                        uECC_word_t *z,
+                                        uECC_word_t *u1,
+                                        uECC_word_t *u2,
+                                        uECC_word_t *Q,
+                                        uECC_Curve curve) {
+    uECC_DECL_FIELD_G(G_pt, curve);
+    vli_field_point_to_mont(Q, curve);
+    return EccPoint_double_mult_wnaf4(rx, z, u1, u2, G_pt, Q, curve);
+}
+#elif (uECC_VERIFY_METHOD == 1)
+uECC_INLINE int EccPoint_verify_non_glv(uECC_word_t *rx,
+                                        uECC_word_t *z,
+                                        uECC_word_t *u1,
+                                        uECC_word_t *u2,
+                                        uECC_word_t *Q,
+                                        uECC_Curve curve) {
+    uECC_word_t sum[uECC_MAX_WORDS * 2];
+    uECC_word_t diff[uECC_MAX_WORDS * 2];
+    uECC_DECL_FIELD_G(G_pt, curve);
+    wordcount_t num_words = curve->num_words;
+    wordcount_t num_n_words = (wordcount_t)BITS_TO_WORDS(curve->num_n_bits);
+
+    vli_field_point_to_mont(Q, curve);
+    if (uECC_vli_equal(Q, G_pt, num_words)) {
+        /* Q == +G or Q == -G: collapse u1*G + u2*Q into u1'*G so x_Q - x_G != 0. */
+        if (uECC_vli_equal(Q + num_words, G_pt + num_words, num_words)) {
+            uECC_vli_modAdd(u1, u1, u2, curve->n, num_n_words);
+        } else {
+            uECC_vli_sub(z, curve->p, G_pt + num_words, num_words);
+            if (!uECC_vli_equal(Q + num_words, z, num_words)) {
+                return 0;
+            }
+            uECC_vli_modSub(u1, u1, u2, curve->n, num_n_words);
+        }
+        uECC_vli_clear(u2, num_n_words);
+        if (uECC_vli_isZero(u1, num_n_words)) {
+            return 0;
+        }
+    } else {
+        /* Calculate sum = G + Q and diff = G - Q sharing Z = x_Q - x_G (one modInv). */
+        uECC_vli_set(sum, Q, num_words);
+        uECC_vli_set(sum + num_words, Q + num_words, num_words);
+        uECC_vli_set(diff, G_pt, num_words);
+        uECC_vli_set(diff + num_words, G_pt + num_words, num_words);
+        uECC_vli_modSub(z, sum, diff, curve->p, num_words); /* z = x_Q - x_G */
+        XYcZ_addC(diff, diff + num_words, sum, sum + num_words, z, curve);
+        vli_field_inv_pub(z, curve);               /* z = 1 / (x_Q - x_G) */
+        apply_z(sum, sum + num_words, z, curve);   /* sum = G + Q */
+        apply_z(diff, diff + num_words, z, curve); /* diff = G - Q */
+    }
+    EccPoint_double_mult_jsf(rx, z, u1, u2, G_pt, Q, sum, diff, curve);
+    return 1;
+}
+#else /* uECC_VERIFY_METHOD == 0 */
+uECC_INLINE int EccPoint_verify_non_glv(uECC_word_t *rx,
+                                        uECC_word_t *z,
+                                        uECC_word_t *u1,
+                                        uECC_word_t *u2,
+                                        uECC_word_t *Q,
+                                        uECC_Curve curve) {
+    uECC_word_t sum[uECC_MAX_WORDS * 2];
+    uECC_word_t ry[uECC_MAX_WORDS];
+    uECC_word_t tx[uECC_MAX_WORDS];
+    uECC_word_t ty[uECC_MAX_WORDS];
+    uECC_word_t tz[uECC_MAX_WORDS];
+    const uECC_word_t *points[4];
+    const uECC_word_t *point;
+    uECC_DECL_FIELD_G(G_pt, curve);
+    wordcount_t num_words = curve->num_words;
+    wordcount_t num_n_words = (wordcount_t)BITS_TO_WORDS(curve->num_n_bits);
+    bitcount_t num_bits, i;
+
+    vli_field_point_to_mont(Q, curve);
+    if (uECC_vli_equal(Q, G_pt, num_words)) {
+        /* Q == +G or Q == -G: collapse u1*G + u2*Q into u1'*G so x_Q - x_G != 0. */
+        if (uECC_vli_equal(Q + num_words, G_pt + num_words, num_words)) {
+            uECC_vli_modAdd(u1, u1, u2, curve->n, num_n_words);
+        } else {
+            uECC_vli_sub(z, curve->p, G_pt + num_words, num_words);
+            if (!uECC_vli_equal(Q + num_words, z, num_words)) {
+                return 0;
+            }
+            uECC_vli_modSub(u1, u1, u2, curve->n, num_n_words);
+        }
+        uECC_vli_clear(u2, num_n_words);
+        if (uECC_vli_isZero(u1, num_n_words)) {
+            return 0;
+        }
+    } else {
+        /* Calculate sum = G + Q. */
+        uECC_vli_set(sum, Q, num_words);
+        uECC_vli_set(sum + num_words, Q + num_words, num_words);
+        uECC_vli_set(tx, G_pt, num_words);
+        uECC_vli_set(ty, G_pt + num_words, num_words);
+        uECC_vli_modSub(z, sum, tx, curve->p, num_words); /* z = x2 - x1 */
+        /* Note: safe to use tx for 'sub' param, since tx is not used after XYcZ_add. */
+        XYcZ_add(tx, ty, sum, sum + num_words, tx, curve);
+        vli_field_inv_pub(z, curve); /* z = 1/z */
+        apply_z(sum, sum + num_words, z, curve);
+    }
+
+    /* Use Shamir's trick to calculate u1*G + u2*Q */
+    points[0] = 0;
+    points[1] = G_pt;
+    points[2] = Q;
+    points[3] = sum;
+    num_bits = smax(uECC_vli_numBits(u1, num_n_words),
+                    uECC_vli_numBits(u2, num_n_words));
+
+    point = points[(!!uECC_vli_testBit(u1, num_bits - 1)) |
+                   ((!!uECC_vli_testBit(u2, num_bits - 1)) << 1)];
+    uECC_vli_set(rx, point, num_words);
+    uECC_vli_set(ry, point + num_words, num_words);
+    vli_field_set_one(z, curve);
+
+    for (i = num_bits - 2; i >= 0; --i) {
+        uECC_word_t index;
+        if (!uECC_vli_isZero(z, num_words)) {
+            curve->double_jacobian(rx, ry, z, curve);
+        }
+
+        index = (uECC_word_t)((!!uECC_vli_testBit(u1, i)) | ((!!uECC_vli_testBit(u2, i)) << 1));
+        point = points[index];
+        if (point) {
+            if (uECC_vli_isZero(z, num_words)) {
+                uECC_vli_set(rx, point, num_words);
+                uECC_vli_set(ry, point + num_words, num_words);
+                vli_field_set_one(z, curve);
+            } else {
+                uECC_vli_set(tx, point, num_words);
+                uECC_vli_set(ty, point + num_words, num_words);
+                apply_z(tx, ty, z, curve);
+                uECC_vli_modSub(tz, rx, tx, curve->p, num_words); /* Z = x2 - x1 */
+                if (uECC_vli_isZero(tz, num_words)) {
+                    if (uECC_vli_equal(ry, ty, num_words)) {
+                        curve->double_jacobian(rx, ry, z, curve);
+                    } else {
+                        uECC_vli_clear(z, num_words); /* R + (-R) = O */
+                    }
+                } else {
+                    XYcZ_add(tx, ty, rx, ry, tx, curve);
+                    vli_field_mult(z, z, tz, curve);
+                }
+            }
+        }
+    }
+    return 1;
+}
+#endif
+#endif /* uECC_NEED_NON_GLV_VERIFY */
+
+/* Computes Jacobian (rx, *, z) = u1*G + u2*Q using GLV when enabled for secp256k1. */
+#if uECC_USE_SECP256K1_GLV && uECC_ONLY_SECP256K1
+#define EccPoint_verify_mult(rx, z, u1, u2, Q, curve, curve_in) \
+    EccPoint_double_mult_glv((rx), (z), (u1), (u2), (Q), (curve))
+#elif uECC_USE_SECP256K1_GLV
+static int EccPoint_verify_mult(uECC_word_t *rx,
+                                uECC_word_t *z,
+                                uECC_word_t *u1,
+                                uECC_word_t *u2,
+                                uECC_word_t *Q,
+                                uECC_Curve curve,
+                                uECC_Curve curve_in) {
+    if (curve_in == &curve_secp256k1) {
+        return EccPoint_double_mult_glv(rx, z, u1, u2, Q, curve);
+    }
+    return EccPoint_verify_non_glv(rx, z, u1, u2, Q, curve);
+}
+#else
+#define EccPoint_verify_mult(rx, z, u1, u2, Q, curve, curve_in) \
+    EccPoint_verify_non_glv((rx), (z), (u1), (u2), (Q), (curve))
+#endif
+
 #if uECC_VERIFY_NO_FINAL_INV
 /* Checks whether Jacobian point (X, Z) has affine x with x mod n == r without computing 1/Z:
    accepts iff Z != 0, r < p, and X == r * Z^2 or (if r + n < p) X == (r + n) * Z^2 (mod p).
    X is clobbered (converted from Montgomery form when uECC_USE_P256_MONT is active). */
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+uECC_NOINLINE
 static int verify_check_jacobian(uECC_word_t *X,
                                  const uECC_word_t *Z,
                                  const uECC_word_t *r,
@@ -4776,11 +5102,7 @@ static int verify_check_jacobian(uECC_word_t *X,
     }
     vli_field_square(z2, Z, curve);
     vli_field_mult(t, z2, r, curve); /* Montgomery p256: (Z^2 * R) * r / R = r * Z^2 */
-#if uECC_USE_P256_MONT
-    if (uECC_IS_MONT_CURVE(curve)) {
-        p256_from_mont(X, X);
-    }
-#endif
+    vli_field_from_mont(X, curve);
     if (uECC_vli_equal(t, X, nw)) {
         return 1;
     }
@@ -4792,7 +5114,46 @@ static int verify_check_jacobian(uECC_word_t *X,
     }
     return 0;
 }
+
+#define verify_finish(rx, z, r, scratch_y, curve) \
+    verify_check_jacobian((rx), (z), (r), (curve))
+#else
+uECC_INLINE int verify_finish(uECC_word_t *rx,
+                              uECC_word_t *z,
+                              const uECC_word_t *r,
+                              uECC_word_t *scratch_y,
+                              uECC_Curve curve) {
+    wordcount_t num_words = curve->num_words;
+    wordcount_t num_n_words = (wordcount_t)BITS_TO_WORDS(curve->num_n_bits);
+
+    if (uECC_vli_isZero(z, num_words)) {
+        return 0;
+    }
+    vli_field_inv_pub(z, curve); /* Z = 1/Z */
+    apply_z(rx, scratch_y, z, curve);
+    vli_field_from_mont(rx, curve);
+
+    /* v = x1 (mod n) */
+    if (uECC_vli_cmp_unsafe(curve->n, rx, num_n_words) != 1) {
+        uECC_vli_sub(rx, rx, curve->n, num_n_words);
+    }
+    /* Accept only if v == r. */
+    return (int)(uECC_vli_equal(rx, r, num_words));
+}
 #endif /* uECC_VERIFY_NO_FINAL_INV */
+
+/* When uECC_USE_P256_MONT is active, EccPoint_verify_mult() converts Q into Montgomery
+   form in place, so Q must be copied into a writable stack buffer even when uECC_LE_DIRECT. */
+#if uECC_LE_DIRECT && !uECC_USE_P256_MONT
+#define uECC_DECL_VERIFY_PUB(name, bytes_ptr) uECC_word_t *name = (uECC_word_t *)(bytes_ptr)
+#define uECC_LOAD_VERIFY_PUB(pt, bytes_ptr, num_words, curve) ((void)0)
+#else
+#define uECC_DECL_VERIFY_PUB(name, bytes_ptr) uECC_word_t name[uECC_MAX_WORDS * 2]
+#define uECC_LOAD_VERIFY_PUB(pt, bytes_ptr, num_words, curve) do { \
+    vli_fromBytes((pt), (bytes_ptr), (curve)->num_bytes); \
+    vli_fromBytes((pt) + (num_words), (bytes_ptr) + (curve)->num_bytes, (curve)->num_bytes); \
+} while (0)
+#endif
 
 int uECC_verify(const uint8_t *public_key,
                 const uint8_t *message_hash,
@@ -4803,50 +5164,16 @@ int uECC_verify(const uint8_t *public_key,
     uECC_word_t u1[uECC_MAX_WORDS], u2[uECC_MAX_WORDS];
     uECC_word_t z[uECC_MAX_WORDS];
     uECC_word_t rx[uECC_MAX_WORDS];
-#if uECC_NEED_NON_GLV_VERIFY
-#if (uECC_VERIFY_METHOD == 0)
-    uECC_word_t sum[uECC_MAX_WORDS * 2];
-    uECC_word_t ry[uECC_MAX_WORDS];
-    uECC_word_t tx[uECC_MAX_WORDS];
-    uECC_word_t ty[uECC_MAX_WORDS];
-    uECC_word_t tz[uECC_MAX_WORDS];
-    const uECC_word_t *points[4];
-    const uECC_word_t *point;
-    bitcount_t num_bits;
-    bitcount_t i;
-#elif (uECC_VERIFY_METHOD == 1)
-    uECC_word_t sum[uECC_MAX_WORDS * 2];
-    uECC_word_t diff[uECC_MAX_WORDS * 2];
-#endif
-
-#if (uECC_VERIFY_METHOD != 3)
-#if uECC_USE_P256_MONT && ((uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18))
-    uECC_word_t G_ram[2 * num_words_secp256r1];
-    const uECC_word_t *G_pt = curve->G;
-#else
-    const uECC_word_t *G_pt = vli_field_G(curve);
-#endif
-#endif
-#endif /* uECC_NEED_NON_GLV_VERIFY */
-
-#if uECC_LE_DIRECT && !uECC_USE_P256_MONT
-    uECC_word_t *_public = (uECC_word_t *)public_key;
-#else
-    uECC_word_t _public[uECC_MAX_WORDS * 2];
-#endif
-
     uECC_word_t r[uECC_MAX_WORDS], s[uECC_MAX_WORDS];
     wordcount_t num_words = curve->num_words;
     wordcount_t num_n_words = (wordcount_t)BITS_TO_WORDS(curve->num_n_bits);
+    uECC_DECL_VERIFY_PUB(_public, public_key);
+    uECC_LOAD_VERIFY_PUB(_public, public_key, num_words, curve);
 
     rx[num_n_words - 1] = 0;
     r[num_n_words - 1] = 0;
     s[num_n_words - 1] = 0;
 
-#if !uECC_LE_DIRECT || uECC_USE_P256_MONT
-    vli_fromBytes(_public, public_key, curve->num_bytes);
-    vli_fromBytes(_public + num_words, public_key + curve->num_bytes, curve->num_bytes);
-#endif
     vli_fromBytes(r, signature, curve->num_bytes);
     vli_fromBytes(s, signature + curve->num_bytes, curve->num_bytes);
 
@@ -4861,216 +5188,13 @@ int uECC_verify(const uint8_t *public_key,
         return 0;
     }
 
-    /* Calculate u1 and u2, using Montgomery multiplication M(a, b) = a * b / R. */
-#if !uECC_MODN_GENERIC
-    {
-        MODN_DECL_INV
-        MODN_SETUP(curve, num_n_words);
-        vli_montReduceN(z, s, curve, num_n_words);      /* z = s / R */
-        vli_modInv_pub(z, z, curve->n, num_n_words);    /* z = R / s */
-        bits2int(u1, message_hash, hash_size, curve);
-        vli_montMultN(u1, u1, z, curve, num_n_words);   /* u1 = e / s */
-        vli_montMultN(u2, r, z, curve, num_n_words);    /* u2 = r / s */
-    }
-#else
-    vli_modInv_pub(z, s, curve->n, num_n_words);    /* z = 1/s */
-    bits2int(u1, message_hash, hash_size, curve);
-    uECC_vli_modMult(u1, u1, z, curve->n, num_n_words); /* u1 = e/s */
-    uECC_vli_modMult(u2, r, z, curve->n, num_n_words);  /* u2 = r/s */
-#endif
+    ecdsa_verify_u1_u2(u1, u2, z, r, s, message_hash, hash_size, num_n_words, curve);
 
-#if uECC_USE_SECP256K1_GLV
-#if !uECC_ONLY_SECP256K1
-    if (curve_in == &curve_secp256k1)
-#endif
-    {
-        if (!EccPoint_double_mult_glv(rx, z, u1, u2, _public, curve)) {
-            return 0;
-        }
-#if uECC_VERIFY_NO_FINAL_INV
-        return verify_check_jacobian(rx, z, r, curve);
-#else
-        vli_modInv_pub(z, z, curve->p, num_words); /* Z = 1/Z */
-        apply_z(rx, u1, z, curve);                 /* u1 is unused scratch for Y */
-#endif
-    }
-#if !uECC_ONLY_SECP256K1
-    else
-#endif
-#endif /* uECC_USE_SECP256K1_GLV */
-
-#if uECC_NEED_NON_GLV_VERIFY
-    {
-#if uECC_USE_P256_MONT
-        if (uECC_IS_MONT_CURVE(curve)) {
-            p256_to_mont(_public, _public, curve);
-            p256_to_mont(_public + num_words, _public + num_words, curve);
-#if ((uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18)) && (uECC_VERIFY_METHOD != 3)
-            p256_load_const(G_ram, p256_mont_G, 2 * num_words_secp256r1);
-            G_pt = G_ram;
-#endif
-        }
-#endif
-#if (uECC_VERIFY_METHOD == 3)
-        if (!EccPoint_double_mult_wmof(rx, z, u1, u2, _public, curve)) {
-            return 0;
-        }
-#if uECC_VERIFY_NO_FINAL_INV
-        return verify_check_jacobian(rx, z, r, curve);
-#else
-        vli_field_inv_pub(z, curve); /* Z = 1/Z */
-        apply_z(rx, u1, z, curve);   /* u1 is unused scratch for Y */
-#endif
-#elif (uECC_VERIFY_METHOD == 2)
-        if (!EccPoint_double_mult_wnaf4(rx, z, u1, u2, G_pt, _public, curve)) {
-            return 0;
-        }
-
-#if uECC_VERIFY_NO_FINAL_INV
-        return verify_check_jacobian(rx, z, r, curve);
-#else
-        vli_field_inv_pub(z, curve); /* Z = 1/Z */
-        apply_z(rx, u1, z, curve);   /* u1 is unused scratch for Y */
-#endif
-#elif (uECC_VERIFY_METHOD == 1)
-        if (uECC_vli_equal(_public, G_pt, num_words)) {
-            /* Q == +G or Q == -G: collapse u1*G + u2*Q into u1'*G so x_Q - x_G != 0. */
-            if (uECC_vli_equal(_public + num_words, G_pt + num_words, num_words)) {
-                uECC_vli_modAdd(u1, u1, u2, curve->n, num_n_words);
-            } else {
-                uECC_vli_sub(z, curve->p, G_pt + num_words, num_words);
-                if (!uECC_vli_equal(_public + num_words, z, num_words)) {
-                    return 0;
-                }
-                uECC_vli_modSub(u1, u1, u2, curve->n, num_n_words);
-            }
-            uECC_vli_clear(u2, num_n_words);
-            if (uECC_vli_isZero(u1, num_n_words)) {
-                return 0;
-            }
-        } else {
-            /* Calculate sum = G + Q and diff = G - Q sharing Z = x_Q - x_G (one modInv). */
-            uECC_vli_set(sum, _public, num_words);
-            uECC_vli_set(sum + num_words, _public + num_words, num_words);
-            uECC_vli_set(diff, G_pt, num_words);
-            uECC_vli_set(diff + num_words, G_pt + num_words, num_words);
-            uECC_vli_modSub(z, sum, diff, curve->p, num_words); /* z = x_Q - x_G */
-            XYcZ_addC(diff, diff + num_words, sum, sum + num_words, z, curve);
-            vli_field_inv_pub(z, curve);               /* z = 1 / (x_Q - x_G) */
-            apply_z(sum, sum + num_words, z, curve);   /* sum = G + Q */
-            apply_z(diff, diff + num_words, z, curve); /* diff = G - Q */
-        }
-
-        EccPoint_double_mult_jsf(rx, z, u1, u2, G_pt, _public, sum, diff, curve);
-
-#if uECC_VERIFY_NO_FINAL_INV
-        return verify_check_jacobian(rx, z, r, curve);
-#else
-        vli_field_inv_pub(z, curve); /* Z = 1/Z */
-        apply_z(rx, u1, z, curve);   /* u1 is unused scratch for Y */
-#endif
-#else /* uECC_VERIFY_METHOD == 0 */
-        if (uECC_vli_equal(_public, G_pt, num_words)) {
-            /* Q == +G or Q == -G: collapse u1*G + u2*Q into u1'*G so x_Q - x_G != 0. */
-            if (uECC_vli_equal(_public + num_words, G_pt + num_words, num_words)) {
-                uECC_vli_modAdd(u1, u1, u2, curve->n, num_n_words);
-            } else {
-                uECC_vli_sub(z, curve->p, G_pt + num_words, num_words);
-                if (!uECC_vli_equal(_public + num_words, z, num_words)) {
-                    return 0;
-                }
-                uECC_vli_modSub(u1, u1, u2, curve->n, num_n_words);
-            }
-            uECC_vli_clear(u2, num_n_words);
-            if (uECC_vli_isZero(u1, num_n_words)) {
-                return 0;
-            }
-        } else {
-            /* Calculate sum = G + Q. */
-            uECC_vli_set(sum, _public, num_words);
-            uECC_vli_set(sum + num_words, _public + num_words, num_words);
-            uECC_vli_set(tx, G_pt, num_words);
-            uECC_vli_set(ty, G_pt + num_words, num_words);
-            uECC_vli_modSub(z, sum, tx, curve->p, num_words); /* z = x2 - x1 */
-            /* Note: safe to use tx for 'sub' param, since tx is not used after XYcZ_add. */
-            XYcZ_add(tx, ty, sum, sum + num_words, tx, curve);
-            vli_field_inv_pub(z, curve); /* z = 1/z */
-            apply_z(sum, sum + num_words, z, curve);
-        }
-
-        /* Use Shamir's trick to calculate u1*G + u2*Q */
-        points[0] = 0;
-        points[1] = G_pt;
-        points[2] = _public;
-        points[3] = sum;
-        num_bits = smax(uECC_vli_numBits(u1, num_n_words),
-                        uECC_vli_numBits(u2, num_n_words));
-
-        point = points[(!!uECC_vli_testBit(u1, num_bits - 1)) |
-                       ((!!uECC_vli_testBit(u2, num_bits - 1)) << 1)];
-        uECC_vli_set(rx, point, num_words);
-        uECC_vli_set(ry, point + num_words, num_words);
-        vli_field_set_one(z, curve);
-
-        for (i = num_bits - 2; i >= 0; --i) {
-            uECC_word_t index;
-            if (!uECC_vli_isZero(z, num_words)) {
-                curve->double_jacobian(rx, ry, z, curve);
-            }
-
-            index = (uECC_word_t)((!!uECC_vli_testBit(u1, i)) | ((!!uECC_vli_testBit(u2, i)) << 1));
-            point = points[index];
-            if (point) {
-                if (uECC_vli_isZero(z, num_words)) {
-                    uECC_vli_set(rx, point, num_words);
-                    uECC_vli_set(ry, point + num_words, num_words);
-                    vli_field_set_one(z, curve);
-                } else {
-                    uECC_vli_set(tx, point, num_words);
-                    uECC_vli_set(ty, point + num_words, num_words);
-                    apply_z(tx, ty, z, curve);
-                    uECC_vli_modSub(tz, rx, tx, curve->p, num_words); /* Z = x2 - x1 */
-                    if (uECC_vli_isZero(tz, num_words)) {
-                        if (uECC_vli_equal(ry, ty, num_words)) {
-                            curve->double_jacobian(rx, ry, z, curve);
-                        } else {
-                            uECC_vli_clear(z, num_words); /* R + (-R) = O */
-                        }
-                    } else {
-                        XYcZ_add(tx, ty, rx, ry, tx, curve);
-                        vli_field_mult(z, z, tz, curve);
-                    }
-                }
-            }
-        }
-
-        if (uECC_vli_isZero(z, num_words)) {
-            return 0;
-        }
-#if uECC_VERIFY_NO_FINAL_INV
-        return verify_check_jacobian(rx, z, r, curve);
-#else
-        vli_field_inv_pub(z, curve); /* Z = 1/Z */
-        apply_z(rx, ry, z, curve);
-#endif
-#endif
-#if !uECC_VERIFY_NO_FINAL_INV && uECC_USE_P256_MONT
-        if (uECC_IS_MONT_CURVE(curve)) {
-            p256_from_mont(rx, rx);
-        }
-#endif
-    }
-#endif /* uECC_NEED_NON_GLV_VERIFY */
-
-#if !uECC_VERIFY_NO_FINAL_INV
-    /* v = x1 (mod n) */
-    if (uECC_vli_cmp_unsafe(curve->n, rx, num_n_words) != 1) {
-        uECC_vli_sub(rx, rx, curve->n, num_n_words);
+    if (!EccPoint_verify_mult(rx, z, u1, u2, _public, curve, curve_in)) {
+        return 0;
     }
 
-    /* Accept only if v == r. */
-    return (int)(uECC_vli_equal(rx, r, num_words));
-#endif
+    return verify_finish(rx, z, r, u1, curve);
 }
 
 #if uECC_ENABLE_VLI_API
@@ -5132,11 +5256,7 @@ void uECC_vli_modMult_fast(uECC_word_t *result,
                            uECC_Curve curve_in) {
     uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
     vli_field_mult(result, left, right, curve);
-#if uECC_USE_P256_MONT
-    if (uECC_IS_MONT_CURVE(curve)) {
-        p256_to_mont(result, result, curve);
-    }
-#endif
+    vli_field_to_mont(result, curve);
 }
 
 void uECC_vli_modSquare_fast(uECC_word_t *result,
@@ -5144,33 +5264,21 @@ void uECC_vli_modSquare_fast(uECC_word_t *result,
                              uECC_Curve curve_in) {
     uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
     vli_field_square(result, left, curve);
-#if uECC_USE_P256_MONT
-    if (uECC_IS_MONT_CURVE(curve)) {
-        p256_to_mont(result, result, curve);
-    }
-#endif
+    vli_field_to_mont(result, curve);
 }
 
 void uECC_vli_mmod_fast(uECC_word_t *result, uECC_word_t *product, uECC_Curve curve_in) {
     uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
-#if (uECC_OPTIMIZATION_LEVEL > 0)
-    curve->mmod_fast(result, product);
-#if uECC_USE_P256_MONT
-    if (uECC_IS_MONT_CURVE(curve)) {
-        p256_to_mont(result, result, curve);
-    }
-#endif
-#else
-    uECC_vli_mmod(result, product, curve->p, curve->num_words);
-#endif
+    vli_field_mmod(result, product, curve);
+    vli_field_to_mont(result, curve);
 }
 
+#if uECC_MULT_WINDOW
 void uECC_point_mult(uECC_word_t *result,
                      const uECC_word_t *point,
                      const uECC_word_t *scalar,
                      uECC_Curve curve_in) {
     uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
-#if uECC_MULT_WINDOW
 #if uECC_USE_P256_MONT
     if (uECC_IS_MONT_CURVE(curve)) {
         p256_to_mont(result, point, curve);
@@ -5180,7 +5288,13 @@ void uECC_point_mult(uECC_word_t *result,
     }
 #endif
     EccPoint_mult_windowed(result, point, scalar, 0, curve);
-#else /* uECC_MULT_WINDOW */
+}
+#else
+void uECC_point_mult(uECC_word_t *result,
+                     const uECC_word_t *point,
+                     const uECC_word_t *scalar,
+                     uECC_Curve curve_in) {
+    uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
     uECC_word_t tmp1[uECC_MAX_WORDS];
     uECC_word_t tmp2[uECC_MAX_WORDS];
     uECC_word_t *k, *other;
@@ -5188,7 +5302,7 @@ void uECC_point_mult(uECC_word_t *result,
 
     select_ptr(carry, tmp1, tmp2, &k, &other);
     EccPoint_mult(result, point, k, 0, curve->num_n_bits + 1, curve);
-#endif /* uECC_MULT_WINDOW */
 }
+#endif
 
 #endif /* uECC_ENABLE_VLI_API */
