@@ -53,6 +53,9 @@ struct uECC_Curve_t {
 #if (uECC_OPTIMIZATION_LEVEL > 0)
     void (*mmod_fast)(uECC_word_t *result, uECC_word_t *product);
 #endif
+#if uECC_MODN_MULT_TABLE
+    const uECC_word_t *n_inv; /* 1 / n mod 2^(uECC_WORD_BITS * num_n_words) */
+#endif
 };
 
 #if (uECC_PLATFORM == uECC_pic18)
@@ -593,7 +596,30 @@ uECC_VLI_API void uECC_vli_mmod(uECC_word_t *result,
 #endif /* uECC_ENABLE_VLI_API || (uECC_OPTIMIZATION_LEVEL == 0) || uECC_ARM_COMPACT_L1 */
 
 #if (uECC_OPTIMIZATION_LEVEL > 0) && !uECC_ARM_COMPACT_L1
-/* ---- Montgomery multiplication (used for the arithmetic mod n in ECDSA) ---- */
+/* ---- Montgomery multiplication (used for the arithmetic mod n in ECDSA) ----
+   M(a, b) = a * b / R mod n, with R = 2^(uECC_WORD_BITS * num_n_words).
+   uECC_MODN_MULT selects the implementation (see optimization-levels.inc):
+   0 - word-serial Montgomery multiplication in C (vli_mac).
+   1 - full-width Montgomery multiplication on uECC_vli_mult (3 multiplications for M,
+       2 for the reduction), with 1 / n mod R computed at run time (Newton iteration).
+   2 - same as 1, with 1 / n mod R precomputed for each curve (ROM). */
+
+#if (uECC_MODN_MULT != 2)
+/* Returns -1 / mod[0] (mod 2^uECC_WORD_BITS), by Newton iteration (mod[0] is its own
+   inverse mod 8, and each step doubles the number of correct bits). */
+static uECC_word_t vli_montInv(const uECC_word_t *mod) {
+    uECC_word_t inv = mod[0];
+    uECC_word_t i;
+    /* (0u + x) keeps the products unsigned when uECC_word_t would otherwise be
+       promoted to (signed) int. */
+    for (i = 0; i < 5; ++i) {
+        inv = (uECC_word_t)((0u + inv) * (uECC_word_t)(2u - (0u + mod[0]) * inv));
+    }
+    return (uECC_word_t)(0u - inv);
+}
+#endif
+
+#if (uECC_MODN_MULT == 0)
 
 /* Returns the low word of a * b + c + *carry, and sets *carry to the high word. */
 static uECC_word_t vli_mac(uECC_word_t a, uECC_word_t b, uECC_word_t c, uECC_word_t *carry) {
@@ -608,19 +634,6 @@ static uECC_word_t vli_mac(uECC_word_t a, uECC_word_t b, uECC_word_t c, uECC_wor
     *carry = (uECC_word_t)(p >> uECC_WORD_BITS);
     return (uECC_word_t)p;
 #endif
-}
-
-/* Returns -1 / mod[0] (mod 2^uECC_WORD_BITS), by Newton iteration (mod[0] is its own
-   inverse mod 8, and each step doubles the number of correct bits). */
-static uECC_word_t vli_montInv(const uECC_word_t *mod) {
-    uECC_word_t inv = mod[0];
-    uECC_word_t i;
-    /* (0u + x) keeps the products unsigned when uECC_word_t would otherwise be
-       promoted to (signed) int. */
-    for (i = 0; i < 5; ++i) {
-        inv = (uECC_word_t)((0u + inv) * (uECC_word_t)(2u - (0u + mod[0]) * inv));
-    }
-    return (uECC_word_t)(0u - inv);
 }
 
 /* t = (t + m * mod) / 2^uECC_WORD_BITS for t of num_words + 1 words, where
@@ -700,6 +713,157 @@ static void vli_montReduce(uECC_word_t *result,
     }
     vli_montFinish(result, t, mod, num_words);
 }
+
+#define MODN_DECL_INV
+#define MODN_SETUP(curve, num_n_words)
+#define vli_montMultN(result, left, right, curve, num_n_words) \
+    vli_montMult((result), (left), (right), (curve)->n, (num_n_words))
+#define vli_montReduceN(result, left, curve, num_n_words) \
+    vli_montReduce((result), (left), (curve)->n, (num_n_words))
+
+#else /* uECC_MODN_MULT != 0 */
+
+/* uECC_MODN_RDE - If nonzero, uECC_sign() adds e to r * d before the Montgomery reduction (see
+   ecdsa_sign_rde()) instead of reducing e separately: ~0.1-0.2% faster signing, for 70-300 bytes
+   of code. */
+#ifndef uECC_MODN_RDE
+    #define uECC_MODN_RDE 0
+#endif
+
+/* uECC_MODN_COPY (with uECC_MODN_MULT == 2) - Copies the 1 / n table into RAM for each
+   Montgomery reduction (1: on AVR and PIC18, where it is in program memory, which the assembly
+   multiplication cannot read), and also n (2: on PIC24, where a multiplication with an operand in
+   flash, read through the PSV window, is ~40% slower). */
+#ifndef uECC_MODN_COPY
+    #if (uECC_MODN_MULT == 2) && (uECC_PLATFORM == uECC_pic24)
+        #define uECC_MODN_COPY 2
+    #elif (uECC_MODN_MULT == 2) && ((uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18))
+        #define uECC_MODN_COPY 1
+    #else
+        #define uECC_MODN_COPY 0
+    #endif
+#endif
+
+/* Size of the scratch space of vli_montRedc(). */
+#define uECC_MODN_X_WORDS ((uECC_MODN_COPY ? 4 : 3) * uECC_MAX_WORDS)
+
+/* Montgomery reduction on top of uECC_vli_mult: result = T / R % mod, for T = T_hi * R + T_lo
+   < mod * R. X is scratch space of uECC_MODN_X_WORDS words. If has_hi, X holds T (and T_lo == X);
+   otherwise T_hi = 0 and T_lo may alias result.
+   With m = T_lo / mod (mod R), m * mod = T_lo (mod R), so T - m * mod = (T_hi - (m * mod)_hi) * R
+   exactly, where T_hi and (m * mod)_hi are both < mod. Constant time. */
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static void vli_montRedc(uECC_word_t *result,
+                         const uECC_word_t *T_lo,
+                         uECC_word_t *X,
+                         uECC_word_t has_hi,
+                         const uECC_word_t *mod,
+                         const uECC_word_t *mod_inv,
+                         wordcount_t num_words) {
+    uECC_word_t *X1 = X + num_words;
+    uECC_word_t mask;
+    wordcount_t i;
+#if uECC_MODN_COPY
+    uECC_word_t *X3 = X + 3 * num_words;
+    for (i = 0; i < num_words; ++i) {
+        X3[i] = uECC_COMB_READ_WORD(mod_inv + i);
+    }
+    mod_inv = X3;
+#endif
+    if (has_hi) {
+        uECC_vli_set(result, X1, num_words);        /* T_hi */
+        uECC_vli_mult(X1, X, mod_inv, num_words);   /* low half: m = T_lo / mod (mod R) */
+        uECC_vli_set(X, X1, num_words);
+    } else {
+        uECC_vli_mult(X, T_lo, mod_inv, num_words);
+        uECC_vli_clear(result, num_words);
+    }
+#if (uECC_MODN_COPY == 2)
+    uECC_vli_set(X3, mod, num_words);
+    uECC_vli_mult(X1, X, X3, num_words);
+#else
+    uECC_vli_mult(X1, X, mod, num_words);           /* m * mod */
+#endif
+    /* result = T_hi - (m * mod)_hi, + mod if negative (in constant time). */
+    mask = (uECC_word_t)0 - uECC_vli_sub(result, result, X1 + num_words, num_words);
+#if defined(__GNUC__)
+    __asm__ volatile ("" : "+r" (mask));
+#endif
+    for (i = 0; i < num_words; ++i) {
+        X[i] = mod[i] & mask;
+    }
+    uECC_vli_add(result, result, X, num_words);
+}
+
+/* Computes result = left * right / R % mod. left * right < mod * R (e.g. right < mod).
+   result may alias left or right. */
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static void vli_montMult(uECC_word_t *result,
+                         const uECC_word_t *left,
+                         const uECC_word_t *right,
+                         const uECC_word_t *mod,
+                         const uECC_word_t *mod_inv,
+                         wordcount_t num_words) {
+    uECC_word_t X[uECC_MODN_X_WORDS];
+    uECC_vli_mult(X, left, right, num_words);
+    vli_montRedc(result, X, X, 1, mod, mod_inv, num_words);
+}
+
+/* Computes result = left / R % mod (Montgomery reduction). result may alias left. */
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static void vli_montReduce(uECC_word_t *result,
+                           const uECC_word_t *left,
+                           const uECC_word_t *mod,
+                           const uECC_word_t *mod_inv,
+                           wordcount_t num_words) {
+    uECC_word_t X[uECC_MODN_X_WORDS];
+    vli_montRedc(result, left, X, 0, mod, mod_inv, num_words);
+}
+
+#if (uECC_MODN_MULT == 1)
+/* Computes mod_inv = 1 / mod (mod R) for odd mod, by Newton iteration from the inverse
+   mod 2^uECC_WORD_BITS: inv' = inv * (2 - mod * inv) doubles the number of correct words.
+   mod is public, so this does not need to be constant time. */
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static void vli_montSetup(uECC_word_t *mod_inv, const uECC_word_t *mod, wordcount_t num_words) {
+    uECC_word_t P[2 * uECC_MAX_WORDS];
+    uECC_word_t T[uECC_MAX_WORDS];
+    wordcount_t words;
+    uECC_vli_clear(mod_inv, num_words);
+    mod_inv[0] = (uECC_word_t)(0u - vli_montInv(mod));
+    for (words = 1; words < num_words; words = (wordcount_t)(words * 2)) {
+        uECC_vli_mult(P, mod, mod_inv, num_words);
+        uECC_vli_clear(T, num_words);
+        T[0] = 2;
+        uECC_vli_sub(T, T, P, num_words);        /* T = 2 - mod * inv (mod R) */
+        uECC_vli_mult(P, mod_inv, T, num_words);
+        uECC_vli_set(mod_inv, P, num_words);
+    }
+}
+
+#define MODN_DECL_INV uECC_word_t n_inv[uECC_MAX_WORDS];
+#define MODN_SETUP(curve, num_n_words) vli_montSetup(n_inv, (curve)->n, (num_n_words))
+#define MODN_INV(curve) n_inv
+#else /* uECC_MODN_MULT == 2 */
+#define MODN_DECL_INV
+#define MODN_SETUP(curve, num_n_words)
+#define MODN_INV(curve) ((curve)->n_inv)
+#endif /* uECC_MODN_MULT */
+
+#define vli_montMultN(result, left, right, curve, num_n_words) \
+    vli_montMult((result), (left), (right), (curve)->n, MODN_INV(curve), (num_n_words))
+#define vli_montReduceN(result, left, curve, num_n_words) \
+    vli_montReduce((result), (left), (curve)->n, MODN_INV(curve), (num_n_words))
+
+#endif /* uECC_MODN_MULT */
 #endif /* (uECC_OPTIMIZATION_LEVEL > 0) && !uECC_ARM_COMPACT_L1 */
 
 #if uECC_ENABLE_VLI_API || (uECC_OPTIMIZATION_LEVEL == 0) || uECC_ARM_COMPACT_L1
@@ -2165,6 +2329,32 @@ static void bits2int(uECC_word_t *native,
     }
 }
 
+#if (uECC_OPTIMIZATION_LEVEL > 0) && !uECC_ARM_COMPACT_L1 && (uECC_MODN_MULT != 0) && uECC_MODN_RDE
+/* Computes s = (r * d + e) / R % n, with r in s (r < R) and d in tmp (d < n), where e =
+   bits2int(message_hash): e is added to the product r * d before the Montgomery reduction
+   (r * d + e < n * R), which saves a separate reduction and modular addition. tmp is clobbered. */
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static void ecdsa_sign_rde(uECC_word_t *s,
+                           uECC_word_t *tmp,
+                           const uint8_t *message_hash,
+                           unsigned hash_size,
+                           uECC_Curve curve,
+                           const uECC_word_t *n_inv) {
+    uECC_word_t X[uECC_MODN_X_WORDS];
+    wordcount_t num_n_words = (wordcount_t)BITS_TO_WORDS(curve->num_n_bits);
+    uECC_word_t carry;
+    uECC_vli_mult(X, s, tmp, num_n_words);             /* r * d */
+    bits2int(tmp, message_hash, hash_size, curve);     /* e */
+    carry = uECC_vli_add(X, X, tmp, num_n_words);
+    uECC_vli_clear(tmp, num_n_words);
+    tmp[0] = carry;
+    uECC_vli_add(X + num_n_words, X + num_n_words, tmp, num_n_words);
+    vli_montRedc(s, X, X, 1, curve->n, n_inv, num_n_words);
+}
+#endif
+
 static int uECC_sign_with_k_internal(const uint8_t *private_key,
                             const uint8_t *message_hash,
                             unsigned hash_size,
@@ -2187,6 +2377,9 @@ static int uECC_sign_with_k_internal(const uint8_t *private_key,
 #endif
     wordcount_t num_words = curve->num_words;
     wordcount_t num_n_words = (wordcount_t)BITS_TO_WORDS(curve->num_n_bits);
+#if (uECC_OPTIMIZATION_LEVEL > 0) && !uECC_ARM_COMPACT_L1
+    MODN_DECL_INV
+#endif
 
     /* Make sure 0 < k < curve_n */
     if (uECC_vli_isZero(k, num_words) || uECC_vli_cmp(curve->n, k, num_n_words) != 1) {
@@ -2253,11 +2446,12 @@ static int uECC_sign_with_k_internal(const uint8_t *private_key,
        (R = 2^(uECC_WORD_BITS * num_n_words)); the powers of R are arranged to cancel
        out, so that no Montgomery-form constants are needed. */
 #if (uECC_OPTIMIZATION_LEVEL > 0) && !uECC_ARM_COMPACT_L1
-    vli_montMult(k, k, tmp, curve->n, num_n_words);    /* k' = rand * k / R */
-    vli_montReduce(k, k, curve->n, num_n_words);       /* k' = rand * k / R^2 */
-    vli_montReduce(k, k, curve->n, num_n_words);       /* k' = rand * k / R^3 */
+    MODN_SETUP(curve, num_n_words);
+    vli_montMultN(k, k, tmp, curve, num_n_words);      /* k' = rand * k / R */
+    vli_montReduceN(k, k, curve, num_n_words);         /* k' = rand * k / R^2 */
+    vli_montReduceN(k, k, curve, num_n_words);         /* k' = rand * k / R^3 */
     uECC_vli_modInv(k, k, curve->n, num_n_words);      /* k = R^3 / (rand * k) */
-    vli_montMult(k, k, tmp, curve->n, num_n_words);    /* k = R^2 / k */
+    vli_montMultN(k, k, tmp, curve, num_n_words);      /* k = R^2 / k */
 #else
     uECC_vli_modMult(k, k, tmp, curve->n, num_n_words); /* k' = rand * k */
     uECC_vli_modInv(k, k, curve->n, num_n_words);       /* k = 1 / k' */
@@ -2272,13 +2466,16 @@ static int uECC_sign_with_k_internal(const uint8_t *private_key,
 
     s[num_n_words - 1] = 0;
     uECC_vli_set(s, p, num_words);
-#if (uECC_OPTIMIZATION_LEVEL > 0) && !uECC_ARM_COMPACT_L1
-    vli_montMult(s, s, tmp, curve->n, num_n_words);    /* s = r * d / R */
+#if (uECC_OPTIMIZATION_LEVEL > 0) && !uECC_ARM_COMPACT_L1 && (uECC_MODN_MULT != 0) && uECC_MODN_RDE
+    ecdsa_sign_rde(s, tmp, message_hash, hash_size, curve, MODN_INV(curve)); /* (e + r * d) / R */
+    vli_montMultN(s, s, k, curve, num_n_words);        /* s = (e + r * d) / k */
+#elif (uECC_OPTIMIZATION_LEVEL > 0) && !uECC_ARM_COMPACT_L1
+    vli_montMultN(s, s, tmp, curve, num_n_words);      /* s = r * d / R */
 
     bits2int(tmp, message_hash, hash_size, curve);
-    vli_montReduce(tmp, tmp, curve->n, num_n_words);   /* tmp = e / R */
+    vli_montReduceN(tmp, tmp, curve, num_n_words);     /* tmp = e / R */
     uECC_vli_modAdd(s, tmp, s, curve->n, num_n_words); /* s = (e + r * d) / R */
-    vli_montMult(s, s, k, curve->n, num_n_words);      /* s = (e + r * d) / k */
+    vli_montMultN(s, s, k, curve, num_n_words);        /* s = (e + r * d) / k */
 #else
     uECC_vli_modMult(s, tmp, s, curve->n, num_n_words); /* s = r*d */
 
@@ -3231,11 +3428,15 @@ int uECC_verify(const uint8_t *public_key,
 
     /* Calculate u1 and u2, using Montgomery multiplication M(a, b) = a * b / R. */
 #if (uECC_OPTIMIZATION_LEVEL > 0) && !uECC_ARM_COMPACT_L1
-    vli_montReduce(z, s, curve->n, num_n_words);    /* z = s / R */
-    uECC_vli_modInv(z, z, curve->n, num_n_words);   /* z = R / s */
-    bits2int(u1, message_hash, hash_size, curve);
-    vli_montMult(u1, u1, z, curve->n, num_n_words); /* u1 = e / s */
-    vli_montMult(u2, r, z, curve->n, num_n_words);  /* u2 = r / s */
+    {
+        MODN_DECL_INV
+        MODN_SETUP(curve, num_n_words);
+        vli_montReduceN(z, s, curve, num_n_words);      /* z = s / R */
+        uECC_vli_modInv(z, z, curve->n, num_n_words);   /* z = R / s */
+        bits2int(u1, message_hash, hash_size, curve);
+        vli_montMultN(u1, u1, z, curve, num_n_words);   /* u1 = e / s */
+        vli_montMultN(u2, r, z, curve, num_n_words);    /* u2 = r / s */
+    }
 #else
     uECC_vli_modInv(z, s, curve->n, num_n_words);   /* z = 1/s */
     bits2int(u1, message_hash, hash_size, curve);

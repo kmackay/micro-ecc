@@ -61,8 +61,9 @@
 #if (uECC_PLATFORM == uECC_arm_thumb) && uECC_CONSTANT_TIME && (uECC_OPTIMIZATION_LEVEL > 0)
 /* Constant-time 32x32->64-bit unsigned multiply for Thumb-1. Avoids libgcc's
    __aeabi_lmul, which branches on the middle cross-product carry and does a
-   full 64x64 multiply. Pure ARMv4T Thumb-1 instructions, zero branches. */
-__attribute__((noinline))
+   full 64x64 multiply. Pure ARMv4T Thumb-1 instructions, zero branches. (unused: with
+   uECC_MODN_MULT != 0, some configurations have no word-level multiplication in C.) */
+__attribute__((noinline, unused))
 static uint64_t uECC_thumb1_mul_word(uint32_t a, uint32_t b) {
     register uint32_t r0 __asm__("r0") = a;
     register uint32_t r1 __asm__("r1") = b;

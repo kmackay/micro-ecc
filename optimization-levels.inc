@@ -282,6 +282,35 @@ If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_L
     #endif
 #endif
 
+/* uECC_MODN_MULT - Selects the Montgomery multiplication mod n used by uECC_sign() and
+   uECC_verify() at levels >= 1 (except ARM level 1 with uECC_CONSTANT_TIME=0, which uses the
+   generic uECC_vli_modMult()):
+   0 - word-serial Montgomery multiplication in C.
+   1 - full-width Montgomery multiplication on uECC_vli_mult() (3 multiplications), with
+       1 / n mod R computed at run time (a few more multiplications per signature).
+   2 - same as 1, with 1 / n mod R precomputed per enabled curve (20-32 bytes ROM each).
+   The default is 2, except on ARM / Thumb-2 (e.g. Cortex-M3/M4), where 0 is used: there the C
+   version is already fast, a secp256r1-only build would link uECC_vli_mult() just for this
+   (+340-860 bytes), and the extra caller stops GCC from inlining uECC_vli_mult() into
+   vli_field_mult() (other curves: ECDH and key generation 0.4-1.6% slower). */
+#ifndef uECC_MODN_MULT
+    #if (uECC_PLATFORM == uECC_arm) || (uECC_PLATFORM == uECC_arm_thumb2)
+        #define uECC_MODN_MULT 0
+    #elif ((uECC_PLATFORM == uECC_pic24) || \
+           ((uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT == 0))) && \
+          (uECC_OPTIMIZATION_LEVEL < 3)
+        #define uECC_MODN_MULT 0
+    #elif (uECC_PLATFORM == uECC_dspic33a) && (uECC_OPTIMIZATION_LEVEL < 2)
+        #define uECC_MODN_MULT 0
+    #elif (uECC_PLATFORM == uECC_mips) && (uECC_OPTIMIZATION_LEVEL < 4)
+        #define uECC_MODN_MULT 0
+    #else
+        #define uECC_MODN_MULT 2
+    #endif
+#endif
+#define uECC_MODN_MULT_TABLE \
+    ((uECC_MODN_MULT == 2) && (uECC_OPTIMIZATION_LEVEL > 0) && !uECC_ARM_COMPACT_L1)
+
 #define uECC_USE_P256_MONT \
     (uECC_SUPPORTS_secp256r1 && (uECC_OPTIMIZATION_LEVEL > 0) && uECC_P256_MONTGOMERY)
 
@@ -331,7 +360,7 @@ If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_L
     #endif
 #endif
 
-#if uECC_FIXED_BASE_COMB || uECC_USE_SECP256K1_GLV || uECC_USE_P256_MONT
+#if uECC_FIXED_BASE_COMB || uECC_USE_SECP256K1_GLV || uECC_USE_P256_MONT || uECC_MODN_MULT_TABLE
     #if (uECC_PLATFORM == uECC_avr)
         #include <avr/pgmspace.h>
         #define uECC_COMB_PROGMEM PROGMEM

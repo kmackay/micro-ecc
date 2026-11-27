@@ -624,6 +624,19 @@ static void vli_mmod_fast_secp160r1(uECC_word_t *result, uECC_word_t *product);
 MMOD_FAST_WRAPPER(vli_mmod_fast_secp160r1)
 #endif
 
+/* 1 / n mod 2^(uECC_WORD_BITS * num_n_words), for uECC_MODN_MULT == 2. */
+#if uECC_MODN_MULT_TABLE
+static const uECC_word_t modn_inv_secp160r1[] uECC_COMB_PROGMEM = {
+    BYTES_TO_WORDS_8(67, E9, 92, CF, C5, 2D, 59, 36),
+    BYTES_TO_WORDS_8(81, C0, 2C, B4, 96, 4E, D7, 6F),
+#if (uECC_WORD_SIZE == 1)
+    BYTES_TO_WORDS_4(A7, C1, 88, DF), 0x71
+#else
+    BYTES_TO_WORDS_8(A7, C1, 88, DF, 71, E0, 89, B0)
+#endif
+};
+#endif
+
 static const struct uECC_Curve_t curve_secp160r1 = {
     num_words_secp160r1,
     num_bytes_secp160r1,
@@ -659,6 +672,9 @@ static const struct uECC_Curve_t curve_secp160r1 = {
     CURVE_FN(x_side_default),
 #if (uECC_OPTIMIZATION_LEVEL > 0)
     CURVE_FN(vli_mmod_fast_secp160r1)
+#endif
+#if uECC_MODN_MULT_TABLE
+    , modn_inv_secp160r1
 #endif
 };
 
@@ -911,6 +927,15 @@ static void vli_mmod_fast_secp192r1(uECC_word_t *result, uECC_word_t *product);
 MMOD_FAST_WRAPPER(vli_mmod_fast_secp192r1)
 #endif
 
+/* 1 / n mod 2^(uECC_WORD_BITS * num_n_words), for uECC_MODN_MULT == 2. */
+#if uECC_MODN_MULT_TABLE
+static const uECC_word_t modn_inv_secp192r1[] uECC_COMB_PROGMEM = {
+    BYTES_TO_WORDS_8(D1, 30, 24, F2, F8, 8D, D9, 77),
+    BYTES_TO_WORDS_8(71, 6B, 62, 48, 63, E5, 61, 61),
+    BYTES_TO_WORDS_8(08, 3C, B3, 33, BE, 37, 9C, 70)
+};
+#endif
+
 static const struct uECC_Curve_t curve_secp192r1 = {
     num_words_secp192r1,
     num_bytes_secp192r1,
@@ -942,6 +967,9 @@ static const struct uECC_Curve_t curve_secp192r1 = {
     CURVE_FN(x_side_default),
 #if (uECC_OPTIMIZATION_LEVEL > 0)
     CURVE_FN(vli_mmod_fast_secp192r1)
+#endif
+#if uECC_MODN_MULT_TABLE
+    , modn_inv_secp192r1
 #endif
 };
 
@@ -1074,6 +1102,20 @@ MMOD_FAST_WRAPPER(vli_mmod_fast_secp224r1)
 MOD_SQRT_WRAPPER(mod_sqrt_secp224r1)
 #endif
 
+/* 1 / n mod 2^(uECC_WORD_BITS * num_n_words), for uECC_MODN_MULT == 2. */
+#if uECC_MODN_MULT_TABLE
+static const uECC_word_t modn_inv_secp224r1[] uECC_COMB_PROGMEM = {
+    BYTES_TO_WORDS_8(15, 3D, E0, 95, 8F, BD, 1D, 29),
+    BYTES_TO_WORDS_8(80, A7, 9D, 92, C9, 4C, 21, D6),
+    BYTES_TO_WORDS_8(7A, BB, DA, C7, 13, 93, 15, 27),
+#if (uECC_WORD_SIZE == 8)
+    BYTES_TO_WORDS_8(AF, 53, 9E, 07, 7F, C8, AD, DF)
+#else
+    BYTES_TO_WORDS_4(AF, 53, 9E, 07)
+#endif
+};
+#endif
+
 static const struct uECC_Curve_t curve_secp224r1 = {
     num_words_secp224r1,
     num_bytes_secp224r1,
@@ -1110,6 +1152,9 @@ static const struct uECC_Curve_t curve_secp224r1 = {
     CURVE_FN(x_side_default),
 #if (uECC_OPTIMIZATION_LEVEL > 0)
     CURVE_FN(vli_mmod_fast_secp224r1)
+#endif
+#if uECC_MODN_MULT_TABLE
+    , modn_inv_secp224r1
 #endif
 };
 
@@ -1406,6 +1451,16 @@ static void vli_mmod_fast_secp256r1(uECC_word_t *result, uECC_word_t *product);
 MMOD_FAST_WRAPPER(vli_mmod_fast_secp256r1)
 #endif
 
+/* 1 / n mod 2^(uECC_WORD_BITS * num_n_words), for uECC_MODN_MULT == 2. */
+#if uECC_MODN_MULT_TABLE
+static const uECC_word_t modn_inv_secp256r1[] uECC_COMB_PROGMEM = {
+    BYTES_TO_WORDS_8(B1, 43, FF, 11, 55, 37, 2E, 33),
+    BYTES_TO_WORDS_8(1B, 2D, 8B, 82, F7, BB, 36, B7),
+    BYTES_TO_WORDS_8(09, 39, 77, 3A, 13, 88, 01, AF),
+    BYTES_TO_WORDS_8(E3, D7, 29, 56, CC, 99, 2F, 9F)
+};
+#endif
+
 static const struct uECC_Curve_t curve_secp256r1 = {
     num_words_secp256r1,
     num_bytes_secp256r1,
@@ -1442,6 +1497,9 @@ static const struct uECC_Curve_t curve_secp256r1 = {
     CURVE_FN(x_side_default),
 #if (uECC_OPTIMIZATION_LEVEL > 0)
     CURVE_FN(vli_mmod_fast_secp256r1)
+#endif
+#if uECC_MODN_MULT_TABLE
+    , modn_inv_secp256r1
 #endif
 };
 
@@ -1879,6 +1937,16 @@ MMOD_FAST_WRAPPER(vli_mmod_fast_secp256k1)
 DOUBLE_JACOBIAN_WRAPPER(double_jacobian_secp256k1)
 X_SIDE_WRAPPER(x_side_secp256k1)
 
+/* 1 / n mod 2^(uECC_WORD_BITS * num_n_words), for uECC_MODN_MULT == 2. */
+#if uECC_MODN_MULT_TABLE
+static const uECC_word_t modn_inv_secp256k1[] uECC_COMB_PROGMEM = {
+    BYTES_TO_WORDS_8(C1, 4E, 77, AA, 99, 00, F2, B4),
+    BYTES_TO_WORDS_8(DB, 13, 46, CB, 37, E5, 5A, AF),
+    BYTES_TO_WORDS_8(A1, 54, 30, D8, 3E, CF, 80, 76),
+    BYTES_TO_WORDS_8(6C, 10, 6B, 9B, F2, 76, 17, 26)
+};
+#endif
+
 static const struct uECC_Curve_t curve_secp256k1 = {
     num_words_secp256k1,
     num_bytes_secp256k1,
@@ -1915,6 +1983,9 @@ static const struct uECC_Curve_t curve_secp256k1 = {
     CURVE_FN(x_side_secp256k1),
 #if (uECC_OPTIMIZATION_LEVEL > 0)
     CURVE_FN(vli_mmod_fast_secp256k1)
+#endif
+#if uECC_MODN_MULT_TABLE
+    , modn_inv_secp256k1
 #endif
 };
 

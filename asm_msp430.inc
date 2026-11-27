@@ -178,8 +178,13 @@ static inline __attribute__((always_inline)) uint16_t uECC_msp430_lt(uint16_t a,
     #define uECC_MSP430_LOOPED(name) uECC_VLI_API void uECC_vli_##name
     #define uECC_MSP430_LOOPED_SQUARE 1
 #endif
+/* The mod-n Montgomery multiplication (uECC_MODN_MULT != 0) multiplies 11-word values for
+   secp160r1 (whose order n has 161 bits). */
+#define uECC_MSP430_MODN_ODD \
+    (uECC_SUPPORTS_secp160r1 && (uECC_MODN_MULT != 0) && (uECC_OPTIMIZATION_LEVEL > 0))
 #if (uECC_OPTIMIZATION_LEVEL >= 3)
-    #define uECC_MSP430_LOOPED_MULT uECC_ENABLE_VLI_API
+    #define uECC_MSP430_LOOPED_MULT \
+        (uECC_ENABLE_VLI_API || (uECC_MSP430_MODN_ODD && (uECC_MSP430_HWMULT != 32)))
     #define uECC_MSP430_LOOPED_MULT_NAME static void vli_mult_loop
 #else
     #define uECC_MSP430_LOOPED_MULT 1
@@ -288,7 +293,8 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
 
 /* With MPY32 the 16-bit loops below are only used for an odd num_words (VLI API). */
 #if (uECC_MSP430_HWMULT == 32)
-    #define uECC_MSP430_LOOP16 (uECC_MSP430_LOOPED_MULT && uECC_ENABLE_VLI_API)
+    #define uECC_MSP430_LOOP16 \
+        ((uECC_MSP430_LOOPED_MULT && uECC_ENABLE_VLI_API) || uECC_MSP430_MODN_ODD)
     #define uECC_MSP430_MULT16_NAME static void vli_mult16_loop
     #define uECC_MSP430_SQUARE16 (uECC_SQUARE_FUNC && uECC_ENABLE_VLI_API)
     #define uECC_MSP430_SQUARE16_NAME static void vli_square16_loop
@@ -511,7 +517,7 @@ uECC_MSP430_LOOPED_MULT_NAME(uECC_word_t *result,
                              const uECC_word_t *left,
                              const uECC_word_t *right,
                              wordcount_t num_words) {
-#if uECC_ENABLE_VLI_API
+#if uECC_ENABLE_VLI_API || uECC_MSP430_MODN_ODD
     if (num_words & 1) {
         vli_mult16_loop(result, left, right, num_words);
         return;
@@ -1403,8 +1409,10 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
         return;
     }
 #endif
-#if uECC_ENABLE_VLI_API
+#if uECC_MSP430_LOOPED_MULT
     vli_mult_loop(result, left, right, num_words);
+#elif uECC_MSP430_MODN_ODD
+    vli_mult16_loop(result, left, right, num_words); /* 11 words (secp160r1 order) */
 #endif
 }
 #define asm_mult 1
