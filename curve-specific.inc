@@ -707,8 +707,8 @@ static const struct uECC_Curve_t curve_secp160r1 = {
 
 uECC_Curve uECC_secp160r1(void) { return &curve_secp160r1; }
 
-#if uECC_ARM_COMPACT_L1 && (uECC_WORD_SIZE == 4)
-/* Smaller, variable-time reduction (level 1 on ARM; see uECC.c). */
+#if uECC_MMOD_COMPACT && !uECC_ASM_MMOD && (uECC_WORD_SIZE == 4)
+/* Smaller, variable-time reduction (uECC_MMOD_COMPACT; level 1 on ARM). */
 static void omega_mult_secp160r1(uECC_word_t *result, const uECC_word_t *right);
 static void vli_mmod_fast_secp160r1(uECC_word_t *result, uECC_word_t *product) {
     uECC_word_t tmp[2 * num_words_secp160r1];
@@ -1005,8 +1005,8 @@ static const struct uECC_Curve_t curve_secp192r1 = {
 
 uECC_Curve uECC_secp192r1(void) { return &curve_secp192r1; }
 
-#if uECC_ARM_COMPACT_L1 && (uECC_WORD_SIZE == 4)
-/* Smaller, variable-time reduction (level 1 on ARM; see uECC.c). */
+#if uECC_MMOD_COMPACT && !uECC_ASM_MMOD && (uECC_WORD_SIZE == 4)
+/* Smaller, variable-time reduction (uECC_MMOD_COMPACT; level 1 on ARM). */
 static void vli_mmod_fast_secp192r1(uint32_t *result, uint32_t *product) {
     uint32_t tmp[num_words_secp192r1];
     int carry;
@@ -1313,8 +1313,8 @@ static void mod_sqrt_secp224r1(uECC_word_t *a, uECC_Curve curve) {
 }
 #endif /* uECC_SUPPORT_COMPRESSED_POINT */
 
-#if uECC_ARM_COMPACT_L1 && (uECC_WORD_SIZE == 4)
-/* Smaller, variable-time reduction (level 1 on ARM; see uECC.c). */
+#if uECC_MMOD_COMPACT && !uECC_ASM_MMOD && (uECC_WORD_SIZE == 4)
+/* Smaller, variable-time reduction (uECC_MMOD_COMPACT; level 1 on ARM). */
 static void vli_mmod_fast_secp224r1(uint32_t *result, uint32_t *product)
 {
     uint32_t tmp[num_words_secp224r1];
@@ -1542,8 +1542,8 @@ static const struct uECC_Curve_t curve_secp256r1 = {
 uECC_Curve uECC_secp256r1(void) { return &curve_secp256r1; }
 
 
-#if uECC_ARM_COMPACT_L1 && (uECC_WORD_SIZE == 4) && !uECC_USE_P256_MONT
-/* Smaller, variable-time reduction (level 1 on ARM; see uECC.c). */
+#if uECC_MMOD_COMPACT && !uECC_ASM_MMOD && (uECC_WORD_SIZE == 4) && !uECC_USE_P256_MONT
+/* Smaller, variable-time reduction (uECC_MMOD_COMPACT; level 1 on ARM). */
 static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
     uint32_t tmp[num_words_secp256r1];
     int carry;
@@ -2067,8 +2067,8 @@ static void x_side_secp256k1(uECC_word_t *result, const uECC_word_t *x, uECC_Cur
     uECC_vli_modAdd(result, result, curve->b, curve->p, num_words_secp256k1); /* r = x^3 + b */
 }
 
-#if uECC_ARM_COMPACT_L1 && (uECC_WORD_SIZE == 4)
-/* Smaller, variable-time reduction (level 1 on ARM; see uECC.c). */
+#if uECC_MMOD_COMPACT && !uECC_ASM_MMOD && (uECC_WORD_SIZE == 4)
+/* Smaller, variable-time reduction (uECC_MMOD_COMPACT; level 1 on ARM). */
 static void omega_mult_secp256k1(uECC_word_t *result, const uECC_word_t *right);
 static void vli_mmod_fast_secp256k1(uECC_word_t *result, uECC_word_t *product) {
     uECC_word_t tmp[2 * num_words_secp256k1];

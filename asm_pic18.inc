@@ -89,7 +89,7 @@ static volatile struct {
     uint8_t num;      /* offset 6 */
     uint8_t ret;      /* offset 7 */
     uint8_t scratch[19];
-#if (uECC_OPTIMIZATION_LEVEL >= 2)
+#if uECC_ASM_MMOD
     uint8_t mm_r[37];             /* offset 27: fast reduction result (asm_pic18_mmod.inc) */
     uint8_t mm_h[uECC_MAX_WORDS]; /* offset 64: copy of the high half of the product */
 #elif (uECC_SAFEGCD == 2)
@@ -102,7 +102,7 @@ static volatile struct {
 
 /* The size of uECC_pic18_g, and a check that XC8 didn't pad it (the assembly uses the offsets
    below). */
-#if (uECC_OPTIMIZATION_LEVEL >= 2)
+#if uECC_ASM_MMOD
     #define uECC_PIC18_G_SIZE "64+" uECC_PIC18_STR(uECC_MAX_WORDS)
     typedef char uECC_pic18_g_check[(sizeof(uECC_pic18_g) == 64 + uECC_MAX_WORDS) ? 1 : -1];
 #elif (uECC_SAFEGCD == 2)
@@ -663,7 +663,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
 
 #include "asm_pic18_mult_square.inc"
 
-#if (uECC_OPTIMIZATION_LEVEL >= 2)
+#if uECC_ASM_MMOD
 /* The generated reductions use the offsets of mm_r and mm_h (27 and 64; XC8 doesn't pad
    structures, and its offsetof isn't a constant expression, so this isn't checked here). */
     #include "asm_pic18_mmod.inc"

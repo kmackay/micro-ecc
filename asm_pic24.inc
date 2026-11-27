@@ -46,7 +46,7 @@ static __inline__ __attribute__((always_inline)) uint16_t uECC_pic24_lt(uint16_t
 #if uECC_PIC24_DSP && !defined(__HAS_DSP__)
     #error "uECC_PIC24_DSP=1 requires a dsPIC part with the DSP engine (__HAS_DSP__)"
 #endif
-#define uECC_PIC24_DSP_LOOP (uECC_PIC24_DSP && (uECC_OPTIMIZATION_LEVEL < 3))
+#define uECC_PIC24_DSP_LOOP (uECC_PIC24_DSP && !uECC_ASM_MULT_UNROLL)
 
 /* A loop over the words, unrolled twice: body is executed once per word while ptr != end (the
    body advances ptr by one word). bytes = 2 * num_words: if num_words is odd, the loop is entered
@@ -64,25 +64,23 @@ static __inline__ __attribute__((always_inline)) uint16_t uECC_pic24_lt(uint16_t
     "cpseq " ptr ", " end " \n\t" \
     "bra 1b \n\t"
 
-/* At level 3 and up, uECC_vli_mult / uECC_vli_square call unrolled code
+/* With uECC_ASM_MULT_UNROLL, uECC_vli_mult / uECC_vli_square call unrolled code
    (asm_pic24_mult_square.inc) for every enabled curve size (10, 12, 14 and 16 words for secp160r1,
    secp192r1, secp224r1 and secp256r1/secp256k1), selected by uECC_PIC24_UNROLL(n), and the looped
-   versions below for other sizes. */
-#if (uECC_OPTIMIZATION_LEVEL >= 3)
+   versions below for other sizes. uECC_ASM_ADDSUB_UNROLL does the same for add / sub / modAdd /
+   modSub (asm_pic24_modaddsub.inc, uECC_PIC24_UNROLL_L4(n)). */
+#if uECC_ASM_MULT_UNROLL
     #define uECC_PIC24_LOOPED(name) static void vli_##name##_loop
 #else
     #define uECC_PIC24_LOOPED(name) uECC_VLI_API void uECC_vli_##name
 #endif
-#if (uECC_OPTIMIZATION_LEVEL >= 3)
-    #define uECC_PIC24_UNROLL(n) \
-        (((n) == 10 && uECC_SUPPORTS_secp160r1) || ((n) == 12 && uECC_SUPPORTS_secp192r1) || \
-         ((n) == 14 && uECC_SUPPORTS_secp224r1) || \
-         ((n) == 16 && (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)))
-#else
-    #define uECC_PIC24_UNROLL(n) 0
-#endif
-#define uECC_PIC24_UNROLL_L4(n) ((uECC_OPTIMIZATION_LEVEL >= 3) && uECC_PIC24_UNROLL(n))
-#if (uECC_OPTIMIZATION_LEVEL >= 3)
+#define uECC_PIC24_CURVE_SIZE(n) \
+    (((n) == 10 && uECC_SUPPORTS_secp160r1) || ((n) == 12 && uECC_SUPPORTS_secp192r1) || \
+     ((n) == 14 && uECC_SUPPORTS_secp224r1) || \
+     ((n) == 16 && (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)))
+#define uECC_PIC24_UNROLL(n) (uECC_ASM_MULT_UNROLL && uECC_PIC24_CURVE_SIZE(n))
+#define uECC_PIC24_UNROLL_L4(n) (uECC_ASM_ADDSUB_UNROLL && uECC_PIC24_CURVE_SIZE(n))
+#if uECC_ASM_ADDSUB_UNROLL
     #define uECC_PIC24_ADD_LOOP    static uECC_word_t vli_add_loop
     #define uECC_PIC24_SUB_LOOP    static uECC_word_t vli_sub_loop
     #define uECC_PIC24_MODADD_LOOP static void vli_modAdd_loop
@@ -240,7 +238,7 @@ uECC_PIC24_LOOPED(mult)(uECC_word_t *result,
         : "w4", "w5", "w7", "w8", "w9", "w10", "w11", "w12", "w13", "cc", "memory"
     );
 }
-#if (uECC_OPTIMIZATION_LEVEL < 3)
+#if !uECC_ASM_MULT_UNROLL
 #define asm_mult 1
 #endif
 
@@ -316,7 +314,7 @@ uECC_PIC24_LOOPED(square)(uECC_word_t *result,
         : "w3", "w4", "w5", "w6", "w7", "w8", "w9", "w10", "w11", "w12", "w13", "cc", "memory"
     );
 }
-#if (uECC_OPTIMIZATION_LEVEL < 3)
+#if !uECC_ASM_MULT_UNROLL
 #define asm_square 1
 #endif
 #endif /* uECC_SQUARE_FUNC */
@@ -461,7 +459,7 @@ uECC_PIC24_MODSUB_LOOP(uECC_word_t *result,
 }
 #define asm_modSub 1
 
-#if (uECC_OPTIMIZATION_LEVEL >= 3)
+#if uECC_ASM_MULT_UNROLL
 #if uECC_PIC24_DSP
 #include "asm_pic24_dsp.inc"
 #else
@@ -527,9 +525,9 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 }
 #define asm_square 1
 #endif /* uECC_SQUARE_FUNC */
-#endif /* (uECC_OPTIMIZATION_LEVEL >= 3) */
+#endif /* uECC_ASM_MULT_UNROLL */
 
-#if (uECC_OPTIMIZATION_LEVEL >= 3)
+#if uECC_ASM_ADDSUB_UNROLL
 #include "asm_pic24_modaddsub.inc"
 
 __attribute__((noinline))
@@ -613,9 +611,9 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
 #endif
     vli_modSub_loop(result, left, right, mod, num_words);
 }
-#endif /* (uECC_OPTIMIZATION_LEVEL >= 3) */
+#endif /* uECC_ASM_ADDSUB_UNROLL */
 
-#if (uECC_OPTIMIZATION_LEVEL >= 2)
+#if uECC_ASM_MMOD
     #include "asm_pic24_mmod.inc"
 #endif
 

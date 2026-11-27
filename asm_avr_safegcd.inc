@@ -186,7 +186,7 @@ static void s14_update_de_asm(int16_t *de, const int16_t *t, uint16_t mod_inv14,
         "brne  3f \n\t"
         "rjmp  2f \n\t"
         "3: \n\t"
-#if (uECC_OPTIMIZATION_LEVEL >= 3)
+#if uECC_S14_FAST
         /* Cache u in r25:r24 across the loop; inline MACs directly on r16..r23. */
         "ldd   r24, Y+0 \n\t"
         "ldd   r25, Y+1 \n\t"
@@ -335,7 +335,7 @@ static void s14_update_fg_asm(int16_t *fg, const int16_t *t, uint16_t len) {
         "ldd   r21, Z+3 \n\t"
         "ldd   r22, Z+40 \n\t"
         "ldd   r23, Z+41 \n\t"
-#if (uECC_OPTIMIZATION_LEVEL >= 3)
+#if uECC_S14_FAST
         "movw  r16, r12 \n\t"
         AVR_S14_MAC_BODY("r4", "r5", "r6", "r7", "r16", "r17", "r20", "r21")
         "movw  r16, r14 \n\t"

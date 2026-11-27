@@ -1,7 +1,7 @@
 /* Copyright 2015, Kenneth MacKay. Licensed under the BSD 2-clause license. */
 
 /* Constant-time AVR multiprecision multiply and square macros for
- * uECC_OPTIMIZATION_LEVEL >= 3. On entry X = left, Y = right (multiply only)
+ * uECC_ASM_MULT_UNROLL. On entry X = left, Y = right (multiply only)
  * and Z = result.
  *
  * The multipliers use branch-free subtractive Karatsuba, after Hutter and
@@ -19,8 +19,6 @@
  *   FAST_MULT_ASM_20: fully unrolled 2-level Karatsuba (5-byte M' leaves).
  *   FAST_MULT_ASM_{24,28,32}: 1-level Karatsuba calling the half-size leaf
  *     subroutine FAST_MULT_LEAF_{24,28,32} three times.
- *   FAST_MULT_ASM_{24,32}_UNROLLED: fully unrolled 2-/3-level Karatsuba
- *     (uECC_OPTIMIZATION_LEVEL >= 4).
  *   FAST_*_ASM_20_EXT_21: extend a 20-byte result to 21 bytes (secp160r1 n).
  *   FAST_SQUARE_ASM_{20,24}: product-scanning squarers with the operand in
  *     registers.

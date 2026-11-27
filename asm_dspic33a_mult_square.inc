@@ -302,7 +302,7 @@ static void vli_square_5(uint32_t *result, const uint32_t *left) {
     );
 }
 #endif
-#if uECC_CONSTANT_TIME
+#if uECC_DSPIC33A_MODADDSUB
 /* result = (left + right) % mod, 5 words, constant time. */
 __attribute__((noinline))
 static void vli_modAdd_5(uint32_t *result, const uint32_t *left, const uint32_t *right, const uint32_t *mod) {
@@ -788,7 +788,7 @@ static void vli_square_6(uint32_t *result, const uint32_t *left) {
     );
 }
 #endif
-#if uECC_CONSTANT_TIME
+#if uECC_DSPIC33A_MODADDSUB
 /* result = (left + right) % mod, 6 words, constant time. */
 __attribute__((noinline))
 static void vli_modAdd_6(uint32_t *result, const uint32_t *left, const uint32_t *right, const uint32_t *mod) {
@@ -1397,7 +1397,7 @@ static void vli_square_7(uint32_t *result, const uint32_t *left) {
     );
 }
 #endif
-#if uECC_CONSTANT_TIME
+#if uECC_DSPIC33A_MODADDSUB
 /* result = (left + right) % mod, 7 words, constant time. */
 __attribute__((noinline))
 static void vli_modAdd_7(uint32_t *result, const uint32_t *left, const uint32_t *right, const uint32_t *mod) {
@@ -2144,7 +2144,7 @@ static void vli_square_8(uint32_t *result, const uint32_t *left) {
     );
 }
 #endif
-#if uECC_CONSTANT_TIME
+#if uECC_DSPIC33A_MODADDSUB
 /* result = (left + right) % mod, 8 words, constant time. */
 __attribute__((noinline))
 static void vli_modAdd_8(uint32_t *result, const uint32_t *left, const uint32_t *right, const uint32_t *mod) {

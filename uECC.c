@@ -556,7 +556,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
 
 /* The generic mod-n multiplication is only needed when Montgomery multiplication
    (below) is not used, or for the public VLI API. */
-#if uECC_ENABLE_VLI_API || (uECC_OPTIMIZATION_LEVEL == 0) || uECC_ARM_COMPACT_L1
+#if uECC_ENABLE_VLI_API || uECC_MODN_GENERIC
 /* Computes result = product % mod, where product is 2N words long. */
 /* Currently only designed to work for curve_p or curve_n. */
 uECC_VLI_API void uECC_vli_mmod(uECC_word_t *result,
@@ -600,9 +600,9 @@ uECC_VLI_API void uECC_vli_mmod(uECC_word_t *result,
     }
     uECC_vli_set(result, v[index], num_words);
 }
-#endif /* uECC_ENABLE_VLI_API || (uECC_OPTIMIZATION_LEVEL == 0) || uECC_ARM_COMPACT_L1 */
+#endif /* uECC_ENABLE_VLI_API || uECC_MODN_GENERIC */
 
-#if (uECC_OPTIMIZATION_LEVEL > 0) && !uECC_ARM_COMPACT_L1
+#if !uECC_MODN_GENERIC
 /* ---- Montgomery multiplication (used for the arithmetic mod n in ECDSA) ----
    M(a, b) = a * b / R mod n, with R = 2^(uECC_WORD_BITS * num_n_words).
    uECC_MODN_MULT selects the implementation (see optimization-levels.inc):
@@ -871,9 +871,9 @@ static void vli_montSetup(uECC_word_t *mod_inv, const uECC_word_t *mod, wordcoun
     vli_montReduce((result), (left), (curve)->n, MODN_INV(curve), (num_n_words))
 
 #endif /* uECC_MODN_MULT */
-#endif /* (uECC_OPTIMIZATION_LEVEL > 0) && !uECC_ARM_COMPACT_L1 */
+#endif /* !uECC_MODN_GENERIC */
 
-#if uECC_ENABLE_VLI_API || (uECC_OPTIMIZATION_LEVEL == 0) || uECC_ARM_COMPACT_L1
+#if uECC_ENABLE_VLI_API || uECC_MODN_GENERIC
 /* Computes result = (left * right) % mod. */
 uECC_VLI_API void uECC_vli_modMult(uECC_word_t *result,
                                    const uECC_word_t *left,
@@ -884,7 +884,7 @@ uECC_VLI_API void uECC_vli_modMult(uECC_word_t *result,
     uECC_vli_mult(product, left, right, num_words);
     uECC_vli_mmod(result, product, mod, num_words);
 }
-#endif /* uECC_ENABLE_VLI_API || (uECC_OPTIMIZATION_LEVEL == 0) || uECC_ARM_COMPACT_L1 */
+#endif /* uECC_ENABLE_VLI_API || uECC_MODN_GENERIC */
 
 static void vli_field_mult(uECC_word_t *result,
                            const uECC_word_t *left,
@@ -3121,7 +3121,7 @@ static void bits2int(uECC_word_t *native,
     }
 }
 
-#if (uECC_OPTIMIZATION_LEVEL > 0) && !uECC_ARM_COMPACT_L1 && (uECC_MODN_MULT != 0) && uECC_MODN_RDE
+#if !uECC_MODN_GENERIC && (uECC_MODN_MULT != 0) && uECC_MODN_RDE
 /* Computes s = (r * d + e) / R % n, with r in s (r < R) and d in tmp (d < n), where e =
    bits2int(message_hash): e is added to the product r * d before the Montgomery reduction
    (r * d + e < n * R), which saves a separate reduction and modular addition. tmp is clobbered. */
@@ -3169,7 +3169,7 @@ static int uECC_sign_with_k_internal(const uint8_t *private_key,
 #endif
     wordcount_t num_words = curve->num_words;
     wordcount_t num_n_words = (wordcount_t)BITS_TO_WORDS(curve->num_n_bits);
-#if (uECC_OPTIMIZATION_LEVEL > 0) && !uECC_ARM_COMPACT_L1
+#if !uECC_MODN_GENERIC
     MODN_DECL_INV
 #endif
 
@@ -3237,7 +3237,7 @@ static int uECC_sign_with_k_internal(const uint8_t *private_key,
        The arithmetic mod n uses Montgomery multiplication, M(a, b) = a * b / R
        (R = 2^(uECC_WORD_BITS * num_n_words)); the powers of R are arranged to cancel
        out, so that no Montgomery-form constants are needed. */
-#if (uECC_OPTIMIZATION_LEVEL > 0) && !uECC_ARM_COMPACT_L1
+#if !uECC_MODN_GENERIC
     MODN_SETUP(curve, num_n_words);
     vli_montMultN(k, k, tmp, curve, num_n_words);      /* k' = rand * k / R */
     vli_montReduceN(k, k, curve, num_n_words);         /* k' = rand * k / R^2 */
@@ -3258,10 +3258,10 @@ static int uECC_sign_with_k_internal(const uint8_t *private_key,
 
     s[num_n_words - 1] = 0;
     uECC_vli_set(s, p, num_words);
-#if (uECC_OPTIMIZATION_LEVEL > 0) && !uECC_ARM_COMPACT_L1 && (uECC_MODN_MULT != 0) && uECC_MODN_RDE
+#if !uECC_MODN_GENERIC && (uECC_MODN_MULT != 0) && uECC_MODN_RDE
     ecdsa_sign_rde(s, tmp, message_hash, hash_size, curve, MODN_INV(curve)); /* (e + r * d) / R */
     vli_montMultN(s, s, k, curve, num_n_words);        /* s = (e + r * d) / k */
-#elif (uECC_OPTIMIZATION_LEVEL > 0) && !uECC_ARM_COMPACT_L1
+#elif !uECC_MODN_GENERIC
     vli_montMultN(s, s, tmp, curve, num_n_words);      /* s = r * d / R */
 
     bits2int(tmp, message_hash, hash_size, curve);
@@ -4862,7 +4862,7 @@ int uECC_verify(const uint8_t *public_key,
     }
 
     /* Calculate u1 and u2, using Montgomery multiplication M(a, b) = a * b / R. */
-#if (uECC_OPTIMIZATION_LEVEL > 0) && !uECC_ARM_COMPACT_L1
+#if !uECC_MODN_GENERIC
     {
         MODN_DECL_INV
         MODN_SETUP(curve, num_n_words);

@@ -418,7 +418,7 @@ uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
 #define S14_MASK 0x3FFF
 #define S14_BATCHES 43                         /* 43 * 14 = 602 >= 590 divsteps,
                                                   enough for any input < 2^256 */
-#define S14_SHRINK_FG ((uECC_OPTIMIZATION_LEVEL >= 3) && \
+#define S14_SHRINK_FG (uECC_S14_FAST && \
     ((uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_pic24) || \
      (uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18)))
 

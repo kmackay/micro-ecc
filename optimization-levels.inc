@@ -26,6 +26,126 @@
 #else
     #define uECC_ARM_COMPACT_L1 0
 #endif
+#define uECC_IS_ARM \
+    ((uECC_PLATFORM == uECC_arm) || (uECC_PLATFORM == uECC_arm_thumb) || \
+     (uECC_PLATFORM == uECC_arm_thumb2))
+
+/* Word sizes needed by the enabled curves on 32-bit targets (secp160r1 needs 5 words for p and
+   6 words for its 161-bit order n). */
+#define uECC_ARM_NEED_5 (uECC_SUPPORTS_secp160r1)
+#define uECC_ARM_NEED_6 (uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1)
+#define uECC_ARM_NEED_7 (uECC_SUPPORTS_secp224r1)
+#define uECC_ARM_NEED_8 (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+#define uECC_ARM_NUM_SIZES (uECC_ARM_NEED_5 + uECC_ARM_NEED_6 + uECC_ARM_NEED_7 + uECC_ARM_NEED_8)
+
+/* ---- Assembly implementation tiers (levels >= 1; ignored on platforms without them) ---- */
+
+/* uECC_ASM_MMOD - Selects the fast reduction modulo p:
+   0 - C fast reductions (with uECC_MMOD_COMPACT, smaller variable-time versions on 32-bit).
+   1 - constant-time assembly reductions.
+   2 - same as 1, with larger and faster versions where available (PIC18 secp256k1). */
+#ifndef uECC_ASM_MMOD
+    #if (uECC_OPTIMIZATION_LEVEL == 0)
+        #define uECC_ASM_MMOD 0
+    #elif uECC_IS_ARM
+        #define uECC_ASM_MMOD (!uECC_ARM_COMPACT_L1)
+    #elif (uECC_PLATFORM == uECC_pic18)
+        #define uECC_ASM_MMOD ((uECC_OPTIMIZATION_LEVEL >= 3) ? 2 : (uECC_OPTIMIZATION_LEVEL >= 2))
+    #elif (uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_msp430) || \
+          (uECC_PLATFORM == uECC_pic24)
+        #define uECC_ASM_MMOD (uECC_OPTIMIZATION_LEVEL >= 2)
+    #elif (uECC_PLATFORM == uECC_mips) || (uECC_PLATFORM == uECC_dspic33a)
+        #define uECC_ASM_MMOD 1
+    #else
+        #define uECC_ASM_MMOD 0
+    #endif
+#endif
+
+/* uECC_MMOD_COMPACT - If nonzero (32-bit targets with uECC_ASM_MMOD == 0 and
+   uECC_CONSTANT_TIME == 0), uses smaller, variable-time C fast reductions. */
+#ifndef uECC_MMOD_COMPACT
+    #define uECC_MMOD_COMPACT uECC_ARM_COMPACT_L1
+#endif
+#if uECC_MMOD_COMPACT && uECC_CONSTANT_TIME
+    #error "uECC_MMOD_COMPACT (variable-time reductions) cannot be used with uECC_CONSTANT_TIME"
+#endif
+
+/* uECC_MODN_GENERIC - If nonzero, the arithmetic mod n in uECC_sign() and uECC_verify() uses the
+   generic uECC_vli_modMult() (shift-and-subtract reduction) instead of Montgomery multiplication
+   (smaller on some targets, but slower). Always 1 at level 0. */
+#ifndef uECC_MODN_GENERIC
+    #define uECC_MODN_GENERIC ((uECC_OPTIMIZATION_LEVEL == 0) || uECC_ARM_COMPACT_L1)
+#endif
+#if (uECC_OPTIMIZATION_LEVEL == 0) && !uECC_MODN_GENERIC
+    #error "uECC_MODN_GENERIC=0 is not supported at optimization level 0"
+#endif
+
+/* uECC_ASM_MULT_UNROLL - If nonzero, multiplication and squaring use fully unrolled (or
+   Karatsuba) assembly for each enabled curve size. Otherwise compact looped assembly is used
+   (C on Cortex-M3/M4 and ARM). */
+#ifndef uECC_ASM_MULT_UNROLL
+    #if (uECC_OPTIMIZATION_LEVEL == 0)
+        #define uECC_ASM_MULT_UNROLL 0
+    #elif uECC_IS_ARM32_OR_THUMB2 || (uECC_PLATFORM == uECC_mips) || \
+          (uECC_PLATFORM == uECC_dspic33a)
+        #define uECC_ASM_MULT_UNROLL (uECC_OPTIMIZATION_LEVEL >= 2)
+    #else
+        #define uECC_ASM_MULT_UNROLL (uECC_OPTIMIZATION_LEVEL >= 3)
+    #endif
+#endif
+
+/* uECC_ASM_ADDSUB_UNROLL - If nonzero, addition and subtraction (and on ARM and MSP430 the
+   1-bit right shift; on PIC24 also modular addition and subtraction) use unrolled assembly
+   for each enabled curve size (ARM, AVR, MSP430, PIC24). */
+#ifndef uECC_ASM_ADDSUB_UNROLL
+    #if (uECC_OPTIMIZATION_LEVEL == 0)
+        #define uECC_ASM_ADDSUB_UNROLL 0
+    #elif uECC_IS_ARM
+        #define uECC_ASM_ADDSUB_UNROLL ((uECC_OPTIMIZATION_LEVEL >= 2) || (uECC_ARM_NUM_SIZES == 1))
+    #elif (uECC_PLATFORM == uECC_avr)
+        #define uECC_ASM_ADDSUB_UNROLL (uECC_OPTIMIZATION_LEVEL >= 4)
+    #elif (uECC_PLATFORM == uECC_msp430)
+        #define uECC_ASM_ADDSUB_UNROLL \
+            (uECC_OPTIMIZATION_LEVEL >= ((uECC_MSP430_HWMULT != 0) ? 2 : 3))
+    #elif (uECC_PLATFORM == uECC_pic24)
+        #define uECC_ASM_ADDSUB_UNROLL (uECC_OPTIMIZATION_LEVEL >= 3)
+    #else
+        #define uECC_ASM_ADDSUB_UNROLL 0
+    #endif
+#endif
+
+/* uECC_ASM_MODADDSUB - If nonzero, modular addition and subtraction use fused / unrolled
+   assembly (ARM and Thumb-2, AVR and MSP430 with uECC_ASM_ADDSUB_UNROLL; MIPS; dsPIC33A with
+   uECC_ASM_MULT_UNROLL and uECC_CONSTANT_TIME). */
+#ifndef uECC_ASM_MODADDSUB
+    #if (uECC_OPTIMIZATION_LEVEL == 0)
+        #define uECC_ASM_MODADDSUB 0
+    #elif (uECC_PLATFORM == uECC_arm) || (uECC_PLATFORM == uECC_arm_thumb2) || \
+          (uECC_PLATFORM == uECC_dspic33a)
+        #define uECC_ASM_MODADDSUB (uECC_OPTIMIZATION_LEVEL >= 2)
+    #elif (uECC_PLATFORM == uECC_avr)
+        #define uECC_ASM_MODADDSUB (uECC_OPTIMIZATION_LEVEL >= 5)
+    #elif (uECC_PLATFORM == uECC_msp430)
+        #define uECC_ASM_MODADDSUB \
+            (uECC_OPTIMIZATION_LEVEL >= ((uECC_MSP430_HWMULT != 0) ? 2 : 5))
+    #elif (uECC_PLATFORM == uECC_mips)
+        #define uECC_ASM_MODADDSUB (uECC_OPTIMIZATION_LEVEL >= 3)
+    #else
+        #define uECC_ASM_MODADDSUB 0
+    #endif
+#endif
+
+/* uECC_AVR_UNROLL_MISC - If nonzero (AVR), uECC_vli_clear, uECC_vli_set and uECC_vli_rshift1
+   use unrolled assembly. */
+#ifndef uECC_AVR_UNROLL_MISC
+    #define uECC_AVR_UNROLL_MISC (uECC_OPTIMIZATION_LEVEL >= 5)
+#endif
+
+/* uECC_S14_FAST - If nonzero, the 14-bit-limb safegcd inversion (uECC_SAFEGCD == 2) shrinks
+   f and g as they get shorter (8/16-bit targets) and uses a faster AVR inner loop. */
+#ifndef uECC_S14_FAST
+    #define uECC_S14_FAST (uECC_OPTIMIZATION_LEVEL >= 3)
+#endif
 
 /* ---- Per-architecture optimization defaults (see uECC.h and README.md) ---- */
 
@@ -408,8 +528,7 @@ If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_L
         #define uECC_MODN_MULT 2
     #endif
 #endif
-#define uECC_MODN_MULT_TABLE \
-    ((uECC_MODN_MULT == 2) && (uECC_OPTIMIZATION_LEVEL > 0) && !uECC_ARM_COMPACT_L1)
+#define uECC_MODN_MULT_TABLE ((uECC_MODN_MULT == 2) && !uECC_MODN_GENERIC)
 
 #define uECC_USE_P256_MONT \
     (uECC_SUPPORTS_secp256r1 && (uECC_OPTIMIZATION_LEVEL > 0) && uECC_P256_MONTGOMERY)
@@ -423,6 +542,15 @@ If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_L
    Disabled (0) by default. */
 #ifndef uECC_ARM_P256_FUSED_MULTICURVE
     #define uECC_ARM_P256_FUSED_MULTICURVE 0
+#endif
+
+/* uECC_ARM_P256_FUSED - If nonzero on ARM / Thumb-2 (with uECC_ASM_MMOD and secp256r1
+   Montgomery arithmetic), secp256r1 field multiplication and squaring use fused Montgomery
+   multiply/square routines. Defaults to 1 at level >= 2 in secp256r1-only builds (or with
+   uECC_ARM_P256_FUSED_MULTICURVE). */
+#ifndef uECC_ARM_P256_FUSED
+    #define uECC_ARM_P256_FUSED \
+        ((uECC_OPTIMIZATION_LEVEL >= 2) && (uECC_ONLY_SECP256R1 || uECC_ARM_P256_FUSED_MULTICURVE))
 #endif
 
 /* uECC_PIC18_HELPERS - Enables small PIC18 assembly helpers (vli_set, vli_clear, vli_isZero,

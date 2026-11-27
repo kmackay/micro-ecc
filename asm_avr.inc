@@ -111,7 +111,7 @@ static inline __attribute__((always_inline)) uint8_t uECC_avr_lt(uint8_t a, uint
     #define uECC_JMP "rjmp "
 #endif
 
-#if (uECC_OPTIMIZATION_LEVEL >= 5)
+#if uECC_AVR_UNROLL_MISC
 
 uECC_VLI_API void uECC_vli_clear(uECC_word_t *vli, wordcount_t num_words) {
     __asm__ volatile (
@@ -197,9 +197,9 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
 }
 #define asm_rshift1 1
 
-#endif /* (uECC_OPTIMIZATION_LEVEL >= 5) */
+#endif /* uECC_AVR_UNROLL_MISC */
 
-#if (uECC_OPTIMIZATION_LEVEL >= 4)
+#if uECC_ASM_ADDSUB_UNROLL
 
 /* One byte of result = left + right (first byte uses add, the rest adc). */
 #define AVR_ADD_FIRST_BYTE \
@@ -419,9 +419,9 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 }
 #define asm_sub 1
 
-#endif /* (uECC_OPTIMIZATION_LEVEL >= 4) */
+#endif /* uECC_ASM_ADDSUB_UNROLL */
 
-#if (uECC_OPTIMIZATION_LEVEL >= 5)
+#if uECC_ASM_MODADDSUB && uECC_ASM_ADDSUB_UNROLL
 
 /* Unrolled byte-chain size dispatch (preserves the carry flag across branches).
    Matches uECC_vli_add / uECC_vli_sub, using a read-only extra = num_words - MIN_WORDS
@@ -754,9 +754,9 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
 #define asm_modSub 1
 
 #endif /* uECC_CONSTANT_TIME */
-#endif /* (uECC_OPTIMIZATION_LEVEL >= 5) */
+#endif /* uECC_ASM_MODADDSUB && uECC_ASM_ADDSUB_UNROLL */
 
-#if (uECC_OPTIMIZATION_LEVEL >= 3)
+#if uECC_ASM_MULT_UNROLL
 
 /* Constant-time multiply and square (asm_avr_mult_square.inc):
  *   mult 20:     2-level subtractive Karatsuba, fully unrolled; num_words == 21
@@ -978,11 +978,11 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 #define asm_square 1
 #endif /* uECC_SQUARE_FUNC */
 
-#endif /* (uECC_OPTIMIZATION_LEVEL >= 3) */
+#endif /* uECC_ASM_MULT_UNROLL */
 
-#if (uECC_OPTIMIZATION_LEVEL >= 2)
+#if uECC_ASM_MMOD
 #include "asm_avr_mmod.inc"
-#endif /* (uECC_OPTIMIZATION_LEVEL >= 2) */
+#endif /* uECC_ASM_MMOD */
 
 /* ---- "Small" implementations ---- */
 

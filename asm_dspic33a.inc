@@ -40,15 +40,17 @@ static __inline__ __attribute__((always_inline)) uint32_t uECC_dspic33a_lt(uint3
 
 #if (uECC_OPTIMIZATION_LEVEL >= 1)
 
-/* At level 2 and up, uECC_vli_mult and uECC_vli_square (and uECC_vli_modAdd / uECC_vli_modSub
-   when uECC_CONSTANT_TIME is enabled) call fully unrolled code (asm_dspic33a_mult_square.inc)
-   for every enabled curve size (5, 6, 7 and 8 words), and the loops below for other lengths. */
-#if (uECC_OPTIMIZATION_LEVEL >= 2)
+/* With uECC_ASM_MULT_UNROLL, uECC_vli_mult and uECC_vli_square (and uECC_vli_modAdd /
+   uECC_vli_modSub with uECC_ASM_MODADDSUB when uECC_CONSTANT_TIME is enabled) call fully unrolled
+   code (asm_dspic33a_mult_square.inc) for every enabled curve size (5, 6, 7 and 8 words), and the
+   loops below for other lengths. */
+#define uECC_DSPIC33A_MODADDSUB (uECC_ASM_MULT_UNROLL && uECC_ASM_MODADDSUB && uECC_CONSTANT_TIME)
+#if uECC_ASM_MULT_UNROLL
     #define uECC_DSPIC33A_LOOPED_MULT static void vli_mult_loop
 #else
     #define uECC_DSPIC33A_LOOPED_MULT uECC_VLI_API void uECC_vli_mult
 #endif
-#if (uECC_OPTIMIZATION_LEVEL >= 2) && uECC_CONSTANT_TIME
+#if uECC_DSPIC33A_MODADDSUB
     #define uECC_DSPIC33A_LOOPED_MOD(name) static void vli_##name##_loop
 #else
     #define uECC_DSPIC33A_LOOPED_MOD(name) uECC_VLI_API void uECC_vli_##name
@@ -199,7 +201,7 @@ uECC_DSPIC33A_LOOPED_MULT(uECC_word_t *result,
         : "w4", "w5", "w6", "w7", "w8", "w9", "w10", "w11", "w12", "w13", "cc", "memory"
     );
 }
-#if (uECC_OPTIMIZATION_LEVEL < 2)
+#if !uECC_ASM_MULT_UNROLL
 #define asm_mult 1
 #endif
 
@@ -292,7 +294,7 @@ uECC_DSPIC33A_LOOPED_MOD(modAdd)(uECC_word_t *result,
     );
 #endif
 }
-#if !((uECC_OPTIMIZATION_LEVEL >= 2) && uECC_CONSTANT_TIME)
+#if !uECC_DSPIC33A_MODADDSUB
 #define asm_modAdd 1
 #endif
 
@@ -362,11 +364,11 @@ uECC_DSPIC33A_LOOPED_MOD(modSub)(uECC_word_t *result,
     );
 #endif
 }
-#if !((uECC_OPTIMIZATION_LEVEL >= 2) && uECC_CONSTANT_TIME)
+#if !uECC_DSPIC33A_MODADDSUB
 #define asm_modSub 1
 #endif
 
-#if uECC_SQUARE_FUNC && (uECC_OPTIMIZATION_LEVEL < 2)
+#if uECC_SQUARE_FUNC && !uECC_ASM_MULT_UNROLL
 /* Computes result = left^2 (result must not overlap left), with the multiplication (a looped
    squaring with the doubled cross products isn't faster here). */
 uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
@@ -377,7 +379,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 #define asm_square 1
 #endif
 
-#if (uECC_OPTIMIZATION_LEVEL >= 2)
+#if uECC_ASM_MULT_UNROLL
 /* uECC_DSPIC33A_DSP - Opt-in DSP-engine (MAC.L) multiplication and squaring for dsPIC33A.
    Relies on unsigned 64-bit products being zero-extended into the 72-bit accumulator per PRM;
    MPLAB X simulator sign-extends them, so confirm on target silicon before enabling. Default: 0. */
@@ -444,7 +446,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 #define asm_square 1
 #endif
 
-#if uECC_CONSTANT_TIME
+#if uECC_DSPIC33A_MODADDSUB
 /* Computes result = (left + right) % mod, constant time (see above). */
 uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
                                   const uECC_word_t *left,
@@ -472,11 +474,13 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
     vli_modSub_loop(result, left, right, mod, num_words);
 }
 #define asm_modSub 1
-#endif /* uECC_CONSTANT_TIME */
-#endif /* (uECC_OPTIMIZATION_LEVEL >= 2) */
+#endif /* uECC_DSPIC33A_MODADDSUB */
+#endif /* uECC_ASM_MULT_UNROLL */
 
 /* Assembly fast reductions (smaller and faster than C from level 1). */
+#if uECC_ASM_MMOD
 #include "asm_dspic33a_mmod.inc"
+#endif
 
 #endif /* (uECC_OPTIMIZATION_LEVEL >= 1) */
 

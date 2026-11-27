@@ -19,13 +19,8 @@
     #define uECC_MIN_WORDS 5
 #endif
 
-/* Word sizes needed by the enabled curves (secp160r1 needs 5 words for p and
-   6 words for its 161-bit order n). */
-#define uECC_ARM_NEED_5 (uECC_SUPPORTS_secp160r1)
-#define uECC_ARM_NEED_6 (uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1)
-#define uECC_ARM_NEED_7 (uECC_SUPPORTS_secp224r1)
-#define uECC_ARM_NEED_8 (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
-#define uECC_ARM_NUM_SIZES (uECC_ARM_NEED_5 + uECC_ARM_NEED_6 + uECC_ARM_NEED_7 + uECC_ARM_NEED_8)
+/* uECC_ARM_NEED_5..8 and uECC_ARM_NUM_SIZES (the word sizes needed by the enabled curves)
+   are defined in optimization-levels.inc. */
 
 /* Operand constraints. An output only needs an early-clobber '&' if it is
    written before the asm has finished reading an input-only operand (outputs
@@ -98,7 +93,7 @@ static uint64_t uECC_thumb1_mul_word(uint32_t a, uint32_t b) {
 #define uECC_MUL_WORD(a, b) uECC_thumb1_mul_word((a), (b))
 #endif
 
-#if (uECC_OPTIMIZATION_LEVEL >= 2) || ((uECC_OPTIMIZATION_LEVEL == 1) && (uECC_ARM_NUM_SIZES == 1))
+#if uECC_ASM_ADDSUB_UNROLL
 
 /* Constant-time fully unrolled add/sub. Branches depend only on num_words (the
    public curve size). The smallest supported size (uECC_MIN_WORDS) is handled
@@ -428,17 +423,17 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 /* Unrolled rshift1 (enabled alongside unrolled add/sub). */
 #include "asm_arm_rshift.inc"
 
-/* From level 2, fused modAdd / modSub for Thumb-2 and ARM. */
-#if (uECC_OPTIMIZATION_LEVEL >= 2) && (uECC_PLATFORM != uECC_arm_thumb)
+/* Fused modAdd / modSub for Thumb-2 and ARM (uECC_ASM_MODADDSUB). */
+#if uECC_ASM_MODADDSUB && (uECC_PLATFORM != uECC_arm_thumb)
 #include "asm_arm_modaddsub.inc"
 #endif
 
 #endif /* unrolled add/sub/rshift1 */
 
-/* Multiplication / squaring: unrolled at levels >= 2 for Thumb-2 / ARM; for
+/* Multiplication / squaring: unrolled with uECC_ASM_MULT_UNROLL for Thumb-2 / ARM; for
    Thumb-1 the compact word-row loops (smaller and faster than the generic
-   versions) are used at levels 1-2, and Karatsuba unrolled versions at levels >= 3. */
-#if (uECC_OPTIMIZATION_LEVEL >= 2) || \
+   versions) are used without uECC_ASM_MULT_UNROLL, and Karatsuba unrolled versions with it. */
+#if uECC_ASM_MULT_UNROLL || \
     ((uECC_OPTIMIZATION_LEVEL > 0) && (uECC_PLATFORM == uECC_arm_thumb))
 
 #if (uECC_PLATFORM != uECC_arm_thumb)
@@ -639,7 +634,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 
 #else /* uECC_PLATFORM == uECC_arm_thumb */
 
-#if (uECC_OPTIMIZATION_LEVEL <= 2)
+#if !uECC_ASM_MULT_UNROLL
 
 /* Computes result = left * right for Thumb-1 (Cortex-M0) with a row loop: for
    each left[i], result[i..] += left[i] * right. muls is only 32x32->32, so each
@@ -739,7 +734,7 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 }
 #define asm_mult 1
 
-#else /* (uECC_OPTIMIZATION_LEVEL >= 3) */
+#else /* uECC_ASM_MULT_UNROLL */
 
 #include "asm_arm_mult_square.inc"
 
@@ -849,10 +844,10 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 }
 #define asm_mult 1
 
-#endif /* (uECC_OPTIMIZATION_LEVEL <= 2) */
+#endif /* !uECC_ASM_MULT_UNROLL */
 
 #if uECC_SQUARE_FUNC
-#if (uECC_OPTIMIZATION_LEVEL <= 2)
+#if !uECC_ASM_MULT_UNROLL
 /* Computes result = left^2 for Thumb-1 (levels 1-2). Phase 1 accumulates the
    cross products left[i] * left[j] (i < j) with the row loop of uECC_vli_mult;
    phase 2 doubles them and adds the squares left[i]^2 in a single pass. */
@@ -995,7 +990,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         : "r8", "r9", "r10", "r11", "r12", "cc", "memory"
     );
 }
-#else /* (uECC_OPTIMIZATION_LEVEL >= 3) */
+#else /* uECC_ASM_MULT_UNROLL */
 
 #include "asm_arm_thumb1_square.inc"
 
@@ -1091,17 +1086,17 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
     }
 #endif
 }
-#endif /* (uECC_OPTIMIZATION_LEVEL <= 2) */
+#endif /* !uECC_ASM_MULT_UNROLL */
 #define asm_square 1
 #endif /* uECC_SQUARE_FUNC */
 
 #endif /* uECC_PLATFORM != uECC_arm_thumb */
 
-#endif /* (uECC_OPTIMIZATION_LEVEL >= 2) || Thumb-1 */
+#endif /* uECC_ASM_MULT_UNROLL || Thumb-1 */
 
-/* Constant-time assembly fast reductions from level 2 (level 1 uses the smaller
-   variable-time C versions; see uECC_ARM_COMPACT_L1 in uECC.c). */
-#if (uECC_OPTIMIZATION_LEVEL > 0) && !uECC_ARM_COMPACT_L1
+/* Constant-time assembly fast reductions (uECC_ASM_MMOD; otherwise the C versions, which
+   are smaller and variable-time with uECC_MMOD_COMPACT). */
+#if uECC_ASM_MMOD
 #include "asm_arm_mmod.inc"
 #endif
 
