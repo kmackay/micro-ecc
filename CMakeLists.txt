@@ -1,0 +1,112 @@
+cmake_minimum_required(VERSION 3.14)
+project(micro-ecc LANGUAGES C)
+
+if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
+    set(UECC_IS_TOP_LEVEL ON)
+else()
+    set(UECC_IS_TOP_LEVEL OFF)
+endif()
+
+# Compile-time configuration options (defaults match uECC.h)
+set(UECC_OPTIMIZATION_LEVEL "2" CACHE STRING "uECC_OPTIMIZATION_LEVEL (0-5)")
+set_property(CACHE UECC_OPTIMIZATION_LEVEL PROPERTY STRINGS 0 1 2 3 4 5)
+if(NOT UECC_OPTIMIZATION_LEVEL MATCHES "^[0-5]$")
+    message(FATAL_ERROR "UECC_OPTIMIZATION_LEVEL must be an integer from 0 to 5 (got '${UECC_OPTIMIZATION_LEVEL}')")
+endif()
+
+option(UECC_CONSTANT_TIME             "Enable full constant-time primitives (uECC_CONSTANT_TIME)" OFF)
+option(UECC_VLI_NATIVE_LITTLE_ENDIAN  "Use native little-endian API buffers (uECC_VLI_NATIVE_LITTLE_ENDIAN)" OFF)
+option(UECC_SUPPORT_COMPRESSED_POINT  "Enable point compression/decompression (uECC_SUPPORT_COMPRESSED_POINT)" ON)
+option(UECC_ENABLE_VLI_API            "Expose internal VLI API in uECC_vli.h (uECC_ENABLE_VLI_API)" OFF)
+option(UECC_SECP256K1_GLV             "Enable secp256k1 GLV endomorphism in verify (uECC_SECP256K1_GLV)" OFF)
+
+option(UECC_SUPPORTS_SECP160R1        "Enable secp160r1 curve" ON)
+option(UECC_SUPPORTS_SECP192R1        "Enable secp192r1 curve" ON)
+option(UECC_SUPPORTS_SECP224R1        "Enable secp224r1 curve" ON)
+option(UECC_SUPPORTS_SECP256R1        "Enable secp256r1 curve" ON)
+option(UECC_SUPPORTS_SECP256K1        "Enable secp256k1 curve" ON)
+
+# Optional architecture/algorithm overrides (leave empty for uECC auto-detection)
+set(UECC_PLATFORM      "" CACHE STRING "Override uECC_PLATFORM (empty = auto-detect)")
+set(UECC_WORD_SIZE     "" CACHE STRING "Override uECC_WORD_SIZE: 1, 2, 4, or 8 (empty = auto-detect)")
+set(UECC_EXTRA_DEFINES "" CACHE STRING "Semicolon-separated extra uECC_* definitions (e.g. uECC_SAFEGCD=1;uECC_VERIFY_METHOD=2)")
+
+if(UECC_IS_TOP_LEVEL AND NOT CMAKE_CROSSCOMPILING)
+    set(_uecc_default_tests ON)
+else()
+    set(_uecc_default_tests OFF)
+endif()
+option(UECC_BUILD_TESTS "Build standalone C tests" ${_uecc_default_tests})
+option(UECC_INSTALL     "Generate install targets" ${UECC_IS_TOP_LEVEL})
+
+add_library(micro-ecc STATIC uECC.c)
+add_library(micro-ecc::micro-ecc ALIAS micro-ecc)
+
+target_compile_features(micro-ecc PUBLIC c_std_99)
+
+include(GNUInstallDirs)
+target_include_directories(micro-ecc PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+
+# Propagate header-visible options as PUBLIC so consumers including uECC.h / uECC_vli.h
+# see the exact same configuration as uECC.c.
+target_compile_definitions(micro-ecc PUBLIC
+    uECC_OPTIMIZATION_LEVEL=${UECC_OPTIMIZATION_LEVEL}
+    uECC_CONSTANT_TIME=$<BOOL:${UECC_CONSTANT_TIME}>
+    uECC_VLI_NATIVE_LITTLE_ENDIAN=$<BOOL:${UECC_VLI_NATIVE_LITTLE_ENDIAN}>
+    uECC_SUPPORT_COMPRESSED_POINT=$<BOOL:${UECC_SUPPORT_COMPRESSED_POINT}>
+    uECC_ENABLE_VLI_API=$<BOOL:${UECC_ENABLE_VLI_API}>
+    uECC_SUPPORTS_secp160r1=$<BOOL:${UECC_SUPPORTS_SECP160R1}>
+    uECC_SUPPORTS_secp192r1=$<BOOL:${UECC_SUPPORTS_SECP192R1}>
+    uECC_SUPPORTS_secp224r1=$<BOOL:${UECC_SUPPORTS_SECP224R1}>
+    uECC_SUPPORTS_secp256r1=$<BOOL:${UECC_SUPPORTS_SECP256R1}>
+    uECC_SUPPORTS_secp256k1=$<BOOL:${UECC_SUPPORTS_SECP256K1}>
+)
+
+if(UECC_SECP256K1_GLV)
+    target_compile_definitions(micro-ecc PRIVATE uECC_SECP256K1_GLV=1)
+endif()
+if(NOT UECC_PLATFORM STREQUAL "")
+    target_compile_definitions(micro-ecc PUBLIC uECC_PLATFORM=${UECC_PLATFORM})
+endif()
+if(NOT UECC_WORD_SIZE STREQUAL "")
+    target_compile_definitions(micro-ecc PUBLIC uECC_WORD_SIZE=${UECC_WORD_SIZE})
+endif()
+if(UECC_EXTRA_DEFINES)
+    target_compile_definitions(micro-ecc PRIVATE ${UECC_EXTRA_DEFINES})
+endif()
+
+if(WIN32)
+    target_link_libraries(micro-ecc PUBLIC advapi32)
+endif()
+
+if(UECC_BUILD_TESTS)
+    include(CTest)
+    set(_uecc_tests
+        public_key_test_vectors
+        ecdsa_test_vectors
+        test_ecdh
+        test_ecdsa
+        test_compute
+    )
+    if(UECC_SUPPORT_COMPRESSED_POINT)
+        list(APPEND _uecc_tests test_compress)
+    endif()
+    foreach(_t IN LISTS _uecc_tests)
+        add_executable(uecc_${_t} "test/${_t}.c")
+        target_link_libraries(uecc_${_t} PRIVATE micro-ecc)
+        add_test(NAME ${_t} COMMAND uecc_${_t})
+    endforeach()
+endif()
+
+if(UECC_INSTALL)
+    install(TARGETS micro-ecc
+        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+    )
+    install(FILES uECC.h uECC_vli.h types.h
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+    )
+endif()

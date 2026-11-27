@@ -25,11 +25,25 @@ Private keys are represented in the standard format.
 
 ### Using the Code ###
 
-I recommend just copying (or symlink) the uECC files into your project. Then just `#include "uECC.h"` to use the micro-ecc functions.
+You can integrate micro-ecc in whichever way best fits your build system:
 
-For use with Arduino, you can use the Library Manager to download micro-ecc (**Sketch**=>**Include Library**=>**Manage Libraries**). You can then use uECC just like any other Arduino library (uECC should show up in the **Sketch**=>**Import Library** submenu).
+* **Direct source inclusion:** Copy (or submodule/symlink) the micro-ecc files into your project, compile `uECC.c`, and `#include "uECC.h"`.
+* **CMake:** Add the repository via `add_subdirectory()` or `FetchContent` and link against `micro-ecc::micro-ecc`. Compile-time options are exposed as CMake cache variables (e.g. `UECC_OPTIMIZATION_LEVEL`, `UECC_CONSTANT_TIME`, `UECC_SUPPORTS_SECP256R1`, `UECC_EXTRA_DEFINES`):
+  ```bash
+  cmake -B build -DUECC_OPTIMIZATION_LEVEL=3 -DUECC_CONSTANT_TIME=ON
+  cmake --build build
+  ctest --test-dir build --output-on-failure
+  ```
+* **Make:** Build `build/libuECC.a` or run the standalone C tests directly:
+  ```bash
+  make                                           # builds build/libuECC.a
+  make test                                      # builds & runs standalone C tests
+  make CC=arm-none-eabi-gcc AR=arm-none-eabi-ar \
+       CFLAGS="-mcpu=cortex-m4 -mthumb -Os" UECC_OPTIMIZATION_LEVEL=3
+  ```
+* **Arduino:** Use the Library Manager to download micro-ecc (**Sketch**=>**Include Library**=>**Manage Libraries**), then include it via **Sketch**=>**Import Library**.
 
-See uECC.h for documentation for each function.
+See `uECC.h` for API documentation and [test/README.md](test/README.md) for the cross-architecture verification scripts, benchmarks, and simulators.
 
 ### Optimization Levels ###
 
