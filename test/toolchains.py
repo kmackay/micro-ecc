@@ -247,7 +247,6 @@ class Toolchains:
         self.qemu_system_arm = _which_or_env("UECC_QEMU_SYSTEM_ARM", ["qemu-system-arm"])
         self.qemu_arm = _which_or_env("UECC_QEMU_ARM", ["qemu-arm"])
         self.qemu_mipsel = _which_or_env("UECC_QEMU_MIPSEL", ["qemu-mipsel"])
-        self.qemu_system_avr = _which_or_env("UECC_QEMU_SYSTEM_AVR", ["qemu-system-avr"])
 
         default_cache = os.path.join(tempfile.gettempdir(), f"uecc_sim_build_{os.getuid()}")
         self.sim_build_dir = os.path.expanduser(os.environ.get("UECC_SIM_BUILD_DIR", default_cache))

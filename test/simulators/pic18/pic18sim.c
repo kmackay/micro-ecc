@@ -169,8 +169,6 @@ static void warn_unimpl(unsigned a, int wr) {
 
 /* ------------------------------------------------------------------ data memory slow paths */
 
-static inline int is_fsr(unsigned a) { return sid[a] >= S_FSR0L && sid[a] <= S_FSR2H; }
-
 /* Resolve an indirect-access register to its target address, applying the FSR pre/post
    modification once, before the access (so a read-modify-write of the FSR's own registers sees
    the modified value).  The datasheets say that an indirect write to an FSRnL/FSRnH register
