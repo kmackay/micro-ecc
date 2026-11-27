@@ -58,7 +58,10 @@ static void s30_to_vli(uECC_word_t *result,
     const int nbytes = num_words * uECC_WORD_SIZE;
     uECC_vli_clear(result, num_words);
     for (k = 0; k < nbytes; ++k) {
-        while (nbits < 8 && i < len) {
+        /* Adding one 30-bit limb always brings nbits >= 30 >= 8. Using 'if' instead of
+           'while' also avoids an XC16 dsPIC33E -O2/-Os ivopts miscompilation where
+           mov.d [++w], reg is split into two word pre-increments (off by 2 bytes). */
+        if (nbits < 8 && i < len) {
             acc |= (uint64_t)(uint32_t)r[i++] << nbits;
             nbits += 30;
         }
@@ -328,7 +331,7 @@ static void s14_to_vli(uECC_word_t *result,
     const int nbytes = num_words * uECC_WORD_SIZE;
     uECC_vli_clear(result, num_words);
     for (k = 0; k < nbytes; ++k) {
-        while (nbits < 8 && i < len) {
+        if (nbits < 8 && i < len) {
             acc |= (uint32_t)(uint16_t)r[i++] << nbits;
             nbits += 14;
         }
