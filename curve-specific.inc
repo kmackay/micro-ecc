@@ -98,6 +98,7 @@
 #endif /* uECC_WORD_SIZE */
 
 #include "comb_tables.inc"
+#include "verify_tables.inc"
 
 #if uECC_USE_P256_MONT
 /* Montgomery domain helpers for secp256r1 (R = 2^256 mod p). */
@@ -183,7 +184,7 @@ static void vli_field_set_one(uECC_word_t *z, uECC_Curve curve) {
 }
 
 /* Inversions of public data (verification, ECDH window table) use vli_field_inv_pub(). */
-#define uECC_NEED_FIELD_INV_PUB (uECC_MULT_WINDOW || (uECC_VERIFY_METHOD == 2) || uECC_NEED_NON_GLV_VERIFY)
+#define uECC_NEED_FIELD_INV_PUB (uECC_MULT_WINDOW || (uECC_VERIFY_METHOD == 2) || (uECC_VERIFY_METHOD == 3) || uECC_NEED_NON_GLV_VERIFY)
 #if uECC_MULT_WINDOW || uECC_FIXED_BASE_COMB || (uECC_NEED_FIELD_INV_PUB && !uECC_PUB_INV_DISTINCT)
 #if defined(__GNUC__) && uECC_USE_P256_MONT
 __attribute__((noinline))
@@ -223,7 +224,7 @@ uECC_MAYBE_UNUSED static void vli_field_inv_pub(uECC_word_t *z, uECC_Curve curve
 #endif
 
 #if !(uECC_USE_P256_MONT && ((uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18)))
-#if uECC_NEED_NON_GLV_VERIFY
+#if uECC_NEED_NON_GLV_VERIFY && (uECC_VERIFY_METHOD != 3)
 static const uECC_word_t *vli_field_G(uECC_Curve curve) {
 #if uECC_USE_P256_MONT
     if (uECC_IS_MONT_CURVE(curve)) {
@@ -688,6 +689,9 @@ static const struct uECC_Curve_t curve_secp160r1 = {
     comb_G_secp160r1,
     uECC_COMB_D_secp160r1,
 #endif
+#if (uECC_VERIFY_METHOD == 3)
+    verify_G_secp160r1,
+#endif
     CURVE_FN(double_jacobian_default),
 #if uECC_SUPPORT_COMPRESSED_POINT
     CURVE_FN(mod_sqrt_default),
@@ -983,6 +987,9 @@ static const struct uECC_Curve_t curve_secp192r1 = {
     comb_G_secp192r1,
     uECC_COMB_D_secp192r1,
 #endif
+#if (uECC_VERIFY_METHOD == 3)
+    verify_G_secp192r1,
+#endif
     CURVE_FN(double_jacobian_default),
 #if uECC_SUPPORT_COMPRESSED_POINT
     CURVE_FN(mod_sqrt_default),
@@ -1167,6 +1174,9 @@ static const struct uECC_Curve_t curve_secp224r1 = {
     #if uECC_FIXED_BASE_COMB
     comb_G_secp224r1,
     uECC_COMB_D_secp224r1,
+#endif
+#if (uECC_VERIFY_METHOD == 3)
+    verify_G_secp224r1,
 #endif
     CURVE_FN(double_jacobian_default),
 #if uECC_SUPPORT_COMPRESSED_POINT
@@ -1512,6 +1522,9 @@ static const struct uECC_Curve_t curve_secp256r1 = {
     #if uECC_FIXED_BASE_COMB
     comb_G_secp256r1,
     uECC_COMB_D_secp256r1,
+#endif
+#if (uECC_VERIFY_METHOD == 3)
+    verify_G_secp256r1,
 #endif
     CURVE_FN(double_jacobian_default),
 #if uECC_SUPPORT_COMPRESSED_POINT
@@ -1998,6 +2011,9 @@ static const struct uECC_Curve_t curve_secp256k1 = {
     #if uECC_FIXED_BASE_COMB
     comb_G_secp256k1,
     uECC_COMB_D_secp256k1,
+#endif
+#if (uECC_VERIFY_METHOD == 3)
+    verify_G_secp256k1,
 #endif
     CURVE_FN(double_jacobian_secp256k1),
 #if uECC_SUPPORT_COMPRESSED_POINT

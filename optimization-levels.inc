@@ -322,6 +322,9 @@ If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_L
    2 - interleaved 4-bit wNAF with {1,3,5,7}G and {1,3,5,7}Q (~17-24% faster verification,
        ~0.2-1.0 KB more code than method 1, 0 ROM tables, ~500-850 bytes more stack/RAM
        than method 0).
+   3 - interleaved left-to-right wMOF (on-the-fly digits, no digit buffers): odd multiples
+       of G from a precomputed ROM table (uECC_VERIFY_G_WINDOW) and odd multiples of Q in RAM
+       (uECC_VERIFY_Q_WINDOW) built with one batch inversion.
 If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_LEVEL. */
 #ifndef uECC_VERIFY_METHOD
     #if (uECC_OPTIMIZATION_LEVEL >= 5)
@@ -339,6 +342,36 @@ If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_L
     #else
         #define uECC_VERIFY_METHOD 0
     #endif
+#endif
+
+/* uECC_VERIFY_G_WINDOW - wMOF window width for G with uECC_VERIFY_METHOD 3: the ROM table
+   holds 2^(W-2) affine points {1, 3, ..., 2^(W-1) - 1} * G per enabled curve (4..8). */
+#ifndef uECC_VERIFY_G_WINDOW
+    #if (uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT == 0)
+        #define uECC_VERIFY_G_WINDOW 5
+    #else
+        #define uECC_VERIFY_G_WINDOW 6
+    #endif
+#endif
+/* uECC_VERIFY_Q_WINDOW - wMOF window width for Q with uECC_VERIFY_METHOD 3: 2^(W-2) - 1
+   extra affine points {3, 5, ..., 2^(W-1) - 1} * Q are kept on the stack (3..5). */
+#ifndef uECC_VERIFY_Q_WINDOW
+    #define uECC_VERIFY_Q_WINDOW 4
+#endif
+#if (uECC_VERIFY_METHOD == 3)
+    #if (uECC_VERIFY_G_WINDOW < 4) || (uECC_VERIFY_G_WINDOW > 8)
+        #error "uECC_VERIFY_G_WINDOW must be 4..8"
+    #endif
+    #if (uECC_VERIFY_Q_WINDOW < 3) || (uECC_VERIFY_Q_WINDOW > 5)
+        #error "uECC_VERIFY_Q_WINDOW must be 3..5"
+    #endif
+#endif
+
+/* uECC_VERIFY_NO_FINAL_INV - If nonzero, uECC_verify() checks the Jacobian result directly
+   (X == r * Z^2 or X == (r + n) * Z^2 mod p) instead of computing a final field inversion 1/Z.
+   Disabled (0) by default. */
+#ifndef uECC_VERIFY_NO_FINAL_INV
+    #define uECC_VERIFY_NO_FINAL_INV 0
 #endif
 
 /* uECC_MODN_MULT - Selects the Montgomery multiplication mod n used by uECC_sign() and
@@ -419,7 +452,7 @@ If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_L
     #endif
 #endif
 
-#if uECC_FIXED_BASE_COMB || uECC_USE_SECP256K1_GLV || uECC_USE_P256_MONT || uECC_MODN_MULT_TABLE
+#if uECC_FIXED_BASE_COMB || uECC_USE_SECP256K1_GLV || uECC_USE_P256_MONT || uECC_MODN_MULT_TABLE || (uECC_VERIFY_METHOD == 3)
     #if (uECC_PLATFORM == uECC_avr)
         #include <avr/pgmspace.h>
         #define uECC_COMB_PROGMEM PROGMEM
