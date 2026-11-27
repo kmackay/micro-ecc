@@ -1527,7 +1527,7 @@ static uint8_t scalar_bit_pub(const uECC_word_t *k, bitcount_t pos, bitcount_t n
 #if defined(__GNUC__)
 __attribute__((noinline))
 #endif
-static void EccPoint_mult_windowed_loop(uECC_word_t *result,
+uECC_MAYBE_UNUSED static void EccPoint_mult_windowed_loop(uECC_word_t *result,
                                         uECC_word_t *rz_out,
                                         const uECC_word_t *point,
                                         const uECC_word_t *tab_x,
@@ -1585,7 +1585,7 @@ static void EccPoint_mult_windowed_loop(uECC_word_t *result,
 }
 
 /* Constant-time regular signed-digit windowed Jacobian scalar multiplication (result may overlap point). */
-static void EccPoint_mult_windowed(uECC_word_t *result,
+uECC_MAYBE_UNUSED static void EccPoint_mult_windowed(uECC_word_t *result,
                                    const uECC_word_t *point,
                                    const uECC_word_t *scalar,
                                    const uECC_word_t *initial_Z,
@@ -2884,6 +2884,14 @@ int uECC_make_key(uint8_t *public_key,
     return 0;
 }
 
+#if uECC_USE_SECP256K1_GLV_ECDH
+static void EccPoint_mult_glv(uECC_word_t *result,
+                              const uECC_word_t *point,
+                              const uECC_word_t *scalar,
+                              const uECC_word_t *initial_Z,
+                              uECC_Curve curve);
+#endif
+
 int uECC_shared_secret(const uint8_t *public_key,
                        const uint8_t *private_key,
                        uint8_t *secret,
@@ -2912,13 +2920,28 @@ int uECC_shared_secret(const uint8_t *public_key,
         }
         initial_Z = tmp;
     }
+#if uECC_USE_SECP256K1_GLV_ECDH
+#if !uECC_ONLY_SECP256K1
+    if (curve_in == &curve_secp256k1)
+#endif
+    {
+        EccPoint_mult_glv(_public, _public, _private, initial_Z, curve);
+    }
+#if !uECC_ONLY_SECP256K1
+    else
+#endif
+#endif
+#if !(uECC_USE_SECP256K1_GLV_ECDH && uECC_ONLY_SECP256K1)
+    {
 #if uECC_USE_P256_MONT
-    if (uECC_IS_MONT_CURVE(curve)) {
-        p256_to_mont(_public, _public, curve);
-        p256_to_mont(_public + num_words, _public + num_words, curve);
+        if (uECC_IS_MONT_CURVE(curve)) {
+            p256_to_mont(_public, _public, curve);
+            p256_to_mont(_public + num_words, _public + num_words, curve);
+        }
+#endif
+        EccPoint_mult_windowed(_public, _public, _private, initial_Z, curve);
     }
 #endif
-    EccPoint_mult_windowed(_public, _public, _private, initial_Z, curve);
 #else /* uECC_MULT_WINDOW */
     /* Regularize the bitcount for the private key so that attackers cannot use a side channel
        attack to learn the number of leading zeros. */
@@ -4057,7 +4080,7 @@ static int EccPoint_double_mult_wmof(uECC_word_t *rx,
 #endif /* uECC_NEED_NON_GLV_VERIFY */
 #endif /* uECC_VERIFY_METHOD == 3 */
 
-#if uECC_USE_SECP256K1_GLV
+#if uECC_USE_SECP256K1_GLV || uECC_USE_SECP256K1_GLV_ECDH
 /* secp256k1 GLV endomorphism constants: phi(x, y) = (beta * x mod p, y) = lambda * (x, y).
    Stored in ROM / AVR PROGMEM and copied to RAM via glv_load_const() so AVR PROGMEM
    and PIC18 RAM-only assembly both work with 0 static RAM. */
@@ -4105,6 +4128,251 @@ static void glv_load_const(uECC_word_t *dst, const uECC_word_t *src, wordcount_t
     }
 }
 
+#if uECC_USE_SECP256K1_GLV_ECDH
+/* ---- Constant-time GLV variable-base scalar multiplication for secp256k1 ---- */
+
+/* Returns all-ones if bit == 1, 0 if bit == 0. The empty asm hides that bit is 0 or 1 so
+   compilers cannot turn the negation into a branch or skip instruction (e.g. AVR sbrs). */
+static uECC_word_t ct_bit_mask(uECC_word_t bit) {
+#if defined(__GNUC__)
+    __asm__ volatile ("" : "+r" (bit));
+#endif
+    return (uECC_word_t)((uECC_word_t)0 - bit);
+}
+
+/* All-ones mask iff vli == 0 (constant time). */
+static uECC_word_t ct_iszero_mask(const uECC_word_t *vli, wordcount_t num_words) {
+    uECC_word_t acc = 0;
+    wordcount_t i;
+    for (i = 0; i < num_words; ++i) {
+        acc |= vli[i];
+    }
+    acc = (uECC_word_t)((uECC_word_t)(acc | (uECC_word_t)(0 - acc)) >> (uECC_WORD_BITS - 1));
+    return ct_bit_mask((uECC_word_t)(acc ^ 1));
+}
+
+/* k = |k| and returns the sign mask (all-ones if k was negative in two's complement). */
+static uECC_word_t glv_abs_ct(uECC_word_t *k, uECC_word_t *scratch, wordcount_t nw) {
+    uECC_word_t smask = ct_bit_mask((uECC_word_t)(k[nw - 1] >> (uECC_WORD_BITS - 1)));
+    wordcount_t i;
+    uECC_vli_clear(scratch, nw);
+    uECC_vli_sub(scratch, scratch, k, nw);
+    for (i = 0; i < nw; ++i) {
+        k[i] ^= (k[i] ^ scratch[i]) & smask;
+    }
+    return smask;
+}
+
+/* dst = src & mask (src from ROM/PROGMEM). */
+static void glv_load_masked(uECC_word_t *dst, const uECC_word_t *src, uECC_word_t mask, wordcount_t nw) {
+    wordcount_t i;
+    for (i = 0; i < nw; ++i) {
+        dst[i] = uECC_COMB_READ_WORD(src + i) & mask;
+    }
+}
+
+/* Constant-time GLV decomposition: k == s1*k1 + s2*k2*lambda (mod n) with s1, s2 = +-1
+   (returned as masks, all-ones = negative), k1 and k2 odd, and 0 < k1, k2 < 2^130.
+   k must not alias k1 or k2. */
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static void glv_split_ct_secp256k1(uECC_word_t *k1, uECC_word_t *s1m,
+                                   uECC_word_t *k2, uECC_word_t *s2m,
+                                   const uECC_word_t *k) {
+    const wordcount_t nw = num_words_secp256k1;
+    const wordcount_t half = (wordcount_t)(num_words_secp256k1 / 2);
+    uECC_word_t prod[num_words_secp256k1 * 2];
+    uECC_word_t c1[num_words_secp256k1], c2[num_words_secp256k1];
+    uECC_word_t rom[num_words_secp256k1];
+    uECC_word_t mask;
+    wordcount_t i;
+
+    /* c1 = round(k * g1 / 2^384), c2 = round(k * g2 / 2^384); rounding bit added branch-free. */
+    glv_load_const(rom, glv_k1_g1, nw);
+    uECC_vli_mult(prod, k, rom, nw);
+    uECC_vli_clear(c1, nw);
+    for (i = 0; i < half; ++i) {
+        c1[i] = prod[nw + half + i];
+    }
+    uECC_vli_clear(rom, nw);
+    rom[0] = prod[nw + half - 1] >> (uECC_WORD_BITS - 1);
+    uECC_vli_add(c1, c1, rom, nw);
+
+    glv_load_const(rom, glv_k1_g2, nw);
+    uECC_vli_mult(prod, k, rom, nw);
+    uECC_vli_clear(c2, nw);
+    for (i = 0; i < half; ++i) {
+        c2[i] = prod[nw + half + i];
+    }
+    uECC_vli_clear(rom, nw);
+    rom[0] = prod[nw + half - 1] >> (uECC_WORD_BITS - 1);
+    uECC_vli_add(c2, c2, rom, nw);
+
+    /* k2 = c1 * (-b1) - c2 * a1 and k1 = k - c1 * a1 - c2 * a2 (exact, two's complement). */
+    glv_load_const(rom, glv_k1_mb1, nw);
+    uECC_vli_mult(prod, c1, rom, nw);
+    uECC_vli_set(k2, prod, nw);
+    glv_load_const(rom, glv_k1_a1, nw);
+    uECC_vli_mult(prod, c2, rom, nw);
+    uECC_vli_sub(k2, k2, prod, nw);
+    uECC_vli_mult(prod, c1, rom, nw);
+    uECC_vli_sub(k1, k, prod, nw);
+    glv_load_const(rom, glv_k1_a2, nw);
+    uECC_vli_mult(prod, c2, rom, nw);
+    uECC_vli_sub(k1, k1, prod, nw);
+
+    /* If k1 is even, add lattice vector (a1, b1) (both odd): flips both parities. */
+    mask = ct_bit_mask((uECC_word_t)((k1[0] & 1) ^ 1));
+    glv_load_masked(rom, glv_k1_a1, mask, nw);
+    uECC_vli_add(k1, k1, rom, nw);
+    glv_load_masked(rom, glv_k1_mb1, mask, nw);
+    uECC_vli_sub(k2, k2, rom, nw);
+    /* If k2 is even, add lattice vector (a2, b2 = a1) (a2 even, a1 odd): flips k2 only. */
+    mask = ct_bit_mask((uECC_word_t)((k2[0] & 1) ^ 1));
+    glv_load_masked(rom, glv_k1_a2, mask, nw);
+    uECC_vli_add(k1, k1, rom, nw);
+    glv_load_masked(rom, glv_k1_a1, mask, nw);
+    uECC_vli_add(k2, k2, rom, nw);
+
+    *s1m = glv_abs_ct(k1, prod, nw);
+    *s2m = glv_abs_ct(k2, prod, nw);
+}
+
+#define uECC_GLV_BITS 130
+#define uECC_GLV_WINDOWS ((uECC_GLV_BITS + uECC_MULT_WINDOW - 1) / uECC_MULT_WINDOW)
+
+/* Regular signed digit of window j of odd k < 2^(w * nwin): returns the table index and sets
+   *neg (0/1). Bit positions are public; the bits themselves are secret. */
+static uint8_t glv_digit(const uECC_word_t *k, bitcount_t j, uint8_t *neg) {
+    const bitcount_t nbits = (bitcount_t)(uECC_GLV_WINDOWS * uECC_MULT_WINDOW);
+    uint8_t c_next = (j == (bitcount_t)(uECC_GLV_WINDOWS - 1))
+                         ? 1
+                         : scalar_bit_pub(k, (bitcount_t)((j + 1) * uECC_MULT_WINDOW), nbits);
+    uint8_t ng = (uint8_t)(c_next ^ 1);
+    uint8_t raw = 0;
+    int b;
+    for (b = 1; b < uECC_MULT_WINDOW; ++b) {
+        raw |= (uint8_t)(scalar_bit_pub(k, (bitcount_t)(j * uECC_MULT_WINDOW + b), nbits) << (b - 1));
+    }
+    *neg = ng;
+    return (uint8_t)(raw ^ ((uint8_t)(0 - ng) & (uint8_t)uECC_MW_NUM_PTS));
+}
+
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static void EccPoint_mult_glv_loop(uECC_word_t *result,
+                                   uECC_word_t *rz_out,
+                                   const uECC_word_t *point,
+                                   const uECC_word_t *tab_x,
+                                   const uECC_word_t *tab_y,
+                                   const uECC_word_t *k1,
+                                   uECC_word_t s1m,
+                                   const uECC_word_t *k2,
+                                   uECC_word_t s2m,
+                                   const uECC_word_t *initial_Z,
+                                   uECC_Curve curve) {
+    uECC_word_t rx[uECC_MAX_WORDS], ry[uECC_MAX_WORDS], rz[uECC_MAX_WORDS];
+    uECC_word_t tx[uECC_MAX_WORDS], ty[uECC_MAX_WORDS];
+    uECC_word_t beta[num_words_secp256k1];
+    wordcount_t nw = curve->num_words;
+    uint8_t sg1 = (uint8_t)(s1m & 1);
+    uint8_t sg2 = (uint8_t)(s2m & 1);
+    bitcount_t j;
+
+    glv_load_const(beta, glv_k1_beta, num_words_secp256k1);
+    for (j = (bitcount_t)(uECC_GLV_WINDOWS - 1); j >= 0; --j) {
+        uint8_t n1, n2;
+        uint8_t idx1 = glv_digit(k1, j, &n1);
+        uint8_t idx2 = glv_digit(k2, j, &n2);
+        uECC_word_t m;
+        n1 = (uint8_t)(n1 ^ sg1);
+        n2 = (uint8_t)(n2 ^ sg2);
+
+        /* += (+-d1) * P */
+        if (j == (bitcount_t)(uECC_GLV_WINDOWS - 1)) {
+            ct_select_ram_point(rx, ry, point, tab_x, tab_y, idx1, n1, curve);
+            if (initial_Z) {
+                uECC_vli_set(rz, initial_Z, nw);
+                apply_z(rx, ry, rz, curve);
+            } else {
+                vli_field_set_one(rz, curve);
+            }
+        } else {
+            int b;
+            for (b = 0; b < uECC_MULT_WINDOW; ++b) {
+                curve->double_jacobian(rx, ry, rz, curve);
+            }
+            ct_select_ram_point(tx, ty, point, tab_x, tab_y, idx1, n1, curve);
+            m = jacobian_madd_fast(rx, ry, rz, tx, ty, curve);
+            if (j == 0) {
+                ct_select_doubled_affine(rx, ry, rz, tx, ty, m, curve);
+            }
+        }
+
+        /* += (+-d2) * phi(P) = (+-d2) * lambda * P, phi(x, y) = (beta * x, y). */
+        ct_select_ram_point(tx, ty, point, tab_x, tab_y, idx2, n2, curve);
+        vli_field_mult(tx, tx, beta, curve);
+        if (j == 0) {
+            /* Final window: handle R == +-Q (doubling) and R == O after the first add. */
+            uECC_word_t zmask = ct_iszero_mask(rz, nw);
+            wordcount_t i;
+            m = jacobian_madd_fast(rx, ry, rz, tx, ty, curve);
+            ct_select_doubled_affine(rx, ry, rz, tx, ty, m, curve);
+            vli_field_set_one(beta, curve); /* beta is no longer needed: reuse for 1 */
+            for (i = 0; i < nw; ++i) {
+                rx[i] ^= (rx[i] ^ tx[i]) & zmask;
+                ry[i] ^= (ry[i] ^ ty[i]) & zmask;
+                rz[i] ^= (rz[i] ^ beta[i]) & zmask;
+            }
+        } else {
+            (void)jacobian_madd_fast(rx, ry, rz, tx, ty, curve);
+        }
+    }
+
+    uECC_vli_set(result, rx, nw);
+    uECC_vli_set(result + nw, ry, nw);
+    uECC_vli_set(rz_out, rz, nw);
+}
+
+/* Constant-time GLV windowed scalar multiplication for secp256k1 (result may overlap point). */
+static void EccPoint_mult_glv(uECC_word_t *result,
+                              const uECC_word_t *point,
+                              const uECC_word_t *scalar,
+                              const uECC_word_t *initial_Z,
+                              uECC_Curve curve) {
+    uECC_word_t tab_x[uECC_MW_NUM_PTS * uECC_MAX_WORDS];
+    uECC_word_t tab_y[uECC_MW_NUM_PTS * uECC_MAX_WORDS];
+    uECC_word_t k1[num_words_secp256k1], k2[num_words_secp256k1];
+    uECC_word_t s1m, s2m, borrow, bmask;
+    wordcount_t nw = curve->num_words;
+    wordcount_t w;
+
+    /* Reduce scalar mod n if scalar >= n (constant time), into tab_x (scratch until precompute). */
+    borrow = uECC_vli_sub(k1, scalar, curve->n, nw);
+    bmask = (uECC_word_t)0 - borrow;
+#if defined(__GNUC__)
+    __asm__ volatile ("" : "+g" (bmask));
+#endif
+    for (w = 0; w < nw; ++w) {
+        tab_x[w] = (k1[w] & (uECC_word_t)~bmask) | (scalar[w] & bmask);
+    }
+    glv_split_ct_secp256k1(k1, &s1m, k2, &s2m, tab_x);
+
+#if uECC_PUB_INV_DISTINCT
+    /* Table depends only on the public point; skip initial_Z so batch inversion is public. */
+    precomp_windowed(tab_x, tab_y, point, 0, curve);
+#else
+    precomp_windowed(tab_x, tab_y, point, initial_Z, curve);
+#endif
+    EccPoint_mult_glv_loop(result, tab_x, point, tab_x, tab_y, k1, s1m, k2, s2m, initial_Z, curve);
+    vli_field_inv(tab_x, curve);
+    apply_z(result, result + nw, tab_x, curve);
+}
+#endif /* uECC_USE_SECP256K1_GLV_ECDH */
+
+#if uECC_USE_SECP256K1_GLV
 /* Split k into k1, k2 with |k1|, |k2| < 2^128 and (-1)^neg1*k1 + (-1)^neg2*k2*lambda == k (mod n). */
 static void glv_split_secp256k1(uECC_word_t *k1, int *neg1,
                                 uECC_word_t *k2, int *neg2,
@@ -4480,6 +4748,7 @@ static int EccPoint_double_mult_glv(uECC_word_t *rx,
 }
 #endif /* uECC_VERIFY_METHOD == 2 vs 0/1 */
 #endif /* uECC_USE_SECP256K1_GLV */
+#endif /* uECC_USE_SECP256K1_GLV || uECC_USE_SECP256K1_GLV_ECDH */
 
 #if uECC_VERIFY_NO_FINAL_INV
 /* Checks whether Jacobian point (X, Z) has affine x with x mod n == r without computing 1/Z:

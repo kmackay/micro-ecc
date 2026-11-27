@@ -315,6 +315,14 @@ If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_L
     #define uECC_SECP256K1_GLV 0
 #endif
 
+/* uECC_SECP256K1_GLV_ECDH - If enabled (nonzero) and uECC_SUPPORTS_secp256k1 and
+   uECC_MULT_WINDOW are enabled, uECC_shared_secret() on secp256k1 uses constant-time GLV
+   endomorphism decomposition (k = k1 + k2 * lambda mod n) to halve point doublings (~27-32%
+   faster secp256k1 ECDH, +0.7-2.1 KB code). Disabled (0) by default. */
+#ifndef uECC_SECP256K1_GLV_ECDH
+    #define uECC_SECP256K1_GLV_ECDH 0
+#endif
+
 /* uECC_VERIFY_METHOD - Selects the multi-scalar multiplication algorithm in uECC_verify():
    0 - binary Shamir's trick with {G, Q, G+Q} (smallest code size and stack/RAM).
    1 - Solinas Joint Sparse Form with {G, Q, G+Q, G-Q} (~12-18% faster verification,
@@ -407,6 +415,7 @@ If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_L
     (uECC_SUPPORTS_secp256r1 && (uECC_OPTIMIZATION_LEVEL > 0) && uECC_P256_MONTGOMERY)
 
 #define uECC_USE_SECP256K1_GLV (uECC_SECP256K1_GLV && uECC_SUPPORTS_secp256k1)
+#define uECC_USE_SECP256K1_GLV_ECDH (uECC_SECP256K1_GLV_ECDH && uECC_SUPPORTS_secp256k1 && uECC_MULT_WINDOW)
 #define uECC_NEED_NON_GLV_VERIFY (!(uECC_USE_SECP256K1_GLV && uECC_ONLY_SECP256K1))
 
 /* ---- Compile-time diagnostics for broken or strictly-lossy option combinations ---- */
@@ -452,7 +461,7 @@ If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_L
     #endif
 #endif
 
-#if uECC_FIXED_BASE_COMB || uECC_USE_SECP256K1_GLV || uECC_USE_P256_MONT || uECC_MODN_MULT_TABLE || (uECC_VERIFY_METHOD == 3)
+#if uECC_FIXED_BASE_COMB || uECC_USE_SECP256K1_GLV || uECC_USE_SECP256K1_GLV_ECDH || uECC_USE_P256_MONT || uECC_MODN_MULT_TABLE || (uECC_VERIFY_METHOD == 3)
     #if (uECC_PLATFORM == uECC_avr)
         #include <avr/pgmspace.h>
         #define uECC_COMB_PROGMEM PROGMEM
