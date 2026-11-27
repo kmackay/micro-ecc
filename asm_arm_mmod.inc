@@ -2086,6 +2086,141 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
 #define MMOD_P256_MONT_FAST_END    ""
 #endif
 
+#if uECC_ARM_USE_UMAAL
+/* UMAAL version (register resident). M = -T_lo / p mod 2^256 is computed in
+   r2..r9 (m0..m2 = t0..t2, m3..m5 = t3..t5 + m0..m2, (m6, m7) = (t6, t7) + c1 +
+   (m0, m1) + (m3, m4) - (0, m0)); the -m0 at word 7 is applied with
+   umaal(x7, 0, m0, 2^32 - 1), whose high word m0 - borrow carries into word 8.
+   Then S = T_hi + M - (M >> 32) + (M >> 64) + (M >> 160) + c2 is accumulated
+   word by word with three interleaved carry chains: the flags (A: M >> 160),
+   umaal with 1 (B: M >> 64, carry r10) and umaal with 2^32 - 1 (C: M - (M >> 32),
+   carry r12). S_j replaces m_j in r(2 + j); S < 2p. */
+#if uECC_CONSTANT_TIME
+/* p is subtracted inside the carry chains (2^256 - p is added). */
+#define MMOD_P256_MONT_CORE \
+        "ldm   r1, {r2-r9} \n\t" \
+        "mvn   r11, #0 \n\t" \
+        "adds  r5, r5, r2 \n\t" \
+        "adcs  r6, r6, r3 \n\t" \
+        "adcs  r7, r7, r4 \n\t" \
+        "adcs  r8, r8, r2 \n\t" \
+        "adcs  r9, r9, r3 \n\t" \
+        "adc   r10, r11, #2 \n\t" \
+        "adds  r8, r8, r5 \n\t" \
+        "adcs  r9, r9, r6 \n\t" \
+        "adc   r10, r10, #0 \n\t" \
+        "mov   r12, #0 \n\t" \
+        "umaal r9, r12, r2, r11 \n\t" \
+        "mov   lr, #1 \n\t" \
+        "ldr   r2, [r1, #32] \n\t" \
+        "adds  r2, r2, r7 \n\t" \
+        "umaal r2, r10, r4, lr \n\t" \
+        "umaal r2, r12, r3, r11 \n\t" \
+        "ldr   r3, [r1, #36] \n\t" \
+        "adcs  r3, r3, r8 \n\t" \
+        "umaal r3, r10, r5, lr \n\t" \
+        "umaal r3, r12, r4, r11 \n\t" \
+        "ldr   r4, [r1, #40] \n\t" \
+        "adcs  r4, r4, r9 \n\t" \
+        "umaal r4, r10, r6, lr \n\t" \
+        "umaal r4, r12, r5, r11 \n\t" \
+        "ldr   r5, [r1, #44] \n\t" \
+        "umaal r5, r10, r7, lr \n\t" \
+        "umaal r5, r12, r6, r11 \n\t" \
+        "sbcs  r5, r5, #0 \n\t" \
+        "ldr   r6, [r1, #48] \n\t" \
+        "umaal r6, r10, r8, lr \n\t" \
+        "umaal r6, r12, r7, r11 \n\t" \
+        "sbcs  r6, r6, #0 \n\t" \
+        "ldr   r7, [r1, #52] \n\t" \
+        "umaal r7, r10, r9, lr \n\t" \
+        "umaal r7, r12, r8, r11 \n\t" \
+        "sbcs  r7, r7, #0 \n\t" \
+        "ldr   r8, [r1, #56] \n\t" \
+        "mov   lr, #0 \n\t" \
+        "umaal r8, r10, lr, lr \n\t" \
+        "umaal r8, r12, r9, r11 \n\t" \
+        "sbcs  r8, r8, #1 \n\t" \
+        "ldr   r9, [r1, #60] \n\t" \
+        "umaal r9, r10, lr, lr \n\t" \
+        "adcs  r9, r9, r12 \n\t" \
+        "sbc   r10, r10, #0 \n\t" \
+        "adds  r2, r2, r10 \n\t" \
+        "adcs  r3, r3, r10 \n\t" \
+        "adcs  r4, r4, r10 \n\t" \
+        "adcs  r5, r5, #0 \n\t" \
+        "adcs  r6, r6, #0 \n\t" \
+        "adcs  r7, r7, #0 \n\t" \
+        "adcs  r8, r8, r10, lsr #31 \n\t" \
+        "adc   r9, r9, r10 \n\t" \
+        "stm   r0, {r2-r9} \n\t"
+#else
+#define MMOD_P256_MONT_CORE \
+        "ldm   r1, {r2-r9} \n\t" \
+        "mvn   r11, #0 \n\t" \
+        "adds  r5, r5, r2 \n\t" \
+        "adcs  r6, r6, r3 \n\t" \
+        "adcs  r7, r7, r4 \n\t" \
+        "adcs  r8, r8, r2 \n\t" \
+        "adcs  r9, r9, r3 \n\t" \
+        "adc   r10, r11, #1 \n\t" \
+        "adds  r8, r8, r5 \n\t" \
+        "adcs  r9, r9, r6 \n\t" \
+        "adc   r10, r10, #0 \n\t" \
+        "mov   r12, #0 \n\t" \
+        "umaal r9, r12, r2, r11 \n\t" \
+        "mov   lr, #1 \n\t" \
+        "ldr   r2, [r1, #32] \n\t" \
+        "adds  r2, r2, r7 \n\t" \
+        "umaal r2, r10, r4, lr \n\t" \
+        "umaal r2, r12, r3, r11 \n\t" \
+        "ldr   r3, [r1, #36] \n\t" \
+        "adcs  r3, r3, r8 \n\t" \
+        "umaal r3, r10, r5, lr \n\t" \
+        "umaal r3, r12, r4, r11 \n\t" \
+        "ldr   r4, [r1, #40] \n\t" \
+        "adcs  r4, r4, r9 \n\t" \
+        "umaal r4, r10, r6, lr \n\t" \
+        "umaal r4, r12, r5, r11 \n\t" \
+        "adc   r10, r10, #0 \n\t" \
+        "ldr   r5, [r1, #44] \n\t" \
+        "umaal r5, r10, r7, lr \n\t" \
+        "umaal r5, r12, r6, r11 \n\t" \
+        "ldr   r6, [r1, #48] \n\t" \
+        "umaal r6, r10, r8, lr \n\t" \
+        "umaal r6, r12, r7, r11 \n\t" \
+        "ldr   r7, [r1, #52] \n\t" \
+        "umaal r7, r10, r9, lr \n\t" \
+        "umaal r7, r12, r8, r11 \n\t" \
+        "ldr   r8, [r1, #56] \n\t" \
+        "umaal r8, r12, r9, r11 \n\t" \
+        "adds  r8, r8, r10 \n\t" \
+        "ldr   r9, [r1, #60] \n\t" \
+        "adcs  r9, r9, r12 \n\t" \
+        "adcs  r10, r11, #1 \n\t" \
+        MMOD_P256_MONT_FAST_SKIP_1 \
+        "subs  r2, r2, r11 \n\t" \
+        "sbcs  r3, r3, r11 \n\t" \
+        "sbcs  r4, r4, r11 \n\t" \
+        "sbcs  r5, r5, #0 \n\t" \
+        "sbcs  r6, r6, #0 \n\t" \
+        "sbcs  r7, r7, #0 \n\t" \
+        "sbcs  r8, r8, #1 \n\t" \
+        "sbcs  r9, r9, r11 \n\t" \
+        "sbcs  r10, r10, #0 \n\t" \
+        MMOD_P256_MONT_FAST_SKIP_2 \
+        "adds  r2, r2, r10 \n\t" \
+        "adcs  r3, r3, r10 \n\t" \
+        "adcs  r4, r4, r10 \n\t" \
+        "adcs  r5, r5, #0 \n\t" \
+        "adcs  r6, r6, #0 \n\t" \
+        "adcs  r7, r7, #0 \n\t" \
+        "adcs  r8, r8, r10, lsr #31 \n\t" \
+        "adc   r9, r9, r10 \n\t" \
+        MMOD_P256_MONT_FAST_END \
+        "stm   r0, {r2-r9} \n\t"
+#endif
+#else /* !uECC_ARM_USE_UMAAL */
 #define MMOD_P256_MONT_CORE \
         /* Load T[0..7] into r2..r9: m0..m2 = r2..r4, t3..t7 = r5..r9. */ \
         "ldm   r1, {r2-r9} \n\t" \
@@ -2188,6 +2323,7 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
         "adc   r9, r9, r10 \n\t" \
         MMOD_P256_MONT_FAST_END \
         "stm   r0, {r2-r9} \n\t"
+#endif /* uECC_ARM_USE_UMAAL */
 
 #if (uECC_OPTIMIZATION_LEVEL >= 2) && uECC_ONLY_SECP256R1
 #if (__ARM_ARCH >= 5) || (uECC_PLATFORM == uECC_arm_thumb2)
@@ -2196,6 +2332,389 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
 #define uECC_ARM_RET_POP "pop   {r4-r11, lr} \n\t" "bx    lr \n\t"
 #endif
 
+#if uECC_ARM_USE_UMAAL && (uECC_PLATFORM == uECC_arm_thumb2)
+/* Cortex-M4 class (UMAAL, Thumb-2) fused versions. The product is kept in the
+   stack frame (sp + 0..63); the result pointer is at sp + 68. */
+#if !uECC_CONSTANT_TIME
+#define P256_TAIL_SKIP_1 "bne   1f \n\t" "cmn   r7, #1 \n\t" "bne   2f \n\t" "1: \n\t"
+#define P256_TAIL_SKIP_2 "beq   2f \n\t"
+#define P256_TAIL_END    "2: \n\t"
+#else
+#define P256_TAIL_SKIP_1 ""
+#define P256_TAIL_SKIP_2 ""
+#define P256_TAIL_END    ""
+#endif
+#if uECC_CONSTANT_TIME
+/* p is subtracted inside the carry chains (2^256 - p is added); r8 = mask. */
+#define P256_TAIL_BODY \
+        "ldm   sp, {r2-r9} \n\t" \
+        "mvn   r11, #0 \n\t" \
+        "adds  r5, r5, r2 \n\t" \
+        "adcs  r6, r6, r3 \n\t" \
+        "adcs  r7, r7, r4 \n\t" \
+        "adcs  r8, r8, r2 \n\t" \
+        "adcs  r9, r9, r3 \n\t" \
+        "adc   r10, r11, #2 \n\t" \
+        "adds  r8, r8, r5 \n\t" \
+        "adcs  r9, r9, r6 \n\t" \
+        "adc   r10, r10, #0 \n\t" \
+        "mov   r12, #0 \n\t" \
+        "umaal r9, r12, r2, r11 \n\t" \
+        "mov   lr, #1 \n\t" \
+        "ldrd  r0, r1, [sp, #32] \n\t" \
+        "adds  r0, r0, r7 \n\t" \
+        "umaal r0, r10, r4, lr \n\t" \
+        "umaal r0, r12, r3, r11 \n\t" \
+        "adcs  r1, r1, r8 \n\t" \
+        "umaal r1, r10, r5, lr \n\t" \
+        "umaal r1, r12, r4, r11 \n\t" \
+        "ldrd  r2, r3, [sp, #40] \n\t" \
+        "adcs  r2, r2, r9 \n\t" \
+        "umaal r2, r10, r6, lr \n\t" \
+        "umaal r2, r12, r5, r11 \n\t" \
+        "umaal r3, r10, r7, lr \n\t" \
+        "umaal r3, r12, r6, r11 \n\t" \
+        "sbcs  r3, r3, #0 \n\t" \
+        "ldrd  r4, r5, [sp, #48] \n\t" \
+        "umaal r4, r10, r8, lr \n\t" \
+        "umaal r4, r12, r7, r11 \n\t" \
+        "sbcs  r4, r4, #0 \n\t" \
+        "umaal r5, r10, r9, lr \n\t" \
+        "umaal r5, r12, r8, r11 \n\t" \
+        "sbcs  r5, r5, #0 \n\t" \
+        "ldrd  r6, r7, [sp, #56] \n\t" \
+        "mov   lr, #0 \n\t" \
+        "umaal r6, r10, lr, lr \n\t" \
+        "umaal r6, r12, r9, r11 \n\t" \
+        "sbcs  r6, r6, #1 \n\t" \
+        "umaal r7, r10, lr, lr \n\t" \
+        "adcs  r7, r7, r12 \n\t" \
+        "sbc   r8, r10, #0 \n\t" \
+        P256_TAIL_ADD
+#else
+#define P256_TAIL_BODY \
+        P256_TAIL_REDUCE \
+        P256_TAIL_SKIP_1 \
+        P256_TAIL_SUB \
+        P256_TAIL_SKIP_2 \
+        P256_TAIL_ADD \
+        P256_TAIL_END
+#endif
+#define P256_TAIL_REDUCE \
+        "ldm   sp, {r2-r9} \n\t" \
+        "mvn   r11, #0 \n\t" \
+        "adds  r5, r5, r2 \n\t" \
+        "adcs  r6, r6, r3 \n\t" \
+        "adcs  r7, r7, r4 \n\t" \
+        "adcs  r8, r8, r2 \n\t" \
+        "adcs  r9, r9, r3 \n\t" \
+        "adc   r10, r11, #1 \n\t" \
+        "adds  r8, r8, r5 \n\t" \
+        "adcs  r9, r9, r6 \n\t" \
+        "adc   r10, r10, #0 \n\t" \
+        "mov   r12, #0 \n\t" \
+        "umaal r9, r12, r2, r11 \n\t" \
+        "mov   lr, #1 \n\t" \
+        "ldrd  r0, r1, [sp, #32] \n\t" \
+        "adds  r0, r0, r7 \n\t" \
+        "umaal r0, r10, r4, lr \n\t" \
+        "umaal r0, r12, r3, r11 \n\t" \
+        "adcs  r1, r1, r8 \n\t" \
+        "umaal r1, r10, r5, lr \n\t" \
+        "umaal r1, r12, r4, r11 \n\t" \
+        "ldrd  r2, r3, [sp, #40] \n\t" \
+        "adcs  r2, r2, r9 \n\t" \
+        "umaal r2, r10, r6, lr \n\t" \
+        "umaal r2, r12, r5, r11 \n\t" \
+        "adc   r10, r10, #0 \n\t" \
+        "umaal r3, r10, r7, lr \n\t" \
+        "umaal r3, r12, r6, r11 \n\t" \
+        "ldrd  r4, r5, [sp, #48] \n\t" \
+        "umaal r4, r10, r8, lr \n\t" \
+        "umaal r4, r12, r7, r11 \n\t" \
+        "umaal r5, r10, r9, lr \n\t" \
+        "umaal r5, r12, r8, r11 \n\t" \
+        "ldrd  r6, r7, [sp, #56] \n\t" \
+        "umaal r6, r12, r9, r11 \n\t" \
+        "adds  r6, r6, r10 \n\t" \
+        "adcs  r7, r7, r12 \n\t" \
+        "adcs  r8, r11, #1 \n\t"
+#define P256_TAIL_SUB \
+        "subs  r0, r0, r11 \n\t" \
+        "sbcs  r1, r1, r11 \n\t" \
+        "sbcs  r2, r2, r11 \n\t" \
+        "sbcs  r3, r3, #0 \n\t" \
+        "sbcs  r4, r4, #0 \n\t" \
+        "sbcs  r5, r5, #0 \n\t" \
+        "sbcs  r6, r6, #1 \n\t" \
+        "sbcs  r7, r7, r11 \n\t" \
+        "sbcs  r8, r8, #0 \n\t"
+#define P256_TAIL_ADD \
+        "adds  r0, r0, r8 \n\t" \
+        "adcs  r1, r1, r8 \n\t" \
+        "adcs  r2, r2, r8 \n\t" \
+        "adcs  r3, r3, #0 \n\t" \
+        "adcs  r4, r4, #0 \n\t" \
+        "adcs  r5, r5, #0 \n\t" \
+        "adcs  r6, r6, r8, lsr #31 \n\t" \
+        "adc   r7, r7, r8 \n\t"
+#define P256_MUL_8_SP \
+        "ldmia r2!, {r3-r7} \n\t" \
+        "str   r2, [sp, #64] \n\t" \
+        "ldmia r1!, {r0, r2} \n\t" \
+        "umull r8, r9, r3, r0 \n\t" \
+        "str   r8, [sp, #0] \n\t" \
+        "mov   r10, #0 \n\t" \
+        "umaal r9, r10, r4, r0 \n\t" \
+        "mov   r11, #0 \n\t" \
+        "umaal r10, r11, r5, r0 \n\t" \
+        "mov   r12, #0 \n\t" \
+        "umaal r11, r12, r6, r0 \n\t" \
+        "mov   lr, #0 \n\t" \
+        "umaal r12, lr, r7, r0 \n\t" \
+        "mov   r8, #0 \n\t" \
+        "umaal r8, r9, r3, r2 \n\t" \
+        "str   r8, [sp, #4] \n\t" \
+        "umaal r9, r10, r4, r2 \n\t" \
+        "umaal r10, r11, r5, r2 \n\t" \
+        "umaal r11, r12, r6, r2 \n\t" \
+        "umaal r12, lr, r7, r2 \n\t" \
+        "ldmia r1!, {r0, r2} \n\t" \
+        "mov   r8, #0 \n\t" \
+        "umaal r8, r9, r3, r0 \n\t" \
+        "str   r8, [sp, #8] \n\t" \
+        "umaal r9, r10, r4, r0 \n\t" \
+        "umaal r10, r11, r5, r0 \n\t" \
+        "umaal r11, r12, r6, r0 \n\t" \
+        "umaal r12, lr, r7, r0 \n\t" \
+        "mov   r8, #0 \n\t" \
+        "umaal r8, r9, r3, r2 \n\t" \
+        "str   r8, [sp, #12] \n\t" \
+        "umaal r9, r10, r4, r2 \n\t" \
+        "umaal r10, r11, r5, r2 \n\t" \
+        "umaal r11, r12, r6, r2 \n\t" \
+        "umaal r12, lr, r7, r2 \n\t" \
+        "ldmia r1!, {r0, r2} \n\t" \
+        "mov   r8, #0 \n\t" \
+        "umaal r8, r9, r3, r0 \n\t" \
+        "str   r8, [sp, #16] \n\t" \
+        "umaal r9, r10, r4, r0 \n\t" \
+        "umaal r10, r11, r5, r0 \n\t" \
+        "umaal r11, r12, r6, r0 \n\t" \
+        "umaal r12, lr, r7, r0 \n\t" \
+        "mov   r8, #0 \n\t" \
+        "umaal r8, r9, r3, r2 \n\t" \
+        "str   r8, [sp, #20] \n\t" \
+        "umaal r9, r10, r4, r2 \n\t" \
+        "umaal r10, r11, r5, r2 \n\t" \
+        "umaal r11, r12, r6, r2 \n\t" \
+        "umaal r12, lr, r7, r2 \n\t" \
+        "ldmia r1!, {r0, r2} \n\t" \
+        "mov   r8, #0 \n\t" \
+        "umaal r8, r9, r3, r0 \n\t" \
+        "str   r8, [sp, #24] \n\t" \
+        "umaal r9, r10, r4, r0 \n\t" \
+        "umaal r10, r11, r5, r0 \n\t" \
+        "umaal r11, r12, r6, r0 \n\t" \
+        "umaal r12, lr, r7, r0 \n\t" \
+        "mov   r8, #0 \n\t" \
+        "umaal r8, r9, r3, r2 \n\t" \
+        "str   r8, [sp, #28] \n\t" \
+        "umaal r9, r10, r4, r2 \n\t" \
+        "str   r9, [sp, #32] \n\t" \
+        "umaal r10, r11, r5, r2 \n\t" \
+        "umaal r11, r12, r6, r2 \n\t" \
+        "umaal r12, lr, r7, r2 \n\t" \
+        "ldr   r2, [sp, #64] \n\t" \
+        "ldmia r2, {r5, r6, r7} \n\t" \
+        "sub   r1, r1, #32 \n\t" \
+        "ldrd  r3, r4, [sp, #20] \n\t" \
+        "ldr   r8, [sp, #28] \n\t" \
+        "ldmia r1!, {r0, r2} \n\t" \
+        "mov   r9, #0 \n\t" \
+        "umaal r3, r9, r5, r0 \n\t" \
+        "str   r3, [sp, #20] \n\t" \
+        "umaal r4, r9, r6, r0 \n\t" \
+        "umaal r8, r9, r7, r0 \n\t" \
+        "mov   r3, #0 \n\t" \
+        "umaal r4, r3, r5, r2 \n\t" \
+        "str   r4, [sp, #24] \n\t" \
+        "umaal r8, r3, r6, r2 \n\t" \
+        "umaal r9, r3, r7, r2 \n\t" \
+        "ldmia r1!, {r0, r2} \n\t" \
+        "mov   r4, #0 \n\t" \
+        "umaal r8, r4, r5, r0 \n\t" \
+        "str   r8, [sp, #28] \n\t" \
+        "umaal r9, r4, r6, r0 \n\t" \
+        "umaal r3, r4, r7, r0 \n\t" \
+        "ldr   r8, [sp, #32] \n\t" \
+        "umaal r9, r8, r5, r2 \n\t" \
+        "str   r9, [sp, #32] \n\t" \
+        "umaal r3, r8, r6, r2 \n\t" \
+        "umaal r4, r8, r7, r2 \n\t" \
+        "ldmia r1!, {r0, r2} \n\t" \
+        "umaal r3, r10, r5, r0 \n\t" \
+        "str   r3, [sp, #36] \n\t" \
+        "umaal r4, r10, r6, r0 \n\t" \
+        "umaal r8, r10, r7, r0 \n\t" \
+        "umaal r4, r11, r5, r2 \n\t" \
+        "str   r4, [sp, #40] \n\t" \
+        "umaal r8, r11, r6, r2 \n\t" \
+        "umaal r10, r11, r7, r2 \n\t" \
+        "ldmia r1!, {r0, r2} \n\t" \
+        "umaal r8, r12, r5, r0 \n\t" \
+        "str   r8, [sp, #44] \n\t" \
+        "umaal r10, r12, r6, r0 \n\t" \
+        "umaal r11, r12, r7, r0 \n\t" \
+        "umaal r10, lr, r5, r2 \n\t" \
+        "umaal r11, lr, r6, r2 \n\t" \
+        "umaal r12, lr, r7, r2 \n\t" \
+        "strd  r10, r11, [sp, #48] \n\t" \
+        "strd  r12, lr, [sp, #56] \n\t"
+
+__attribute__((naked, noinline, used, visibility("hidden")))
+void uECC_mmod_p256_mont_tail(void) __asm__("uECC_mmod_p256_mont_tail");
+__attribute__((naked, noinline, used, visibility("hidden")))
+void uECC_mmod_p256_mont_tail(void) {
+    __asm__ volatile (
+        ".syntax unified \n\t"
+        P256_TAIL_BODY
+        "ldr   r9, [sp, #68] \n\t"
+        "stm   r9, {r0-r7} \n\t"
+        "add   sp, sp, #72 \n\t"
+        uECC_ARM_RET_POP
+    );
+}
+
+__attribute__((naked, noinline))
+static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
+    __asm__ volatile (
+        ".syntax unified \n\t"
+        "push  {r0, r4-r11, lr} \n\t"
+        "sub   sp, sp, #68 \n\t"
+        "ldmia r1!, {r2-r9} \n\t"
+        "stmia sp, {r2-r9} \n\t"
+        "ldmia r1, {r2-r9} \n\t"
+        "add   r1, sp, #32 \n\t"
+        "stmia r1, {r2-r9} \n\t"
+        "b     uECC_mmod_p256_mont_tail \n\t"
+    );
+}
+
+/* Fused secp256r1 Montgomery multiply: result = left * right * 2^-256 % p. */
+__attribute__((naked, noinline))
+static void vli_field_mult_secp256r1(uint32_t *result,
+                                     const uint32_t *left,
+                                     const uint32_t *right) {
+    __asm__ volatile (
+        ".syntax unified \n\t"
+        "push  {r0, r4-r11, lr} \n\t"
+        "sub   sp, sp, #68 \n\t"
+        P256_MUL_8_SP
+        "b     uECC_mmod_p256_mont_tail \n\t"
+    );
+}
+#define asm_field_mult_secp256r1 1
+
+#if uECC_SQUARE_FUNC
+#define P256_SQR_8_SP \
+        "ldmia r1!, {r2-r6} \n\t" \
+        "mov   r0, #2 \n\t" \
+        "umull r7, r8, r2, r3 \n\t" \
+        "mov   r9, #0 \n\t" \
+        "umaal r9, r8, r2, r4 \n\t" \
+        "mov   r10, #0 \n\t" \
+        "umaal r10, r8, r2, r5 \n\t" \
+        "mov   r11, #0 \n\t" \
+        "umaal r11, r8, r2, r6 \n\t" \
+        "umull r12, lr, r2, r2 \n\t" \
+        "mov   r2, #0 \n\t" \
+        "umaal lr, r2, r7, r0 \n\t" \
+        "strd  r12, lr, [sp, #0] \n\t" \
+        "mov   r7, #0 \n\t" \
+        "umaal r10, r7, r3, r4 \n\t" \
+        "umaal r11, r7, r3, r5 \n\t" \
+        "umaal r8, r7, r3, r6 \n\t" \
+        "umull r12, lr, r3, r3 \n\t" \
+        "umaal r12, r2, r9, r0 \n\t" \
+        "umaal lr, r2, r10, r0 \n\t" \
+        "strd  r12, lr, [sp, #8] \n\t" \
+        "mov   r9, #0 \n\t" \
+        "umaal r8, r9, r4, r5 \n\t" \
+        "umaal r7, r9, r4, r6 \n\t" \
+        "mov   r10, #0 \n\t" \
+        "umaal r9, r10, r5, r6 \n\t" \
+        "ldmia r1, {r3, r4, r5} \n\t" \
+        "ldr   r6, [r1, #-20] \n\t" \
+        "mov   r12, #0 \n\t" \
+        "umaal r8, r12, r6, r3 \n\t" \
+        "umaal r7, r12, r6, r4 \n\t" \
+        "umaal r9, r12, r6, r5 \n\t" \
+        "ldr   r6, [r1, #-12] \n\t" \
+        "umull r6, lr, r6, r6 \n\t" \
+        "umaal r6, r2, r11, r0 \n\t" \
+        "umaal lr, r2, r8, r0 \n\t" \
+        "strd  r6, lr, [sp, #16] \n\t" \
+        "ldr   r6, [r1, #-16] \n\t" \
+        "mov   r8, #0 \n\t" \
+        "umaal r7, r8, r6, r3 \n\t" \
+        "umaal r9, r8, r6, r4 \n\t" \
+        "umaal r12, r8, r6, r5 \n\t" \
+        "ldr   r6, [r1, #-12] \n\t" \
+        "mov   r11, #0 \n\t" \
+        "umaal r9, r11, r6, r3 \n\t" \
+        "umaal r12, r11, r6, r4 \n\t" \
+        "umaal r8, r11, r6, r5 \n\t" \
+        "ldr   r6, [r1, #-8] \n\t" \
+        "umaal r12, r10, r6, r3 \n\t" \
+        "umaal r8, r10, r6, r4 \n\t" \
+        "umaal r11, r10, r6, r5 \n\t" \
+        "umull r6, lr, r6, r6 \n\t" \
+        "umaal r6, r2, r7, r0 \n\t" \
+        "umaal lr, r2, r9, r0 \n\t" \
+        "strd  r6, lr, [sp, #24] \n\t" \
+        "ldr   r6, [r1, #-4] \n\t" \
+        "mov   r7, #0 \n\t" \
+        "umaal r8, r7, r6, r3 \n\t" \
+        "umaal r11, r7, r6, r4 \n\t" \
+        "umaal r10, r7, r6, r5 \n\t" \
+        "umull r6, lr, r6, r6 \n\t" \
+        "umaal r6, r2, r12, r0 \n\t" \
+        "umaal lr, r2, r8, r0 \n\t" \
+        "strd  r6, lr, [sp, #32] \n\t" \
+        "mov   r6, #0 \n\t" \
+        "umaal r10, r6, r3, r4 \n\t" \
+        "umaal r7, r6, r3, r5 \n\t" \
+        "umull r8, lr, r3, r3 \n\t" \
+        "umaal r8, r2, r11, r0 \n\t" \
+        "umaal lr, r2, r10, r0 \n\t" \
+        "strd  r8, lr, [sp, #40] \n\t" \
+        "mov   r9, #0 \n\t" \
+        "umaal r6, r9, r4, r5 \n\t" \
+        "umull r8, lr, r4, r4 \n\t" \
+        "umaal r8, r2, r7, r0 \n\t" \
+        "umaal lr, r2, r6, r0 \n\t" \
+        "strd  r8, lr, [sp, #48] \n\t" \
+        "umull r8, lr, r5, r5 \n\t" \
+        "umaal r8, r2, r9, r0 \n\t" \
+        "add   lr, lr, r2 \n\t" \
+        "strd  r8, lr, [sp, #56] \n\t"
+/* Fused secp256r1 Montgomery square: result = left^2 * 2^-256 % p. */
+__attribute__((naked, noinline))
+static void vli_field_square_secp256r1(uint32_t *result,
+                                       const uint32_t *left) {
+    __asm__ volatile (
+        ".syntax unified \n\t"
+        "push  {r0, r4-r11, lr} \n\t"
+        "sub   sp, sp, #68 \n\t"
+        P256_SQR_8_SP
+        "b     uECC_mmod_p256_mont_tail \n\t"
+    );
+}
+#define asm_field_square_secp256r1 1
+#endif /* uECC_SQUARE_FUNC */
+
+#else /* !(uECC_ARM_USE_UMAAL && Thumb-2) */
 /* Shared tail for vli_field_mult_secp256r1, vli_field_square_secp256r1, and
    vli_mmod_fast_secp256r1 (one copy of the reduction, single push/pop frame). */
 __attribute__((naked, noinline, used, visibility("hidden")))
@@ -2261,6 +2780,7 @@ static void vli_field_square_secp256r1(uint32_t *result,
 #define asm_field_square_secp256r1 1
 #endif /* uECC_SQUARE_FUNC */
 
+#endif /* uECC_ARM_USE_UMAAL && Thumb-2 */
 #else /* !((uECC_OPTIMIZATION_LEVEL >= 2) && uECC_ONLY_SECP256R1) */
 static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
     register uint32_t *r0 __asm__("r0") = result;
