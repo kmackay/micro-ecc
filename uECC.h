@@ -41,9 +41,9 @@ your platform. */
 
 /* Optimization level; trade speed for code size.
    Larger values produce code that is faster but larger.
-   Currently supported values are 0 - 5; 0 is unusably slow for most applications.
-   Each level 1 - 5 monotonically increases code size and reduces execution time
-   (see README.md for the per-architecture breakdown). */
+   Currently supported values are 0 - 6; 0 is unusably slow for most applications.
+   Each level 1 - 6 monotonically increases code size and reduces execution time
+   (see README.md and OPTIMIZATION.md for the per-architecture breakdown). */
 #ifndef uECC_OPTIMIZATION_LEVEL
     #define uECC_OPTIMIZATION_LEVEL 2
 #endif

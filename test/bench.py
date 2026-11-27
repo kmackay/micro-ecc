@@ -3,7 +3,7 @@
 
 Auto-detects installed cross-compilers, Microchip DFPs, QEMU binaries, and host
 tools, builds any needed bundled simulators on demand, and benchmarks the checked-out
-repository across optimization levels (default L1-L5) for all available architectures.
+repository across optimization levels (default L1-L6) for all available architectures.
 """
 import argparse
 import concurrent.futures
@@ -660,7 +660,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--list", action="store_true", help="List detected/skipped targets and exit")
     ap.add_argument("--arches", help=f"Comma-separated subset of targets ({','.join(ALL_TARGETS)})")
-    ap.add_argument("--levels", default="1,2,3,4,5", help="Comma-separated optimization levels (default: 1,2,3,4,5)")
+    ap.add_argument("--levels", default="1,2,3,4,5,6", help="Comma-separated optimization levels (default: 1,2,3,4,5,6)")
     ap.add_argument("--modes", default="p256,mc5",
                     help="Comma-separated P-256 build modes: p256 (single curve), mc5 (all 5 curves); default: p256,mc5")
     ap.add_argument("--all-curves", action="store_true",

@@ -145,21 +145,25 @@ def build_jobs(avail, quick=False):
 
     if quick:
         for a in avail:
-            for L in (0, 2, 5):
+            for L in (0, 2, 6):
                 add(f"def_{a}_p256_L{L}", a, cdefs(("secp256r1",)) + [f"-DuECC_OPTIMIZATION_LEVEL={L}"])
                 add(f"def_{a}_mc5_L{L}", a, cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}"])
-            add(f"ct1_{a}_mc5_L5", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_CONSTANT_TIME=1"])
+            add(f"def_{a}_k1_L6", a, cdefs(("secp256k1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6"])
+            add(f"ct1_{a}_mc5_L6", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"])
             add(f"le1_{a}_mc5_L2", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
-            add(f"sink_{a}_L5", a, cdefs(ALL5) + [
-                "-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_CONSTANT_TIME=1",
+            add(f"sink_{a}_L6", a, cdefs(ALL5) + [
+                "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1",
                 "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_SUPPORT_COMPRESSED_POINT=0",
-                "-DuECC_ENABLE_VLI_API=1", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2",
-                "-DuECC_RNG_MAX_TRIES=16",
+                "-DuECC_ENABLE_VLI_API=1", "-DuECC_SECP256K1_GLV=1", "-DuECC_SECP256K1_GLV_ECDH=1",
+                "-DuECC_VERIFY_METHOD=2", "-DuECC_RNG_MAX_TRIES=16",
             ])
+        for L in (2, 6):
+            add(f"dsp_33a_ct1_L{L}", "dspic33a", cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_DSPIC33A_DSP=1", "-DuECC_CONSTANT_TIME=1"])
+            add(f"dsp_33ck_ct1_L{L}", "dspic33ck", cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_PIC24_DSP=1", "-DuECC_CONSTANT_TIME=1"])
     else:
-        # 1. All available targets x L0..L5 x {p256, mc5} (warning-free)
+        # 1. All available targets x L0..L6 x {p256, mc5} (warning-free)
         for a in avail:
-            for L in range(6):
+            for L in range(7):
                 add(f"def_{a}_p256_L{L}", a, cdefs(("secp256r1",)) + [f"-DuECC_OPTIMIZATION_LEVEL={L}"])
                 add(f"def_{a}_mc5_L{L}", a, cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}"])
 
@@ -175,31 +179,31 @@ def build_jobs(avail, quick=False):
         ]
         for a in [t for t in PRIMARY_TARGETS if t in avail_set]:
             for cname, cs in curve_sets:
-                for L in (0, 1, 2, 3, 5):
+                for L in (0, 1, 2, 3, 4, 5, 6):
                     add(f"cs_{a}_{cname}_L{L}", a, cdefs(cs) + [f"-DuECC_OPTIMIZATION_LEVEL={L}"])
 
         # 3. Feature toggles across all available targets (warning-free)
         for a in avail:
-            for L in range(6):
+            for L in range(7):
                 add(f"ct1_{a}_p256_L{L}", a, cdefs(("secp256r1",)) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_CONSTANT_TIME=1"])
-            add(f"ct1_{a}_mc5_L5", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_CONSTANT_TIME=1"])
-            for L in (0, 1, 2, 5):
+            add(f"ct1_{a}_mc5_L6", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"])
+            for L in (0, 1, 2, 6):
                 add(f"le1_{a}_p256_L{L}", a, cdefs(("secp256r1",)) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
                 add(f"le1_{a}_mc5_L{L}", a, cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
             add(f"le1_mont0_{a}_p256_L2", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_P256_MONTGOMERY=0"])
-            for L in (0, 1, 2, 5):
+            for L in (0, 1, 2, 6):
                 add(f"comp0_{a}_mc5_L{L}", a, cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_SUPPORT_COMPRESSED_POINT=0"])
-            for L in range(6):
+            for L in range(7):
                 add(f"vli_{a}_mc5_L{L}", a, cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_ENABLE_VLI_API=1"])
             add(f"vli_{a}_p160_L2", a, cdefs(("secp160r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_ENABLE_VLI_API=1"])
-            add(f"vli_{a}_p256_L5", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_ENABLE_VLI_API=1"])
-            for vm in (0, 1, 2):
+            add(f"vli_{a}_p256_L6", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ENABLE_VLI_API=1"])
+            for vm in (0, 1, 2, 3):
                 add(f"glv_{a}_k1_vm{vm}_L2", a, cdefs(("secp256k1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SECP256K1_GLV=1", f"-DuECC_VERIFY_METHOD={vm}"])
-                add(f"glv_{a}_mc5_vm{vm}_L5", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_SECP256K1_GLV=1", f"-DuECC_VERIFY_METHOD={vm}"])
-            add(f"glv_le1_{a}_k1_L5", a, cdefs(("secp256k1",)) + ["-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_SECP256K1_GLV=1", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
+                add(f"glv_{a}_mc5_vm{vm}_L6", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", f"-DuECC_VERIFY_METHOD={vm}"])
+            add(f"glv_le1_{a}_k1_L6", a, cdefs(("secp256k1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
             add(f"glv_ct1_{a}_k1_L0", a, cdefs(("secp256k1",)) + ["-DuECC_OPTIMIZATION_LEVEL=0", "-DuECC_SECP256K1_GLV=1", "-DuECC_CONSTANT_TIME=1"])
-            add(f"sink_{a}_L5", a, cdefs(ALL5) + [
-                "-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_CONSTANT_TIME=1",
+            add(f"sink_{a}_L6", a, cdefs(ALL5) + [
+                "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1",
                 "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_SUPPORT_COMPRESSED_POINT=0",
                 "-DuECC_ENABLE_VLI_API=1", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2",
                 "-DuECC_RNG_MAX_TRIES=16",
@@ -208,36 +212,40 @@ def build_jobs(avail, quick=False):
         # 4. Manual overrides of every algorithmic knob across primary targets
         for a in [t for t in PRIMARY_TARGETS if t in avail_set]:
             no_gcd1 = a in ("avr_m2560", "pic18")
-            for L in (0, 1, 2, 5):
+            for L in (0, 1, 2, 6):
                 for m in (0, 1):
                     add(f"ovr_mont{m}_{a}_L{L}", a, cdefs(("secp256r1",)) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", f"-DuECC_P256_MONTGOMERY={m}"], "ok_any_warn")
-            for L in range(6):
+            for L in range(7):
                 for sq in (0, 1):
                     add(f"ovr_sq{sq}_{a}_L{L}", a, cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", f"-DuECC_SQUARE_FUNC={sq}"], "ok_any_warn")
-            for L in (0, 1, 2, 5):
+            for L in (0, 1, 2, 6):
                 for g in (0, 2) if no_gcd1 else (0, 1, 2):
                     add(f"ovr_gcd{g}_{a}_L{L}", a, cdefs(("secp256r1",)) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", f"-DuECC_SAFEGCD={g}"], "ok_any_warn")
                     add(f"ovr_gcd{g}_ct1_{a}_L{L}", a, cdefs(("secp256r1",)) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", f"-DuECC_SAFEGCD={g}", "-DuECC_CONSTANT_TIME=1"], "ok_any_warn")
-            for c in (0, 1, 2):
+            for c in (0, 1, 2, 3):
                 for mw in (0, 3, 4):
                     add(f"ovr_c{c}_mw{mw}_{a}_L2", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=2", f"-DuECC_FIXED_BASE_COMB={c}", f"-DuECC_MULT_WINDOW={mw}"], "ok_any_warn")
             add(f"ovr_c2_mw4_L0_{a}", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=0", "-DuECC_FIXED_BASE_COMB=2", "-DuECC_MULT_WINDOW=4", "-DuECC_VERIFY_METHOD=2"], "ok_any_warn")
             add(f"ovr_c1_mw3_mont0_{a}", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_FIXED_BASE_COMB=1", "-DuECC_MULT_WINDOW=3", "-DuECC_P256_MONTGOMERY=0"], "ok_any_warn")
             add(f"ovr_c2_mw4_mont0_{a}", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_FIXED_BASE_COMB=2", "-DuECC_MULT_WINDOW=4", "-DuECC_P256_MONTGOMERY=0"], "ok_any_warn")
-            for vm in (0, 1, 2):
+            for vm in (0, 1, 2, 3):
                 add(f"ovr_vm{vm}_mont0_{a}_L2", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", f"-DuECC_VERIFY_METHOD={vm}", "-DuECC_P256_MONTGOMERY=0"], "ok_any_warn")
                 add(f"ovr_vm{vm}_mont1_{a}_L2", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", f"-DuECC_VERIFY_METHOD={vm}", "-DuECC_P256_MONTGOMERY=1"], "ok_any_warn")
 
         # 5. Platform-specific overrides
-        for L in range(1, 6):
+        for L in range(1, 7):
             add(f"plat_m4_noumaal_L{L}", "arm_m4", cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_ARM_USE_UMAAL=0"])
             add(f"plat_a32_noumaal_L{L}", "arm32_umaal", cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_ARM_USE_UMAAL=0"])
         for a in ("msp430_mpy32", "msp430_mpy16", "msp430_mpy32_large"):
-            for L in (1, 2, 3, 5):
+            for L in (1, 2, 3, 6):
                 add(f"plat_{a}_noint_L{L}", a, cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_MSP430_DISABLE_INTERRUPTS=0"])
-        add("plat_msp_f5529_hw16_L5", "msp430_mpy32", cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=5", "-DuECC_MSP430_HWMULT=16"])
+        add("plat_msp_f5529_hw16_L6", "msp430_mpy32", cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_MSP430_HWMULT=16"])
         add("plat_pic18_loop2_0_L1", "pic18", cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_PIC18_LOOP2=0"])
         add("plat_pic18_loop2_0_L2", "pic18", cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_PIC18_LOOP2=0"])
+        for L in (1, 2, 4, 6):
+            for ct in (0, 1):
+                add(f"plat_dsp33a_L{L}_ct{ct}", "dspic33a", cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_DSPIC33A_DSP=1", f"-DuECC_CONSTANT_TIME={ct}"])
+                add(f"plat_dsp33ck_L{L}_ct{ct}", "dspic33ck", cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_PIC24_DSP=1", f"-DuECC_CONSTANT_TIME={ct}"])
 
     # 6. Expected #error diagnostics
     host_err_target = "x64_gcc" if "x64_gcc" in avail_set else ("x64_clang" if "x64_clang" in avail_set else "gen_w4")

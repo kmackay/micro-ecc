@@ -8,10 +8,10 @@ else()
 endif()
 
 # Compile-time configuration options (defaults match uECC.h)
-set(UECC_OPTIMIZATION_LEVEL "2" CACHE STRING "uECC_OPTIMIZATION_LEVEL (0-5)")
-set_property(CACHE UECC_OPTIMIZATION_LEVEL PROPERTY STRINGS 0 1 2 3 4 5)
-if(NOT UECC_OPTIMIZATION_LEVEL MATCHES "^[0-5]$")
-    message(FATAL_ERROR "UECC_OPTIMIZATION_LEVEL must be an integer from 0 to 5 (got '${UECC_OPTIMIZATION_LEVEL}')")
+set(UECC_OPTIMIZATION_LEVEL "2" CACHE STRING "uECC_OPTIMIZATION_LEVEL (0-6)")
+set_property(CACHE UECC_OPTIMIZATION_LEVEL PROPERTY STRINGS 0 1 2 3 4 5 6)
+if(NOT UECC_OPTIMIZATION_LEVEL MATCHES "^[0-6]$")
+    message(FATAL_ERROR "UECC_OPTIMIZATION_LEVEL must be an integer from 0 to 6 (got '${UECC_OPTIMIZATION_LEVEL}')")
 endif()
 
 option(UECC_CONSTANT_TIME             "Enable full constant-time primitives (uECC_CONSTANT_TIME)" OFF)
@@ -19,6 +19,7 @@ option(UECC_VLI_NATIVE_LITTLE_ENDIAN  "Use native little-endian API buffers (uEC
 option(UECC_SUPPORT_COMPRESSED_POINT  "Enable point compression/decompression (uECC_SUPPORT_COMPRESSED_POINT)" ON)
 option(UECC_ENABLE_VLI_API            "Expose internal VLI API in uECC_vli.h (uECC_ENABLE_VLI_API)" OFF)
 option(UECC_SECP256K1_GLV             "Enable secp256k1 GLV endomorphism in verify (uECC_SECP256K1_GLV)" OFF)
+option(UECC_SECP256K1_GLV_ECDH        "Enable secp256k1 GLV endomorphism in ECDH (uECC_SECP256K1_GLV_ECDH)" OFF)
 
 option(UECC_SUPPORTS_SECP160R1        "Enable secp160r1 curve" ON)
 option(UECC_SUPPORTS_SECP192R1        "Enable secp192r1 curve" ON)
@@ -67,6 +68,9 @@ target_compile_definitions(micro-ecc PUBLIC
 
 if(UECC_SECP256K1_GLV)
     target_compile_definitions(micro-ecc PRIVATE uECC_SECP256K1_GLV=1)
+endif()
+if(UECC_SECP256K1_GLV_ECDH)
+    target_compile_definitions(micro-ecc PRIVATE uECC_SECP256K1_GLV_ECDH=1)
 endif()
 if(NOT UECC_PLATFORM STREQUAL "")
     target_compile_definitions(micro-ecc PUBLIC uECC_PLATFORM=${UECC_PLATFORM})
