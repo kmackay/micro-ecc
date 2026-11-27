@@ -89,6 +89,15 @@ If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_L
        uECC_CONSTANT_TIME is enabled.
 If uECC_SAFEGCD is not explicitly defined then it is automatically set based on your
 platform, uECC_OPTIMIZATION_LEVEL, and uECC_CONSTANT_TIME. */
+/* uECC_SAFEGCD_VT - If nonzero (and uECC_SAFEGCD is 1 or 2), uses a variable-time safegcd
+   variant ("divsteps_var" with early exit and shrinking f/g length) for inversions of public
+   data (signature verification, window table normalization) and, when uECC_CONSTANT_TIME is 0,
+   for all inversions. On AVR, PIC18, PIC24, Cortex-M0+, and MSP430 MPY32, also enables
+   uECC_SAFEGCD=2 at optimization level 5 when uECC_CONSTANT_TIME is 0. Disabled (0) by default. */
+#ifndef uECC_SAFEGCD_VT
+    #define uECC_SAFEGCD_VT 0
+#endif
+
 #ifndef uECC_SAFEGCD
     #if (uECC_OPTIMIZATION_LEVEL == 0)
         #define uECC_SAFEGCD 0
@@ -103,9 +112,25 @@ platform, uECC_OPTIMIZATION_LEVEL, and uECC_CONSTANT_TIME. */
             #define uECC_SAFEGCD ((uECC_OPTIMIZATION_LEVEL >= 4) ? 1 : 0)
         #elif (uECC_PLATFORM == uECC_mips) || (uECC_IS_GENERIC_C && (uECC_WORD_SIZE >= 4))
             #define uECC_SAFEGCD ((uECC_OPTIMIZATION_LEVEL >= 2) ? 1 : 0)
+        #elif uECC_SAFEGCD_VT && ((uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18) || \
+               (uECC_PLATFORM == uECC_pic24) || (uECC_PLATFORM == uECC_arm_thumb) || \
+               ((uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT != 0))) && \
+              (uECC_OPTIMIZATION_LEVEL >= 5)
+            #define uECC_SAFEGCD 2
         #else
             #define uECC_SAFEGCD 0
         #endif
+    #endif
+#endif
+
+/* uECC_MODINV_PUB_BINARY - If nonzero, public-data inversions use the binary extended Euclidean
+   algorithm instead of safegcd (fastest variable-time option on MSP430 without HWMULT). */
+#ifndef uECC_MODINV_PUB_BINARY
+    #if uECC_SAFEGCD_VT && (uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT == 0) && \
+        (uECC_SAFEGCD == 2) && (uECC_OPTIMIZATION_LEVEL >= 2)
+        #define uECC_MODINV_PUB_BINARY 1
+    #else
+        #define uECC_MODINV_PUB_BINARY 0
     #endif
 #endif
 
@@ -331,7 +356,7 @@ If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_L
         ((uECC_PLATFORM == uECC_arm_thumb) || (uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_pic24))
         #warning "uECC_SAFEGCD=1 (30-bit limbs) is larger and slower than uECC_SAFEGCD=2 (or 0) on this target"
     #endif
-    #if (uECC_SAFEGCD == 2) && !uECC_CONSTANT_TIME && \
+    #if (uECC_SAFEGCD == 2) && !uECC_CONSTANT_TIME && !uECC_SAFEGCD_VT && \
         ((uECC_PLATFORM == uECC_arm_thumb) || (uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_pic18))
         #warning "uECC_SAFEGCD=2 is larger and slower than uECC_SAFEGCD=0 on this target when uECC_CONSTANT_TIME=0"
     #endif

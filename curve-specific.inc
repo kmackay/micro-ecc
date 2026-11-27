@@ -182,11 +182,13 @@ static void vli_field_set_one(uECC_word_t *z, uECC_Curve curve) {
     z[0] = 1;
 }
 
-#if uECC_MULT_WINDOW || uECC_FIXED_BASE_COMB || (uECC_VERIFY_METHOD == 2) || uECC_NEED_NON_GLV_VERIFY
+/* Inversions of public data (verification, ECDH window table) use vli_field_inv_pub(). */
+#define uECC_NEED_FIELD_INV_PUB (uECC_MULT_WINDOW || (uECC_VERIFY_METHOD == 2) || uECC_NEED_NON_GLV_VERIFY)
+#if uECC_MULT_WINDOW || uECC_FIXED_BASE_COMB || (uECC_NEED_FIELD_INV_PUB && !uECC_PUB_INV_DISTINCT)
 #if defined(__GNUC__) && uECC_USE_P256_MONT
 __attribute__((noinline))
 #endif
-static void vli_field_inv(uECC_word_t *z, uECC_Curve curve) {
+uECC_MAYBE_UNUSED static void vli_field_inv(uECC_word_t *z, uECC_Curve curve) {
 #if uECC_USE_P256_MONT
     if (uECC_IS_MONT_CURVE(curve)) {
         p256_from_mont(z, z);
@@ -197,6 +199,27 @@ static void vli_field_inv(uECC_word_t *z, uECC_Curve curve) {
 #endif
     uECC_vli_modInv(z, z, curve->p, curve->num_words);
 }
+#endif
+
+#if uECC_PUB_INV_DISTINCT
+#if uECC_NEED_FIELD_INV_PUB
+#if defined(__GNUC__) && uECC_USE_P256_MONT
+__attribute__((noinline))
+#endif
+uECC_MAYBE_UNUSED static void vli_field_inv_pub(uECC_word_t *z, uECC_Curve curve) {
+#if uECC_USE_P256_MONT
+    if (uECC_IS_MONT_CURVE(curve)) {
+        p256_from_mont(z, z);
+        vli_modInv_pub(z, z, curve->p, num_words_secp256r1);
+        p256_to_mont(z, z, curve);
+        return;
+    }
+#endif
+    vli_modInv_pub(z, z, curve->p, curve->num_words);
+}
+#endif
+#else
+    #define vli_field_inv_pub vli_field_inv
 #endif
 
 #if !(uECC_USE_P256_MONT && ((uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18)))

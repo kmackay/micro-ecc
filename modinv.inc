@@ -1,3 +1,31 @@
+/* uECC_SAFEGCD_VT / uECC_MODINV_PUB_BINARY: see optimization-levels.inc. */
+#if !uECC_SAFEGCD
+    #undef uECC_SAFEGCD_VT
+    #define uECC_SAFEGCD_VT 0
+#endif
+/* Constant-time safegcd needed for secret data? */
+#define uECC_SAFEGCD_CT (uECC_SAFEGCD && (uECC_CONSTANT_TIME || !uECC_SAFEGCD_VT))
+/* Binary extended Euclid needed? */
+#define uECC_MODINV_BINARY (!uECC_SAFEGCD || uECC_MODINV_PUB_BINARY)
+
+/* Number of trailing zero bits of a nonzero 32-bit value (for the variable-time divsteps).
+   VT_CTZ32_FUNC defines the portable fallback where it is used. */
+#if (defined(__GNUC__) || defined(__clang__)) && defined(__SIZEOF_INT__) && (__SIZEOF_INT__ >= 4)
+    #define VT_CTZ32(x) __builtin_ctz(x)
+    #define VT_CTZ32_FUNC
+#else
+    #define VT_CTZ32(x) vt_ctz32(x)
+    #define VT_CTZ32_FUNC \
+        static int vt_ctz32(uint32_t x) { \
+            int n = 0; \
+            while (!(x & 1)) { \
+                x >>= 1; \
+                ++n; \
+            } \
+            return n; \
+        }
+#endif
+
 #if uECC_SAFEGCD
     /* Byte k of a VLI (used by both safegcd implementations below). */
     #define VLI_BYTE(vli, k) \
@@ -71,6 +99,7 @@ static void s30_to_vli(uECC_word_t *result,
     }
 }
 
+#if uECC_SAFEGCD_CT
 /* Performs 30 half-delta divsteps on the low bits of f and g (f odd), returning
    the updated zeta (= -(delta + 1/2)) and the transition matrix, scaled by 2^30. */
 __attribute__((noinline)) static int32_t s30_divsteps(int32_t zeta, uint32_t f, uint32_t g, s30_trans *t) {
@@ -104,6 +133,52 @@ __attribute__((noinline)) static int32_t s30_divsteps(int32_t zeta, uint32_t f, 
     t->r = (int32_t)r;
     return zeta;
 }
+#endif /* uECC_SAFEGCD_CT */
+
+#if uECC_SAFEGCD_VT
+VT_CTZ32_FUNC
+#define S30_CTZ(x) VT_CTZ32(x)
+
+/* Variable-time version of s30_divsteps (libsecp256k1's divsteps_30_var): 30 original divsteps
+   (eta = -delta, delta = 1 initially), skipping runs of zero bits of g at once and cancelling up
+   to 6 low bits of g per step. */
+__attribute__((noinline)) static int32_t s30_divsteps_var(int32_t eta, uint32_t f, uint32_t g, s30_trans *t) {
+    uint32_t u = 1, v = 0, q = 0, r = 1;
+    uint32_t m, w, x;
+    int i = 30, limit, zeros;
+    for (;;) {
+        /* Sentinel bit: count zeros only up to i. */
+        zeros = S30_CTZ(g | (0xFFFFFFFFu << i));
+        g >>= zeros;
+        u <<= zeros;
+        v <<= zeros;
+        eta -= zeros;
+        i -= zeros;
+        if (i == 0) {
+            break;
+        }
+        /* g is odd. If eta < 0, negate eta and replace (f, g) by (g, -f). */
+        if (eta < 0) {
+            eta = -eta;
+            x = f; f = g; g = (uint32_t)0 - x;
+            x = u; u = q; q = (uint32_t)0 - x;
+            x = v; v = r; r = (uint32_t)0 - x;
+        }
+        /* Cancel the low min(eta + 1, i, 6) bits of g by adding a multiple of f. */
+        limit = ((int)eta + 1) > i ? i : ((int)eta + 1);
+        m = (0xFFFFFFFFu >> (32 - limit)) & 63u;
+        w = (f * g * (f * f - 2)) & m;
+        g += f * w;
+        q += u * w;
+        r += v * w;
+    }
+    t->u = (int32_t)u;
+    t->v = (int32_t)v;
+    t->q = (int32_t)q;
+    t->r = (int32_t)r;
+    return eta;
+}
+#endif /* uECC_SAFEGCD_VT */
 
 #if !asm_s30_update
 /* (d, e) = t * (d, e) / 2^30 mod modulus, keeping d and e in (-2 * modulus, modulus). */
@@ -204,22 +279,17 @@ static void s30_normalize(int32_t *r, int32_t sign, const int32_t *mod, wordcoun
     }
 }
 
-/* Computes result = (1 / input) % mod, in constant time. mod must be odd and input
-   must be < mod. Returns 0 if input is 0. */
-uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
-                                  const uECC_word_t *input,
-                                  const uECC_word_t *mod,
-                                  wordcount_t num_words) {
-    /* de = { d, e, modulus } and fg = { f, g }, each S30_LIMBS_MAX limbs (the
-       assembly updates rely on this layout). */
-    int32_t de[3 * S30_LIMBS_MAX], fg[2 * S30_LIMBS_MAX];
+/* Converts mod and input to 30-bit limbs (m, f = mod, g = input, d = 0, e = 1) and returns
+   1 / mod (mod 2^32). */
+static uint32_t s30_setup(int32_t *de,
+                          int32_t *fg,
+                          const uECC_word_t *input,
+                          const uECC_word_t *mod,
+                          wordcount_t num_words,
+                          wordcount_t len) {
     int32_t *d = de, *e = de + S30_LIMBS_MAX, *m = de + 2 * S30_LIMBS_MAX;
     int32_t *f = fg, *g = fg + S30_LIMBS_MAX;
-    s30_trans t;
-    int32_t zeta = -1;                         /* delta = 1/2 */
     uint32_t inv;
-    /* Enough 30-bit limbs for the modulus plus 2 bits of sign / range headroom. */
-    const wordcount_t len = (wordcount_t)((num_words * uECC_WORD_BITS + 2 + 29) / 30);
     wordcount_t i;
 
     vli_to_s30(m, mod, num_words, len);
@@ -239,21 +309,104 @@ uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
     }
     e[0] = 1;
     vli_to_s30(g, input, num_words, len);
+    return inv;
+}
 
-    for (i = 0; i < S30_BATCHES; ++i) {
+/* Enough 30-bit limbs for the modulus plus 2 bits of sign / range headroom. */
+#define S30_LEN(num_words) ((wordcount_t)((num_words * uECC_WORD_BITS + 2 + 29) / 30))
+
+/* Computes result = (1 / input) % mod. mod must be odd and input must be < mod. Returns 0 if
+   input is 0. If vt is 0, this runs in constant time (20 batches of s30_divsteps). If vt is 1
+   (only for public data, or when uECC_CONSTANT_TIME is 0), it runs batches of s30_divsteps_var
+   until g == 0, dropping the top limb of f and g whenever both are 0 or -1 (as libsecp256k1's
+   modinv32_var). vt itself is not secret. */
+#if uECC_SAFEGCD_VT
+static void s30_modinv(uECC_word_t *result,
+                       const uECC_word_t *input,
+                       const uECC_word_t *mod,
+                       wordcount_t num_words,
+                       uint8_t vt) {
+#else
+uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
+                                  const uECC_word_t *input,
+                                  const uECC_word_t *mod,
+                                  wordcount_t num_words) {
+#endif
+    /* de = { d, e, modulus } and fg = { f, g }, each S30_LIMBS_MAX limbs (the
+       assembly updates rely on this layout). */
+    int32_t de[3 * S30_LIMBS_MAX], fg[2 * S30_LIMBS_MAX];
+    int32_t *d = de, *m = de + 2 * S30_LIMBS_MAX;
+    int32_t *f = fg, *g = fg + S30_LIMBS_MAX;
+#if !asm_s30_update
+    int32_t *e = de + S30_LIMBS_MAX;
+#endif
+    s30_trans t;
+    int32_t zeta = -1;                         /* CT: delta = 1/2; VT: delta = 1 (eta = -delta) */
+    const wordcount_t len = S30_LEN(num_words);
+    const uint32_t inv = s30_setup(de, fg, input, mod, num_words, len);
+    wordcount_t len_fg = len;
+    wordcount_t i = 0;
+#if uECC_SAFEGCD_VT
+    int32_t fn, gn, c;
+#endif
+
+    for (;;) {
+#if uECC_SAFEGCD_CT && uECC_SAFEGCD_VT
+        if (vt) {
+            zeta = s30_divsteps_var(zeta, (uint32_t)f[0], (uint32_t)g[0], &t);
+        } else {
+            zeta = s30_divsteps(zeta, (uint32_t)f[0], (uint32_t)g[0], &t);
+        }
+#elif uECC_SAFEGCD_VT
+        zeta = s30_divsteps_var(zeta, (uint32_t)f[0], (uint32_t)g[0], &t);
+#else
         zeta = s30_divsteps(zeta, (uint32_t)f[0], (uint32_t)g[0], &t);
+#endif
 #if asm_s30_update
         s30_update_de_asm(de, &t.u, inv, (uint32_t)len);
-        s30_update_fg_asm(fg, &t.u, (uint32_t)len);
+        s30_update_fg_asm(fg, &t.u, (uint32_t)len_fg);
 #else
         s30_update_de(d, e, &t, m, inv, len);
-        s30_update_fg(f, g, &t, len);
+        s30_update_fg(f, g, &t, len_fg);
 #endif
+#if uECC_SAFEGCD_VT
+        if (vt) {
+            if (g[0] == 0) {
+                c = 0;
+                for (i = 1; i < len_fg; ++i) {
+                    c |= g[i];
+                }
+                if (c == 0) {
+                    break;
+                }
+            }
+            /* Shrink f and g if both top limbs are 0 or -1 (keep at least 2 limbs: the
+               assembly updates need len >= 2). */
+            fn = f[len_fg - 1];
+            gn = g[len_fg - 1];
+            if (len_fg > 2 && ((fn ^ (fn >> 31)) | (gn ^ (gn >> 31))) == 0) {
+                f[len_fg - 2] |= (int32_t)((uint32_t)fn << 30);
+                g[len_fg - 2] |= (int32_t)((uint32_t)gn << 30);
+                --len_fg;
+            }
+            continue;
+        }
+#endif
+        if (++i == S30_BATCHES) {
+            break;
+        }
     }
+#if uECC_SAFEGCD_VT
+    (void)vt;
+#endif
     /* Now g == 0 and f == +/-1 (or +/-input, if input == 0, in which case d == 0). */
-    s30_normalize(d, f[len - 1], m, len);
+    s30_normalize(d, f[len_fg - 1], m, len);
     s30_to_vli(result, d, num_words, len);
 }
+#if uECC_SAFEGCD_VT
+#define vli_modInv_ct(result, input, mod, num_words) s30_modinv(result, input, mod, num_words, 0)
+#define vli_modInv_vt(result, input, mod, num_words) s30_modinv(result, input, mod, num_words, 1)
+#endif
 
 #elif (uECC_SAFEGCD == 2)
 
@@ -341,6 +494,7 @@ static void s14_to_vli(uECC_word_t *result,
     }
 }
 
+#if uECC_SAFEGCD_CT
 /* 14 half-delta divsteps on the low bits of f and g (f odd); see s30_divsteps. */
 static s14_t s14_divsteps(s14_t zeta, s14_ut f, s14_ut g, s14_trans *t) {
     s14_ut u = 1, v = 0, q = 0, r = 1;
@@ -371,10 +525,96 @@ static s14_t s14_divsteps(s14_t zeta, s14_ut f, s14_ut g, s14_trans *t) {
     t->r = (int16_t)r;
     return zeta;
 }
+#endif /* uECC_SAFEGCD_CT */
+
+#if uECC_SAFEGCD_VT
+#ifndef S14_VT_HALF
+    /* 1: half-delta divsteps (fewer divsteps on average, so fewer matrix updates). */
+    #define S14_VT_HALF 1
+#endif
+#ifndef S14_VT_ELIM
+    /* 0: one divstep at a time (branches instead of masks); 1: skip runs of zero bits and
+       cancel up to 4 low bits of g per step (needs a fast count-trailing-zeros). */
+    #define S14_VT_ELIM 0
+#endif
+/* Variable-time version of s14_divsteps: 14 original divsteps (eta = -delta, delta = 1
+   initially). */
+#if S14_VT_ELIM
+VT_CTZ32_FUNC
+#endif
+static s14_t s14_divsteps_var(s14_t eta, s14_ut f, s14_ut g, s14_trans *t) {
+    s14_ut u = 1, v = 0, q = 0, r = 1, x;
+#if S14_VT_ELIM
+    s14_ut m, w;
+    int i = 14, limit, zeros;
+    for (;;) {
+        zeros = VT_CTZ32((uint32_t)g | (0xFFFFFFFFu << i));
+        g >>= zeros;
+        u <<= zeros;
+        v <<= zeros;
+        eta = (s14_t)(eta - zeros);
+        i -= zeros;
+        if (i == 0) {
+            break;
+        }
+        if (eta < 0) {
+            eta = (s14_t)-eta;
+            x = f; f = g; g = (s14_ut)(0u - x);
+            x = u; u = q; q = (s14_ut)(0u - x);
+            x = v; v = r; r = (s14_ut)(0u - x);
+        }
+        limit = ((int)eta + 1) > i ? i : ((int)eta + 1);
+        m = (s14_ut)((0xFFFFu >> (16 - limit)) & 15u);
+        /* -1/f mod 16 = f * (f * f - 2) mod 16; f * f == 1 mod 8. */
+        w = (s14_ut)((f * g * (f * f - 2)) & m);
+        g = (s14_ut)(g + f * w);
+        q = (s14_ut)(q + u * w);
+        r = (s14_ut)(r + v * w);
+    }
+#else
+    uint8_t i;
+    for (i = 14; i != 0; --i) {
+        if (g & 1) {
+            if (eta < 0) {
+#if S14_VT_HALF
+                eta = (s14_t)~eta;           /* zeta = -(delta + 1/2): zeta -> -zeta - 2 */
+#else
+                eta = (s14_t)-eta;
+#endif
+                x = f; f = g; g = (s14_ut)(0u - x);
+                x = u; u = q; q = (s14_ut)(0u - x);
+                x = v; v = r; r = (s14_ut)(0u - x);
+            }
+            g = (s14_ut)(g + f);
+            q = (s14_ut)(q + u);
+            r = (s14_ut)(r + v);
+        }
+        g >>= 1;
+        u = (s14_ut)(u << 1);
+        v = (s14_ut)(v << 1);
+        --eta;
+    }
+#endif
+    t->u = (int16_t)u;
+    t->v = (int16_t)v;
+    t->q = (int16_t)q;
+    t->r = (int16_t)r;
+    return eta;
+}
+#endif /* uECC_SAFEGCD_VT */
 
 #if !asm_s14_update
+/* With both the constant-time and the variable-time loop (uECC_CONSTANT_TIME with
+   uECC_SAFEGCD_VT), the C matrix updates are inlined into each loop. */
+#if uECC_SAFEGCD_CT && uECC_SAFEGCD_VT && defined(__GNUC__) && !defined(S14_NO_FORCE_INLINE)
+    #define S14_UPDATE_ATTR static __inline__ __attribute__((always_inline))
+    #define S14_SPLIT_LOOPS 1
+#else
+    #define S14_UPDATE_ATTR static
+    #define S14_SPLIT_LOOPS 0
+#endif
 /* (d, e) = t * (d, e) / 2^14 mod modulus; see s30_update_de. */
-static void s14_update_de(s14_t *d,
+S14_UPDATE_ATTR void s14_update_de(s14_t *d,
                           s14_t *e,
                           const s14_trans *t,
                           const s14_t *mod,
@@ -419,7 +659,7 @@ static void s14_update_de(s14_t *d,
 }
 
 /* (f, g) = t * (f, g) / 2^14 (exact). */
-static void s14_update_fg(s14_t *f, s14_t *g, const s14_trans *t, wordcount_t len) {
+S14_UPDATE_ATTR void s14_update_fg(s14_t *f, s14_t *g, const s14_trans *t, wordcount_t len) {
     const s14_t u = t->u, v = t->v, q = t->q, r = t->r;
     s14_t fi, gi;
     int32_t cf = 0, cg = 0;
@@ -477,34 +717,17 @@ static void s14_normalize(s14_t *r, s14_t sign, const s14_t *mod, wordcount_t le
     }
 }
 
-/* Computes result = (1 / input) % mod, in constant time. mod must be odd and input
-   must be < mod. Returns 0 if input is 0. */
-uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
-                                  const uECC_word_t *input,
-                                  const uECC_word_t *mod,
-                                  wordcount_t num_words) {
-    /* de = { d, e, modulus } and fg = { f, g }, each S14_LIMBS_MAX limbs (the
-       assembly updates rely on this layout). */
-    s14_t de[3 * S14_LIMBS_MAX], fg[2 * S14_LIMBS_MAX];
+/* Converts mod and input to 14-bit limbs (m, f = mod, g = input, d = 0, e = 1) and returns
+   1 / mod (mod 2^16). */
+static uint16_t s14_setup(s14_t *de,
+                          s14_t *fg,
+                          const uECC_word_t *input,
+                          const uECC_word_t *mod,
+                          wordcount_t num_words,
+                          wordcount_t len) {
     s14_t *d = de, *e = de + S14_LIMBS_MAX, *m = de + 2 * S14_LIMBS_MAX;
     s14_t *f = fg, *g = fg + S14_LIMBS_MAX;
-    s14_trans t;
-    s14_t zeta = -1;                         /* delta = 1/2 */
     uint16_t inv, m0;
-    /* Enough limbs that values in (-2^(bits + 1), 2^(bits + 1)) keep the signed
-       top limb within 15 bits. */
-    const unsigned bits = (unsigned)num_words * uECC_WORD_BITS;
-    const wordcount_t len = (wordcount_t)(bits / 14u + 1u);
-#if S14_SHRINK_FG
-    /* Worst-case half-delta divstep count for B-bit inputs is floor((45907*B + 26313)/19929)
-       (590 for B = 256, 369 for B = 160); (37*B + 21) >> 4 is a tight upper bound for all
-       B <= 256 (593 for B = 256). With rem divsteps remaining, |f|,|g| < 2^(14*L) whenever
-       rem <= 18*L - 2 (>3 bits margin for all B in [8, 256]), so len_fg shrinks
-       deterministically in constant time. */
-    int len_fg = len;
-    int rem = (int)((37u * bits + 21u) >> 4);
-    int thresh = (len - 1) * 18 - 2;
-#endif
     wordcount_t i;
 
     vli_to_s14(m, mod, num_words, len);
@@ -522,10 +745,102 @@ uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
     }
     e[0] = 1;
     vli_to_s14(g, input, num_words, len);
+    return inv;
+}
 
+/* Computes result = (1 / input) % mod; see s30_modinv. If vt is 0, this runs in constant time
+   (a fixed number of batches; at levels >= 3 on 8/16-bit targets with a deterministic f/g
+   length schedule). */
+#if uECC_SAFEGCD_VT
+static void s14_modinv(uECC_word_t *result,
+                       const uECC_word_t *input,
+                       const uECC_word_t *mod,
+                       wordcount_t num_words,
+                       uint8_t vt) {
+#else
+uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
+                                  const uECC_word_t *input,
+                                  const uECC_word_t *mod,
+                                  wordcount_t num_words) {
+#endif
+    /* de = { d, e, modulus } and fg = { f, g }, each S14_LIMBS_MAX limbs (the
+       assembly updates rely on this layout). */
+    s14_t de[3 * S14_LIMBS_MAX], fg[2 * S14_LIMBS_MAX];
+    s14_t *d = de, *m = de + 2 * S14_LIMBS_MAX;
+    s14_t *f = fg, *g = fg + S14_LIMBS_MAX;
+#if !asm_s14_update
+    s14_t *e = de + S14_LIMBS_MAX;
+#endif
+    s14_trans t;
+    s14_t zeta = -1;                         /* delta = 1/2 (VT: see S14_VT_HALF) */
+    /* Enough limbs that values in (-2^(bits + 1), 2^(bits + 1)) keep the signed
+       top limb within 15 bits. */
+    const unsigned bits = (unsigned)num_words * uECC_WORD_BITS;
+    const wordcount_t len = (wordcount_t)(bits / 14u + 1u);
+    const uint16_t inv = s14_setup(de, fg, input, mod, num_words, len);
+    int len_fg = len;
+#if uECC_SAFEGCD_CT
 #if S14_SHRINK_FG
+    /* Worst-case half-delta divstep count for B-bit inputs is floor((45907*B + 26313)/19929)
+       (590 for B = 256, 369 for B = 160); (37*B + 21) >> 4 is a tight upper bound for all
+       B <= 256 (593 for B = 256). With rem divsteps remaining, |f|,|g| < 2^(14*L) whenever
+       rem <= 18*L - 2 (>3 bits margin for all B in [8, 256]), so len_fg shrinks
+       deterministically in constant time. */
+    int rem = (int)((37u * bits + 21u) >> 4);
+    int thresh = (len - 1) * 18 - 2;
+#else
+    uint8_t nb = 0;
+#endif
+#endif
+#if uECC_SAFEGCD_VT
+    s14_t fn, gn, c;
+    int i;
+#endif
+
+#if S14_SPLIT_LOOPS
+    /* Separate variable-time loop (each loop gets its own inlined matrix updates). */
+    if (vt) {
+        for (;;) {
+            zeta = s14_divsteps_var(zeta, (s14_ut)f[0], (s14_ut)g[0], &t);
+#if asm_s14_update
+            s14_update_de_asm(de, &t.u, inv, (uint16_t)len);
+            s14_update_fg_asm(fg, &t.u, (uint16_t)len_fg);
+#else
+            s14_update_de(d, e, &t, m, inv, len);
+            s14_update_fg(f, g, &t, (wordcount_t)len_fg);
+#endif
+            if (g[0] == 0) {
+                c = 0;
+                for (i = 1; i < len_fg; ++i) {
+                    c |= g[i];
+                }
+                if (c == 0) {
+                    break;
+                }
+            }
+            fn = f[len_fg - 1];
+            gn = g[len_fg - 1];
+            if (len_fg > 2 && ((fn ^ (s14_t)(fn >> S14_SIGN_SHIFT)) |
+                               (gn ^ (s14_t)(gn >> S14_SIGN_SHIFT))) == 0) {
+                f[len_fg - 2] |= (s14_t)((s14_ut)fn << 14);
+                g[len_fg - 2] |= (s14_t)((s14_ut)gn << 14);
+                --len_fg;
+            }
+        }
+    } else
+#endif
     for (;;) {
+#if uECC_SAFEGCD_CT && uECC_SAFEGCD_VT && !S14_SPLIT_LOOPS
+        if (vt) {
+            zeta = s14_divsteps_var(zeta, (s14_ut)f[0], (s14_ut)g[0], &t);
+        } else {
+            zeta = s14_divsteps(zeta, (s14_ut)f[0], (s14_ut)g[0], &t);
+        }
+#elif uECC_SAFEGCD_VT && !uECC_SAFEGCD_CT
+        zeta = s14_divsteps_var(zeta, (s14_ut)f[0], (s14_ut)g[0], &t);
+#else
         zeta = s14_divsteps(zeta, (s14_ut)f[0], (s14_ut)g[0], &t);
+#endif
 #if asm_s14_update
         s14_update_de_asm(de, &t.u, inv, (uint16_t)len);
         s14_update_fg_asm(fg, &t.u, (uint16_t)len_fg);
@@ -533,6 +848,31 @@ uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
         s14_update_de(d, e, &t, m, inv, len);
         s14_update_fg(f, g, &t, (wordcount_t)len_fg);
 #endif
+#if uECC_SAFEGCD_VT && !S14_SPLIT_LOOPS
+        if (vt) {
+            if (g[0] == 0) {
+                c = 0;
+                for (i = 1; i < len_fg; ++i) {
+                    c |= g[i];
+                }
+                if (c == 0) {
+                    break;
+                }
+            }
+            /* Shrink f and g if both top limbs are 0 or -1 (keep at least 2 limbs). */
+            fn = f[len_fg - 1];
+            gn = g[len_fg - 1];
+            if (len_fg > 2 && ((fn ^ (s14_t)(fn >> S14_SIGN_SHIFT)) |
+                               (gn ^ (s14_t)(gn >> S14_SIGN_SHIFT))) == 0) {
+                f[len_fg - 2] |= (s14_t)((s14_ut)fn << 14);
+                g[len_fg - 2] |= (s14_t)((s14_ut)gn << 14);
+                --len_fg;
+            }
+            continue;
+        }
+#endif
+#if uECC_SAFEGCD_CT
+#if S14_SHRINK_FG
         rem -= 14;
         if (rem <= 0) {
             break;
@@ -543,25 +883,27 @@ uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
             g[len_fg - 1] |= (s14_t)((s14_ut)(g[len_fg] >> S14_SIGN_SHIFT) << 14);
             thresh -= 18;
         }
+#else
+        if (++nb == S14_BATCHES) {
+            break;
+        }
+#endif
+#endif
     }
+#if uECC_SAFEGCD_VT
+    (void)vt;
+#endif
     s14_normalize(d, f[len_fg - 1], m, len);
-#else
-    for (i = 0; i < S14_BATCHES; ++i) {
-        zeta = s14_divsteps(zeta, (s14_ut)f[0], (s14_ut)g[0], &t);
-#if asm_s14_update
-        s14_update_de_asm(de, &t.u, inv, (uint16_t)len);
-        s14_update_fg_asm(fg, &t.u, (uint16_t)len);
-#else
-        s14_update_de(d, e, &t, m, inv, len);
-        s14_update_fg(f, g, &t, len);
-#endif
-    }
-    s14_normalize(d, f[len - 1], m, len);
-#endif
     s14_to_vli(result, d, num_words, len);
 }
+#if uECC_SAFEGCD_VT
+#define vli_modInv_ct(result, input, mod, num_words) s14_modinv(result, input, mod, num_words, 0)
+#define vli_modInv_vt(result, input, mod, num_words) s14_modinv(result, input, mod, num_words, 1)
+#endif
 
-#else /* !uECC_SAFEGCD */
+#endif /* uECC_SAFEGCD == 1 / 2 */
+
+#if uECC_MODINV_BINARY
 
 #define EVEN(vli) (!(vli[0] & 1))
 static void vli_modInv_update(uECC_word_t *uv,
@@ -579,10 +921,14 @@ static void vli_modInv_update(uECC_word_t *uv,
 
 /* Computes result = (1 / input) % mod. All VLIs are the same size.
    See "From Euclid's GCD to Montgomery Multiplication to the Great Divide" */
+#if !uECC_SAFEGCD
 uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
-                                  const uECC_word_t *input,
-                                  const uECC_word_t *mod,
-                                  wordcount_t num_words) {
+#else
+static void vli_modInv_binary(uECC_word_t *result,
+#endif
+                              const uECC_word_t *input,
+                              const uECC_word_t *mod,
+                              wordcount_t num_words) {
     uECC_word_t a[uECC_MAX_WORDS], b[uECC_MAX_WORDS], u[uECC_MAX_WORDS], v[uECC_MAX_WORDS];
     cmpresult_t cmpResult;
 
@@ -623,4 +969,30 @@ uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
     }
     uECC_vli_set(result, u, num_words);
 }
-#endif /* uECC_SAFEGCD */
+#endif /* uECC_MODINV_BINARY */
+
+#if uECC_SAFEGCD && uECC_SAFEGCD_VT
+/* uECC_vli_modInv(): inversion of possibly secret data. */
+uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
+                                  const uECC_word_t *input,
+                                  const uECC_word_t *mod,
+                                  wordcount_t num_words) {
+#if uECC_SAFEGCD_CT
+    vli_modInv_ct(result, input, mod, num_words);
+#else
+    vli_modInv_vt(result, input, mod, num_words);
+#endif
+}
+#endif
+
+/* vli_modInv_pub(): inversion of public data (always allowed to be variable time).
+   uECC_PUB_INV_DISTINCT is 1 if it is a different algorithm than uECC_vli_modInv(). */
+#define uECC_PUB_INV_DISTINCT ((uECC_MODINV_PUB_BINARY && uECC_SAFEGCD) || \
+                               (uECC_SAFEGCD_VT && uECC_SAFEGCD_CT))
+#if !uECC_PUB_INV_DISTINCT
+    #define vli_modInv_pub uECC_vli_modInv
+#elif uECC_MODINV_PUB_BINARY
+    #define vli_modInv_pub vli_modInv_binary
+#else
+    #define vli_modInv_pub vli_modInv_vt
+#endif

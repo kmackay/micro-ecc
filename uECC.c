@@ -1504,7 +1504,7 @@ static void precomp_windowed(uECC_word_t *tab_x,
     int i;
 
     precomp_windowed_coz(tab_x, tab_y, dz, z_inv, point, initial_Z, curve);
-    vli_field_inv(z_inv, curve);
+    vli_field_inv_pub(z_inv, curve);
     for (i = uECC_MW_NUM_PTS - 1; i >= 0; --i) {
         unsigned off = (unsigned)i * (unsigned)nw;
         apply_z(tab_x + off, tab_y + off, z_inv, curve);
@@ -1618,7 +1618,12 @@ static void EccPoint_mult_windowed(uECC_word_t *result,
         k_odd[w] = (tab_x[w] & (uECC_word_t)~emask) | (k_odd[w] & emask);
     }
 
+#if uECC_PUB_INV_DISTINCT
+    /* Table depends only on the public point; skip initial_Z so batch inversion is public. */
+    precomp_windowed(tab_x, tab_y, point, 0, curve);
+#else
     precomp_windowed(tab_x, tab_y, point, initial_Z, curve);
+#endif
     /* Reuse k_odd as rz_out? No, pass tab_x as rz_out (tab_x is dead once the loop finishes!). */
     EccPoint_mult_windowed_loop(result, tab_x, point, tab_x, tab_y, k_odd, initial_Z, curve);
     {
@@ -3187,7 +3192,7 @@ static int precomp_wnaf4_tables(uECC_word_t *tabG,
     if (uECC_vli_isZero(zAll, nw)) {
         return 0;
     }
-    vli_field_inv(zAll, curve);
+    vli_field_inv_pub(zAll, curve);
     vli_field_mult(zInv, zAll, zQ, curve);
     finish_odd3_affine(tabG, dzG, zInv, curve);
     vli_field_mult(zInv, zAll, zG, curve);
@@ -3580,7 +3585,7 @@ static int EccPoint_double_mult_glv(uECC_word_t *rx,
     if (uECC_vli_isZero(zAll, nw)) {
         return 0;
     }
-    uECC_vli_modInv(zAll, zAll, curve->p, nw);
+    vli_modInv_pub(zAll, zAll, curve->p, nw);
     vli_field_mult(z, zAll, zQ, curve);
     apply_z(Gsum, Gsum + nw, z, curve);
     apply_z(Gdiff, Gdiff + nw, z, curve);
@@ -3666,13 +3671,13 @@ int uECC_verify(const uint8_t *public_key,
         MODN_DECL_INV
         MODN_SETUP(curve, num_n_words);
         vli_montReduceN(z, s, curve, num_n_words);      /* z = s / R */
-        uECC_vli_modInv(z, z, curve->n, num_n_words);   /* z = R / s */
+        vli_modInv_pub(z, z, curve->n, num_n_words);    /* z = R / s */
         bits2int(u1, message_hash, hash_size, curve);
         vli_montMultN(u1, u1, z, curve, num_n_words);   /* u1 = e / s */
         vli_montMultN(u2, r, z, curve, num_n_words);    /* u2 = r / s */
     }
 #else
-    uECC_vli_modInv(z, s, curve->n, num_n_words);   /* z = 1/s */
+    vli_modInv_pub(z, s, curve->n, num_n_words);    /* z = 1/s */
     bits2int(u1, message_hash, hash_size, curve);
     uECC_vli_modMult(u1, u1, z, curve->n, num_n_words); /* u1 = e/s */
     uECC_vli_modMult(u2, r, z, curve->n, num_n_words);  /* u2 = r/s */
@@ -3686,8 +3691,8 @@ int uECC_verify(const uint8_t *public_key,
         if (!EccPoint_double_mult_glv(rx, z, u1, u2, _public, curve)) {
             return 0;
         }
-        uECC_vli_modInv(z, z, curve->p, num_words); /* Z = 1/Z */
-        apply_z(rx, u1, z, curve);                  /* u1 is unused scratch for Y */
+        vli_modInv_pub(z, z, curve->p, num_words); /* Z = 1/Z */
+        apply_z(rx, u1, z, curve);                 /* u1 is unused scratch for Y */
     }
 #if !uECC_ONLY_SECP256K1
     else
@@ -3711,8 +3716,8 @@ int uECC_verify(const uint8_t *public_key,
             return 0;
         }
 
-        vli_field_inv(z, curve);   /* Z = 1/Z */
-        apply_z(rx, u1, z, curve); /* u1 is unused scratch for Y */
+        vli_field_inv_pub(z, curve); /* Z = 1/Z */
+        apply_z(rx, u1, z, curve);   /* u1 is unused scratch for Y */
 #elif (uECC_VERIFY_METHOD == 1)
         if (uECC_vli_equal(_public, G_pt, num_words)) {
             /* Q == +G or Q == -G: collapse u1*G + u2*Q into u1'*G so x_Q - x_G != 0. */
@@ -3737,15 +3742,15 @@ int uECC_verify(const uint8_t *public_key,
             uECC_vli_set(diff + num_words, G_pt + num_words, num_words);
             uECC_vli_modSub(z, sum, diff, curve->p, num_words); /* z = x_Q - x_G */
             XYcZ_addC(diff, diff + num_words, sum, sum + num_words, z, curve);
-            vli_field_inv(z, curve);                   /* z = 1 / (x_Q - x_G) */
+            vli_field_inv_pub(z, curve);               /* z = 1 / (x_Q - x_G) */
             apply_z(sum, sum + num_words, z, curve);   /* sum = G + Q */
             apply_z(diff, diff + num_words, z, curve); /* diff = G - Q */
         }
 
         EccPoint_double_mult_jsf(rx, z, u1, u2, G_pt, _public, sum, diff, curve);
 
-        vli_field_inv(z, curve);   /* Z = 1/Z */
-        apply_z(rx, u1, z, curve); /* u1 is unused scratch for Y */
+        vli_field_inv_pub(z, curve); /* Z = 1/Z */
+        apply_z(rx, u1, z, curve);   /* u1 is unused scratch for Y */
 #else /* uECC_VERIFY_METHOD == 0 */
         if (uECC_vli_equal(_public, G_pt, num_words)) {
             /* Q == +G or Q == -G: collapse u1*G + u2*Q into u1'*G so x_Q - x_G != 0. */
@@ -3771,7 +3776,7 @@ int uECC_verify(const uint8_t *public_key,
             uECC_vli_modSub(z, sum, tx, curve->p, num_words); /* z = x2 - x1 */
             /* Note: safe to use tx for 'sub' param, since tx is not used after XYcZ_add. */
             XYcZ_add(tx, ty, sum, sum + num_words, tx, curve);
-            vli_field_inv(z, curve); /* z = 1/z */
+            vli_field_inv_pub(z, curve); /* z = 1/z */
             apply_z(sum, sum + num_words, z, curve);
         }
 
@@ -3824,7 +3829,7 @@ int uECC_verify(const uint8_t *public_key,
         if (uECC_vli_isZero(z, num_words)) {
             return 0;
         }
-        vli_field_inv(z, curve); /* Z = 1/Z */
+        vli_field_inv_pub(z, curve); /* Z = 1/Z */
         apply_z(rx, ry, z, curve);
 #endif
 #if uECC_USE_P256_MONT
