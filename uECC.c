@@ -3155,16 +3155,33 @@ int uECC_verify(const uint8_t *public_key,
         vli_field_inv(z, curve);   /* Z = 1/Z */
         apply_z(rx, u1, z, curve); /* u1 is unused scratch for Y */
 #else /* uECC_VERIFY_METHOD == 0 */
-        /* Calculate sum = G + Q. */
-        uECC_vli_set(sum, _public, num_words);
-        uECC_vli_set(sum + num_words, _public + num_words, num_words);
-        uECC_vli_set(tx, G_pt, num_words);
-        uECC_vli_set(ty, G_pt + num_words, num_words);
-        uECC_vli_modSub(z, sum, tx, curve->p, num_words); /* z = x2 - x1 */
-        /* Note: safe to use tx for 'sub' param, since tx is not used after XYcZ_add. */
-        XYcZ_add(tx, ty, sum, sum + num_words, tx, curve);
-        vli_field_inv(z, curve); /* z = 1/z */
-        apply_z(sum, sum + num_words, z, curve);
+        if (uECC_vli_equal(_public, G_pt, num_words)) {
+            /* Q == +G or Q == -G: collapse u1*G + u2*Q into u1'*G so x_Q - x_G != 0. */
+            if (uECC_vli_equal(_public + num_words, G_pt + num_words, num_words)) {
+                uECC_vli_modAdd(u1, u1, u2, curve->n, num_n_words);
+            } else {
+                uECC_vli_sub(z, curve->p, G_pt + num_words, num_words);
+                if (!uECC_vli_equal(_public + num_words, z, num_words)) {
+                    return 0;
+                }
+                uECC_vli_modSub(u1, u1, u2, curve->n, num_n_words);
+            }
+            uECC_vli_clear(u2, num_n_words);
+            if (uECC_vli_isZero(u1, num_n_words)) {
+                return 0;
+            }
+        } else {
+            /* Calculate sum = G + Q. */
+            uECC_vli_set(sum, _public, num_words);
+            uECC_vli_set(sum + num_words, _public + num_words, num_words);
+            uECC_vli_set(tx, G_pt, num_words);
+            uECC_vli_set(ty, G_pt + num_words, num_words);
+            uECC_vli_modSub(z, sum, tx, curve->p, num_words); /* z = x2 - x1 */
+            /* Note: safe to use tx for 'sub' param, since tx is not used after XYcZ_add. */
+            XYcZ_add(tx, ty, sum, sum + num_words, tx, curve);
+            vli_field_inv(z, curve); /* z = 1/z */
+            apply_z(sum, sum + num_words, z, curve);
+        }
 
         /* Use Shamir's trick to calculate u1*G + u2*Q */
         points[0] = 0;
@@ -3182,20 +3199,39 @@ int uECC_verify(const uint8_t *public_key,
 
         for (i = num_bits - 2; i >= 0; --i) {
             uECC_word_t index;
-            curve->double_jacobian(rx, ry, z, curve);
+            if (!uECC_vli_isZero(z, num_words)) {
+                curve->double_jacobian(rx, ry, z, curve);
+            }
 
             index = (uECC_word_t)((!!uECC_vli_testBit(u1, i)) | ((!!uECC_vli_testBit(u2, i)) << 1));
             point = points[index];
             if (point) {
-                uECC_vli_set(tx, point, num_words);
-                uECC_vli_set(ty, point + num_words, num_words);
-                apply_z(tx, ty, z, curve);
-                uECC_vli_modSub(tz, rx, tx, curve->p, num_words); /* Z = x2 - x1 */
-                XYcZ_add(tx, ty, rx, ry, tx, curve);
-                vli_field_mult(z, z, tz, curve);
+                if (uECC_vli_isZero(z, num_words)) {
+                    uECC_vli_set(rx, point, num_words);
+                    uECC_vli_set(ry, point + num_words, num_words);
+                    vli_field_set_one(z, curve);
+                } else {
+                    uECC_vli_set(tx, point, num_words);
+                    uECC_vli_set(ty, point + num_words, num_words);
+                    apply_z(tx, ty, z, curve);
+                    uECC_vli_modSub(tz, rx, tx, curve->p, num_words); /* Z = x2 - x1 */
+                    if (uECC_vli_isZero(tz, num_words)) {
+                        if (uECC_vli_equal(ry, ty, num_words)) {
+                            curve->double_jacobian(rx, ry, z, curve);
+                        } else {
+                            uECC_vli_clear(z, num_words); /* R + (-R) = O */
+                        }
+                    } else {
+                        XYcZ_add(tx, ty, rx, ry, tx, curve);
+                        vli_field_mult(z, z, tz, curve);
+                    }
+                }
             }
         }
 
+        if (uECC_vli_isZero(z, num_words)) {
+            return 0;
+        }
         vli_field_inv(z, curve); /* Z = 1/Z */
         apply_z(rx, ry, z, curve);
 #endif

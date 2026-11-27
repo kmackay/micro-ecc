@@ -116,6 +116,22 @@ static int test_one_curve(uECC_Curve c, int is_p256) {
     if (uECC_verify(pub1, hash, sec_sz, sig, c)) return 0;
     hash[0] ^= 0x01;
 
+    /* Degenerate verify regression test: private key d = 1 (Q = G). */
+    {
+        uECC_Curve cur = uECC_LOAD_CURVE(c);
+        unsigned priv_sz = (unsigned)uECC_curve_private_key_size(c);
+        for (i = 0; i < sizeof(b_priv2); ++i) priv2[i] = 0;
+#if uECC_VLI_NATIVE_LITTLE_ENDIAN
+        priv2[0] = 1;
+#else
+        priv2[priv_sz - 1] = 1;
+#endif
+        vli_toBytes(pub2, cur->num_bytes, cur->G);
+        vli_toBytes(pub2 + cur->num_bytes, cur->num_bytes, cur->G + cur->num_words);
+        if (!uECC_sign(priv2, hash, sec_sz, sig, c)) return 0;
+        if (!uECC_verify(pub2, hash, sec_sz, sig, c)) return 0;
+    }
+
 #if uECC_SUPPORT_COMPRESSED_POINT
     uECC_compress(pub1, b_comp, c);
     uECC_decompress(b_comp, pubc, c);
