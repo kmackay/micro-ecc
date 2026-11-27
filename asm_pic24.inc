@@ -36,6 +36,18 @@ static __inline__ __attribute__((always_inline)) uint16_t uECC_pic24_lt(uint16_t
 
 #if (uECC_OPTIMIZATION_LEVEL >= 1)
 
+/* uECC_PIC24_DSP - Opt-in DSP-engine multiplication and squaring for dsPIC30F/33F/33E/33C
+   parts (__HAS_DSP__). Significantly faster (~36-56%) and smaller at levels 2-5, but uses
+   64-68 bytes of static X/Y RAM (non-reentrant), modifies CORCON/DSRPAG, clobbers ACCA/ACCB,
+   and may set OA/OB overflow status bits (incompatible with OVATE/OVBTE traps). Default: 0. */
+#ifndef uECC_PIC24_DSP
+    #define uECC_PIC24_DSP 0
+#endif
+#if uECC_PIC24_DSP && !defined(__HAS_DSP__)
+    #error "uECC_PIC24_DSP=1 requires a dsPIC part with the DSP engine (__HAS_DSP__)"
+#endif
+#define uECC_PIC24_DSP_LOOP (uECC_PIC24_DSP && (uECC_OPTIMIZATION_LEVEL < 3))
+
 /* A loop over the words, unrolled twice: body is executed once per word while ptr != end (the
    body advances ptr by one word). bytes = 2 * num_words: if num_words is odd, the loop is entered
    at the second copy. BTSC, CPSEQ and BRA don't change the status flags, so the carry survives
@@ -158,6 +170,9 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
 }
 #define asm_rshift1 1
 
+#if uECC_PIC24_DSP_LOOP
+#include "asm_pic24_dsp_loop.inc"
+#else
 /* Computes result = left * right (result must not overlap left or right). Product scanning:
    column k accumulates left[i] * right[k - i] (MUL.UU) into the 48-bit accumulator W9:W8:W7,
    stores W7 and shifts the accumulator down one word. W1/W2 are the first left/right words of
@@ -305,6 +320,7 @@ uECC_PIC24_LOOPED(square)(uECC_word_t *result,
 #define asm_square 1
 #endif
 #endif /* uECC_SQUARE_FUNC */
+#endif /* uECC_PIC24_DSP_LOOP */
 
 /* Computes result = (left + right) % mod, constant time (left, right < mod; result may alias
    left and/or right but not mod). Three passes: result = left + right (carry c); the borrow b of
@@ -446,7 +462,11 @@ uECC_PIC24_MODSUB_LOOP(uECC_word_t *result,
 #define asm_modSub 1
 
 #if (uECC_OPTIMIZATION_LEVEL >= 3)
+#if uECC_PIC24_DSP
+#include "asm_pic24_dsp.inc"
+#else
 #include "asm_pic24_mult_square.inc"
+#endif
 
 /* Computes result = left * right: unrolled code for the generated sizes, else the loop. The
    branches depend only on num_words. */
@@ -454,16 +474,24 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
                                 const uECC_word_t *left,
                                 const uECC_word_t *right,
                                 wordcount_t num_words) {
-#if uECC_PIC24_MULT_16
+#if uECC_PIC24_DSP_MULT_16
+    if (num_words == 16) { vli_mult_dsp_16(result, left, right); return; }
+#elif uECC_PIC24_MULT_16
     if (num_words == 16) { vli_mult_16(result, left, right); return; }
 #endif
-#if uECC_PIC24_MULT_14
+#if uECC_PIC24_DSP_MULT_14
+    if (num_words == 14) { vli_mult_dsp_14(result, left, right); return; }
+#elif uECC_PIC24_MULT_14
     if (num_words == 14) { vli_mult_14(result, left, right); return; }
 #endif
-#if uECC_PIC24_MULT_12
+#if uECC_PIC24_DSP_MULT_12
+    if (num_words == 12) { vli_mult_dsp_12(result, left, right); return; }
+#elif uECC_PIC24_MULT_12
     if (num_words == 12) { vli_mult_12(result, left, right); return; }
 #endif
-#if uECC_PIC24_MULT_10
+#if uECC_PIC24_DSP_MULT_10
+    if (num_words == 10) { vli_mult_dsp_10(result, left, right); return; }
+#elif uECC_PIC24_MULT_10
     if (num_words == 10) { vli_mult_10(result, left, right); return; }
 #endif
     vli_mult_loop(result, left, right, num_words);
@@ -475,16 +503,24 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
-#if uECC_PIC24_SQUARE_16
+#if uECC_PIC24_DSP_SQUARE_16
+    if (num_words == 16) { vli_square_dsp_16(result, left); return; }
+#elif uECC_PIC24_SQUARE_16
     if (num_words == 16) { vli_square_16(result, left); return; }
 #endif
-#if uECC_PIC24_SQUARE_14
+#if uECC_PIC24_DSP_SQUARE_14
+    if (num_words == 14) { vli_square_dsp_14(result, left); return; }
+#elif uECC_PIC24_SQUARE_14
     if (num_words == 14) { vli_square_14(result, left); return; }
 #endif
-#if uECC_PIC24_SQUARE_12
+#if uECC_PIC24_DSP_SQUARE_12
+    if (num_words == 12) { vli_square_dsp_12(result, left); return; }
+#elif uECC_PIC24_SQUARE_12
     if (num_words == 12) { vli_square_12(result, left); return; }
 #endif
-#if uECC_PIC24_SQUARE_10
+#if uECC_PIC24_DSP_SQUARE_10
+    if (num_words == 10) { vli_square_dsp_10(result, left); return; }
+#elif uECC_PIC24_SQUARE_10
     if (num_words == 10) { vli_square_10(result, left); return; }
 #endif
     vli_square_loop(result, left, num_words);

@@ -378,7 +378,25 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 #endif
 
 #if (uECC_OPTIMIZATION_LEVEL >= 2)
+/* uECC_DSPIC33A_DSP - Opt-in DSP-engine (MAC.L) multiplication and squaring for dsPIC33A.
+   Relies on unsigned 64-bit products being zero-extended into the 72-bit accumulator per PRM;
+   MPLAB X simulator sign-extends them, so confirm on target silicon before enabling. Default: 0. */
+#ifndef uECC_DSPIC33A_DSP
+    #define uECC_DSPIC33A_DSP 0
+#endif
+#if uECC_DSPIC33A_DSP
+#include "asm_dspic33a_dsp.inc"
+#define vli_mult_8 vli_mult_dsp_8
+#define vli_mult_7 vli_mult_dsp_7
+#define vli_mult_6 vli_mult_dsp_6
+#define vli_mult_5 vli_mult_dsp_5
+#define vli_square_8 vli_square_dsp_8
+#define vli_square_7 vli_square_dsp_7
+#define vli_square_6 vli_square_dsp_6
+#define vli_square_5 vli_square_dsp_5
+#else
 #include "asm_dspic33a_mult_square.inc"
+#endif
 
 #define uECC_DSPIC33A_DISPATCH(call8, call7, call6, call5) \
     uECC_DSPIC33A_D8(call8) uECC_DSPIC33A_D7(call7) uECC_DSPIC33A_D6(call6) uECC_DSPIC33A_D5(call5)
