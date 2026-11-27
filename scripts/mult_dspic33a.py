@@ -269,10 +269,12 @@ def main():
     emit("")
     for n in SIZES:
         emit(f"#if {COND[n]}")
+        emit("#if !uECC_DSPIC33A_DSP")
         mult(n)
         emit("#if uECC_SQUARE_FUNC")
         square(n)
         emit("#endif")
+        emit("#endif /* !uECC_DSPIC33A_DSP */")
         emit("#if uECC_CONSTANT_TIME")
         modaddsub_ct(n, True)
         modaddsub_ct(n, False)

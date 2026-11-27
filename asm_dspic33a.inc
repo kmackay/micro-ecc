@@ -388,6 +388,11 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 #endif
 #if uECC_DSPIC33A_DSP
 #include "asm_dspic33a_dsp.inc"
+#endif
+#if !uECC_DSPIC33A_DSP || uECC_DSPIC33A_MODADDSUB
+#include "asm_dspic33a_mult_square.inc"
+#endif
+#if uECC_DSPIC33A_DSP
 #define vli_mult_8 vli_mult_dsp_8
 #define vli_mult_7 vli_mult_dsp_7
 #define vli_mult_6 vli_mult_dsp_6
@@ -396,8 +401,6 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 #define vli_square_7 vli_square_dsp_7
 #define vli_square_6 vli_square_dsp_6
 #define vli_square_5 vli_square_dsp_5
-#else
-#include "asm_dspic33a_mult_square.inc"
 #endif
 
 #define uECC_DSPIC33A_DISPATCH(call8, call7, call6, call5) \
