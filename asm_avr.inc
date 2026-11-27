@@ -1052,6 +1052,45 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 #define asm_sub 1
 #endif
 
+#if !asm_cmp_unsafe
+/* Returns sign of left - right (variable time: stops at the first differing byte from the
+   top). 9 cycles per equal byte. */
+uECC_MAYBE_UNUSED __attribute__((noinline))
+static cmpresult_t uECC_vli_cmp_unsafe(const uECC_word_t *left,
+                                       const uECC_word_t *right,
+                                       wordcount_t num_words) {
+    uint8_t a, b, res;
+    __asm__ volatile (
+        "clr %[res] \n\t"
+        "tst %[n] \n\t"
+        "breq 3f \n\t"
+        "add r26, %[n] \n\t"
+        "adc r27, __zero_reg__ \n\t"
+        "add r30, %[n] \n\t"
+        "adc r31, __zero_reg__ \n\t"
+        "1: \n\t"
+        "ld %[a], -x \n\t"
+        "ld %[b], -z \n\t"
+        "cp %[a], %[b] \n\t"
+        "brne 2f \n\t"
+        "dec %[n] \n\t"
+        "brne 1b \n\t"
+        "rjmp 3f \n\t"
+        "2: \n\t"
+        "ldi %[res], 1 \n\t"
+        "brsh 3f \n\t"
+        "ldi %[res], 0xFF \n\t"
+        "3: \n\t"
+        : "+x" (left), "+z" (right), [n] "+r" (num_words),
+          [a] "=&r" (a), [b] "=&r" (b), [res] "=&d" (res)
+        :
+        : "cc", "memory"
+    );
+    return (cmpresult_t)res;
+}
+#define asm_cmp_unsafe 1
+#endif
+
 #if !asm_mult
 __attribute((noinline))
 uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,

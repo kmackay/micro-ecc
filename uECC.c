@@ -224,10 +224,11 @@ uECC_VLI_API void uECC_vli_set(uECC_word_t *dest, const uECC_word_t *src, wordco
 }
 #endif /* !asm_set */
 
+#if !asm_cmp_unsafe
 /* Returns sign of left - right. */
-static cmpresult_t uECC_vli_cmp_unsafe(const uECC_word_t *left,
-                                       const uECC_word_t *right,
-                                       wordcount_t num_words) {
+uECC_MAYBE_UNUSED static cmpresult_t uECC_vli_cmp_unsafe(const uECC_word_t *left,
+                                                         const uECC_word_t *right,
+                                                         wordcount_t num_words) {
     wordcount_t i;
     for (i = num_words - 1; i >= 0; --i) {
         if (left[i] > right[i]) {
@@ -238,6 +239,7 @@ static cmpresult_t uECC_vli_cmp_unsafe(const uECC_word_t *left,
     }
     return 0;
 }
+#endif /* !asm_cmp_unsafe */
 
 /* Constant-time comparison function - secure way to compare long integers */
 /* Returns one if left == right, zero otherwise. */

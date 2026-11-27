@@ -166,6 +166,46 @@ static inline __attribute__((always_inline)) uint16_t uECC_msp430_lt(uint16_t a,
     #define uECC_MSP430_RINT
 #endif
 
+/* Returns sign of left - right (variable time, from the top word down). */
+uECC_MAYBE_UNUSED __attribute__((noinline))
+static cmpresult_t uECC_vli_cmp_unsafe(const uECC_word_t *left,
+                                       const uECC_word_t *right,
+                                       wordcount_t num_words) {
+    register const uECC_word_t *r12 __asm__("r12") = left;
+    register const uECC_word_t *r13 __asm__("r13") = right;
+    register uint16_t r14 __asm__("r14") = (uint16_t)num_words;
+    register int16_t r15 __asm__("r15");
+    __asm__ volatile (
+        "clr r15 \n\t"
+        "tst r14 \n\t"
+        "jz 3f \n\t"
+        "mov r14, r15 \n\t"
+        "rla r15 \n\t"
+        uECC_MSP430_ADDA " r15, r12 \n\t"
+        uECC_MSP430_ADDA " r15, r13 \n\t"
+        "1: \n\t"
+        uECC_MSP430_SUBA " #2, r12 \n\t"
+        uECC_MSP430_SUBA " #2, r13 \n\t"
+        "mov @r12, r15 \n\t"
+        "cmp @r13, r15 \n\t"                /* left - right */
+        "jne 2f \n\t"
+        "dec r14 \n\t"
+        "jnz 1b \n\t"
+        "clr r15 \n\t"
+        "jmp 3f \n\t"
+        "2: \n\t"
+        "mov #1, r15 \n\t"
+        "jhs 3f \n\t"
+        "mov #-1, r15 \n\t"
+        "3: \n\t"
+        : "+r" (r12), "+r" (r13), "+r" (r14), "=r" (r15)
+        :
+        : "cc", "memory"
+    );
+    return (cmpresult_t)r15;
+}
+#define asm_cmp_unsafe 1
+
 /* ---- Looped implementations ----
    Add/sub/rshift are only used at level 1. Multiply/square are used at levels 1 and 2,
    and at level 3 and up as the fallback for sizes without unrolled code (which only the
