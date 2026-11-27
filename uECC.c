@@ -9,8 +9,19 @@
 
 #if uECC_ENABLE_VLI_API
     #define uECC_VLI_API
+    #define uECC_VLI_MAYBE_UNUSED
 #else
     #define uECC_VLI_API static
+    #if defined(__GNUC__) || defined(__clang__)
+        #define uECC_VLI_MAYBE_UNUSED __attribute__((unused))
+    #else
+        #define uECC_VLI_MAYBE_UNUSED
+    #endif
+#endif
+#if defined(__GNUC__) || defined(__clang__)
+    #define uECC_MAYBE_UNUSED __attribute__((unused))
+#else
+    #define uECC_MAYBE_UNUSED
 #endif
 
 #include "platform-specific.inc"
@@ -255,7 +266,7 @@ uECC_VLI_API cmpresult_t uECC_vli_cmp(const uECC_word_t *left,
 
 /* Computes vli = vli >> 1. */
 #if !asm_rshift1
-uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
+uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
     uECC_word_t *end = vli;
     uECC_word_t carry = 0;
 
@@ -1015,7 +1026,7 @@ static void EccPoint_mult(uECC_word_t * result,
 
 #if uECC_FIXED_BASE_COMB || uECC_MULT_WINDOW
 /* Constant-time all-ones mask iff a == b (for small indices a, b in 0..7). */
-static uECC_word_t ct_eq_mask(uint8_t a, uint8_t b) {
+uECC_MAYBE_UNUSED static uECC_word_t ct_eq_mask(uint8_t a, uint8_t b) {
     uECC_word_t d = (uECC_word_t)(a ^ b);
     uECC_word_t mask = (uECC_word_t)0 - (uECC_word_t)((uECC_word_t)(d - 1) >> (uECC_WORD_BITS - 1));
 #if defined(__GNUC__)
@@ -1038,6 +1049,39 @@ static uECC_word_t jacobian_madd_fast(uECC_word_t *X1,
                                       const uECC_word_t *x2,
                                       const uECC_word_t *y2,
                                       uECC_Curve curve) {
+#if uECC_MADD_HMV
+    /* madd-2004-hmv: 8M + 3S, 1 modAdd + 6 modSub, 4 temporaries. */
+    uECC_word_t t1[uECC_MAX_WORDS];
+    uECC_word_t t2[uECC_MAX_WORDS];
+    uECC_word_t t3[uECC_MAX_WORDS];
+    uECC_word_t t4[uECC_MAX_WORDS];
+    wordcount_t nw = curve->num_words;
+    const uECC_word_t *p = curve->p;
+    uECC_word_t hs_or = 0;
+    wordcount_t i;
+
+    vli_field_square(t1, Z1, curve);          /* t1 = Z1^2 */
+    vli_field_mult(t2, t1, Z1, curve);        /* t2 = Z1^3 */
+    vli_field_mult(t1, t1, x2, curve);        /* t1 = U2 = x2 * Z1^2 */
+    vli_field_mult(t2, t2, y2, curve);        /* t2 = S2 = y2 * Z1^3 */
+    uECC_vli_modSub(t1, t1, X1, p, nw);       /* t1 = H = U2 - X1 */
+    uECC_vli_modSub(t2, t2, Y1, p, nw);       /* t2 = R = S2 - Y1 */
+    for (i = 0; i < nw; ++i) {
+        hs_or |= t1[i] | t2[i];
+    }
+    vli_field_mult(Z1, Z1, t1, curve);        /* Z3 = Z1 * H */
+    vli_field_square(t3, t1, curve);          /* t3 = H^2 */
+    vli_field_mult(t4, t3, t1, curve);        /* t4 = H^3 */
+    vli_field_mult(t3, t3, X1, curve);        /* t3 = X1 * H^2 */
+    vli_field_square(X1, t2, curve);          /* X1 = R^2 */
+    uECC_vli_modSub(X1, X1, t4, p, nw);       /* R^2 - H^3 */
+    uECC_vli_modAdd(t1, t3, t3, p, nw);       /* t1 = 2 * X1 * H^2 */
+    uECC_vli_modSub(X1, X1, t1, p, nw);       /* X3 = R^2 - H^3 - 2 * X1 * H^2 */
+    uECC_vli_modSub(t3, t3, X1, p, nw);       /* t3 = X1 * H^2 - X3 */
+    vli_field_mult(t3, t3, t2, curve);        /* t3 = R * (X1 * H^2 - X3) */
+    vli_field_mult(t4, t4, Y1, curve);        /* t4 = Y1 * H^3 */
+    uECC_vli_modSub(Y1, t3, t4, p, nw);       /* Y3 = R * (X1 * H^2 - X3) - Y1 * H^3 */
+#else
     uECC_word_t t1[uECC_MAX_WORDS];
     uECC_word_t t2[uECC_MAX_WORDS];
     uECC_word_t t3[uECC_MAX_WORDS];
@@ -1076,6 +1120,7 @@ static uECC_word_t jacobian_madd_fast(uECC_word_t *X1,
     vli_field_mult(Y1, Y1, t1, curve);        /* Y1 * J */
     uECC_vli_modAdd(Y1, Y1, Y1, p, nw);       /* 2 * Y1 * J */
     uECC_vli_modSub(Y1, t2, Y1, p, nw);       /* Y3 = r*(V - X3) - 2*Y1*J */
+#endif /* uECC_MADD_HMV */
 
     /* All-ones mask iff H == 0 && (S2 - Y1) == 0. */
     hs_or = (uECC_word_t)((uECC_word_t)(hs_or | (uECC_word_t)(0 - hs_or)) >> (uECC_WORD_BITS - 1));
@@ -1129,6 +1174,65 @@ static void ct_select_ram_point(uECC_word_t *ox,
                                 uint8_t idx,
                                 uint8_t neg,
                                 uECC_Curve curve) {
+#if uECC_SELW_TREE
+    /* Binary tree of constant-time 2:1 selections driven by the index bits:
+       every table word is still loaded on every call, with only 2 or 3 live masks. */
+    uECC_word_t ny[uECC_MAX_WORDS];
+    uECC_word_t b0 = (uECC_word_t)(idx & 1);
+    uECC_word_t b1 = (uECC_word_t)((idx >> 1) & 1);
+#if (uECC_MULT_WINDOW == 4)
+    uECC_word_t b2 = (uECC_word_t)((idx >> 2) & 1);
+#endif
+    uECC_word_t bn = (uECC_word_t)neg;
+    uECC_word_t m0, m1, nmask;
+#if (uECC_MULT_WINDOW == 4)
+    uECC_word_t m2;
+#endif
+    wordcount_t nw = curve->num_words;
+    unsigned nw_u = (unsigned)nw;
+    unsigned j;
+#if defined(__GNUC__)
+    __asm__ volatile ("" : "+r" (b0));
+    __asm__ volatile ("" : "+r" (b1));
+#if (uECC_MULT_WINDOW == 4)
+    __asm__ volatile ("" : "+r" (b2));
+#endif
+    __asm__ volatile ("" : "+r" (bn));
+#endif
+    m0 = (uECC_word_t)0 - b0;
+    m1 = (uECC_word_t)0 - b1;
+#if (uECC_MULT_WINDOW == 4)
+    m2 = (uECC_word_t)0 - b2;
+#endif
+    nmask = (uECC_word_t)0 - bn;
+#define uECC_CSEL(a, b, m) ((a) ^ (((a) ^ (b)) & (m)))
+    for (j = 0; j < nw_u; ++j) {
+        uECC_word_t a0, a1, ax, ay;
+        a0 = uECC_CSEL(point[j], tab_x[j], m0);
+        a1 = uECC_CSEL(tab_x[nw_u + j], tab_x[2u * nw_u + j], m0);
+        ax = uECC_CSEL(a0, a1, m1);
+#if (uECC_MULT_WINDOW == 4)
+        a0 = uECC_CSEL(tab_x[3u * nw_u + j], tab_x[4u * nw_u + j], m0);
+        a1 = uECC_CSEL(tab_x[5u * nw_u + j], tab_x[6u * nw_u + j], m0);
+        ax = uECC_CSEL(ax, uECC_CSEL(a0, a1, m1), m2);
+#endif
+        ox[j] = ax;
+        a0 = uECC_CSEL(point[nw_u + j], tab_y[j], m0);
+        a1 = uECC_CSEL(tab_y[nw_u + j], tab_y[2u * nw_u + j], m0);
+        ay = uECC_CSEL(a0, a1, m1);
+#if (uECC_MULT_WINDOW == 4)
+        a0 = uECC_CSEL(tab_y[3u * nw_u + j], tab_y[4u * nw_u + j], m0);
+        a1 = uECC_CSEL(tab_y[5u * nw_u + j], tab_y[6u * nw_u + j], m0);
+        ay = uECC_CSEL(ay, uECC_CSEL(a0, a1, m1), m2);
+#endif
+        oy[j] = ay;
+    }
+#undef uECC_CSEL
+    uECC_vli_sub(ny, curve->p, oy, nw);
+    for (j = 0; j < nw_u; ++j) {
+        oy[j] ^= (oy[j] ^ ny[j]) & nmask;
+    }
+#else
     uECC_word_t ny[uECC_MAX_WORDS];
     uECC_word_t masks[uECC_MW_NUM_PTS + 1];
     uECC_word_t nmask = (uECC_word_t)0 - (uECC_word_t)neg;
@@ -1169,6 +1273,7 @@ static void ct_select_ram_point(uECC_word_t *ox,
     for (j = 0; j < nw_u; ++j) {
         oy[j] ^= (oy[j] ^ ny[j]) & nmask;
     }
+#endif /* uECC_SELW_TREE */
 }
 
 /* Build Co-Z odd multiples {3P, 5P, ..., (2^w-1)P} into tab_x[]/tab_y[], storing the
@@ -1382,6 +1487,49 @@ static void jacobian_madd(uECC_word_t *X1,
                           const uECC_word_t *x2,
                           const uECC_word_t *y2,
                           uECC_Curve curve) {
+#if uECC_MADD_HMV
+    /* madd-2004-hmv: 8M + 3S, 1 modAdd + 6 modSub, 4 temporaries. */
+    uECC_word_t t1[uECC_MAX_WORDS];
+    uECC_word_t t2[uECC_MAX_WORDS];
+    uECC_word_t t3[uECC_MAX_WORDS];
+    uECC_word_t t4[uECC_MAX_WORDS];
+    wordcount_t nw = curve->num_words;
+    const uECC_word_t *p = curve->p;
+
+    if (uECC_vli_isZero(Z1, nw)) {
+        uECC_vli_set(X1, x2, nw);
+        uECC_vli_set(Y1, y2, nw);
+        vli_field_set_one(Z1, curve);
+        return;
+    }
+
+    vli_field_square(t1, Z1, curve);          /* t1 = Z1^2 */
+    vli_field_mult(t2, t1, Z1, curve);        /* t2 = Z1^3 */
+    vli_field_mult(t1, t1, x2, curve);        /* t1 = U2 */
+    vli_field_mult(t2, t2, y2, curve);        /* t2 = S2 */
+    uECC_vli_modSub(t1, t1, X1, p, nw);       /* t1 = H */
+    uECC_vli_modSub(t2, t2, Y1, p, nw);       /* t2 = R */
+    if (uECC_vli_isZero(t1, nw)) {
+        if (uECC_vli_isZero(t2, nw)) {
+            curve->double_jacobian(X1, Y1, Z1, curve);
+        } else {
+            uECC_vli_clear(Z1, nw);
+        }
+        return;
+    }
+    vli_field_mult(Z1, Z1, t1, curve);        /* Z3 = Z1 * H */
+    vli_field_square(t3, t1, curve);          /* t3 = H^2 */
+    vli_field_mult(t4, t3, t1, curve);        /* t4 = H^3 */
+    vli_field_mult(t3, t3, X1, curve);        /* t3 = X1 * H^2 */
+    vli_field_square(X1, t2, curve);          /* X1 = R^2 */
+    uECC_vli_modSub(X1, X1, t4, p, nw);       /* R^2 - H^3 */
+    uECC_vli_modAdd(t1, t3, t3, p, nw);       /* t1 = 2 * X1 * H^2 */
+    uECC_vli_modSub(X1, X1, t1, p, nw);       /* X3 */
+    uECC_vli_modSub(t3, t3, X1, p, nw);
+    vli_field_mult(t3, t3, t2, curve);
+    vli_field_mult(t4, t4, Y1, curve);
+    uECC_vli_modSub(Y1, t3, t4, p, nw);       /* Y3 */
+#else
     uECC_word_t t1[uECC_MAX_WORDS];
     uECC_word_t t2[uECC_MAX_WORDS];
     uECC_word_t t3[uECC_MAX_WORDS];
@@ -1430,6 +1578,7 @@ static void jacobian_madd(uECC_word_t *X1,
     vli_field_mult(Y1, Y1, t1, curve);        /* Y1 * J */
     uECC_vli_modAdd(Y1, Y1, Y1, p, nw);       /* 2 * Y1 * J */
     uECC_vli_modSub(Y1, t2, Y1, p, nw);       /* Y3 = r*(V - X3) - 2*Y1*J */
+#endif /* uECC_MADD_HMV */
 }
 
 /* Constant-time selection of entry idx (0..7) from an 8-point affine comb table in ROM,
@@ -2311,6 +2460,14 @@ int uECC_sign_deterministic(const uint8_t *private_key,
     return 0;
 }
 
+/* Verification loops start at the point at infinity (z == 0, rx/ry uninitialized);
+   skip doubling while z == 0 (public data) so double_jacobian need not check Z1 == 0. */
+#define uECC_VERIFY_DBL(rx, ry, z, curve) do { \
+        if (!uECC_vli_isZero((z), (curve)->num_words)) { \
+            (curve)->double_jacobian((rx), (ry), (z), (curve)); \
+        } \
+    } while (0)
+
 static bitcount_t smax(bitcount_t a, bitcount_t b) {
     return (a > b ? a : b);
 }
@@ -2464,7 +2621,7 @@ static void EccPoint_double_mult_jsf(uECC_word_t *rx,
                                : (uint8_t)(jsf[i >> 1] & 0x0F);
         const uECC_word_t *point = points[code & 7];
 
-        curve->double_jacobian(rx, ry, z, curve);
+        uECC_VERIFY_DBL(rx, ry, z, curve);
 
         if (point) {
             verify_add_affine(rx, ry, z, point, point + num_words, (code & 8) != 0, curve);
@@ -2630,7 +2787,7 @@ static void EccPoint_double_mult_wnaf4_loop(uECC_word_t *rx,
 
     uECC_vli_clear(z, nw);
     while (--i >= 0) {
-        curve->double_jacobian(rx, ry, z, curve);
+        uECC_VERIFY_DBL(rx, ry, z, curve);
         if (i < l1) {
             uint8_t code = nibble_get(naf1, i);
             if (code) {
@@ -2811,7 +2968,7 @@ static void EccPoint_double_mult_glv_wnaf4_loop(uECC_word_t *rx,
     uECC_vli_clear(z, nw);
 
     while (--i >= 0) {
-        curve->double_jacobian(rx, ry, z, curve);
+        uECC_VERIFY_DBL(rx, ry, z, curve);
         if (i < l1a) {
             uint8_t code = nibble_get(nG1, i);
             if (code) {
@@ -2906,7 +3063,7 @@ static void EccPoint_double_mult_glv_jsf_loop(uECC_word_t *rx,
 
     uECC_vli_clear(z, nw);
     while (--i >= 0) {
-        curve->double_jacobian(rx, ry, z, curve);
+        uECC_VERIFY_DBL(rx, ry, z, curve);
         if (i < lG) {
             uint8_t code = (i & 1) ? (uint8_t)(jsfG[i >> 1] >> 4) : (uint8_t)(jsfG[i >> 1] & 0x0F);
             const uECC_word_t *pt = ptsG[code & 7];

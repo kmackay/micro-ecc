@@ -139,7 +139,7 @@ uECC_PIC24_SUB_LOOP(uECC_word_t *result,
 
 /* Computes vli = vli >> 1, from the top word down with REPEAT + RRC. */
 __attribute__((noinline))
-uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
+uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
     register uECC_word_t *w0 __asm__("w0") = vli;
     register uint16_t w1 __asm__("w1") = (uint16_t)(uint8_t)num_words;
     __asm__ volatile (

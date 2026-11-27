@@ -162,7 +162,7 @@ uECC_VLI_API void uECC_vli_set(uECC_word_t *dest, const uECC_word_t *src, wordco
 }
 #define asm_set 1
 
-uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
+uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
     __asm__ volatile (
     #if (uECC_MAX_WORDS != uECC_MIN_WORDS)
         "ldi r30, pm_lo8(1f) \n\t"

@@ -212,59 +212,114 @@ static const uECC_word_t *vli_field_G(uECC_Curve curve) {
 #endif
 #endif
 
+#if !uECC_DBL_3M5S || uECC_SUPPORTS_secp256k1
+/* a = a / 2 mod p (a < p, p odd), constant time. */
+static void vli_modHalf(uECC_word_t *a,
+                        uECC_word_t *scratch,
+                        const uECC_word_t *p,
+                        wordcount_t num_words) {
+    uECC_word_t bit = a[0] & 1;
+    uECC_word_t mask;
+#if defined(__GNUC__)
+    __asm__ volatile ("" : "+r" (bit));
+#endif
+    mask = (uECC_word_t)0 - bit;
+#if uECC_MODHALF_SINGLE_PASS && ((uECC_WORD_SIZE < 8) || SUPPORTS_INT128)
+    {
+        uECC_dword_t acc;
+        uECC_word_t lo;
+        wordcount_t i;
+        (void)scratch;
+        acc = (uECC_dword_t)a[0] + (p[0] & mask);
+        lo = (uECC_word_t)acc;
+        acc >>= uECC_WORD_BITS;
+        for (i = 1; i < num_words; ++i) {
+            uECC_word_t w;
+            acc += (uECC_dword_t)a[i] + (p[i] & mask);
+            w = (uECC_word_t)acc;
+            acc >>= uECC_WORD_BITS;
+            a[i - 1] = (uECC_word_t)((lo >> 1) | (uECC_word_t)(w << (uECC_WORD_BITS - 1)));
+            lo = w;
+        }
+        a[num_words - 1] = (uECC_word_t)((lo >> 1) | (uECC_word_t)((uECC_word_t)acc << (uECC_WORD_BITS - 1)));
+    }
+#else
+    {
+        uECC_word_t carry;
+        unsigned i, nw_u = (unsigned)num_words;
+        for (i = 0; i < nw_u; ++i) {
+            scratch[i] = p[i] & mask;
+        }
+        carry = uECC_vli_add(a, a, scratch, num_words);
+        uECC_vli_rshift1(a, num_words);
+        a[num_words - 1] |= carry << (uECC_WORD_BITS - 1);
+    }
+#endif
+}
+#endif
+
 #if uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1 || \
     uECC_SUPPORTS_secp224r1 || uECC_SUPPORTS_secp256r1
 static void double_jacobian_default(uECC_word_t * X1,
                                     uECC_word_t * Y1,
                                     uECC_word_t * Z1,
                                     uECC_Curve curve) {
-    /* t1 = X, t2 = Y, t3 = Z */
+#if uECC_DBL_3M5S
+    /* dbl-2001-b (a = -3): 3M + 5S, 7 modAdd + 7 modSub, no halving, no copies.
+       Z1 == 0 maps to Z3 == 0 (callers with uninitialized X1/Y1 skip when Z1 == 0). */
+    uECC_word_t t1[uECC_MAX_WORDS];
+    uECC_word_t t2[uECC_MAX_WORDS];
+    wordcount_t num_words = curve->num_words;
+    const uECC_word_t *p = curve->p;
+
+    vli_field_square(t1, Z1, curve);           /* t1 = delta = z1^2 */
+    vli_field_square(t2, Y1, curve);           /* t2 = gamma = y1^2 */
+    uECC_vli_modAdd(Z1, Y1, Z1, p, num_words); /* z1 = y1 + z1 */
+    vli_field_square(Z1, Z1, curve);           /* z1 = (y1 + z1)^2 */
+    uECC_vli_modSub(Z1, Z1, t2, p, num_words);
+    uECC_vli_modSub(Z1, Z1, t1, p, num_words); /* z3 = (y1 + z1)^2 - gamma - delta = 2*y1*z1 */
+    uECC_vli_modAdd(Y1, X1, t1, p, num_words); /* y1 = x1 + delta */
+    uECC_vli_modSub(t1, X1, t1, p, num_words); /* t1 = x1 - delta */
+    vli_field_mult(Y1, Y1, t1, curve);         /* y1 = x1^2 - delta^2 */
+    uECC_vli_modAdd(t1, Y1, Y1, p, num_words);
+    uECC_vli_modAdd(Y1, Y1, t1, p, num_words); /* y1 = alpha = 3*(x1^2 - delta^2) */
+    uECC_vli_modAdd(t2, t2, t2, p, num_words); /* t2 = 2*gamma */
+    vli_field_mult(t1, X1, t2, curve);         /* t1 = 2*beta = 2*x1*gamma */
+    uECC_vli_modAdd(t1, t1, t1, p, num_words); /* t1 = 4*beta */
+    vli_field_square(X1, Y1, curve);           /* x1 = alpha^2 */
+    uECC_vli_modSub(X1, X1, t1, p, num_words);
+    uECC_vli_modSub(X1, X1, t1, p, num_words); /* x3 = alpha^2 - 8*beta */
+    uECC_vli_modSub(t1, t1, X1, p, num_words); /* t1 = 4*beta - x3 */
+    vli_field_mult(t1, Y1, t1, curve);         /* t1 = alpha*(4*beta - x3) */
+    vli_field_square(t2, t2, curve);           /* t2 = 4*gamma^2 */
+    uECC_vli_modAdd(t2, t2, t2, p, num_words); /* t2 = 8*gamma^2 */
+    uECC_vli_modSub(Y1, t1, t2, p, num_words); /* y3 = alpha*(4*beta - x3) - 8*gamma^2 */
+#else
+    /* Reordered 4M + 4S so that x3, y3, z3 are produced in place (no trailing copies).
+       Z1 == 0 maps to Z3 == 0 (callers with uninitialized X1/Y1 skip when Z1 == 0). */
     uECC_word_t t4[uECC_MAX_WORDS];
     uECC_word_t t5[uECC_MAX_WORDS];
     wordcount_t num_words = curve->num_words;
+    const uECC_word_t *p = curve->p;
 
-    if (uECC_vli_isZero(Z1, num_words)) {
-        return;
-    }
-
-    vli_field_square(t4, Y1, curve);   /* t4 = y1^2 */
-    vli_field_mult(t5, X1, t4, curve); /* t5 = x1*y1^2 = A */
-    vli_field_square(t4, t4, curve);   /* t4 = y1^4 */
-    vli_field_mult(Y1, Y1, Z1, curve); /* t2 = y1*z1 = z3 */
-    vli_field_square(Z1, Z1, curve);   /* t3 = z1^2 */
-
-    uECC_vli_modAdd(X1, X1, Z1, curve->p, num_words); /* t1 = x1 + z1^2 */
-    uECC_vli_modAdd(Z1, Z1, Z1, curve->p, num_words); /* t3 = 2*z1^2 */
-    uECC_vli_modSub(Z1, X1, Z1, curve->p, num_words); /* t3 = x1 - z1^2 */
-    vli_field_mult(X1, X1, Z1, curve);                /* t1 = x1^2 - z1^4 */
-
-    uECC_vli_modAdd(Z1, X1, X1, curve->p, num_words); /* t3 = 2*(x1^2 - z1^4) */
-    uECC_vli_modAdd(X1, X1, Z1, curve->p, num_words); /* t1 = 3*(x1^2 - z1^4) */
-    {
-        uECC_word_t l_carry = uECC_vli_add(Z1, X1, curve->p, num_words);
-        uECC_word_t odd_mask = (uECC_word_t)0 - (X1[0] & 1);
-        unsigned i, nw_u = (unsigned)num_words;
-#if defined(__GNUC__)
-        __asm__ volatile ("" : "+g" (odd_mask));
+    vli_field_square(t4, Z1, curve);           /* t4 = z1^2 */
+    uECC_vli_modAdd(t5, X1, t4, p, num_words); /* t5 = x1 + z1^2 */
+    uECC_vli_modSub(t4, X1, t4, p, num_words); /* t4 = x1 - z1^2 */
+    vli_field_mult(t5, t5, t4, curve);         /* t5 = x1^2 - z1^4 */
+    uECC_vli_modAdd(t4, t5, t5, p, num_words); /* t4 = 2*(x1^2 - z1^4) */
+    uECC_vli_modAdd(t5, t5, t4, p, num_words); /* t5 = 3*(x1^2 - z1^4) */
+    vli_modHalf(t5, t4, p, num_words);         /* t5 = B = 3/2*(x1^2 - z1^4) */
+    vli_field_mult(Z1, Y1, Z1, curve);         /* z3 = y1*z1 */
+    vli_field_square(Y1, Y1, curve);           /* y1 = y1^2 */
+    vli_field_mult(t4, X1, Y1, curve);         /* t4 = A = x1*y1^2 */
+    vli_field_square(Y1, Y1, curve);           /* y1 = y1^4 */
+    vli_field_square(X1, t5, curve);           /* x1 = B^2 */
+    uECC_vli_modSub(X1, X1, t4, p, num_words);
+    uECC_vli_modSub(X1, X1, t4, p, num_words); /* x3 = B^2 - 2A */
+    uECC_vli_modSub(t4, t4, X1, p, num_words); /* t4 = A - x3 */
+    vli_field_mult(t4, t5, t4, curve);         /* t4 = B * (A - x3) */
+    uECC_vli_modSub(Y1, t4, Y1, p, num_words); /* y3 = B * (A - x3) - y1^4 */
 #endif
-        for (i = 0; i < nw_u; ++i) {
-            X1[i] ^= (X1[i] ^ Z1[i]) & odd_mask;
-        }
-        uECC_vli_rshift1(X1, num_words);
-        X1[num_words - 1] |= (l_carry & odd_mask) << (uECC_WORD_BITS - 1);
-    }
-    /* t1 = 3/2*(x1^2 - z1^4) = B */
-
-    vli_field_square(Z1, X1, curve);                  /* t3 = B^2 */
-    uECC_vli_modSub(Z1, Z1, t5, curve->p, num_words); /* t3 = B^2 - A */
-    uECC_vli_modSub(Z1, Z1, t5, curve->p, num_words); /* t3 = B^2 - 2A = x3 */
-    uECC_vli_modSub(t5, t5, Z1, curve->p, num_words); /* t5 = A - x3 */
-    vli_field_mult(X1, X1, t5, curve);                /* t1 = B * (A - x3) */
-    uECC_vli_modSub(t4, X1, t4, curve->p, num_words); /* t4 = B * (A - x3) - y1^4 = y3 */
-
-    uECC_vli_set(X1, Z1, num_words);
-    uECC_vli_set(Z1, Y1, num_words);
-    uECC_vli_set(Y1, t4, num_words);
 }
 
 /* Computes result = x^3 + ax + b (standard form in/out). result must not overlap x. */
@@ -1875,10 +1930,6 @@ static void double_jacobian_secp256k1(uECC_word_t * X1,
     uECC_word_t t4[num_words_secp256k1];
     uECC_word_t t5[num_words_secp256k1];
 
-    if (uECC_vli_isZero(Z1, num_words_secp256k1)) {
-        return;
-    }
-
     vli_field_square(t5, Y1, curve);   /* t5 = y1^2 */
     vli_field_mult(t4, X1, t5, curve); /* t4 = x1*y1^2 = A */
     vli_field_square(X1, X1, curve);   /* t1 = x1^2 */
@@ -1887,19 +1938,7 @@ static void double_jacobian_secp256k1(uECC_word_t * X1,
 
     uECC_vli_modAdd(Y1, X1, X1, curve->p, num_words_secp256k1); /* t2 = 2*x1^2 */
     uECC_vli_modAdd(Y1, Y1, X1, curve->p, num_words_secp256k1); /* t2 = 3*x1^2 */
-    {
-        uECC_word_t carry = uECC_vli_add(X1, Y1, curve->p, num_words_secp256k1);
-        uECC_word_t odd_mask = (uECC_word_t)0 - (Y1[0] & 1);
-        unsigned i;
-#if defined(__GNUC__)
-        __asm__ volatile ("" : "+g" (odd_mask));
-#endif
-        for (i = 0; i < (unsigned)num_words_secp256k1; ++i) {
-            Y1[i] ^= (Y1[i] ^ X1[i]) & odd_mask;
-        }
-        uECC_vli_rshift1(Y1, num_words_secp256k1);
-        Y1[num_words_secp256k1 - 1] |= (carry & odd_mask) << (uECC_WORD_BITS - 1);
-    }
+    vli_modHalf(Y1, X1, curve->p, num_words_secp256k1);
     /* t2 = 3/2*(x1^2) = B */
 
     vli_field_square(X1, Y1, curve);                     /* t1 = B^2 */

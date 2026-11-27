@@ -263,7 +263,7 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
    bit of the next word (bit sets C when the result is nonzero), so no carry is kept
    across the loop control. */
 __attribute__((noinline))
-uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
+uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
     register uECC_word_t *r12 __asm__("r12") = vli;
     register uint16_t r13 __asm__("r13") = (uint16_t)num_words;
     __asm__ volatile (
@@ -822,7 +822,7 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
    per element). The chain is entered at the element for word num_words - 1 (all elements
    are 4 bytes except the last, rrc @r12). */
 __attribute__((noinline))
-uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
+uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
     register uECC_word_t *r12 __asm__("r12") = vli;
     register uint16_t r13 __asm__("r13") = (uint16_t)num_words;
     __asm__ volatile (

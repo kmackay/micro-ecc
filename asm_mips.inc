@@ -237,7 +237,7 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 
 /* Computes vli = vli >> 1, from the top word down. */
 __attribute__((noinline))
-uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
+uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
     uECC_word_t carry = 0, a, t, p;
     if (num_words <= 0) {
         return;

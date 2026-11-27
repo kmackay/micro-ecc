@@ -286,7 +286,7 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 #define asm_sub 1
 
 /* Computes vli = vli >> 1, from the top byte down. 4 cycles per byte. */
-uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
+uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
     __asm(uECC_PIC18_ENTER);
     uECC_pic18_g.left = (uint16_t)vli;
     uECC_pic18_g.num = (uint8_t)num_words;

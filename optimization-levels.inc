@@ -134,6 +134,56 @@ If not defined, automatically set based on uECC_PLATFORM and uECC_OPTIMIZATION_L
     #endif
 #endif
 
+/* uECC_DBL_3M5S - Selects the a = -3 Jacobian doubling formula:
+   0 - Reordered copy-free 4M + 4S (best when squaring is close to multiplication).
+   1 - dbl-2001-b 3M + 5S without halving (best when S/M <= ~0.7). */
+#ifndef uECC_DBL_3M5S
+    #if (uECC_OPTIMIZATION_LEVEL == 0)
+        #define uECC_DBL_3M5S 0
+    #elif (uECC_PLATFORM == uECC_pic18) || \
+          ((uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT == 0))
+        #define uECC_DBL_3M5S 1
+    #elif !uECC_CONSTANT_TIME && \
+          ((uECC_PLATFORM == uECC_arm_thumb) || (uECC_PLATFORM == uECC_avr) || \
+           (uECC_PLATFORM == uECC_pic24))
+        #define uECC_DBL_3M5S 1
+    #else
+        #define uECC_DBL_3M5S 0
+    #endif
+#endif
+
+/* uECC_MODHALF_SINGLE_PASS - If 1, compute a / 2 mod p in a single double-word pass
+   (faster and smaller on MIPS). */
+#ifndef uECC_MODHALF_SINGLE_PASS
+    #if (uECC_PLATFORM == uECC_mips)
+        #define uECC_MODHALF_SINGLE_PASS 1
+    #else
+        #define uECC_MODHALF_SINGLE_PASS 0
+    #endif
+#endif
+
+/* uECC_MADD_HMV - Selects the affine-to-Jacobian mixed addition formula for window/comb loops:
+   0 - madd-2007-bl (7M + 4S, 5 modAdd + 9 modSub, 5 temporaries; best when S << M).
+   1 - madd-2004-hmv (8M + 3S, 1 modAdd + 6 modSub, 4 temporaries). */
+#ifndef uECC_MADD_HMV
+    #if (uECC_PLATFORM == uECC_arm_thumb) || (uECC_PLATFORM == uECC_pic18) || \
+        ((uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT == 0))
+        #define uECC_MADD_HMV 0
+    #else
+        #define uECC_MADD_HMV 1
+    #endif
+#endif
+
+/* uECC_SELW_TREE - If 1, use a 3-mask binary tree for constant-time window table selection
+   (fewer live masks and smaller code on all targets except PIC18). */
+#ifndef uECC_SELW_TREE
+    #if (uECC_PLATFORM == uECC_pic18)
+        #define uECC_SELW_TREE 0
+    #else
+        #define uECC_SELW_TREE 1
+    #endif
+#endif
+
 /* uECC_MULT_WINDOW - Selects the constant-time variable-base scalar multiplication algorithm
    used by uECC_shared_secret() (and uECC_make_key()/uECC_sign() when uECC_FIXED_BASE_COMB is 0):
    0 - Co-Z Montgomery ladder (smallest code size and stack/RAM).

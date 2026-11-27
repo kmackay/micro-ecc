@@ -9,7 +9,7 @@
 
 #if (uECC_PLATFORM == uECC_arm_thumb)
 
-uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
+uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
     register uECC_word_t *r0 __asm__("r0") = vli;
 #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
 #if (uECC_MIN_WORDS < 8)
@@ -206,7 +206,7 @@ uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
 
 #else /* Thumb-2 or 32-bit ARM */
 
-uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
+uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
     register uECC_word_t *r0 __asm__("r0") = vli;
 #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
 #if (uECC_MIN_WORDS < 8)
