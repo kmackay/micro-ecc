@@ -44,8 +44,8 @@ static __inline__ __attribute__((always_inline)) uint32_t uECC_dspic33a_lt(uint3
    uECC_vli_modSub with uECC_ASM_MODADDSUB when uECC_CONSTANT_TIME is enabled) call fully unrolled
    code (asm_dspic33a_mult_square.inc) for every enabled curve size (5, 6, 7 and 8 words), and the
    loops below for other lengths. */
-#define uECC_DSPIC33A_DO_MULT_UNROLL (uECC_ASM_MULT_UNROLL && !uECC_ONLY_384)
-#define uECC_DSPIC33A_MODADDSUB (uECC_DSPIC33A_DO_MULT_UNROLL && uECC_ASM_MODADDSUB && uECC_CONSTANT_TIME)
+#define uECC_DSPIC33A_DO_MULT_UNROLL uECC_ASM_MULT_UNROLL
+#define uECC_DSPIC33A_MODADDSUB (uECC_DSPIC33A_DO_MULT_UNROLL && !uECC_ONLY_384 && uECC_ASM_MODADDSUB && uECC_CONSTANT_TIME)
 #if uECC_DSPIC33A_DO_MULT_UNROLL
     #define uECC_DSPIC33A_LOOPED_MULT static void vli_mult_loop
 #else
@@ -439,10 +439,21 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 #define asm_mult 1
 
 #if uECC_SQUARE_FUNC
+#if uECC_SUPPORTS_384
+static void vli_square_192(uECC_word_t *result, const uECC_word_t *left) {
+    vli_square_6(result, left);
+}
+#define asm_square_192 1
+static void vli_square_karatsuba_384(uECC_word_t *result, const uECC_word_t *left);
+#endif
+
 /* Computes result = left^2 (result must not overlap left). */
 uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
+#if uECC_SUPPORTS_384
+    if (num_words == 12) { vli_square_karatsuba_384(result, left); return; }
+#endif
     uECC_DSPIC33A_DISPATCH(vli_square_8(result, left), vli_square_7(result, left),
                            vli_square_6(result, left), vli_square_5(result, left))
     vli_mult_loop(result, left, left, num_words);

@@ -133,6 +133,11 @@ uECC_MAYBE_UNUSED static uECC_word_t ct_eq_mask(uint8_t a, uint8_t b) {
 }
 #endif /* uECC_FIXED_BASE_COMB || uECC_MULT_WINDOW */
 
+#if uECC_SUPPORTS_384 && (uECC_OPTIMIZATION_LEVEL >= 2)
+#define uECC_HALF_384_WORDS (24 / uECC_WORD_SIZE)
+#define uECC_FULL_384_WORDS (48 / uECC_WORD_SIZE)
+#endif
+
 #if (uECC_OPTIMIZATION_LEVEL >= 1)
 #if (uECC_PLATFORM == uECC_arm || uECC_PLATFORM == uECC_arm_thumb || \
         uECC_PLATFORM == uECC_arm_thumb2) && uECC_HAVE_GNU_ASM
@@ -414,10 +419,15 @@ static void muladd(uECC_word_t a,
 #endif /* muladd needed */
 
 #if !asm_mult
-uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
-                                const uECC_word_t *left,
-                                const uECC_word_t *right,
-                                wordcount_t num_words) {
+#if uECC_SUPPORTS_384 && (uECC_OPTIMIZATION_LEVEL >= 2)
+    #define uECC_C_MULT_FN static void vli_mult_schoolbook
+#else
+    #define uECC_C_MULT_FN uECC_VLI_API void uECC_vli_mult
+#endif
+uECC_C_MULT_FN(uECC_word_t *result,
+               const uECC_word_t *left,
+               const uECC_word_t *right,
+               wordcount_t num_words) {
     uECC_word_t r0 = 0;
     uECC_word_t r1 = 0;
     uECC_word_t r2 = 0;
@@ -444,6 +454,28 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
     }
     result[num_words * 2 - 1] = r0;
 }
+
+#if uECC_SUPPORTS_384 && (uECC_OPTIMIZATION_LEVEL >= 2)
+static void vli_mult_192(uECC_word_t *result,
+                         const uECC_word_t *left,
+                         const uECC_word_t *right) {
+    vli_mult_schoolbook(result, left, right, uECC_HALF_384_WORDS);
+}
+#define uECC_HAVE_MULT_192 1
+static void vli_mult_karatsuba_384(uECC_word_t *result, const uECC_word_t *left, const uECC_word_t *right);
+
+uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
+                                const uECC_word_t *left,
+                                const uECC_word_t *right,
+                                wordcount_t num_words) {
+    if (num_words == uECC_FULL_384_WORDS) {
+        vli_mult_karatsuba_384(result, left, right);
+        return;
+    }
+    vli_mult_schoolbook(result, left, right, num_words);
+}
+#endif
+#undef uECC_C_MULT_FN
 #endif /* !asm_mult */
 
 #if uECC_SQUARE_FUNC
@@ -501,9 +533,14 @@ static void mul2add(uECC_word_t a,
 }
 #endif
 
-uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
-                                  const uECC_word_t *left,
-                                  wordcount_t num_words) {
+#if uECC_SUPPORTS_384 && (uECC_OPTIMIZATION_LEVEL >= 2)
+    #define uECC_C_SQUARE_FN static void vli_square_schoolbook
+#else
+    #define uECC_C_SQUARE_FN uECC_VLI_API void uECC_vli_square
+#endif
+uECC_C_SQUARE_FN(uECC_word_t *result,
+                 const uECC_word_t *left,
+                 wordcount_t num_words) {
     uECC_word_t r0 = 0;
     uECC_word_t r1 = 0;
     uECC_word_t r2 = 0;
@@ -527,6 +564,25 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 
     result[num_words * 2 - 1] = r0;
 }
+
+#if uECC_SUPPORTS_384 && (uECC_OPTIMIZATION_LEVEL >= 2)
+static void vli_square_192(uECC_word_t *result, const uECC_word_t *left) {
+    vli_square_schoolbook(result, left, uECC_HALF_384_WORDS);
+}
+#define uECC_HAVE_SQUARE_192 1
+static void vli_square_karatsuba_384(uECC_word_t *result, const uECC_word_t *left);
+
+uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  wordcount_t num_words) {
+    if (num_words == uECC_FULL_384_WORDS) {
+        vli_square_karatsuba_384(result, left);
+        return;
+    }
+    vli_square_schoolbook(result, left, num_words);
+}
+#endif
+#undef uECC_C_SQUARE_FN
 #endif /* !asm_square */
 
 #else /* uECC_SQUARE_FUNC */
@@ -540,6 +596,100 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 #endif /* uECC_ENABLE_VLI_API */
 
 #endif /* uECC_SQUARE_FUNC */
+
+#if asm_mult_192 || uECC_HAVE_MULT_192 || (uECC_SQUARE_FUNC && (asm_square_192 || uECC_HAVE_SQUARE_192))
+/* Constant-time |a - b| of length uECC_HALF_384_WORDS; returns 1 if a < b, 0 otherwise.
+   alt must hold uECC_HALF_384_WORDS words. */
+static uECC_word_t vli_abs_diff_half384(uECC_word_t *dst,
+                                        const uECC_word_t *a,
+                                        const uECC_word_t *b,
+                                        uECC_word_t *alt) {
+    uECC_word_t borrow = uECC_vli_sub(dst, a, b, uECC_HALF_384_WORDS);
+    uECC_word_t mask = (uECC_word_t)0 - borrow;
+    wordcount_t i;
+    uECC_vli_sub(alt, b, a, uECC_HALF_384_WORDS);
+    uECC_BARRIER_R(mask);
+    for (i = 0; i < uECC_HALF_384_WORDS; ++i) {
+        dst[i] = (alt[i] & mask) | (dst[i] & (uECC_word_t)~mask);
+    }
+    return borrow;
+}
+
+/* Constant-time carry propagation of carry (in 0..2) into result[3*h .. 4*h-1]. */
+static void vli_prop_carry_half384(uECC_word_t *dst, uECC_word_t carry) {
+    wordcount_t i;
+    for (i = 0; i < uECC_HALF_384_WORDS; ++i) {
+        uECC_word_t s = dst[i] + carry;
+        carry = uECC_WORD_LT(s, carry);
+        dst[i] = s;
+    }
+}
+#endif
+
+#if asm_mult_192 || uECC_HAVE_MULT_192
+/* Constant-time subtractive Karatsuba for 384-bit multiplication (2 * 192 bits). */
+uECC_NOINLINE
+static void vli_mult_karatsuba_384(uECC_word_t *result,
+                                   const uECC_word_t *left,
+                                   const uECC_word_t *right) {
+    const wordcount_t h = uECC_HALF_384_WORDS;
+    const wordcount_t n = uECC_FULL_384_WORDS;
+    uECC_word_t dA[uECC_HALF_384_WORDS];
+    uECC_word_t dB[uECC_HALF_384_WORDS];
+    uECC_word_t P1[uECC_FULL_384_WORDS];
+    uECC_word_t M[uECC_FULL_384_WORDS];
+    uECC_word_t M_alt[uECC_FULL_384_WORDS];
+    uECC_word_t sA, sB, mask, c0, c_add, b_sub, m_hi, carry;
+    wordcount_t i;
+
+    vli_mult_192(result, left, right);                  /* P0 = A0 * B0 */
+    vli_mult_192(result + n, left + h, right + h);      /* P2 = A1 * B1 */
+
+    sA = vli_abs_diff_half384(dA, left + h, left, M);
+    sB = vli_abs_diff_half384(dB, right + h, right, M);
+    vli_mult_192(P1, dA, dB);                           /* P1 = |A1 - A0| * |B1 - B0| */
+
+    c0 = uECC_vli_add(M, result, result + n, n);        /* (c0, M) = P0 + P2 */
+    b_sub = uECC_vli_sub(M_alt, M, P1, n);              /* (c0 - b_sub, M_alt) = P0 + P2 - P1 */
+    c_add = uECC_vli_add(M, M, P1, n);                  /* (c0 + c_add, M)     = P0 + P2 + P1 */
+
+    mask = (uECC_word_t)0 - (uECC_word_t)(sA ^ sB);
+    uECC_BARRIER_R(mask);
+    for (i = 0; i < n; ++i) {
+        M[i] = (M[i] & mask) | (M_alt[i] & (uECC_word_t)~mask);
+    }
+    m_hi = (uECC_word_t)(((uECC_word_t)(c0 + c_add) & mask) |
+                         ((uECC_word_t)(c0 - b_sub) & (uECC_word_t)~mask));
+
+    carry = (uECC_word_t)(m_hi + uECC_vli_add(result + h, result + h, M, n));
+    vli_prop_carry_half384(result + 3 * h, carry);
+}
+#endif /* asm_mult_192 || uECC_HAVE_MULT_192 */
+
+#if uECC_SQUARE_FUNC && (asm_square_192 || uECC_HAVE_SQUARE_192)
+/* Constant-time subtractive Karatsuba for 384-bit squaring (2 * 192 bits). */
+uECC_NOINLINE
+static void vli_square_karatsuba_384(uECC_word_t *result,
+                                     const uECC_word_t *left) {
+    const wordcount_t h = uECC_HALF_384_WORDS;
+    const wordcount_t n = uECC_FULL_384_WORDS;
+    uECC_word_t dA[uECC_HALF_384_WORDS];
+    uECC_word_t P1[uECC_FULL_384_WORDS];
+    uECC_word_t M[uECC_FULL_384_WORDS];
+    uECC_word_t c0, b_sub, carry;
+
+    vli_square_192(result, left);                       /* P0 = A0^2 */
+    vli_square_192(result + n, left + h);               /* P2 = A1^2 */
+
+    (void)vli_abs_diff_half384(dA, left + h, left, M);
+    vli_square_192(P1, dA);                             /* P1 = (A1 - A0)^2 */
+
+    c0 = uECC_vli_add(M, result, result + n, n);        /* (c0, M) = P0 + P2 */
+    b_sub = uECC_vli_sub(M, M, P1, n);                  /* (c0 - b_sub, M) = 2 * A0 * A1 */
+    carry = (uECC_word_t)((c0 - b_sub) + uECC_vli_add(result + h, result + h, M, n));
+    vli_prop_carry_half384(result + 3 * h, carry);
+}
+#endif /* uECC_SQUARE_FUNC && (asm_square_192 || uECC_HAVE_SQUARE_192) */
 
 /* Computes result = (left + right) % mod.
    Assumes that left < mod and right < mod, and that result does not overlap mod. */

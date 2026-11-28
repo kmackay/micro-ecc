@@ -146,7 +146,7 @@
     label "_nodiag: \n" \
     uECC_PIC18_COLUMN_END
 
-#if uECC_ASM_MULT_UNROLL && !uECC_ONLY_384
+#if uECC_ASM_MULT_UNROLL
 /* Karatsuba workspace (fixed offsets, used by the generated code): X (0) and Y (16), the
    leaf operands (16 bytes each); Z (32), the leaf result (32); RL (64) and RH (96), L and
    H (32 each); DA (128) and DB (144), A_l - A_h and B_l - B_h (16 each), later reused for T
@@ -155,7 +155,12 @@ static volatile uint8_t uECC_pic18_k[199];
 #define uECC_PIC18_K(off) "(_uECC_pic18_k+" #off ")&0ffh"
 #endif
 
-uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
+#if uECC_SUPPORTS_384 && uECC_ASM_MULT_UNROLL
+static void vli_mult_pic18_core(
+#else
+uECC_VLI_API void uECC_vli_mult(
+#endif
+                                uECC_word_t *result,
                                 const uECC_word_t *left,
                                 const uECC_word_t *right,
                                 wordcount_t num_words) {
@@ -171,14 +176,14 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
         uECC_PIC18_SAVE_FSR(1)
         uECC_PIC18_SAVE_FSR(2)
         uECC_PIC18_LOAD_FSR(2, uECC_PIC18_RES, uECC_PIC18_RES1)
-#if uECC_ASM_MULT_UNROLL && !uECC_ONLY_384
+#if uECC_ASM_MULT_UNROLL
     #if uECC_SUPPORTS_160
         "movf " uECC_PIC18_NUM ",w,b \n"
         "xorlw 20 \n"
         "btfsc status,2,c \n"
         "goto uecc_pic18_kmult20 \n"
     #endif
-    #if uECC_SUPPORTS_192
+    #if uECC_SUPPORTS_192 || uECC_SUPPORTS_384
         "movf " uECC_PIC18_NUM ",w,b \n"
         "xorlw 24 \n"
         "btfsc status,2,c \n"
@@ -1542,7 +1547,7 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
         "addwfc " uECC_PIC18_K(51) ",f,b \n"
         uECC_PIC18_RETURN
     #endif
-    #if uECC_SUPPORTS_192
+    #if uECC_SUPPORTS_192 || uECC_SUPPORTS_384
         /* Karatsuba, 24 bytes (FSR2 = result). */
         "uecc_pic18_kmult24: \n"
         uECC_PIC18_LOAD_FSR(0, uECC_PIC18_LEFT, uECC_PIC18_LEFT1)
@@ -8033,10 +8038,35 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
         uECC_PIC18_LEAVE
     );
 }
+#if uECC_SUPPORTS_384 && uECC_ASM_MULT_UNROLL
+static void vli_mult_192(uECC_word_t *result,
+                         const uECC_word_t *left,
+                         const uECC_word_t *right) {
+    vli_mult_pic18_core(result, left, right, 24);
+}
+#define asm_mult_192 1
+static void vli_mult_karatsuba_384(uECC_word_t *result, const uECC_word_t *left, const uECC_word_t *right);
+
+uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
+                                const uECC_word_t *left,
+                                const uECC_word_t *right,
+                                wordcount_t num_words) {
+    if (num_words == 48) {
+        vli_mult_karatsuba_384(result, left, right);
+        return;
+    }
+    vli_mult_pic18_core(result, left, right, num_words);
+}
+#endif
 #define asm_mult 1
 
 #if uECC_SQUARE_FUNC
-uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
+#if uECC_SUPPORTS_384 && uECC_ASM_MULT_UNROLL
+static void vli_square_pic18_core(
+#else
+uECC_VLI_API void uECC_vli_square(
+#endif
+                                  uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
     __asm(uECC_PIC18_ENTER);
@@ -8051,14 +8081,14 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         uECC_PIC18_SAVE_FSR(1)
         uECC_PIC18_SAVE_FSR(2)
         uECC_PIC18_LOAD_FSR(2, uECC_PIC18_RES, uECC_PIC18_RES1)
-#if uECC_ASM_MULT_UNROLL && !uECC_ONLY_384
+#if uECC_ASM_MULT_UNROLL
     #if uECC_SUPPORTS_160
         "movf " uECC_PIC18_NUM ",w,b \n"
         "xorlw 20 \n"
         "btfsc status,2,c \n"
         "goto uecc_pic18_ksquare20 \n"
     #endif
-    #if uECC_SUPPORTS_192
+    #if uECC_SUPPORTS_192 || uECC_SUPPORTS_384
         "movf " uECC_PIC18_NUM ",w,b \n"
         "xorlw 24 \n"
         "btfsc status,2,c \n"
@@ -8925,7 +8955,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         "addwfc " uECC_PIC18_K(51) ",f,b \n"
         uECC_PIC18_RETURN
     #endif
-    #if uECC_SUPPORTS_192
+    #if uECC_SUPPORTS_192 || uECC_SUPPORTS_384
         /* Karatsuba, 24 bytes (FSR2 = result). */
         "uecc_pic18_ksquare24: \n"
         uECC_PIC18_LOAD_FSR(0, uECC_PIC18_LEFT, uECC_PIC18_LEFT1)
@@ -13149,6 +13179,23 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         uECC_PIC18_LEAVE
     );
 }
+#if uECC_SUPPORTS_384 && uECC_ASM_MULT_UNROLL
+static void vli_square_192(uECC_word_t *result, const uECC_word_t *left) {
+    vli_square_pic18_core(result, left, 24);
+}
+#define asm_square_192 1
+static void vli_square_karatsuba_384(uECC_word_t *result, const uECC_word_t *left);
+
+uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
+                                  const uECC_word_t *left,
+                                  wordcount_t num_words) {
+    if (num_words == 48) {
+        vli_square_karatsuba_384(result, left);
+        return;
+    }
+    vli_square_pic18_core(result, left, num_words);
+}
+#endif
 #define asm_square 1
 #endif /* uECC_SQUARE_FUNC */
 

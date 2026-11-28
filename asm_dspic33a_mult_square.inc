@@ -403,8 +403,9 @@ static void vli_modSub_5(uint32_t *result, const uint32_t *left, const uint32_t 
 #endif
 #endif
 
-#if uECC_SUPPORTS_192
+#if uECC_SUPPORTS_192 || (uECC_SUPPORTS_384 && uECC_SQUARE_FUNC)
 #if !uECC_DSPIC33A_DSP
+#if uECC_SUPPORTS_192
 /* result = left * right, 6 words (result must not overlap left or right). */
 __attribute__((noinline))
 static void vli_mult_6(uint32_t *result, const uint32_t *left, const uint32_t *right) {
@@ -604,6 +605,7 @@ static void vli_mult_6(uint32_t *result, const uint32_t *left, const uint32_t *r
         : "w3", "w4", "w5", "w6", "w7", "w8", "w9", "w10", "w11", "w12", "w13", "cc", "memory"
     );
 }
+#endif /* uECC_SUPPORTS_192 */
 #if uECC_SQUARE_FUNC
 /* result = left^2, 6 words (result must not overlap left). */
 __attribute__((noinline))
@@ -792,7 +794,7 @@ static void vli_square_6(uint32_t *result, const uint32_t *left) {
 }
 #endif
 #endif /* !uECC_DSPIC33A_DSP */
-#if uECC_DSPIC33A_MODADDSUB
+#if uECC_SUPPORTS_192 && uECC_DSPIC33A_MODADDSUB
 /* result = (left + right) % mod, 6 words, constant time. */
 __attribute__((noinline))
 static void vli_modAdd_6(uint32_t *result, const uint32_t *left, const uint32_t *right, const uint32_t *mod) {

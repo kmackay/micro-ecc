@@ -18,7 +18,7 @@
  *   3x3-word (mul3) and 4x4-word (mul4) E/O leaf subroutines.
  * ============================================================================ */
 
-#if (uECC_ARM_NEED_6 || uECC_ARM_NEED_7)
+#if (uECC_ARM_NEED_MULT_6 || uECC_ARM_NEED_7)
 /* Leaf subroutine (called with bl): result[0..5] = left[0..2] * right[0..2],
    with r0 = result, r1 = left, r2 = right. Clobbers r0-r10 and r12. E and O
    are accumulated column by column on the stack (E at sp[0], O at sp[24]),
@@ -1361,7 +1361,7 @@
     "pop   {r4-r7} \n\t"
 #endif
 
-#if uECC_ARM_NEED_6
+#if uECC_ARM_NEED_MULT_6
 /* result[0..11] = left[0..5] * right[0..5] using subtractive Karatsuba with
    3x3 leaves. With L = a_lo * b_lo, H = a_hi * b_hi, M = |a_lo - a_hi| * |b_lo - b_hi|:
      result = L + (L + H -/+ M) * 2^96 + H * 2^192,
@@ -2162,7 +2162,7 @@
 #define _M3_TAIL_5 ""
 #endif
 
-#if uECC_ARM_NEED_6
+#if uECC_ARM_NEED_MULT_6
   #if (uECC_ARM_NEED_7 || uECC_ARM_NEED_8)
     #define _M3_CMP_6 "cmp   r14, #6 \n\t" "beq   60f \n\t"
   #else
@@ -2653,7 +2653,7 @@
 #define _S3_TAIL_5 ""
 #endif
 
-#if uECC_ARM_NEED_6
+#if uECC_ARM_NEED_SQUARE_6
   #if (uECC_ARM_NEED_7 || uECC_ARM_NEED_8)
     #define _S3_CMP_6 "ldr   r14, [sp] \n\t" "cmp   r14, #6 \n\t" "beq   60f \n\t"
   #else

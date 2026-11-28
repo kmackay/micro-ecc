@@ -380,6 +380,66 @@
     "umaal r12, lr, r7, r2 \n\t" \
     "stmia r0!, {r10, r11, r12, lr} \n\t"
 
+/* nw = 12 (384 bits): 3 passes of 4 words of b (r4-r7), each looping 3 x 4 rows of a.
+   Pass 2 and Pass 3 fold prior partial words from result[] via dual-addend UMAAL.
+   Zero stack temporaries; ~291 instructions. */
+#define _U12_P1_ROW \
+    "ldr   r3, [r1], #4 \n\t" \
+    "movs  r8, #0 \n\t" \
+    "umaal r8, r9, r4, r3 \n\t" \
+    "str   r8, [r0], #4 \n\t" \
+    "umaal r9, r10, r5, r3 \n\t" \
+    "umaal r10, r11, r6, r3 \n\t" \
+    "umaal r11, r12, r7, r3 \n\t"
+
+#define _U12_P2_ROW \
+    "ldr   r8, [r0] \n\t" \
+    "ldr   r3, [r1], #4 \n\t" \
+    "umaal r8, r9, r4, r3 \n\t" \
+    "str   r8, [r0], #4 \n\t" \
+    "umaal r9, r10, r5, r3 \n\t" \
+    "umaal r10, r11, r6, r3 \n\t" \
+    "umaal r11, r12, r7, r3 \n\t"
+
+#define FAST_MULT_ASM_12 \
+    "ldmia r2!, {r4, r5, r6, r7} \n\t" \
+    "movs  r9, #0 \n\t" \
+    "movs  r10, #0 \n\t" \
+    "movs  r11, #0 \n\t" \
+    "movs  r12, #0 \n\t" \
+    "movs  lr, #3 \n\t" \
+    "11: \n\t" \
+    _U12_P1_ROW _U12_P1_ROW _U12_P1_ROW _U12_P1_ROW \
+    "subs  lr, lr, #1 \n\t" \
+    "bne   11b \n\t" \
+    "stmia r0!, {r9, r10, r11, r12} \n\t" \
+    "ldmia r2!, {r4, r5, r6, r7} \n\t" \
+    "sub   r0, r0, #48 \n\t" \
+    "sub   r1, r1, #48 \n\t" \
+    "movs  r9, #0 \n\t" \
+    "movs  r10, #0 \n\t" \
+    "movs  r11, #0 \n\t" \
+    "movs  r12, #0 \n\t" \
+    "movs  lr, #3 \n\t" \
+    "12: \n\t" \
+    _U12_P2_ROW _U12_P2_ROW _U12_P2_ROW _U12_P2_ROW \
+    "subs  lr, lr, #1 \n\t" \
+    "bne   12b \n\t" \
+    "stmia r0!, {r9, r10, r11, r12} \n\t" \
+    "ldmia r2, {r4, r5, r6, r7} \n\t" \
+    "sub   r0, r0, #48 \n\t" \
+    "sub   r1, r1, #48 \n\t" \
+    "movs  r9, #0 \n\t" \
+    "movs  r10, #0 \n\t" \
+    "movs  r11, #0 \n\t" \
+    "movs  r12, #0 \n\t" \
+    "movs  lr, #3 \n\t" \
+    "13: \n\t" \
+    _U12_P2_ROW _U12_P2_ROW _U12_P2_ROW _U12_P2_ROW \
+    "subs  lr, lr, #1 \n\t" \
+    "bne   13b \n\t" \
+    "stmia r0!, {r9, r10, r11, r12} \n\t"
+
 /* ---- Level 3 Shared-Pass Multiplication Macro ---- */
 /* Level 3: a single macro for all sizes (num_words in r3). nw = 6 uses
    FAST_MULT_ASM_6 (label 60); nw = 5, 7, 8 share the 5-column pass 1 for rows
@@ -937,6 +997,114 @@
     "stmia r0!, {r3, r11, r12} \n\t" \
     "stmia r0!, {r4, r5} \n\t"
 
+/* nw = 12 (384 bits) squaring: 3-strip upper triangle (66 UMAALs) + diagonal-doubling pass
+   (12 UMULLs + 24 UMAALs with multiplier 2). Zero stack temporaries; ~224 instructions. */
+#define _S12_P3_ROW \
+    "ldr   r8, [r0] \n\t" \
+    "ldr   r3, [r1], #4 \n\t" \
+    "umaal r8, r9, r4, r3 \n\t" \
+    "str   r8, [r0], #4 \n\t" \
+    "umaal r9, r10, r5, r3 \n\t" \
+    "umaal r10, r11, r6, r3 \n\t"
+
+#define _S12_DIAG_STEP \
+    "ldr   r4, [r1], #4 \n\t" \
+    "ldmia r0, {r5, r6} \n\t" \
+    "umull r7, r8, r4, r4 \n\t" \
+    "umaal r7, r3, r5, r2 \n\t" \
+    "umaal r8, r3, r6, r2 \n\t" \
+    "stmia r0!, {r7, r8} \n\t"
+
+#define FAST_SQUARE_ASM_12 \
+    /* Step A: upper triangle of a[0..4] -> result[1..8]. */ \
+    "ldmia r1!, {r2, r3, r4, r5, r6} \n\t" \
+    "umull r7, r8, r2, r3 \n\t" \
+    "str   r7, [r0, #4] \n\t" \
+    "movs  r9, #0 \n\t" \
+    "umaal r8, r9, r2, r4 \n\t" \
+    "str   r8, [r0, #8] \n\t" \
+    "movs  r10, #0 \n\t" \
+    "umaal r9, r10, r2, r5 \n\t" \
+    "movs  r11, #0 \n\t" \
+    "umaal r10, r11, r2, r6 \n\t" \
+    "movs  r12, #0 \n\t" \
+    "umaal r9, r12, r3, r4 \n\t" \
+    "str   r9, [r0, #12] \n\t" \
+    "umaal r10, r12, r3, r5 \n\t" \
+    "str   r10, [r0, #16] \n\t" \
+    "umaal r11, r12, r3, r6 \n\t" \
+    "movs  lr, #0 \n\t" \
+    "umaal r11, lr, r4, r5 \n\t" \
+    "umaal r12, lr, r4, r6 \n\t" \
+    "movs  r8, #0 \n\t" \
+    "umaal lr, r8, r5, r6 \n\t" \
+    "str   r11, [r0, #20] \n\t" \
+    "str   r12, [r0, #24] \n\t" \
+    "str   lr, [r0, #28] \n\t" \
+    "str   r8, [r0, #32] \n\t" \
+    /* Step B: a[5..8] (r4..r7) x a[0..4] + triangle a[5..8] -> result[5..16]. */ \
+    "ldmia r1!, {r4, r5, r6, r7} \n\t" \
+    "sub   r1, r1, #36 \n\t" \
+    "add   r0, r0, #20 \n\t" \
+    "movs  r9, #0 \n\t" \
+    "movs  r10, #0 \n\t" \
+    "movs  r11, #0 \n\t" \
+    "movs  r12, #0 \n\t" \
+    _U12_P2_ROW _U12_P2_ROW _U12_P2_ROW _U12_P2_ROW \
+    _U12_P1_ROW \
+    "movs  lr, #0 \n\t" \
+    "umaal r10, lr, r4, r5 \n\t" \
+    "umaal r11, lr, r4, r6 \n\t" \
+    "umaal r12, lr, r4, r7 \n\t" \
+    "movs  r8, #0 \n\t" \
+    "umaal r12, r8, r5, r6 \n\t" \
+    "umaal lr, r8, r5, r7 \n\t" \
+    "movs  r3, #0 \n\t" \
+    "umaal r8, r3, r6, r7 \n\t" \
+    "stmia r0!, {r9, r10, r11, r12} \n\t" \
+    "str   lr, [r0], #4 \n\t" \
+    "str   r8, [r0], #4 \n\t" \
+    "str   r3, [r0], #4 \n\t" \
+    /* Step C: a[9..11] (r4..r6) x a[0..8] + triangle a[9..11] -> result[9..22], res[23]=0. */ \
+    "add   r2, r1, #16 \n\t" \
+    "ldmia r2, {r4, r5, r6} \n\t" \
+    "sub   r1, r1, #20 \n\t" \
+    "sub   r0, r0, #32 \n\t" \
+    "movs  r9, #0 \n\t" \
+    "movs  r10, #0 \n\t" \
+    "movs  r11, #0 \n\t" \
+    "movs  lr, #2 \n\t" \
+    "21: \n\t" \
+    _S12_P3_ROW _S12_P3_ROW _S12_P3_ROW _S12_P3_ROW \
+    "subs  lr, lr, #1 \n\t" \
+    "bne   21b \n\t" \
+    "ldr   r3, [r1], #4 \n\t" \
+    "movs  r8, #0 \n\t" \
+    "umaal r8, r9, r4, r3 \n\t" \
+    "str   r8, [r0], #4 \n\t" \
+    "umaal r9, r10, r5, r3 \n\t" \
+    "umaal r10, r11, r6, r3 \n\t" \
+    "movs  r12, #0 \n\t" \
+    "umaal r10, r12, r4, r5 \n\t" \
+    "umaal r11, r12, r4, r6 \n\t" \
+    "movs  r8, #0 \n\t" \
+    "umaal r12, r8, r5, r6 \n\t" \
+    "stmia r0!, {r9, r10, r11, r12} \n\t" \
+    "movs  r7, #0 \n\t" \
+    "str   r8, [r0], #4 \n\t" \
+    "str   r7, [r0] \n\t" \
+    /* Step D: result = 2 * upper_triangle + diag(a[i]^2), 4 iters x 3 words. */ \
+    "sub   r0, r0, #92 \n\t" \
+    "str   r7, [r0] \n\t" \
+    "sub   r1, r1, #36 \n\t" \
+    "movs  r2, #2 \n\t" \
+    "movs  r3, #0 \n\t" \
+    "movs  lr, #4 \n\t" \
+    "22: \n\t" \
+    _S12_DIAG_STEP _S12_DIAG_STEP _S12_DIAG_STEP \
+    "subs  lr, lr, #1 \n\t" \
+    "bne   22b \n\t"
+
 /* ---- Level 3 Shared-Phase Squaring Macro ---- */
 /* Level 3: a single macro for all sizes (num_words in r2, moved to r7). Shares
    columns 0..3 and the a[0..4] products, then branches by size. Every path ends
@@ -969,7 +1137,7 @@
 #define _S3U_NW5 ""
 #endif
 
-#if uECC_ARM_NEED_6
+#if uECC_ARM_NEED_SQUARE_6
   #if (uECC_ARM_NEED_7 || uECC_ARM_NEED_8)
     #define _S3U_NW6 \
     "cmp   r7, #6 \n\t" \

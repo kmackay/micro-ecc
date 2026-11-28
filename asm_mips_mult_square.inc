@@ -386,6 +386,7 @@ static void vli_square_5(uECC_word_t *result, const uECC_word_t *left) {
 #endif /* uECC_MIPS_UNROLL(5) */
 
 #if uECC_MIPS_UNROLL(6)
+#if uECC_SUPPORTS_192
 /* Computes result = left * right for 6 words (result must not overlap left or
    right): product scanning with both operands in registers; HI:LO accumulates each
    column, c2 counts the HI overflows (HI after a product < HI before it). */
@@ -639,6 +640,7 @@ static void vli_mult_6(uECC_word_t *result, const uECC_word_t *left,
     );
 }
 #define uECC_MIPS_MULT_6 1
+#endif /* uECC_SUPPORTS_192 */
 
 #if uECC_SQUARE_FUNC
 /* Computes result = left^2 for 6 words (result must not overlap left) using

@@ -59,6 +59,10 @@
 #define uECC_ARM_NEED_8 uECC_SUPPORTS_256
 #define uECC_ARM_NEED_12 uECC_SUPPORTS_384
 #define uECC_ARM_NUM_SIZES (uECC_ARM_NEED_5 + uECC_ARM_NEED_6 + uECC_ARM_NEED_7 + uECC_ARM_NEED_8 + uECC_ARM_NEED_12)
+/* 384-bit Karatsuba calls the 6-word (192-bit) multiply/square kernel on non-UMAAL ARM and
+   Thumb-1 (ARM UMAAL uses direct 12-word UMAAL multiply and square kernels). */
+#define uECC_ARM_NEED_MULT_6 (uECC_ARM_NEED_6 || (uECC_ARM_NEED_12 && !(uECC_IS_ARM32_OR_THUMB2 && uECC_ARM_USE_UMAAL)))
+#define uECC_ARM_NEED_SQUARE_6 uECC_ARM_NEED_MULT_6
 
 /* ---- Assembly implementation tiers (levels 1-6; ignored on platforms without them) ---- */
 
@@ -221,7 +225,6 @@
     #elif (uECC_PLATFORM == uECC_avr)
         #define uECC_SQUARE_FUNC \
             ((uECC_OPTIMIZATION_LEVEL == 2) || (uECC_OPTIMIZATION_LEVEL == 3) || \
-             (uECC_ONLY_384 && (uECC_OPTIMIZATION_LEVEL >= 2)) || \
              (uECC_OPTIMIZATION_LEVEL >= (uECC_MULTI_CURVE ? 6 : 5)))
     #elif (uECC_PLATFORM == uECC_msp430)
         #if (uECC_MSP430_HWMULT != 0)
@@ -229,12 +232,12 @@
         #else
             #define uECC_SQUARE_FUNC \
                 ((uECC_OPTIMIZATION_LEVEL >= 2) && \
-                 (uECC_ONLY_384 || (uECC_OPTIMIZATION_LEVEL != (uECC_MULTI_CURVE ? 5 : 4))))
+                 (uECC_OPTIMIZATION_LEVEL != (uECC_MULTI_CURVE ? 5 : 4)))
         #endif
     #elif (uECC_PLATFORM == uECC_pic18) || (uECC_PLATFORM == uECC_pic24)
         #define uECC_SQUARE_FUNC \
             ((uECC_OPTIMIZATION_LEVEL >= 2) && \
-             (uECC_ONLY_384 || (uECC_OPTIMIZATION_LEVEL != (uECC_MULTI_CURVE ? 5 : 4))))
+             (uECC_OPTIMIZATION_LEVEL != (uECC_MULTI_CURVE ? 5 : 4)))
     #elif (uECC_PLATFORM == uECC_dspic33a)
         #define uECC_SQUARE_FUNC (uECC_OPTIMIZATION_LEVEL >= (uECC_MULTI_CURVE ? 6 : 5))
     #elif (uECC_PLATFORM == uECC_mips)

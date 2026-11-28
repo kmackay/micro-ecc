@@ -92,7 +92,7 @@ int32_t uECC_mips_mac(int32_t acc, int32_t a, int32_t b) {
    secp192r1, secp224r1 and secp256r1/secp256k1), and the loop below for other lengths.
    With uECC_ASM_MODADDSUB, uECC_vli_modAdd / uECC_vli_modSub call unrolled code
    (asm_mips_modaddsub.inc). */
-#define uECC_MIPS_DO_MULT_UNROLL (uECC_ASM_MULT_UNROLL && !uECC_ONLY_384)
+#define uECC_MIPS_DO_MULT_UNROLL uECC_ASM_MULT_UNROLL
 #define uECC_MIPS_DO_MODADDSUB (uECC_ASM_MODADDSUB && !uECC_ONLY_384)
 #if uECC_MIPS_DO_MULT_UNROLL
     #define uECC_MIPS_MULT_LOOP static void vli_mult_loop
@@ -103,7 +103,9 @@ int32_t uECC_mips_mac(int32_t acc, int32_t a, int32_t b) {
     (((n) == 5 && uECC_SUPPORTS_160) || ((n) == 6 && uECC_SUPPORTS_192) || \
      ((n) == 7 && uECC_SUPPORTS_224) || \
      ((n) == 8 && uECC_SUPPORTS_256))
-#define uECC_MIPS_UNROLL(n) (uECC_MIPS_DO_MULT_UNROLL && uECC_MIPS_CURVE_SIZE(n))
+#define uECC_MIPS_MULT_SIZE(n) \
+    (uECC_MIPS_CURVE_SIZE(n) || ((n) == 6 && uECC_SUPPORTS_384 && uECC_SQUARE_FUNC))
+#define uECC_MIPS_UNROLL(n) (uECC_MIPS_DO_MULT_UNROLL && uECC_MIPS_MULT_SIZE(n))
 #define uECC_MIPS_UNROLL_L4(n) (uECC_MIPS_DO_MODADDSUB && uECC_MIPS_CURVE_SIZE(n))
 #if uECC_MIPS_DO_MODADDSUB
     #define uECC_MIPS_MODADD_LOOP  static void vli_modAdd_loop
@@ -383,11 +385,22 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 #define asm_mult 1
 
 #if uECC_SQUARE_FUNC
+#if uECC_SUPPORTS_384 && uECC_MIPS_SQUARE_6
+static void vli_square_192(uECC_word_t *result, const uECC_word_t *left) {
+    vli_square_6(result, left);
+}
+#define asm_square_192 1
+static void vli_square_karatsuba_384(uECC_word_t *result, const uECC_word_t *left);
+#endif
+
 /* Computes result = left^2: unrolled code for the enabled curve sizes at level 3 and up,
    else the multiplication. */
 uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
+#if uECC_SUPPORTS_384 && uECC_MIPS_SQUARE_6
+    if (num_words == 12) { vli_square_karatsuba_384(result, left); return; }
+#endif
 #if uECC_MIPS_SQUARE_8
     if (num_words == 8) { vli_square_8(result, left); return; }
 #endif

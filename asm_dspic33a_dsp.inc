@@ -140,6 +140,7 @@ static void vli_square_dsp_5(uint32_t *result, const uint32_t *left) {
 #endif
 #endif
 
+#if uECC_SUPPORTS_192 || (uECC_SUPPORTS_384 && uECC_SQUARE_FUNC)
 #if uECC_SUPPORTS_192
 /* result = left * right, 6 words, DSP engine (result must not overlap left or right). */
 __attribute__((noinline))
@@ -220,6 +221,7 @@ static void vli_mult_dsp_6(uint32_t *result, const uint32_t *left, const uint32_
         : "w3", "w4", "w5", "cc", "memory"
     );
 }
+#endif /* uECC_SUPPORTS_192 */
 #if uECC_SQUARE_FUNC
 /* result = left^2, 6 words, DSP engine (result must not overlap left). */
 __attribute__((noinline))

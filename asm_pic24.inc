@@ -46,7 +46,7 @@ static __inline__ __attribute__((always_inline)) uint16_t uECC_pic24_lt(uint16_t
 #if uECC_PIC24_DSP && !defined(__HAS_DSP__)
     #error "uECC_PIC24_DSP=1 requires a dsPIC part with the DSP engine (__HAS_DSP__)"
 #endif
-#define uECC_PIC24_DO_MULT_UNROLL (uECC_ASM_MULT_UNROLL && !uECC_ONLY_384)
+#define uECC_PIC24_DO_MULT_UNROLL uECC_ASM_MULT_UNROLL
 #define uECC_PIC24_DO_ADDSUB_UNROLL (uECC_ASM_ADDSUB_UNROLL && !uECC_ONLY_384)
 #define uECC_PIC24_DSP_LOOP (uECC_PIC24_DSP && !uECC_PIC24_DO_MULT_UNROLL)
 
@@ -80,7 +80,9 @@ static __inline__ __attribute__((always_inline)) uint16_t uECC_pic24_lt(uint16_t
     (((n) == 10 && uECC_SUPPORTS_160) || ((n) == 12 && uECC_SUPPORTS_192) || \
      ((n) == 14 && uECC_SUPPORTS_224) || \
      ((n) == 16 && uECC_SUPPORTS_256))
-#define uECC_PIC24_UNROLL(n) (uECC_PIC24_DO_MULT_UNROLL && uECC_PIC24_CURVE_SIZE(n))
+#define uECC_PIC24_MULT_SIZE(n) \
+    (uECC_PIC24_CURVE_SIZE(n) || ((n) == 12 && uECC_SUPPORTS_384))
+#define uECC_PIC24_UNROLL(n) (uECC_PIC24_DO_MULT_UNROLL && uECC_PIC24_MULT_SIZE(n))
 #define uECC_PIC24_UNROLL_L4(n) (uECC_PIC24_DO_ADDSUB_UNROLL && uECC_PIC24_CURVE_SIZE(n))
 #if uECC_PIC24_DO_ADDSUB_UNROLL
     #define uECC_PIC24_ADD_LOOP    static uECC_word_t vli_add_loop
@@ -468,12 +470,29 @@ uECC_PIC24_MODSUB_LOOP(uECC_word_t *result,
 #include "asm_pic24_mult_square.inc"
 #endif
 
+#if uECC_SUPPORTS_384
+static void vli_mult_192(uECC_word_t *result,
+                         const uECC_word_t *left,
+                         const uECC_word_t *right) {
+#if uECC_PIC24_DSP_MULT_12
+    vli_mult_dsp_12(result, left, right);
+#else
+    vli_mult_12(result, left, right);
+#endif
+}
+#define asm_mult_192 1
+static void vli_mult_karatsuba_384(uECC_word_t *result, const uECC_word_t *left, const uECC_word_t *right);
+#endif
+
 /* Computes result = left * right: unrolled code for the generated sizes, else the loop. The
    branches depend only on num_words. */
 uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
                                 const uECC_word_t *left,
                                 const uECC_word_t *right,
                                 wordcount_t num_words) {
+#if uECC_SUPPORTS_384
+    if (num_words == 24) { vli_mult_karatsuba_384(result, left, right); return; }
+#endif
 #if uECC_PIC24_DSP_MULT_16
     if (num_words == 16) { vli_mult_dsp_16(result, left, right); return; }
 #elif uECC_PIC24_MULT_16
@@ -499,10 +518,25 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 #define asm_mult 1
 
 #if uECC_SQUARE_FUNC
+#if uECC_SUPPORTS_384
+static void vli_square_192(uECC_word_t *result, const uECC_word_t *left) {
+#if uECC_PIC24_DSP_SQUARE_12
+    vli_square_dsp_12(result, left);
+#else
+    vli_square_12(result, left);
+#endif
+}
+#define asm_square_192 1
+static void vli_square_karatsuba_384(uECC_word_t *result, const uECC_word_t *left);
+#endif
+
 /* Computes result = left^2: unrolled code for the generated sizes, else the loop. */
 uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
+#if uECC_SUPPORTS_384
+    if (num_words == 24) { vli_square_karatsuba_384(result, left); return; }
+#endif
 #if uECC_PIC24_DSP_SQUARE_16
     if (num_words == 16) { vli_square_dsp_16(result, left); return; }
 #elif uECC_PIC24_SQUARE_16

@@ -186,8 +186,12 @@ emit("#define _UECC_ASM_MIPS_MULT_SQUARE_H_")
 for n in SIZES:
     emit("")
     emit(f"#if uECC_MIPS_UNROLL({n})")
+    if n == 6:
+        emit("#if uECC_SUPPORTS_192")
     func(n, False)
     emit(f"#define uECC_MIPS_MULT_{n} 1")
+    if n == 6:
+        emit("#endif /* uECC_SUPPORTS_192 */")
     emit("")
     emit("#if uECC_SQUARE_FUNC")
     func(n, True)

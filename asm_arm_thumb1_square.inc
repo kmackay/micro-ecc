@@ -16,7 +16,7 @@
  * where M = |A_L - A_H|^2 >= 0 is always subtracted.
  * ============================================================================ */
 
-#if (uECC_ARM_NEED_6 || uECC_ARM_NEED_7)
+#if (uECC_ARM_NEED_SQUARE_6 || uECC_ARM_NEED_7)
 #define FAST_SQUARE_THUMB1_SQR3_BODY \
     "sub   sp, #44 \n\t" \
     "mov   r12, r0 \n\t" \
@@ -542,7 +542,7 @@
     "pop   {r4-r7} \n\t"
 #endif
 
-#if uECC_ARM_NEED_6
+#if uECC_ARM_NEED_SQUARE_6
 #define FAST_SQUARE_THUMB1_ASM_6 \
     "push  {r4-r7} \n\t" \
     "sub   sp, #32 \n\t" \

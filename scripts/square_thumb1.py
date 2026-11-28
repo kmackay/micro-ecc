@@ -699,7 +699,7 @@ def generate():
  * ============================================================================ */
 """)
 
-    parts.append("#if (uECC_ARM_NEED_6 || uECC_ARM_NEED_7)")
+    parts.append("#if (uECC_ARM_NEED_SQUARE_6 || uECC_ARM_NEED_7)")
     parts.append(format_macro("FAST_SQUARE_THUMB1_SQR3_BODY", emit_eo_square_leaf(3)))
     parts.append("#endif\n")
 
@@ -709,7 +709,7 @@ def generate():
 
     guards = [
         (5, "uECC_ARM_NEED_5"),
-        (6, "uECC_ARM_NEED_6"),
+        (6, "uECC_ARM_NEED_SQUARE_6"),
         (7, "uECC_ARM_NEED_7"),
         (8, "uECC_ARM_NEED_8"),
     ]

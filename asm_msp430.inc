@@ -288,11 +288,12 @@ uECC_VLI_API uECC_word_t uECC_vli_isZero(const uECC_word_t *vli, wordcount_t num
    and at level 3 and up as the fallback for sizes without unrolled code (which only the
    uECC_ENABLE_VLI_API functions use, e.g. 11 words for the secp160r1 order). */
 
-#define uECC_MSP430_DO_MULT_UNROLL (uECC_ASM_MULT_UNROLL && !uECC_ONLY_384)
+#define uECC_MSP430_DO_MULT_UNROLL \
+    (uECC_ASM_MULT_UNROLL && !(uECC_ONLY_384 && (uECC_MSP430_HWMULT == 32) && !uECC_SQUARE_FUNC))
 
 #if uECC_MSP430_DO_MULT_UNROLL
     #define uECC_MSP430_LOOPED(name) static void vli_##name##_loop
-    #define uECC_MSP430_LOOPED_SQUARE (uECC_ENABLE_VLI_API || uECC_SUPPORTS_384)
+    #define uECC_MSP430_LOOPED_SQUARE uECC_ENABLE_VLI_API
 #else
     #define uECC_MSP430_LOOPED(name) uECC_VLI_API void uECC_vli_##name
     #define uECC_MSP430_LOOPED_SQUARE 1
@@ -303,7 +304,8 @@ uECC_VLI_API uECC_word_t uECC_vli_isZero(const uECC_word_t *vli, wordcount_t num
     (uECC_SUPPORTS_secp160r1 && (uECC_MODN_MULT != 0) && (uECC_OPTIMIZATION_LEVEL > 0))
 #if uECC_MSP430_DO_MULT_UNROLL
     #define uECC_MSP430_LOOPED_MULT \
-        (uECC_ENABLE_VLI_API || uECC_SUPPORTS_384 || \
+        (uECC_ENABLE_VLI_API || \
+         (uECC_SUPPORTS_384 && (uECC_MSP430_HWMULT == 32)) || \
          (uECC_MSP430_MODN_ODD && (uECC_MSP430_HWMULT != 32)))
     #define uECC_MSP430_LOOPED_MULT_NAME static void vli_mult_loop
 #else
@@ -806,7 +808,11 @@ uECC_MSP430_LOOPED(square)(uECC_word_t *result,
 #if uECC_MSP430_UNROLLED_ASR
 
 #if uECC_SUPPORTS_384
-    #define uECC_MIN_WORDS 24
+    #if uECC_MSP430_DO_MULT_UNROLL
+        #define uECC_MIN_WORDS 12
+    #else
+        #define uECC_MIN_WORDS 24
+    #endif
 #endif
 #if uECC_SUPPORTS_256
     #undef uECC_MIN_WORDS
@@ -1489,7 +1495,7 @@ static void vli_square_##N(uECC_word_t *result, const uECC_word_t *left) { \
 #if uECC_SUPPORTS_160
 uECC_MSP430_MULT_FN(10)
 #endif
-#if uECC_SUPPORTS_192
+#if uECC_SUPPORTS_192 || (uECC_SUPPORTS_384 && (uECC_MSP430_HWMULT != 32))
 uECC_MSP430_MULT_FN(12)
 #endif
 #if uECC_SUPPORTS_224
@@ -1498,12 +1504,27 @@ uECC_MSP430_MULT_FN(14)
 #if uECC_SUPPORTS_256
 uECC_MSP430_MULT_FN(16)
 #endif
+#if uECC_SUPPORTS_384 && (uECC_MSP430_HWMULT != 32)
+static void vli_mult_192(uECC_word_t *result,
+                         const uECC_word_t *left,
+                         const uECC_word_t *right) {
+    vli_mult_12(result, left, right);
+}
+#define asm_mult_192 1
+static void vli_mult_karatsuba_384(uECC_word_t *result, const uECC_word_t *left, const uECC_word_t *right);
+#endif
 
 /* Computes result = left * right, with the fixed-size code for num_words. */
 uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
                                 const uECC_word_t *left,
                                 const uECC_word_t *right,
                                 wordcount_t num_words) {
+#if uECC_SUPPORTS_384 && (uECC_MSP430_HWMULT != 32)
+    if (num_words == 24) {
+        vli_mult_karatsuba_384(result, left, right);
+        return;
+    }
+#endif
 #if uECC_SUPPORTS_160
     if (num_words == 10) {
         vli_mult_10(result, left, right);
@@ -1540,7 +1561,7 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 #if uECC_SUPPORTS_160
 uECC_MSP430_SQUARE_FN(10)
 #endif
-#if uECC_SUPPORTS_192
+#if uECC_SUPPORTS_192 || uECC_SUPPORTS_384
 uECC_MSP430_SQUARE_FN(12)
 #endif
 #if uECC_SUPPORTS_224
@@ -1549,11 +1570,24 @@ uECC_MSP430_SQUARE_FN(14)
 #if uECC_SUPPORTS_256
 uECC_MSP430_SQUARE_FN(16)
 #endif
+#if uECC_SUPPORTS_384
+static void vli_square_192(uECC_word_t *result, const uECC_word_t *left) {
+    vli_square_12(result, left);
+}
+#define asm_square_192 1
+static void vli_square_karatsuba_384(uECC_word_t *result, const uECC_word_t *left);
+#endif
 
 /* Computes result = left^2, with the fixed-size code for num_words. */
 uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
+#if uECC_SUPPORTS_384
+    if (num_words == 24) {
+        vli_square_karatsuba_384(result, left);
+        return;
+    }
+#endif
 #if uECC_SUPPORTS_160
     if (num_words == 10) {
         vli_square_10(result, left);
