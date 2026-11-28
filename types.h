@@ -105,10 +105,13 @@
     #define uECC_WORD_SIZE 4
 #endif
 
-#if defined(__SIZEOF_INT128__) || ((__clang_major__ * 100 + __clang_minor__) >= 302)
-    #define SUPPORTS_INT128 1
-#else
-    #define SUPPORTS_INT128 0
+#ifndef SUPPORTS_INT128
+    #if defined(__SIZEOF_INT128__) || \
+        (defined(__clang__) && ((__clang_major__ * 100 + __clang_minor__) >= 302))
+        #define SUPPORTS_INT128 1
+    #else
+        #define SUPPORTS_INT128 0
+    #endif
 #endif
 
 typedef int8_t wordcount_t;
@@ -149,7 +152,13 @@ typedef uint64_t uECC_dword_t;
 
 typedef uint64_t uECC_word_t;
 #if SUPPORTS_INT128
+#if defined(__GNUC__) || defined(__clang__)
+__extension__ typedef unsigned __int128 uECC_dword_t;
+__extension__ typedef __int128 uECC_sdword_t;
+#else
 typedef unsigned __int128 uECC_dword_t;
+typedef __int128 uECC_sdword_t;
+#endif
 #endif
 
 #define HIGH_BIT_SET 0x8000000000000000ull

@@ -1737,10 +1737,10 @@ static void vli_mmod_fast_secp256r1(uint64_t *result, uint64_t *product) {
     uint64_t c1 = (uint64_t)(s35 >> 96);
     uint64_t m34 = (uint64_t)s35;
     uint64_t m5 = (uint32_t)(s35 >> 64);
-    __int128 s67 = (__int128)t3 + (__int128)c1 + (__int128)t0 + (__int128)m34
-                   - ((__int128)(uint32_t)t0 << 32);
+    uECC_sdword_t s67 = (uECC_sdword_t)t3 + (uECC_sdword_t)c1 + (uECC_sdword_t)t0 + (uECC_sdword_t)m34
+                        - ((uECC_sdword_t)(uint32_t)t0 << 32);
     uint64_t m67 = (uint64_t)s67;
-    __int128 c2 = s67 >> 64;
+    uECC_sdword_t c2 = s67 >> 64;
 
     uint64_t w0 = t0;
     uint64_t w1 = ((uint64_t)(uint32_t)m34 << 32) | (uint32_t)t1;
@@ -1752,24 +1752,24 @@ static void vli_mmod_fast_secp256r1(uint64_t *result, uint64_t *product) {
     uint64_t ms2 = (w2 >> 32) | (w3 << 32);
     uint64_t ms3 = w3 >> 32;
 
-    __int128 acc;
+    uECC_sdword_t acc;
     uint64_t r0, r1, r2, r3, d0, d1, d2, d3, mask;
     int64_t top;
 
-    acc = (__int128)t4 + c2 + (__int128)w0 + (__int128)w1 + (__int128)ms2 - (__int128)ms0;
+    acc = (uECC_sdword_t)t4 + c2 + (uECC_sdword_t)w0 + (uECC_sdword_t)w1 + (uECC_sdword_t)ms2 - (uECC_sdword_t)ms0;
     r0 = (uint64_t)acc; acc >>= 64;
-    acc += (__int128)t5 + (__int128)w1 + (__int128)w2 + (__int128)ms3 - (__int128)ms1;
+    acc += (uECC_sdword_t)t5 + (uECC_sdword_t)w1 + (uECC_sdword_t)w2 + (uECC_sdword_t)ms3 - (uECC_sdword_t)ms1;
     r1 = (uint64_t)acc; acc >>= 64;
-    acc += (__int128)t6 + (__int128)w2 + (__int128)w3 - (__int128)ms2;
+    acc += (uECC_sdword_t)t6 + (uECC_sdword_t)w2 + (uECC_sdword_t)w3 - (uECC_sdword_t)ms2;
     r2 = (uint64_t)acc; acc >>= 64;
-    acc += (__int128)t7 + (__int128)w3 - (__int128)ms3;
+    acc += (uECC_sdword_t)t7 + (uECC_sdword_t)w3 - (uECC_sdword_t)ms3;
     r3 = (uint64_t)acc;
     top = (int64_t)(acc >> 64);
 
-    acc = (__int128)r0 - (__int128)0xFFFFFFFFFFFFFFFFull; d0 = (uint64_t)acc; acc >>= 64;
-    acc += (__int128)r1 - (__int128)0x00000000FFFFFFFFull; d1 = (uint64_t)acc; acc >>= 64;
-    acc += (__int128)r2;                                   d2 = (uint64_t)acc; acc >>= 64;
-    acc += (__int128)r3 - (__int128)0xFFFFFFFF00000001ull; d3 = (uint64_t)acc; acc >>= 64;
+    acc = (uECC_sdword_t)r0 - (uECC_sdword_t)0xFFFFFFFFFFFFFFFFull; d0 = (uint64_t)acc; acc >>= 64;
+    acc += (uECC_sdword_t)r1 - (uECC_sdword_t)0x00000000FFFFFFFFull; d1 = (uint64_t)acc; acc >>= 64;
+    acc += (uECC_sdword_t)r2;                                        d2 = (uint64_t)acc; acc >>= 64;
+    acc += (uECC_sdword_t)r3 - (uECC_sdword_t)0xFFFFFFFF00000001ull; d3 = (uint64_t)acc; acc >>= 64;
 
     mask = ~(uint64_t)(top + (int64_t)acc);
     uECC_BARRIER_G(mask);

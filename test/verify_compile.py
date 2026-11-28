@@ -249,6 +249,10 @@ def build_jobs(avail, quick=False):
             for ct in (0, 1):
                 add(f"plat_dsp33a_L{L}_ct{ct}", "dspic33a", cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_DSPIC33A_DSP=1", f"-DuECC_CONSTANT_TIME={ct}"])
                 add(f"plat_dsp33ck_L{L}_ct{ct}", "dspic33ck", cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_PIC24_DSP=1", f"-DuECC_CONSTANT_TIME={ct}"])
+        for a in ("x64_gcc", "x64_clang"):
+            for L in (0, 2, 6):
+                add(f"pedantic_{a}_L{L}", a, cdefs(ALL5) + ["-std=c99", "-Wpedantic", f"-DuECC_OPTIMIZATION_LEVEL={L}"])
+            add(f"pedantic_{a}_noint128", a, cdefs(ALL5) + ["-std=c99", "-Wpedantic", "-DSUPPORTS_INT128=0", "-DuECC_OPTIMIZATION_LEVEL=6"])
         for a in ("arm_m4", "arm_m0"):
             for ccdef in ("-D__IAR_SYSTEMS_ICC__=1", "-D__CC_ARM=1"):
                 add(f"nongnu_{a}_{ccdef.strip('-D=1')}", a, cdefs(ALL5) + [ccdef, "-DuECC_OPTIMIZATION_LEVEL=2"])
