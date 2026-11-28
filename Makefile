@@ -58,7 +58,7 @@ endif
 
 ALL_CFLAGS := -std=gnu99 -I. $(CFLAGS) $(UECC_DEFINES) $(CPPFLAGS)
 ifeq ($(OS),Windows_NT)
-  LDLIBS += -ladvapi32
+  LDLIBS += -lbcrypt
 endif
 
 LIB  := $(BUILD_DIR)/libuECC.a

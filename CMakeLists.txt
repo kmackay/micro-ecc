@@ -83,7 +83,7 @@ if(UECC_EXTRA_DEFINES)
 endif()
 
 if(WIN32)
-    target_link_libraries(micro-ecc PUBLIC advapi32)
+    target_link_libraries(micro-ecc PUBLIC bcrypt)
 endif()
 
 if(UECC_BUILD_TESTS)
