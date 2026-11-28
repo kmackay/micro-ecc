@@ -66,8 +66,10 @@ Using this switch reduces the amount of call stack memory used by uECC, since le
 translations are required.
 Note that this will *only* work on native little-endian processors and it will treat the uint8_t
 arrays passed into the public API as word arrays, therefore requiring the provided byte arrays
-to be word aligned on architectures that do not support unaligned accesses (for example, 2-byte
-aligned on MSP430, PIC24 and dsPIC, and 4-byte aligned on Cortex-M0, MIPS and dsPIC33A).
+to be word aligned on architectures whose instructions do not support unaligned accesses (for
+example, 2-byte aligned on MSP430, PIC24 and dsPIC, and 4-byte aligned on ARM, Thumb and
+Thumb-2 — including Cortex-M3/M4, where LDM/STM require 4-byte alignment — as well as MIPS
+and dsPIC33A).
 IMPORTANT: Keys and signatures generated with uECC_VLI_NATIVE_LITTLE_ENDIAN=1 are incompatible
 with keys and signatures generated with uECC_VLI_NATIVE_LITTLE_ENDIAN=0; all parties must use
 the same endianness. */
@@ -215,6 +217,10 @@ Outputs:
     secret - Will be filled in with the shared secret value. Must be the same size as the
              curve size; for example, if the curve is secp256r1, secret must be 32 bytes long.
 
+Note: The edge-case scalars 1, n - 2, and n - 1 (where n is the curve order) are not supported
+by the Co-Z Montgomery ladder path (used when uECC_MULT_WINDOW is 0, which depends on
+uECC_OPTIMIZATION_LEVEL) and will cause uECC_shared_secret() to fail (return 0).
+
 Returns 1 if the shared secret was generated successfully, 0 if an error occurred.
 */
 int uECC_shared_secret(const uint8_t *public_key,
@@ -240,7 +246,10 @@ void uECC_compress(const uint8_t *public_key, uint8_t *compressed, uECC_Curve cu
 Decompress a compressed public key.
 
 Inputs:
-    compressed - The compressed public key.
+    compressed - The compressed public key. Must be (curve size + 1) bytes long and start with
+                 0x02 or 0x03 (as produced by uECC_compress()). Passing an uncompressed key
+                 produces invalid output because uncompressed keys omit the 0x04 prefix and
+                 cannot be auto-detected.
 
 Outputs:
     public_key - Will be filled in with the decompressed public key.
@@ -271,6 +280,11 @@ Inputs:
 Outputs:
     public_key - Will be filled in with the corresponding public key
 
+Note: The edge-case private keys 1, n - 2, and n - 1 (where n is the curve order) are not
+supported by the Co-Z Montgomery ladder path (used when uECC_FIXED_BASE_COMB is 0, i.e.
+uECC_OPTIMIZATION_LEVEL <= 2 by default) and will cause uECC_compute_public_key() to fail
+(return 0). uECC_make_key() retries automatically if an unsupported key is generated.
+
 Returns 1 if the key was computed successfully, 0 if an error occurred.
 */
 int uECC_compute_public_key(const uint8_t *private_key, uint8_t *public_key, uECC_Curve curve);
@@ -289,6 +303,10 @@ Inputs:
 Outputs:
     signature - Will be filled in with the signature value. Must be at least 2 * curve size long.
                 For example, if the curve is secp256r1, signature must be 64 bytes long.
+                For secp160r1 (161-bit curve order), signature is 40 bytes (20 bytes each for r
+                and s; signatures with s >= 2^160 are retried). When interoperating with libraries
+                that encode secp160r1 r and s as 21 bytes each (42 bytes total), prepend a 0x00
+                byte to both r and s.
 
 Returns 1 if the signature generated successfully, 0 if an error occurred.
 */
@@ -312,19 +330,19 @@ typedef struct SHA256_HashContext {
     SHA256_CTX ctx;
 } SHA256_HashContext;
 
-void init_SHA256(uECC_HashContext *base) {
+void init_SHA256(const uECC_HashContext *base) {
     SHA256_HashContext *context = (SHA256_HashContext *)base;
     SHA256_Init(&context->ctx);
 }
 
-void update_SHA256(uECC_HashContext *base,
+void update_SHA256(const uECC_HashContext *base,
                    const uint8_t *message,
                    unsigned message_size) {
     SHA256_HashContext *context = (SHA256_HashContext *)base;
     SHA256_Update(&context->ctx, message, message_size);
 }
 
-void finish_SHA256(uECC_HashContext *base, uint8_t *hash_result) {
+void finish_SHA256(const uECC_HashContext *base, uint8_t *hash_result) {
     SHA256_HashContext *context = (SHA256_HashContext *)base;
     SHA256_Final(hash_result, &context->ctx);
 }
@@ -333,7 +351,8 @@ void finish_SHA256(uECC_HashContext *base, uint8_t *hash_result) {
 {
     uint8_t tmp[32 + 32 + 64];
     SHA256_HashContext ctx = {{&init_SHA256, &update_SHA256, &finish_SHA256, 64, 32, tmp}};
-    uECC_sign_deterministic(key, message_hash, &ctx.uECC, signature);
+    uECC_sign_deterministic(key, message_hash, sizeof(message_hash),
+                            &ctx.uECC, signature, uECC_secp256r1());
 }
 */
 typedef struct uECC_HashContext {

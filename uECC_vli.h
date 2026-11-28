@@ -154,7 +154,10 @@ int uECC_valid_point(const uECC_word_t *point, uECC_Curve curve);
 
 /* Multiplies a point by a scalar. Points are represented by the X coordinate followed by
    the Y coordinate in the same array, both coordinates are curve->num_words long. Note
-   that scalar must be curve->num_n_words long (NOT curve->num_words). */
+   that scalar must be curve->num_n_words long (NOT curve->num_words).
+   The edge-case scalars 1, n - 2, and n - 1 (where n is the curve order) are not supported
+   when uECC_MULT_WINDOW is 0 (the Co-Z Montgomery ladder path) and will produce an all-zero
+   result. */
 void uECC_point_mult(uECC_word_t *result,
                      const uECC_word_t *point,
                      const uECC_word_t *scalar,

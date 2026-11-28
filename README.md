@@ -19,9 +19,11 @@ Features
 Usage Notes
 -----------
 ### Point Representation ###
-Compressed points are represented in the standard format as defined in http://www.secg.org/sec1-v2.pdf; uncompressed points are represented in standard format, but without the `0x04` prefix. All functions except `uECC_decompress()` only accept uncompressed points; use `uECC_compress()` and `uECC_decompress()` to convert between compressed and uncompressed point representations.
+Compressed points are represented in the standard format as defined in http://www.secg.org/sec1-v2.pdf (`curve_size + 1` bytes starting with `0x02` or `0x03`); uncompressed points are represented in standard format, but without the `0x04` prefix. All functions except `uECC_decompress()` only accept uncompressed points, and `uECC_decompress()` only accepts compressed points (it cannot auto-detect prefixless uncompressed keys); use `uECC_compress()` and `uECC_decompress()` to convert between compressed and uncompressed point representations.
 
-Private keys are represented in the standard format.
+Private keys are represented in the standard format (`ceil(num_n_bits / 8)` bytes: 21 bytes for `secp160r1`, matching curve size for all other curves). Note that `secp160r1` ECDSA signatures are 40 bytes (`20` bytes each for `r` and `s`, retrying if `s >= 2^160`; prepend a `0x00` byte to each component when interoperating with 42-byte `ceil(161/8)` libraries).
+
+The edge-case scalars / private keys `1`, `n - 2`, and `n - 1` (where `n` is the curve order) are not supported by the Co-Z Montgomery ladder path and will cause `uECC_compute_public_key()`, `uECC_shared_secret()`, or `uECC_point_mult()` to fail depending on the optimization level and algorithm selected (specifically when fixed-base comb is disabled for `uECC_compute_public_key()`, or when `uECC_MULT_WINDOW == 0` for `uECC_shared_secret()` and `uECC_point_mult()`). `uECC_make_key()` and `uECC_sign()` retry automatically if an unsupported scalar is generated.
 
 ### Using the Code ###
 
