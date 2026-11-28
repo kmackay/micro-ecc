@@ -50,6 +50,10 @@
 
 #include "platform-specific.inc"
 #include "optimization-levels.inc"
+#if uECC_ONLY_X25519 && !uECC_ENABLE_VLI_API
+    #undef uECC_VLI_API
+    #define uECC_VLI_API uECC_VLI_MAYBE_UNUSED static
+#endif
 
 #define BITS_TO_WORDS(num_bits) ((num_bits + ((uECC_WORD_SIZE * 8) - 1)) / (uECC_WORD_SIZE * 8))
 #define BITS_TO_BYTES(num_bits) ((num_bits + 7) / 8)
@@ -62,6 +66,7 @@
 #endif
 #endif
 
+#if uECC_HAS_WEIERSTRASS
 struct uECC_Curve_t {
     wordcount_t num_words;
     wordcount_t num_bytes;
@@ -149,6 +154,7 @@ uECC_MAYBE_UNUSED static uECC_word_t ct_eq_mask(uint8_t a, uint8_t b) {
     return mask;
 }
 #endif /* uECC_FIXED_BASE_COMB || uECC_MULT_WINDOW */
+#endif /* uECC_HAS_WEIERSTRASS */
 
 #if uECC_SUPPORTS_384 && (uECC_OPTIMIZATION_LEVEL >= 2)
 #define uECC_HALF_384_WORDS (24 / uECC_WORD_SIZE)
@@ -213,6 +219,7 @@ uECC_RNG_Function uECC_get_rng(void) {
     return g_rng_function;
 }
 
+#if uECC_HAS_WEIERSTRASS
 int uECC_curve_private_key_size(uECC_Curve curve) {
     return BITS_TO_BYTES(curve->num_n_bits);
 }
@@ -220,6 +227,7 @@ int uECC_curve_private_key_size(uECC_Curve curve) {
 int uECC_curve_public_key_size(uECC_Curve curve) {
     return 2 * curve->num_bytes;
 }
+#endif /* uECC_HAS_WEIERSTRASS */
 
 #if !asm_clear
 uECC_VLI_API void uECC_vli_clear(uECC_word_t *vli, wordcount_t num_words) {
@@ -232,8 +240,9 @@ uECC_VLI_API void uECC_vli_clear(uECC_word_t *vli, wordcount_t num_words) {
 
 /* Constant-time comparison to zero - secure way to compare long integers */
 /* Returns 1 if vli == 0, 0 otherwise. */
+#if uECC_HAS_WEIERSTRASS || uECC_ENABLE_VLI_API || uECC_X25519_USE_SAFEGCD
 #if !asm_isZero
-uECC_VLI_API uECC_word_t uECC_vli_isZero(const uECC_word_t *vli, wordcount_t num_words) {
+uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_isZero(const uECC_word_t *vli, wordcount_t num_words) {
     uECC_word_t bits = 0;
     wordcount_t i;
     for (i = 0; i < num_words; ++i) {
@@ -242,7 +251,9 @@ uECC_VLI_API uECC_word_t uECC_vli_isZero(const uECC_word_t *vli, wordcount_t num
     return (bits == 0);
 }
 #endif /* !asm_isZero */
+#endif
 
+#if uECC_HAS_WEIERSTRASS || uECC_ENABLE_VLI_API
 /* Returns nonzero if bit 'bit' of vli is set. */
 uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_testBit(const uECC_word_t *vli, bitcount_t bit) {
     return (vli[bit >> uECC_WORD_BITS_SHIFT] & ((uECC_word_t)1 << (bit & uECC_WORD_BITS_MASK)));
@@ -276,6 +287,7 @@ uECC_VLI_API bitcount_t uECC_vli_numBits(const uECC_word_t *vli, const wordcount
 
     return (((bitcount_t)(num_digits - 1) << uECC_WORD_BITS_SHIFT) + i);
 }
+#endif /* uECC_HAS_WEIERSTRASS || uECC_ENABLE_VLI_API */
 
 /* Sets dest = src. */
 #if !asm_set
@@ -287,6 +299,7 @@ uECC_VLI_API void uECC_vli_set(uECC_word_t *dest, const uECC_word_t *src, wordco
 }
 #endif /* !asm_set */
 
+#if uECC_HAS_WEIERSTRASS || uECC_ENABLE_VLI_API || uECC_X25519_USE_SAFEGCD
 #if !asm_cmp_unsafe
 /* Returns sign of left - right. */
 uECC_MAYBE_UNUSED static cmpresult_t uECC_vli_cmp_unsafe(const uECC_word_t *left,
@@ -304,6 +317,7 @@ uECC_MAYBE_UNUSED static cmpresult_t uECC_vli_cmp_unsafe(const uECC_word_t *left
 }
 #endif /* !asm_cmp_unsafe */
 
+#if uECC_HAS_WEIERSTRASS || uECC_ENABLE_VLI_API
 /* Constant-time comparison function - secure way to compare long integers */
 /* Returns one if left == right, zero otherwise. */
 uECC_VLI_API uECC_word_t uECC_vli_equal(const uECC_word_t *left,
@@ -332,6 +346,7 @@ uECC_VLI_API cmpresult_t uECC_vli_cmp(const uECC_word_t *left,
     uECC_word_t equal = uECC_vli_isZero(tmp, num_words);
     return (!equal - 2 * neg);
 }
+#endif /* uECC_HAS_WEIERSTRASS || uECC_ENABLE_VLI_API */
 
 /* Computes vli = vli >> 1. */
 #if !asm_rshift1
@@ -347,10 +362,11 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
     }
 }
 #endif /* !asm_rshift1 */
+#endif /* uECC_HAS_WEIERSTRASS || uECC_ENABLE_VLI_API || uECC_X25519_USE_SAFEGCD */
 
 /* Computes result = left + right, returning carry. Can modify in place. */
 #if !asm_add
-uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
+uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
@@ -369,7 +385,7 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
 
 /* Computes result = left - right, returning borrow. Can modify in place. */
 #if !asm_sub
-uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
+uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
@@ -390,7 +406,7 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
     (uECC_SUPPORTS_secp256k1 && (uECC_OPTIMIZATION_LEVEL > 0) && (uECC_WORD_SIZE == 8)) || \
     (uECC_USE_MONT_REDC && !asm_mont_redc && (uECC_WORD_SIZE == 8) && !SUPPORTS_INT128)
 #if uECC_WORD_SIZE == 8 && !SUPPORTS_INT128
-static void muladd(uECC_word_t a,
+uECC_MAYBE_UNUSED static void muladd(uECC_word_t a,
                    uECC_word_t b,
                    uECC_word_t *r0,
                    uECC_word_t *r1,
@@ -421,7 +437,7 @@ static void muladd(uECC_word_t a,
     *r2 += ((*r1 < p1) || (*r1 == p1 && *r0 < p0));
 }
 #else
-static void muladd(uECC_word_t a,
+uECC_MAYBE_UNUSED static void muladd(uECC_word_t a,
                    uECC_word_t b,
                    uECC_word_t *r0,
                    uECC_word_t *r1,
@@ -440,7 +456,7 @@ static void muladd(uECC_word_t a,
 #if uECC_SUPPORTS_384 && (uECC_OPTIMIZATION_LEVEL >= 2)
     #define uECC_C_MULT_FN static void vli_mult_schoolbook
 #else
-    #define uECC_C_MULT_FN uECC_VLI_API void uECC_vli_mult
+    #define uECC_C_MULT_FN uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_mult
 #endif
 uECC_C_MULT_FN(uECC_word_t *result,
                const uECC_word_t *left,
@@ -500,7 +516,7 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 
 #if !asm_square
 #if uECC_WORD_SIZE == 8 && !SUPPORTS_INT128
-static void mul2add(uECC_word_t a,
+uECC_MAYBE_UNUSED static void mul2add(uECC_word_t a,
                     uECC_word_t b,
                     uECC_word_t *r0,
                     uECC_word_t *r1,
@@ -535,7 +551,7 @@ static void mul2add(uECC_word_t a,
     *r2 += ((*r1 < p1) || (*r1 == p1 && *r0 < p0));
 }
 #else
-static void mul2add(uECC_word_t a,
+uECC_MAYBE_UNUSED static void mul2add(uECC_word_t a,
                     uECC_word_t b,
                     uECC_word_t *r0,
                     uECC_word_t *r1,
@@ -554,7 +570,7 @@ static void mul2add(uECC_word_t a,
 #if uECC_SUPPORTS_384 && (uECC_OPTIMIZATION_LEVEL >= 2)
     #define uECC_C_SQUARE_FN static void vli_square_schoolbook
 #else
-    #define uECC_C_SQUARE_FN uECC_VLI_API void uECC_vli_square
+    #define uECC_C_SQUARE_FN uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_square
 #endif
 uECC_C_SQUARE_FN(uECC_word_t *result,
                  const uECC_word_t *left,
@@ -825,6 +841,7 @@ static void uECC_vli_mont_mult(uECC_word_t *result,
 #endif /* !asm_mont_mult && (uECC_WORD_SIZE == 8) && SUPPORTS_INT128 */
 #endif /* uECC_USE_MONT_REDC */
 
+#if uECC_HAS_WEIERSTRASS || uECC_ENABLE_VLI_API
 /* Computes result = (left + right) % mod.
    Assumes that left < mod and right < mod, and that result does not overlap mod. */
 #if !asm_modAdd
@@ -1321,8 +1338,13 @@ static void vli_field_square(uECC_word_t *result,
 }
 
 #endif /* uECC_SQUARE_FUNC */
+#endif /* uECC_HAS_WEIERSTRASS || uECC_ENABLE_VLI_API */
 
+#if uECC_HAS_WEIERSTRASS || uECC_ENABLE_VLI_API || uECC_X25519_USE_SAFEGCD
 #include "modinv.inc"
+#endif
+
+#if uECC_HAS_WEIERSTRASS
 
 /* ------ Point operations ------ */
 
@@ -5395,3 +5417,9 @@ void uECC_point_mult(uECC_word_t *result,
 #endif
 
 #endif /* uECC_ENABLE_VLI_API */
+
+#endif /* uECC_HAS_WEIERSTRASS */
+
+#if uECC_SUPPORTS_x25519
+#include "x25519.inc"
+#endif

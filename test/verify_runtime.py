@@ -37,6 +37,7 @@ UPSTREAM_C_TESTS = [
     "test_compute.c",
     "test_compress.c",
     "test_recovery.c",
+    "test_x25519.c",
 ]
 
 # Compact, word-aligned functional test body that fits even 8 KB RAM targets (AVR/PIC18).
@@ -55,6 +56,13 @@ static int det_rng(uint8_t *d, unsigned s) {
     return 1;
 }
 
+static int mem_eq(const uint8_t *a, const uint8_t *b, unsigned n) {
+    unsigned i;
+    for (i = 0; i < n; ++i) if (a[i] != b[i]) return 0;
+    return 1;
+}
+
+#if uECC_HAS_WEIERSTRASS
 /* Word-aligned static buffers so uECC_VLI_NATIVE_LITTLE_ENDIAN=1 works on strict-alignment targets */
 static uECC_word_t b_priv1[uECC_MAX_WORDS], b_priv2[uECC_MAX_WORDS];
 static uECC_word_t b_pub1[uECC_MAX_WORDS * 2], b_pub2[uECC_MAX_WORDS * 2], b_pub_chk[uECC_MAX_WORDS * 2];
@@ -63,12 +71,6 @@ static uECC_word_t b_sig[uECC_MAX_WORDS * 2], b_hash[uECC_MAX_WORDS];
 #if uECC_SUPPORT_COMPRESSED_POINT
 static uint8_t b_comp[uECC_MAX_WORDS * uECC_WORD_SIZE + 1];
 #endif
-
-static int mem_eq(const uint8_t *a, const uint8_t *b, unsigned n) {
-    unsigned i;
-    for (i = 0; i < n; ++i) if (a[i] != b[i]) return 0;
-    return 1;
-}
 
 #if uECC_SUPPORTS_secp256r1 && !uECC_VLI_NATIVE_LITTLE_ENDIAN
 static const uint8_t P256_PRIV1[32] = {0xc9,0xaf,0xa9,0xd8,0x45,0xba,0x75,0x16,0x6b,0x5c,0x21,0x57,0x67,0xb1,0xd6,0x93,0x4e,0x50,0xc3,0xdb,0x36,0xe8,0x9b,0x12,0x7b,0x8a,0x62,0x2b,0x12,0x0f,0x67,0x21};
@@ -233,6 +235,33 @@ static int test_one_curve(uECC_Curve c, int curve_id) {
 #endif
     return 1;
 }
+#endif /* uECC_HAS_WEIERSTRASS */
+
+#if uECC_SUPPORTS_x25519
+static int test_x25519(void) {
+    static const uint8_t K1[32] = {0xa5,0x46,0xe3,0x6b,0xf0,0x52,0x7c,0x9d,0x3b,0x16,0x15,0x4b,0x82,0x46,0x5e,0xdd,0x62,0x14,0x4c,0x0a,0xc1,0xfc,0x5a,0x18,0x50,0x6a,0x22,0x44,0xba,0x44,0x9a,0xc4};
+    static const uint8_t U1[32] = {0xe6,0xdb,0x68,0x67,0x58,0x30,0x30,0xdb,0x35,0x94,0xc1,0xa4,0x24,0xb1,0x5f,0x7c,0x72,0x66,0x24,0xec,0x26,0xb3,0x35,0x3b,0x10,0xa9,0x03,0xa6,0xd0,0xab,0x1c,0x4c};
+    static const uint8_t E1[32] = {0xc3,0xda,0x55,0x37,0x9d,0xe9,0xc6,0x90,0x8e,0x94,0xea,0x4d,0xf2,0x8d,0x08,0x4f,0x32,0xec,0xcf,0x03,0x49,0x1c,0x71,0xf7,0x54,0xb4,0x07,0x55,0x77,0xa2,0x85,0x52};
+    static const uint8_t AP[32] = {0x77,0x07,0x6d,0x0a,0x73,0x18,0xa5,0x7d,0x3c,0x16,0xc1,0x72,0x51,0xb2,0x66,0x45,0xdf,0x4c,0x2f,0x87,0xeb,0xc0,0x99,0x2a,0xb1,0x77,0xfb,0xa5,0x1d,0xb9,0x2c,0x2a};
+    static const uint8_t AQ[32] = {0x85,0x20,0xf0,0x09,0x89,0x30,0xa7,0x54,0x74,0x8b,0x7d,0xdc,0xb4,0x3e,0xf7,0x5a,0x0d,0xbf,0x3a,0x0d,0x26,0x38,0x1a,0xf4,0xeb,0xa4,0xa9,0x8e,0xaa,0x9b,0x4e,0x6a};
+    static const uint8_t BP[32] = {0x5d,0xab,0x08,0x7e,0x62,0x4a,0x8a,0x4b,0x79,0xe1,0x7f,0x8b,0x83,0x80,0x0e,0xe6,0x6f,0x3b,0xb1,0x29,0x26,0x18,0xb6,0xfd,0x1c,0x2f,0x8b,0x27,0xff,0x88,0xe0,0xeb};
+    static const uint8_t DH[32] = {0x4a,0x5d,0x9d,0x5b,0xa4,0xce,0x2d,0xe1,0x72,0x8e,0x3b,0xf4,0x80,0x35,0x0f,0x25,0xe0,0x7e,0x21,0xc9,0x47,0xd1,0x9e,0x33,0x76,0xf0,0x9b,0x3c,0x1e,0x16,0x17,0x42};
+    static const uint8_t LO[32] = {0xe0,0xeb,0x7a,0x7c,0x3b,0x41,0xb8,0xae,0x16,0x56,0xe3,0xfa,0xf1,0x9f,0xc4,0x6a,0xda,0x09,0x8d,0xeb,0x9c,0x32,0xb1,0xfd,0x86,0x62,0x05,0x16,0x5f,0x49,0xb8,0x00};
+    static const uint8_t Z0[32] = {0};
+    uint8_t p1[32], p2[32], q1[32], q2[32], s1[32], s2[32];
+    if (!uECC_x25519_shared_secret(U1, K1, s1) || !mem_eq(s1, E1, 32)) return 0;
+    uECC_x25519_public_key(AP, q1);
+    if (!mem_eq(q1, AQ, 32)) return 0;
+    uECC_x25519_public_key(BP, q2);
+    if (!uECC_x25519_shared_secret(q2, AP, s1) || !mem_eq(s1, DH, 32)) return 0;
+    if (!uECC_x25519_shared_secret(q1, BP, s2) || !mem_eq(s2, DH, 32)) return 0;
+    if (uECC_x25519_shared_secret(LO, AP, s1) != 0 || !mem_eq(s1, Z0, 32)) return 0;
+    if (!uECC_x25519_make_key(q1, p1) || !uECC_x25519_make_key(q2, p2)) return 0;
+    if (!uECC_x25519_shared_secret(q2, p1, s1) || !uECC_x25519_shared_secret(q1, p2, s2)) return 0;
+    if (!mem_eq(s1, s2, 32)) return 0;
+    return 1;
+}
+#endif
 
 static int run_all_tests(void) {
     int ok = 1;
@@ -260,6 +289,9 @@ static int run_all_tests(void) {
 #endif
 #if uECC_SUPPORTS_brainpoolP384r1
     if (!test_one_curve(uECC_brainpoolP384r1(), 4)) ok = 0;
+#endif
+#if uECC_SUPPORTS_x25519
+    if (!test_x25519()) ok = 0;
 #endif
     return ok;
 }
@@ -650,6 +682,9 @@ def build_jobs(avail, quick=False):
             add(f"rt_{a}_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp256r1",))
             add(f"rt_{a}_glv_vm2", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2"], ("secp256k1",))
             add(f"rt_{a}_rec_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ("secp256r1", "secp256k1"))
+            add(f"rt_{a}_x25519_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_x25519=1"], ())
+            add(f"rt_{a}_x25519_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_x25519=1", "-DuECC_CONSTANT_TIME=1"], ())
+            add(f"rt_{a}_p256x25519_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_x25519=1"], ("secp256r1",))
         return jobs
 
     # Part A: Host & generic C runtime matrix
@@ -678,6 +713,10 @@ def build_jobs(avail, quick=False):
         add(f"rt_{a}_rec_mc8_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ALL8)
         add(f"rt_{a}_rec_le1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ALL8)
         add(f"rt_{a}_rec_comp0_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_COMPRESSED_POINT=0", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ALL5)
+        add(f"rt_{a}_x25519_L0", a, ["-DuECC_OPTIMIZATION_LEVEL=0", "-DuECC_SUPPORTS_x25519=1"], ())
+        add(f"rt_{a}_x25519_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_x25519=1"], ())
+        add(f"rt_{a}_x25519_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_x25519=1", "-DuECC_CONSTANT_TIME=1"], ())
+        add(f"rt_{a}_x25519_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_x25519=1", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ())
         add(f"rt_{a}_comp0_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_COMPRESSED_POINT=0"], ALL5)
         add(f"rt_{a}_glv_vm1_k1", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=1"], ("secp256k1",))
         add(f"rt_{a}_glv_vm2_mc5", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2"], ALL5)
@@ -744,6 +783,9 @@ def build_jobs(avail, quick=False):
         add(f"rt_{a}_rec_p256k1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ("secp256r1", "secp256k1"))
         add(f"rt_{a}_rec_bp_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ("brainpoolP256r1", "brainpoolP384r1"))
         add(f"rt_{a}_rec_le1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ("secp256r1", "secp256k1"))
+        add(f"rt_{a}_x25519_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_x25519=1"], ())
+        add(f"rt_{a}_x25519_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_x25519=1", "-DuECC_CONSTANT_TIME=1"], ())
+        add(f"rt_{a}_p256x25519_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_x25519=1"], ("secp256r1",))
         add(f"rt_{a}_ct1_L1", a, ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1"], ("secp256r1",))
         add(f"rt_{a}_ct1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"], ("secp256r1",))
         add(f"rt_{a}_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp256r1",))
@@ -834,6 +876,11 @@ def main():
             upstream_jobs.append(("test_recovery.c", L, reconly_all8_flags, "_reconly_all8"))
             upstream_jobs.append(("test_recovery.c", L, normonly_all8_flags, "_normonly_all8"))
         upstream_jobs.append(("test_recovery.c", 2, rec_rfc0_flags, "_rec_rfc0"))
+        x25519_only_flags = tuple(cdefs(()) + ["-DuECC_SUPPORTS_x25519=1"])
+        x25519_all8_flags = tuple(cdefs(ALL8) + ["-DuECC_SUPPORTS_x25519=1"])
+        for L in (2, 6):
+            upstream_jobs.append(("test_x25519.c", L, x25519_only_flags, "_x25519_only"))
+            upstream_jobs.append(("test_x25519.c", L, x25519_all8_flags, "_x25519_all8"))
 
     total = len(jobs) + len(upstream_jobs)
     print(f"Running {len(jobs)} cross-arch runtime tests"

@@ -67,6 +67,9 @@ endif
 ifdef UECC_SUPPORTS_BRAINPOOLP384R1
   UECC_DEFINES += -DuECC_SUPPORTS_brainpoolP384r1=$(UECC_SUPPORTS_BRAINPOOLP384R1)
 endif
+ifdef UECC_SUPPORTS_X25519
+  UECC_DEFINES += -DuECC_SUPPORTS_x25519=$(UECC_SUPPORTS_X25519)
+endif
 ifdef UECC_PLATFORM
   UECC_DEFINES += -DuECC_PLATFORM=$(UECC_PLATFORM)
 endif
@@ -83,12 +86,25 @@ LIB  := $(BUILD_DIR)/libuECC.a
 OBJ  := $(BUILD_DIR)/uECC.o
 DEPS := uECC.c $(wildcard *.h *.inc)
 
-TESTS := public_key_test_vectors ecdsa_test_vectors test_ecdh test_ecdsa test_rfc6979 test_compute
-ifneq ($(UECC_SUPPORT_COMPRESSED_POINT),0)
-  TESTS += test_compress
+_UECC_HAS_WEIERSTRASS := 1
+ifeq ($(UECC_SUPPORTS_SECP160R1)-$(UECC_SUPPORTS_SECP192R1)-$(UECC_SUPPORTS_SECP224R1)-$(UECC_SUPPORTS_SECP256R1)-$(UECC_SUPPORTS_SECP256K1),0-0-0-0-0)
+  ifeq ($(filter-out 0,$(UECC_SUPPORTS_SECP384R1) $(UECC_SUPPORTS_BRAINPOOLP256R1) $(UECC_SUPPORTS_BRAINPOOLP384R1)),)
+    _UECC_HAS_WEIERSTRASS := 0
+  endif
 endif
-ifneq ($(filter-out 0,$(UECC_SUPPORT_RECOVER_PUBKEY) $(UECC_SUPPORT_NORMALIZE_SIGNATURE)),)
-  TESTS += test_recovery
+
+TESTS :=
+ifeq ($(_UECC_HAS_WEIERSTRASS),1)
+  TESTS += public_key_test_vectors ecdsa_test_vectors test_ecdh test_ecdsa test_rfc6979 test_compute
+  ifneq ($(UECC_SUPPORT_COMPRESSED_POINT),0)
+    TESTS += test_compress
+  endif
+  ifneq ($(filter-out 0,$(UECC_SUPPORT_RECOVER_PUBKEY) $(UECC_SUPPORT_NORMALIZE_SIGNATURE)),)
+    TESTS += test_recovery
+  endif
+endif
+ifneq ($(filter-out 0,$(UECC_SUPPORTS_X25519)),)
+  TESTS += test_x25519
 endif
 TEST_BINS := $(addprefix $(BUILD_DIR)/test/,$(TESTS))
 

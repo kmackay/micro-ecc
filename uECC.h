@@ -107,6 +107,11 @@ the same endianness. */
 #ifndef uECC_SUPPORTS_brainpoolP384r1
     #define uECC_SUPPORTS_brainpoolP384r1 0
 #endif
+/* X25519 (Curve25519 ECDH, RFC 7748) is disabled by default to avoid code-size overhead
+   when unused. Set to 1 to enable uECC_x25519_*() functions. */
+#ifndef uECC_SUPPORTS_x25519
+    #define uECC_SUPPORTS_x25519 0
+#endif
 
 /* Specifies whether compressed point format is supported.
    Set to 0 to disable point compression/decompression functions. */
@@ -536,6 +541,58 @@ int uECC_recover_public_key(const uint8_t *message_hash,
                             uint8_t *public_key,
                             uECC_Curve curve);
 #endif /* uECC_SUPPORT_RECOVER_PUBKEY */
+
+#if uECC_SUPPORTS_x25519
+/* ---- X25519 (Curve25519 Diffie-Hellman, RFC 7748) ----
+All X25519 private keys, public keys, and shared secrets are 32 bytes in RFC 7748
+little-endian format (independent of uECC_VLI_NATIVE_LITTLE_ENDIAN). Private key
+clamping is applied internally per RFC 7748 Section 5 without modifying the input buffer.
+*/
+
+/* uECC_x25519_public_key() function.
+Compute the 32-byte X25519 public key corresponding to a 32-byte private key
+(X25519(private_key, 9)). Always succeeds for any 32-byte private_key.
+
+Inputs:
+    private_key - 32-byte private key (clamped internally per RFC 7748).
+
+Outputs:
+    public_key  - Will be filled in with the 32-byte X25519 public key.
+*/
+void uECC_x25519_public_key(const uint8_t *private_key, uint8_t *public_key);
+
+/* uECC_x25519_make_key() function.
+Generate a random 32-byte X25519 private key (using the RNG set via uECC_set_rng())
+and compute its corresponding 32-byte public key.
+
+Outputs:
+    public_key  - Will be filled in with the 32-byte public key.
+    private_key - Will be filled in with 32 random bytes.
+
+Returns 1 if the key pair was generated successfully, 0 if an error occurred.
+*/
+int uECC_x25519_make_key(uint8_t *public_key, uint8_t *private_key);
+
+/* uECC_x25519_shared_secret() function.
+Compute the 32-byte X25519 shared secret X25519(private_key, public_key) per RFC 7748.
+Bit 255 of public_key is masked and non-canonical u-coordinates (>= 2^255 - 19) are
+reduced modulo 2^255 - 19.
+
+Inputs:
+    public_key  - The remote party's 32-byte X25519 public key.
+    private_key - Your 32-byte X25519 private key (clamped internally).
+
+Outputs:
+    secret      - Will be filled in with the 32-byte shared secret.
+                  Note: It is recommended to hash this value before using it as a key.
+
+Returns 1 if the shared secret is nonzero, 0 if the result is the all-zero value
+(RFC 7748 Section 6.1 check for low-order / non-contributory public keys).
+*/
+int uECC_x25519_shared_secret(const uint8_t *public_key,
+                              const uint8_t *private_key,
+                              uint8_t *secret);
+#endif /* uECC_SUPPORTS_x25519 */
 
 #ifdef __cplusplus
 } /* end of extern "C" */

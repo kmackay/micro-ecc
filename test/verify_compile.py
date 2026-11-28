@@ -166,6 +166,10 @@ def build_jobs(avail, quick=False):
             add(f"reconly_{a}_p256_L2", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_RECOVER_PUBKEY=1"])
             add(f"normonly_{a}_p256_L2", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"])
             add(f"rec_comp0_{a}_p256_L2", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_COMPRESSED_POINT=0", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"])
+            add(f"x25519_only_{a}_L2", a, cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=2"])
+            add(f"x25519_only_{a}_L6", a, cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=6"])
+            add(f"x25519_ct1_{a}_L6", a, cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"])
+            add(f"x25519_mc5_{a}_L6", a, cdefs(ALL5) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=6"])
             add(f"ct1_{a}_mc5_L6", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"])
             add(f"le1_{a}_mc5_L2", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
             add(f"sink_{a}_L6", a, cdefs(ALL5) + [
@@ -235,6 +239,13 @@ def build_jobs(avail, quick=False):
             add(f"reconly_{a}_mc5_L2", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_RECOVER_PUBKEY=1"])
             add(f"normonly_{a}_mc5_L2", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"])
             add(f"rec_le1_{a}_mc5_L6", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"])
+            for L in (0, 1, 2, 4, 6):
+                add(f"x25519_only_{a}_L{L}", a, cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", f"-DuECC_OPTIMIZATION_LEVEL={L}"])
+            add(f"x25519_ct1_{a}_L2", a, cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1"])
+            add(f"x25519_ct1_{a}_L6", a, cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"])
+            add(f"x25519_p160_{a}_L6", a, cdefs(("secp160r1",)) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=6"])
+            add(f"x25519_mc8_{a}_L6", a, cdefs(ALL8) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=6"])
+            add(f"x25519_vli_{a}_L6", a, cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ENABLE_VLI_API=1"])
             for L in (0, 1, 2, 6):
                 add(f"le1_{a}_p256_L{L}", a, cdefs(("secp256r1",)) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
                 add(f"le1_{a}_mc5_L{L}", a, cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])

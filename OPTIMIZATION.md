@@ -74,6 +74,10 @@ All `asm_*.inc`, `curve-specific.inc`, `modinv.inc`, and `uECC.c` checks are dec
 | `uECC_DBL_3M5S`, `uECC_MADD_HMV`, `uECC_SELW_TREE`, `uECC_MODHALF_SINGLE_PASS` | `0`, `1` | Low-level point-formula / selection selectors auto-tuned per target in `optimization-levels.inc`. |
 | `uECC_PIC24_DSP` | `0`, `1` | **Opt-in** dsPIC30F/33F/33E/33C DSP engine (`__HAS_DSP__`). Non-reentrant (`64–68 B` static X/Y RAM), modifies `CORCON`/`DSRPAG`, clobbers `ACCA`/`ACCB`, may set `OA`/`OB`. |
 | `uECC_DSPIC33A_DSP` | `0`, `1` | **Opt-in / experimental** dsPIC33A `MAC.L` DSP engine. Confirm unsigned 64->72-bit accumulator zero-extension on target silicon before production use. |
+| `uECC_X25519_ASM_FE` | `0`, `1` | Per-architecture constant-time mod `2^255 - 19` assembly kernels for X25519 (`reduce512`, plus ARM `add`/`sub`/`cswap`/`mul_small`). Default `1` whenever `uECC_ASM_MMOD >= 1`. |
+| `uECC_X25519_ARM_FUSED` | `0`, `1` | Fused ARM32/Thumb-2 `fe25519_mul` and `fe25519_sq` sharing a single stack frame and tail reduction with `FAST_MULT_ASM_8`/`FAST_SQUARE_ASM_8`. Default `1` at `L >= 2` (X25519-only) or `L >= 3` (multi-curve). |
+| `uECC_X25519_X64_ASM` | `0`, `1` | Baseline x86-64 inline assembly (`mulq`/`addq`/`adcq`/`cmovcq`, no ADX/BMI2 required) for X25519 field ops. Default `1` at `L >= 2` on `uECC_x86_64` with `uECC_WORD_SIZE == 8` and GNU asm. |
+| `uECC_X25519_USE_SAFEGCD` | `0`, `1` | Uses `uECC_vli_modInv()` (30-bit `uECC_SAFEGCD == 1`) instead of the constant-time Fermat addition chain (`z^(2^255-21)`) for X25519's final inversion. Default `1` when `uECC_SAFEGCD == 1` at `L >= 4` (or shared with Weierstrass). |
 
 ### 2C. Compile-Time Diagnostics
 
@@ -479,3 +483,27 @@ All measurements below were captured directly from `test/bench.py` with `uECC_CO
 
  * All generic C platforms (`uECC_x86_64`, `uECC_arm64`, `uECC_x86`, `uECC_arch_other`) share these defaults (`uECC_SAFEGCD=1` requires `uECC_WORD_SIZE >= 4`).
  * Even on host platforms, `uECC_VERIFY_METHOD=2` (`wNAF4`) is kept opt-in; **L5–L6** use `uECC_VERIFY_METHOD=3` (`wMOF`).
+
+---
+
+## 5. Opt-In X25519 Benchmarks (`L0`–`L6`)
+
+Measured with `uECC_SUPPORTS_x25519=1` and all Weierstrass curves disabled (`uECC_CONSTANT_TIME=0`, RFC 7748 §6.1 vectors). Note that X25519 uses no lookup tables, so `L3` matches `L2` in standalone builds (and `L5`/`L6` match `L4` on 32/64-bit targets where unrolled multiply/square and SafeGCD are already active by `L4`). With `uECC_CONSTANT_TIME=1`, `L0`–`L2` timings are identical and `L4`–`L6` add only ~`12–15K` cycles/icount (~`1.0 us` on x86-64) for constant-time `uECC_SAFEGCD_VT=0` inversion.
+
+| Architecture | Unit | L0 | L1 | L2 *(default)* | L4 | L5 / L6 *(max)* | Peak RAM (L2 -> L6) |
+| --- | :---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **ARM Cortex-M4** | icount | 1,628 B<br>3.91M / 3.60M | 1,632 B<br>3.08M / 2.84M | 2,184 B<br>**533K** / 502K | 3,548 B<br>**484K** / 454K | 3,548 B<br>**484K** / 454K | 568 -> 644 B |
+| **ARM Cortex-M3** | icount | 1,644 B<br>3.91M / 3.60M | 1,652 B<br>3.08M / 2.84M | 2,836 B<br>**954K** / 883K | 4,444 B<br>**782K** / 712K | 4,444 B<br>**782K** / 712K | 564 -> 644 B |
+| **ARM Cortex-M0+** | icount | 1,688 B<br>15.06M / 13.76M | 1,628 B<br>7.09M / 6.57M | 1,796 B<br>**4.95M** / 4.54M | 3,084 B<br>**3.29M** / 3.10M | 3,084 B<br>**3.29M** / 3.10M | 588 -> 652 B |
+| **AVR (ATmega2560)** | cycles | 2,888 B<br>102.1M / 92.8M | 2,664 B<br>42.6M / 39.0M | 2,740 B<br>**36.2M** / 32.8M | 6,426 B<br>**17.8M** / 16.7M | 9,022 B<br>**15.5M** / 14.5M | 513 -> 595 B |
+| **MSP430 (MPY32)** | cycles | 2,348 B<br>44.0M / 40.1M | 2,240 B<br>10.3M / 9.67M | 2,476 B<br>**8.49M** / 8.06M | 4,562 B<br>**7.21M** / 6.91M | 6,460 B<br>**6.71M** / 6.40M | 508 -> 544 B |
+| **MSP430 (SW mult)** | cycles | 2,422 B<br>330.2M / 296.2M | 2,534 B<br>68.8M / 62.4M | 2,994 B<br>**54.8M** / 48.4M | 4,630 B<br>**41.2M** / 37.5M | 6,762 B<br>**36.6M** / 33.0M | 516 -> 628 B |
+| **PIC18 (XC8)** | cycles | 5,670 B<br>332.6M / 301.4M | 5,458 B<br>45.6M / 42.5M | 5,766 B<br>**33.0M** / 30.8M | 10,590 B<br>**23.8M** / 22.9M | 14,410 B<br>**20.7M** / 19.8M | 726 -> 925 B |
+| **16-bit PIC (PIC24)** | cycles | 3,840 B<br>16.8M / 15.4M | 3,732 B<br>7.26M / 6.71M | 3,888 B<br>**6.61M** / 6.08M | 7,743 B<br>**4.69M** / 4.38M | 9,984 B<br>**4.04M** / 3.74M | 654 -> 656 B |
+| **dsPIC33A (XC-DSC)** | cycles | 5,496 B<br>5.70M / 5.23M | 5,228 B<br>2.41M / 2.25M | 6,084 B<br>**1.57M** / 1.49M | 8,080 B<br>**1.46M** / 1.39M | 8,884 B<br>**1.41M** / 1.33M | 704 -> 820 B |
+| **MIPS32 (PIC32)** | insns | 3,268 B<br>5.38M / 4.93M | 3,444 B<br>2.99M / 2.77M | 4,724 B<br>**1.68M** / 1.59M | 7,856 B<br>**1.50M** / 1.42M | 7,856 B<br>**1.50M** / 1.42M | 624 -> 668 B |
+| **x86-64 (`gcc -O2`)** | us | 3,849 B<br>122.5 / 117.7 | 4,281 B<br>61.9 / 57.3 | 4,569 B<br>**44.4** / 39.6 | 6,689 B<br>**41.3** / 36.4 | 6,689 B<br>**41.2** / 36.4 | 648 -> 940 B |
+
+*Each cell shows standalone code size (`uECC.o` `.text` + `.rodata`, or full-image program space on PIC18/PIC24/dsPIC33A) and `ECDH / KeyGen` time.*
+
+When X25519 is added alongside existing Weierstrass curves (`secp256r1` or all 5 default curves), it shares the 256-bit multiplier/squarer and SafeGCD routines, adding only **+1.35 KB** (Cortex-M0+), **+1.7–2.3 KB** (Cortex-M4), **+2.0 KB** (MSP430), **+2.5–2.6 KB** (AVR / MIPS), or **+3.8–3.9 KB** (x86-64), and **+0 B** when disabled (`uECC_SUPPORTS_x25519=0`).

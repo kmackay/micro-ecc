@@ -32,6 +32,7 @@ option(UECC_SUPPORTS_SECP256K1        "Enable secp256k1 curve" ON)
 option(UECC_SUPPORTS_SECP384R1        "Enable secp384r1 curve" OFF)
 option(UECC_SUPPORTS_BRAINPOOLP256R1  "Enable brainpoolP256r1 curve" OFF)
 option(UECC_SUPPORTS_BRAINPOOLP384R1  "Enable brainpoolP384r1 curve" OFF)
+option(UECC_SUPPORTS_X25519           "Enable X25519 (Curve25519 ECDH, RFC 7748)" OFF)
 
 # Optional architecture/algorithm overrides (leave empty for uECC auto-detection)
 set(UECC_PLATFORM      "" CACHE STRING "Override uECC_PLATFORM (empty = auto-detect)")
@@ -76,6 +77,7 @@ target_compile_definitions(micro-ecc PUBLIC
     uECC_SUPPORTS_secp384r1=$<BOOL:${UECC_SUPPORTS_SECP384R1}>
     uECC_SUPPORTS_brainpoolP256r1=$<BOOL:${UECC_SUPPORTS_BRAINPOOLP256R1}>
     uECC_SUPPORTS_brainpoolP384r1=$<BOOL:${UECC_SUPPORTS_BRAINPOOLP384R1}>
+    uECC_SUPPORTS_x25519=$<BOOL:${UECC_SUPPORTS_X25519}>
 )
 
 if(UECC_SECP256K1_GLV)
@@ -100,19 +102,31 @@ endif()
 
 if(UECC_BUILD_TESTS)
     include(CTest)
-    set(_uecc_tests
-        public_key_test_vectors
-        ecdsa_test_vectors
-        test_ecdh
-        test_ecdsa
-        test_rfc6979
-        test_compute
-    )
-    if(UECC_SUPPORT_COMPRESSED_POINT)
-        list(APPEND _uecc_tests test_compress)
+    set(_uecc_has_weierstrass OFF)
+    if(UECC_SUPPORTS_SECP160R1 OR UECC_SUPPORTS_SECP192R1 OR UECC_SUPPORTS_SECP224R1 OR
+       UECC_SUPPORTS_SECP256R1 OR UECC_SUPPORTS_SECP256K1 OR UECC_SUPPORTS_SECP384R1 OR
+       UECC_SUPPORTS_BRAINPOOLP256R1 OR UECC_SUPPORTS_BRAINPOOLP384R1)
+        set(_uecc_has_weierstrass ON)
     endif()
-    if(UECC_SUPPORT_RECOVER_PUBKEY OR UECC_SUPPORT_NORMALIZE_SIGNATURE)
-        list(APPEND _uecc_tests test_recovery)
+    set(_uecc_tests)
+    if(_uecc_has_weierstrass)
+        list(APPEND _uecc_tests
+            public_key_test_vectors
+            ecdsa_test_vectors
+            test_ecdh
+            test_ecdsa
+            test_rfc6979
+            test_compute
+        )
+        if(UECC_SUPPORT_COMPRESSED_POINT)
+            list(APPEND _uecc_tests test_compress)
+        endif()
+        if(UECC_SUPPORT_RECOVER_PUBKEY OR UECC_SUPPORT_NORMALIZE_SIGNATURE)
+            list(APPEND _uecc_tests test_recovery)
+        endif()
+    endif()
+    if(UECC_SUPPORTS_X25519)
+        list(APPEND _uecc_tests test_x25519)
     endif()
     foreach(_t IN LISTS _uecc_tests)
         add_executable(uecc_${_t} "test/${_t}.c")
