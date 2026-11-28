@@ -98,6 +98,14 @@ the same endianness. */
     #define uECC_SUPPORT_COMPRESSED_POINT 1
 #endif
 
+/* uECC_RFC6979_CONFORMANT - If enabled (defined as nonzero, the default),
+   uECC_sign_deterministic() follows RFC 6979 strictly (using int2octets(x),
+   bits2octets(H(m)), and big-endian bits2int(T)). Define as 0 to restore the
+   legacy non-conformant behavior from earlier versions of micro-ecc. */
+#ifndef uECC_RFC6979_CONFORMANT
+    #define uECC_RFC6979_CONFORMANT 1
+#endif
+
 struct uECC_Curve_t;
 typedef const struct uECC_Curve_t * uECC_Curve;
 
@@ -341,9 +349,9 @@ typedef struct uECC_HashContext {
 
 /* uECC_sign_deterministic() function.
 Generate an ECDSA signature for a given hash value, using a deterministic algorithm
-(see RFC 6979). You do not need to set the RNG using uECC_set_rng() before calling
-this function; however, if the RNG is defined it will improve resistance to side-channel
-attacks.
+(RFC 6979 by default; define uECC_RFC6979_CONFORMANT=0 to restore the legacy non-conformant
+behavior). You do not need to set the RNG using uECC_set_rng() before calling this function;
+however, if the RNG is defined it will improve resistance to side-channel attacks.
 
 Usage: Compute a hash of the data you wish to sign (SHA-2 is recommended) and pass it to
 this function along with your private key and a hash context. Note that the message_hash

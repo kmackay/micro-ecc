@@ -33,6 +33,7 @@ UPSTREAM_C_TESTS = [
     "ecdsa_test_vectors.c",
     "test_ecdh.c",
     "test_ecdsa.c",
+    "test_rfc6979.c",
     "test_compute.c",
     "test_compress.c",
 ]

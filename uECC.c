@@ -2353,7 +2353,7 @@ static uECC_word_t EccPoint_compute_public_key(uECC_word_t *result,
 }
 #endif
 
-#if !uECC_VLI_NATIVE_LITTLE_ENDIAN || uECC_ENABLE_VLI_API
+#if !uECC_VLI_NATIVE_LITTLE_ENDIAN || uECC_ENABLE_VLI_API || uECC_RFC6979_CONFORMANT
 #if uECC_WORD_SIZE == 1
 
 uECC_VLI_API void uECC_vli_nativeToBytes(uint8_t *bytes,
@@ -2396,7 +2396,7 @@ uECC_VLI_API void uECC_vli_bytesToNative(uECC_word_t *native,
 }
 
 #endif /* uECC_WORD_SIZE */
-#endif /* !uECC_VLI_NATIVE_LITTLE_ENDIAN || uECC_ENABLE_VLI_API */
+#endif /* !uECC_VLI_NATIVE_LITTLE_ENDIAN || uECC_ENABLE_VLI_API || uECC_RFC6979_CONFORMANT */
 
 /* Conversions between the API byte arrays and native words. With
    uECC_VLI_NATIVE_LITTLE_ENDIAN the bytes are already in native order, so they are copied
@@ -2700,16 +2700,15 @@ static void bits2int(uECC_word_t *native,
 
     uECC_vli_clear(native, (wordcount_t)num_n_words);
     vli_fromBytes(native, bits, (int)bits_size);
-    if (bits_size * 8 <= (unsigned)curve->num_n_bits) {
-        return;
-    }
-    shift = (int)(bits_size * 8 - (unsigned)curve->num_n_bits);
-    carry = 0;
-    ptr = native + num_n_words;
-    while (ptr-- > native) {
-        uECC_word_t temp = *ptr;
-        *ptr = (temp >> shift) | carry;
-        carry = (uECC_word_t)(temp << (uECC_WORD_BITS - shift));
+    if (bits_size * 8 > (unsigned)curve->num_n_bits) {
+        shift = (int)(bits_size * 8 - (unsigned)curve->num_n_bits);
+        carry = 0;
+        ptr = native + num_n_words;
+        while (ptr-- > native) {
+            uECC_word_t temp = *ptr;
+            *ptr = (temp >> shift) | carry;
+            carry = (uECC_word_t)(temp << (uECC_WORD_BITS - shift));
+        }
     }
 
     /* Reduce mod curve_n */
@@ -2821,7 +2820,7 @@ static int uECC_sign_with_k_internal(const uint8_t *private_key,
     wordcount_t num_n_words = (wordcount_t)BITS_TO_WORDS(curve->num_n_bits);
 
     /* Make sure 0 < k < curve_n */
-    if (uECC_vli_isZero(k, num_words) || uECC_vli_cmp(curve->n, k, num_n_words) != 1) {
+    if (uECC_vli_isZero(k, num_n_words) || uECC_vli_cmp(curve->n, k, num_n_words) != 1) {
         return 0;
     }
 
@@ -2844,6 +2843,9 @@ static int uECC_sign_with_k_internal(const uint8_t *private_key,
     s[num_n_words - 1] = 0;
     uECC_vli_set(s, p, num_words);
     ecdsa_sign_compute_s(s, k, tmp, private_key, message_hash, hash_size, num_n_words, curve);
+    if (uECC_vli_isZero(s, num_n_words)) {
+        return 0;
+    }
 
     if (curve->num_n_bits > (bitcount_t)curve->num_bytes * 8) {
         bitcount_t max_bits = (bitcount_t)curve->num_bytes * 8;
@@ -2869,7 +2871,8 @@ int uECC_sign_with_k(const uint8_t *private_key,
                             uECC_Curve curve_in) {
     uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
     uECC_word_t k2[uECC_MAX_WORDS];
-    bits2int(k2, k, (unsigned)BITS_TO_BYTES(curve->num_n_bits), curve);
+    uECC_vli_clear(k2, (wordcount_t)BITS_TO_WORDS(curve->num_n_bits));
+    vli_fromBytes(k2, k, BITS_TO_BYTES(curve->num_n_bits));
     return uECC_sign_with_k_internal(private_key, message_hash, hash_size, k2, signature, curve);
 }
 
@@ -2939,10 +2942,134 @@ static void update_V(const uECC_HashContext *hash_context, uint8_t *K, uint8_t *
     HMAC_finish(hash_context, K, V);
 }
 
-/* Deterministic signing, similar to RFC 6979. Differences are:
-    * We just use H(m) directly rather than bits2octets(H(m))
-      (it is not reduced modulo curve_n).
-    * We generate a value for k (aka T) directly rather than converting endianness.
+#if uECC_RFC6979_CONFORMANT
+
+/* RFC 6979 Section 2.3.2: decode big-endian bit string (length >= num_n_bytes) to an integer
+   by taking the leftmost num_n_bits bits (without reducing modulo curve->n). */
+static void rfc6979_bits2int_be(uECC_word_t *native,
+                                const uint8_t *bits,
+                                unsigned num_n_bytes,
+                                uECC_Curve curve) {
+    wordcount_t num_n_words = (wordcount_t)BITS_TO_WORDS(curve->num_n_bits);
+    uECC_vli_clear(native, num_n_words);
+    uECC_vli_bytesToNative(native, bits, (int)num_n_bytes);
+    if (num_n_bytes * 8 > (unsigned)curve->num_n_bits) {
+        int shift = (int)(num_n_bytes * 8 - (unsigned)curve->num_n_bits);
+        uECC_word_t carry = 0;
+        uECC_word_t *ptr = native + num_n_words;
+        while (ptr-- > native) {
+            uECC_word_t temp = *ptr;
+            *ptr = (temp >> shift) | carry;
+            carry = (uECC_word_t)(temp << (uECC_WORD_BITS - shift));
+        }
+    }
+}
+
+/* RFC 6979 Section 2.3.3: feed int2octets(x) (num_n_bytes big-endian octets) into HMAC. */
+#if uECC_VLI_NATIVE_LITTLE_ENDIAN
+static void HMAC_update_int2octets(const uECC_HashContext *hash_context,
+                                   const uint8_t *private_key,
+                                   unsigned num_n_bytes) {
+    uECC_word_t x[uECC_MAX_WORDS];
+    uint8_t x_octets[uECC_MAX_WORDS * uECC_WORD_SIZE];
+    vli_fromBytes(x, private_key, (int)num_n_bytes);
+    uECC_vli_nativeToBytes(x_octets, (int)num_n_bytes, x);
+    HMAC_update(hash_context, x_octets, num_n_bytes);
+}
+#else
+static void HMAC_update_int2octets(const uECC_HashContext *hash_context,
+                                   const uint8_t *private_key,
+                                   unsigned num_n_bytes) {
+    HMAC_update(hash_context, private_key, num_n_bytes);
+}
+#endif
+
+/* RFC 6979 Section 2.3.4: encode H(m) as num_n_bytes big-endian octets reduced modulo curve->n. */
+static void rfc6979_bits2octets(uint8_t *octets,
+                                const uint8_t *message_hash,
+                                unsigned hash_size,
+                                uECC_Curve curve) {
+    uECC_word_t z[uECC_MAX_WORDS];
+    unsigned num_n_bytes = (unsigned)BITS_TO_BYTES(curve->num_n_bits);
+    bits2int(z, message_hash, hash_size, curve);
+    uECC_vli_nativeToBytes(octets, (int)num_n_bytes, z);
+}
+
+/* Deterministic signing per RFC 6979 Section 3.2.
+   Layout of hash_context->tmp: <K> | <V> | (1 byte overlapped 0x00 or 0x01) / <HMAC pad> */
+int uECC_sign_deterministic(const uint8_t *private_key,
+                            const uint8_t *message_hash,
+                            unsigned hash_size,
+                            const uECC_HashContext *hash_context,
+                            uint8_t *signature,
+                            uECC_Curve curve_in) {
+    uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
+    uint8_t *K = hash_context->tmp;
+    uint8_t *V = K + hash_context->result_size;
+    unsigned num_n_bytes = (unsigned)BITS_TO_BYTES(curve->num_n_bits);
+    uint8_t octets[uECC_MAX_WORDS * uECC_WORD_SIZE];
+    uECC_word_t tries;
+    unsigned i;
+
+    rfc6979_bits2octets(octets, message_hash, hash_size, curve);
+
+    for (i = 0; i < hash_context->result_size; ++i) {
+        V[i] = 0x01;
+        K[i] = 0;
+    }
+
+    /* K = HMAC_K(V || 0x00 || int2octets(x) || bits2octets(h1)) */
+    HMAC_init(hash_context, K);
+    V[hash_context->result_size] = 0x00;
+    HMAC_update(hash_context, V, hash_context->result_size + 1);
+    HMAC_update_int2octets(hash_context, private_key, num_n_bytes);
+    HMAC_update(hash_context, octets, num_n_bytes);
+    HMAC_finish(hash_context, K, K);
+
+    update_V(hash_context, K, V);
+
+    /* K = HMAC_K(V || 0x01 || int2octets(x) || bits2octets(h1)) */
+    HMAC_init(hash_context, K);
+    V[hash_context->result_size] = 0x01;
+    HMAC_update(hash_context, V, hash_context->result_size + 1);
+    HMAC_update_int2octets(hash_context, private_key, num_n_bytes);
+    HMAC_update(hash_context, octets, num_n_bytes);
+    HMAC_finish(hash_context, K, K);
+
+    update_V(hash_context, K, V);
+
+    for (tries = 0; tries < uECC_RNG_MAX_TRIES; ++tries) {
+        uECC_word_t T[uECC_MAX_WORDS];
+        unsigned t_len = 0;
+        while (t_len < num_n_bytes) {
+            update_V(hash_context, K, V);
+            for (i = 0; i < hash_context->result_size && t_len < num_n_bytes; ++i) {
+                octets[t_len++] = V[i];
+            }
+        }
+        rfc6979_bits2int_be(T, octets, num_n_bytes, curve);
+
+        if (uECC_sign_with_k_internal(private_key, message_hash, hash_size, T, signature, curve)) {
+            return 1;
+        }
+
+        /* K = HMAC_K(V || 0x00) */
+        HMAC_init(hash_context, K);
+        V[hash_context->result_size] = 0x00;
+        HMAC_update(hash_context, V, hash_context->result_size + 1);
+        HMAC_finish(hash_context, K, K);
+
+        update_V(hash_context, K, V);
+    }
+    return 0;
+}
+
+#else /* !uECC_RFC6979_CONFORMANT (legacy behavior) */
+
+/* Legacy deterministic signing, similar to RFC 6979. Differences are:
+    * Uses curve->num_bytes (not BITS_TO_BYTES(num_n_bits)) of private_key.
+    * Uses H(m) directly rather than bits2octets(H(m)) (not reduced modulo curve_n).
+    * Generates k (aka T) in native endianness directly rather than big-endian bits2int(T).
 
    Layout of hash_context->tmp: <K> | <V> | (1 byte overlapped 0x00 or 0x01) / <HMAC pad> */
 int uECC_sign_deterministic(const uint8_t *private_key,
@@ -3018,6 +3145,8 @@ int uECC_sign_deterministic(const uint8_t *private_key,
     }
     return 0;
 }
+
+#endif /* uECC_RFC6979_CONFORMANT */
 
 /* Verification loops start at the point at infinity (z == 0, rx/ry uninitialized);
    skip doubling while z == 0 (public data) so double_jacobian need not check Z1 == 0. */

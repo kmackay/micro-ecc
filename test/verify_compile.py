@@ -253,6 +253,8 @@ def build_jobs(avail, quick=False):
             for L in (0, 2, 6):
                 add(f"pedantic_{a}_L{L}", a, cdefs(ALL5) + ["-std=c99", "-Wpedantic", f"-DuECC_OPTIMIZATION_LEVEL={L}"])
             add(f"pedantic_{a}_noint128", a, cdefs(ALL5) + ["-std=c99", "-Wpedantic", "-DSUPPORTS_INT128=0", "-DuECC_OPTIMIZATION_LEVEL=6"])
+            add(f"rfc6979_leg_{a}_le0", a, cdefs(ALL5) + ["-DuECC_RFC6979_CONFORMANT=0", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=0"])
+            add(f"rfc6979_leg_{a}_le1", a, cdefs(ALL5) + ["-DuECC_RFC6979_CONFORMANT=0", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
         for a in ("arm_m4", "arm_m0"):
             for ccdef in ("-D__IAR_SYSTEMS_ICC__=1", "-D__CC_ARM=1"):
                 add(f"nongnu_{a}_{ccdef.strip('-D=1')}", a, cdefs(ALL5) + [ccdef, "-DuECC_OPTIMIZATION_LEVEL=2"])

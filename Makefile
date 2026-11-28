@@ -28,6 +28,9 @@ endif
 ifdef UECC_SUPPORT_COMPRESSED_POINT
   UECC_DEFINES += -DuECC_SUPPORT_COMPRESSED_POINT=$(UECC_SUPPORT_COMPRESSED_POINT)
 endif
+ifdef UECC_RFC6979_CONFORMANT
+  UECC_DEFINES += -DuECC_RFC6979_CONFORMANT=$(UECC_RFC6979_CONFORMANT)
+endif
 ifdef UECC_ENABLE_VLI_API
   UECC_DEFINES += -DuECC_ENABLE_VLI_API=$(UECC_ENABLE_VLI_API)
 endif
@@ -65,7 +68,7 @@ LIB  := $(BUILD_DIR)/libuECC.a
 OBJ  := $(BUILD_DIR)/uECC.o
 DEPS := uECC.c $(wildcard *.h *.inc)
 
-TESTS := public_key_test_vectors ecdsa_test_vectors test_ecdh test_ecdsa test_compute
+TESTS := public_key_test_vectors ecdsa_test_vectors test_ecdh test_ecdsa test_rfc6979 test_compute
 ifneq ($(UECC_SUPPORT_COMPRESSED_POINT),0)
   TESTS += test_compress
 endif
