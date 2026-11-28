@@ -18,11 +18,13 @@
         #define uECC_VLI_MAYBE_UNUSED
     #endif
 #endif
+
 #if defined(__GNUC__) || defined(__clang__)
     #define uECC_MAYBE_UNUSED __attribute__((unused))
 #else
     #define uECC_MAYBE_UNUSED
 #endif
+
 #if defined(__GNUC__)
     #define uECC_NOINLINE __attribute__((noinline))
     #define uECC_INLINE static __inline__ __attribute__((always_inline))
@@ -100,9 +102,9 @@ static uECC_Curve load_curve(uECC_Curve curve) {
 }
 
 #define uECC_LOAD_CURVE(curve) load_curve(curve)
-#else
+#else /* uECC_PLATFORM != uECC_pic18 */
 #define uECC_LOAD_CURVE(curve) (curve)
-#endif
+#endif /* uECC_PLATFORM == uECC_pic18 */
 
 #if uECC_VLI_NATIVE_LITTLE_ENDIAN
 static void uECC_bcopy(uint8_t *dst,
@@ -113,7 +115,7 @@ static void uECC_bcopy(uint8_t *dst,
         dst[num_bytes] = src[num_bytes];
     }
 }
-#endif
+#endif /* uECC_VLI_NATIVE_LITTLE_ENDIAN */
 
 #if (uECC_PLATFORM == uECC_arm || uECC_PLATFORM == uECC_arm_thumb || \
         uECC_PLATFORM == uECC_arm_thumb2)
@@ -646,7 +648,7 @@ uECC_VLI_API void uECC_vli_mmod(uECC_word_t *result,
        2 for the reduction), with 1 / n mod R computed at run time (Newton iteration).
    2 - same as 1, with 1 / n mod R precomputed for each curve (ROM). */
 
-#if (uECC_MODN_MULT != 2)
+#if ((uECC_WORD_SIZE == 8) && !SUPPORTS_INT128)
 /* Returns -1 / mod[0] (mod 2^uECC_WORD_BITS), by Newton iteration (mod[0] is its own
    inverse mod 8, and each step doubles the number of correct bits). */
 static uECC_word_t vli_montInv(const uECC_word_t *mod) {
@@ -659,7 +661,7 @@ static uECC_word_t vli_montInv(const uECC_word_t *mod) {
     }
     return (uECC_word_t)(0u - inv);
 }
-#endif
+#endif /* (uECC_WORD_SIZE == 8) && !SUPPORTS_INT128 */
 
 #if (uECC_MODN_MULT == 0)
 
@@ -678,7 +680,7 @@ static uECC_word_t vli_mac(uECC_word_t a, uECC_word_t b, uECC_word_t c, uECC_wor
     *carry = (uECC_word_t)(p >> uECC_WORD_BITS);
     return (uECC_word_t)p;
 }
-#endif
+#endif /* (uECC_WORD_SIZE == 8) && !SUPPORTS_INT128 */
 
 /* t = (t + m * mod) / 2^uECC_WORD_BITS for t of num_words + 1 words, where
    m = t[0] * inv makes the division exact. */
@@ -802,7 +804,7 @@ static void vli_montReduce(uECC_word_t *result,
 } while (0)
 #else
 #define MONT_LOAD_INV(X, mod_inv, num_words) ((void)0)
-#endif
+#endif /* uECC_MODN_COPY */
 
 #if (uECC_MODN_COPY == 2)
 #define MONT_MULT_MOD(dst, a, mod, X, num_words) do { \
@@ -813,7 +815,7 @@ static void vli_montReduce(uECC_word_t *result,
 #else
 #define MONT_MULT_MOD(dst, a, mod, X, num_words) \
     uECC_vli_mult((dst), (a), (mod), (num_words))
-#endif
+#endif /* uECC_MODN_COPY == 2 */
 
 /* Montgomery reduction on top of uECC_vli_mult: result = T / R % mod, for T = T_hi * R + T_lo
    < mod * R. X is scratch space of uECC_MODN_X_WORDS words. If has_hi, X holds T (and T_lo == X);
@@ -905,14 +907,14 @@ static void vli_montSetup(uECC_word_t *mod_inv, const uECC_word_t *mod, wordcoun
 #define MODN_DECL_INV
 #define MODN_SETUP(curve, num_n_words)
 #define MODN_INV(curve) ((curve)->n_inv)
-#endif /* uECC_MODN_MULT */
+#endif /* uECC_MODN_MULT == 1 */
 
 #define vli_montMultN(result, left, right, curve, num_n_words) \
     vli_montMult((result), (left), (right), (curve)->n, MODN_INV(curve), (num_n_words))
 #define vli_montReduceN(result, left, curve, num_n_words) \
     vli_montReduce((result), (left), (curve)->n, MODN_INV(curve), (num_n_words))
 
-#endif /* uECC_MODN_MULT */
+#endif /* uECC_MODN_MULT == 0 */
 #endif /* !uECC_MODN_GENERIC */
 
 #if uECC_ENABLE_VLI_API || uECC_MODN_GENERIC

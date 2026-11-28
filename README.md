@@ -47,7 +47,7 @@ See `uECC.h` for API documentation, [OPTIMIZATION.md](OPTIMIZATION.md) for full 
 
 ### Optimization Levels ###
 
-Set `-DuECC_OPTIMIZATION_LEVEL=<0..6>` (default **`2`**) to trade Flash/ROM size — and stack/RAM at levels 4–6 — for speed. Levels `1` through `6` monotonically increase code size and overall speed on every supported architecture, and automatically adapt to whether one curve or multiple curves are enabled (keeping large precomputed tables and unrolled routines compact in multi-curve builds).
+Set `-DuECC_OPTIMIZATION_LEVEL=<0..6>` (default **`2`**) to trade Flash/ROM size — and stack/RAM at levels 4–6 — for speed. Levels `1` through `6` monotonically increase code size and overall speed on every supported architecture, and automatically adapt to whether one curve or multiple curves are enabled.
 
  * **0 — Minimal pure C:** Smallest portable code, no assembly or fast curve reductions. Very slow; only intended for extreme Flash constraints or debugging.
  * **1 — Smallest practical build (lowest RAM):** Enables curve-specific fast reductions and compact looped assembly with no lookup tables.
@@ -92,7 +92,7 @@ Code size (`KB`, with `%` growth relative to **L1**) and overall speedup (geomet
 | **MIPS32 (PIC32, XC32)** | 21.6 KB | 26.5 KB (`+23%`)<br>**1.7x** | 31.8 KB (`+48%`)<br>**3.1x** | 38.0 KB (`+76%`)<br>**3.8x** | 46.1 KB (`+114%`)<br>**4.5x** | 53.4 KB (`+147%`)<br>**5.0x** | 888 -> 1,696 B |
 | **x86-64 (Generic C)** | 26.7 KB | 27.3 KB (`+2%`)<br>**1.1x** | 32.5 KB (`+21%`)<br>**1.9x** | 36.2 KB (`+35%`)<br>**2.3x** | 45.7 KB (`+71%`)<br>**2.7x** | 47.3 KB (`+77%`)<br>**2.8x** | 2,328 -> 3,312 B |
 
-*Note:* `KB` = `bytes / 1024`. On 16-bit PIC (XC16), code size is reported in 24-bit instruction-byte units from the linker map. On MSP430F5529 (small memory model, 48 KB ROM), even all-5-curve **L6** with `uECC_CONSTANT_TIME=1` fits with headroom (`41.8 KB` / `42,804 B` with `MPY32`, `45.8 KB` / `46,890 B` with software multiplication, out of `49,152 B`).
+*Note:* `KB` = `bytes / 1024`. On 16-bit PIC (XC16), code size is reported in 24-bit instruction-byte units from the linker map.
 
 </details>
 
