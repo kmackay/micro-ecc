@@ -648,7 +648,7 @@ uECC_VLI_API void uECC_vli_mmod(uECC_word_t *result,
        2 for the reduction), with 1 / n mod R computed at run time (Newton iteration).
    2 - same as 1, with 1 / n mod R precomputed for each curve (ROM). */
 
-#if ((uECC_WORD_SIZE == 8) && !SUPPORTS_INT128)
+#if (uECC_MODN_MULT != 2)
 /* Returns -1 / mod[0] (mod 2^uECC_WORD_BITS), by Newton iteration (mod[0] is its own
    inverse mod 8, and each step doubles the number of correct bits). */
 static uECC_word_t vli_montInv(const uECC_word_t *mod) {
@@ -661,7 +661,7 @@ static uECC_word_t vli_montInv(const uECC_word_t *mod) {
     }
     return (uECC_word_t)(0u - inv);
 }
-#endif /* (uECC_WORD_SIZE == 8) && !SUPPORTS_INT128 */
+#endif /* uECC_MODN_MULT != 2 */
 
 #if (uECC_MODN_MULT == 0)
 
