@@ -702,6 +702,189 @@ static void ct_select_comb_point(uECC_word_t *out,
 #undef uECC_MIPS_SC_ALL
 #endif /* ct_select_comb_point */
 
+#if uECC_USE_MONT_REDC
+/* Constant-time 32-bit FIPS product-scanning Montgomery reduction for MIPS32 and
+   microMIPS: result = product * R^-1 mod mod. Maintains >= 2 non-MDU instructions
+   after every MADDU/MULTU so execution time never depends on operand sizes.
+   Stores q[0..n-1] in place in product[0..n-1]; result may alias product. */
+uECC_MAYBE_UNUSED __attribute__((noinline))
+static void uECC_vli_mont_redc(uECC_word_t *result,
+                               uECC_word_t *product,
+                               const uECC_word_t *mod,
+                               uECC_mont_inv_t m0inv,
+                               wordcount_t num_words) {
+    uECC_word_t tmp[uECC_MAX_WORDS];
+    uECC_word_t top_carry, borrow, mask;
+    wordcount_t i;
+
+    {
+        uECC_word_t a, b, t, h, x, c2, pa, pb, cnt, cnt0, kcnt;
+        uECC_word_t *res = result;
+        uECC_word_t *pa0 = product;
+        uECC_word_t *tk = product;
+        const uECC_word_t *pb0 = mod;
+        uECC_word_t mod0 = mod[0];
+        uECC_word_t n = (uint32_t)(uint8_t)num_words;
+
+        __asm__ volatile (
+            ".set push \n\t"
+            ".set noreorder \n\t"
+            "mtlo $0 \n\t"
+            "mthi $0 \n\t"
+            "move %[c2], $0 \n\t"
+            "move %[h], $0 \n\t"
+            "move %[cnt0], $0 \n\t"
+            "move %[kcnt], %[n] \n\t"
+
+            /* Phase 1: k = 0 .. n - 1. */
+            "1: \n\t"
+            "beqz %[cnt0], 4f \n\t"
+            "move %[t], %[h] \n\t"          /* (delay slot) t = h = HI */
+            "move %[pa], %[pa0] \n\t"
+            "move %[pb], %[pb0] \n\t"
+            "andi %[x], %[cnt0], 1 \n\t"
+            "srl %[cnt], %[cnt0], 1 \n\t"
+            "beqz %[x], 2f \n\t"
+            "nop \n\t"
+            "addiu %[pa], %[pa], -4 \n\t"
+            "addiu %[pb], %[pb], 4 \n\t"
+            "b 3f \n\t"
+            "addiu %[cnt], %[cnt], 1 \n\t"
+            "2: \n\t"
+            "lw %[a], 0(%[pa]) \n\t"
+            "lw %[b], 0(%[pb]) \n\t"
+            "mfhi %[t] \n\t"
+            "sltu %[x], %[t], %[h] \n\t"
+            "addu %[c2], %[c2], %[x] \n\t"
+            "maddu %[a], %[b] \n\t"
+            "3: \n\t"
+            "lw %[a], 4(%[pa]) \n\t"
+            "lw %[b], -4(%[pb]) \n\t"
+            "mfhi %[h] \n\t"
+            "sltu %[x], %[h], %[t] \n\t"
+            "addu %[c2], %[c2], %[x] \n\t"
+            "maddu %[a], %[b] \n\t"
+            "addiu %[cnt], %[cnt], -1 \n\t"
+            "addiu %[pa], %[pa], 8 \n\t"
+            "bnez %[cnt], 2b \n\t"
+            "addiu %[pb], %[pb], -8 \n\t"
+            "mfhi %[t] \n\t"
+            "sltu %[x], %[t], %[h] \n\t"
+            "addu %[c2], %[c2], %[x] \n\t"
+            "4: \n\t"
+            /* Extract LO into a; add product[k] (*tk) into (c2 : t : a). */
+            "mflo %[a] \n\t"
+            "lw %[b], 0(%[tk]) \n\t"
+            "addu %[a], %[a], %[b] \n\t"
+            "sltu %[x], %[a], %[b] \n\t"
+            "addu %[t], %[t], %[x] \n\t"
+            "sltu %[x], %[t], %[x] \n\t"
+            "addu %[c2], %[c2], %[x] \n\t"
+            /* q_k = a * m0inv mod 2^32 (2 non-MDU insns before mflo). */
+            "multu %[a], %[inv] \n\t"
+            "addiu %[pb0], %[pb0], 4 \n\t"
+            "addiu %[cnt0], %[cnt0], 1 \n\t"
+            "mflo %[b] \n\t"
+            "sw %[b], 0(%[tk]) \n\t"
+            /* Restore (t : a) into HI:LO and accumulate q_k * mod[0]. */
+            "mtlo %[a] \n\t"
+            "mthi %[t] \n\t"
+            "maddu %[b], %[m0] \n\t"
+            "addiu %[tk], %[tk], 4 \n\t"
+            "addiu %[kcnt], %[kcnt], -1 \n\t"
+            "mfhi %[a] \n\t"
+            "sltu %[x], %[a], %[t] \n\t"
+            "addu %[c2], %[c2], %[x] \n\t"
+            /* Shift window down 1 word (LO was 0). */
+            "mtlo %[a] \n\t"
+            "mthi %[c2] \n\t"
+            "move %[h], %[c2] \n\t"
+            "bnez %[kcnt], 1b \n\t"
+            "move %[c2], $0 \n\t"
+
+            /* Transition to Phase 2 (k = n .. 2n - 1): tk == &product[n]. */
+            "addiu %[pb0], %[pb0], -4 \n\t" /* pb0 = &mod[n - 1] */
+            "addiu %[pa0], %[pa0], 4 \n\t"  /* pa0 = &product[1] */
+            "addiu %[cnt0], %[cnt0], -1 \n\t" /* cnt0 = n - 1 */
+            "move %[kcnt], %[n] \n\t"
+
+            "5: \n\t"
+            "beqz %[cnt0], 8f \n\t"
+            "move %[t], %[h] \n\t"
+            "move %[pa], %[pa0] \n\t"
+            "move %[pb], %[pb0] \n\t"
+            "andi %[x], %[cnt0], 1 \n\t"
+            "srl %[cnt], %[cnt0], 1 \n\t"
+            "beqz %[x], 6f \n\t"
+            "nop \n\t"
+            "addiu %[pa], %[pa], -4 \n\t"
+            "addiu %[pb], %[pb], 4 \n\t"
+            "b 7f \n\t"
+            "addiu %[cnt], %[cnt], 1 \n\t"
+            "6: \n\t"
+            "lw %[a], 0(%[pa]) \n\t"
+            "lw %[b], 0(%[pb]) \n\t"
+            "mfhi %[t] \n\t"
+            "sltu %[x], %[t], %[h] \n\t"
+            "addu %[c2], %[c2], %[x] \n\t"
+            "maddu %[a], %[b] \n\t"
+            "7: \n\t"
+            "lw %[a], 4(%[pa]) \n\t"
+            "lw %[b], -4(%[pb]) \n\t"
+            "mfhi %[h] \n\t"
+            "sltu %[x], %[h], %[t] \n\t"
+            "addu %[c2], %[c2], %[x] \n\t"
+            "maddu %[a], %[b] \n\t"
+            "addiu %[cnt], %[cnt], -1 \n\t"
+            "addiu %[pa], %[pa], 8 \n\t"
+            "bnez %[cnt], 6b \n\t"
+            "addiu %[pb], %[pb], -8 \n\t"
+            "mfhi %[t] \n\t"
+            "sltu %[x], %[t], %[h] \n\t"
+            "addu %[c2], %[c2], %[x] \n\t"
+            "8: \n\t"
+            "mflo %[a] \n\t"
+            "lw %[b], 0(%[tk]) \n\t"
+            "addiu %[tk], %[tk], 4 \n\t"
+            "addu %[a], %[a], %[b] \n\t"
+            "sltu %[x], %[a], %[b] \n\t"
+            "addu %[t], %[t], %[x] \n\t"
+            "sltu %[x], %[t], %[x] \n\t"
+            "addu %[c2], %[c2], %[x] \n\t"
+            "sw %[a], 0(%[res]) \n\t"
+            "addiu %[res], %[res], 4 \n\t"
+            "mtlo %[t] \n\t"
+            "mthi %[c2] \n\t"
+            "move %[h], %[c2] \n\t"
+            "move %[c2], $0 \n\t"
+            "addiu %[pa0], %[pa0], 4 \n\t"
+            "addiu %[cnt0], %[cnt0], -1 \n\t"
+            "addiu %[kcnt], %[kcnt], -1 \n\t"
+            "bnez %[kcnt], 5b \n\t"
+            "nop \n\t"
+
+            "mflo %[tc] \n\t"
+            ".set pop \n\t"
+            : [a] "=&r" (a), [b] "=&r" (b), [t] "=&r" (t), [h] "=&r" (h), [x] "=&r" (x),
+              [c2] "=&r" (c2), [pa] "=&r" (pa), [pb] "=&r" (pb), [cnt] "=&r" (cnt),
+              [cnt0] "=&r" (cnt0), [kcnt] "=&r" (kcnt), [tc] "=&r" (top_carry),
+              [res] "+r" (res), [pa0] "+r" (pa0), [pb0] "+r" (pb0), [tk] "+r" (tk)
+            : [n] "r" (n), [inv] "r" (m0inv), [m0] "r" (mod0)
+            : "hi", "lo", "memory"
+        );
+    }
+
+    borrow = uECC_vli_sub(tmp, result, mod, num_words);
+    mask = (uECC_word_t)0 - (uECC_word_t)(borrow & (top_carry ^ 1u));
+    uECC_BARRIER_R(mask);
+    for (i = 0; i < num_words; ++i) {
+        result[i] = (uECC_word_t)((result[i] & mask) |
+                                  (tmp[i] & (uECC_word_t)~mask));
+    }
+}
+#define asm_mont_redc 1
+#endif /* uECC_USE_MONT_REDC */
+
 #endif /* (uECC_OPTIMIZATION_LEVEL >= 1) */
 
 #endif /* _UECC_ASM_MIPS_H_ */

@@ -808,11 +808,7 @@ uECC_MSP430_LOOPED(square)(uECC_word_t *result,
 #if uECC_MSP430_UNROLLED_ASR
 
 #if uECC_SUPPORTS_384
-    #if uECC_MSP430_DO_MULT_UNROLL
-        #define uECC_MIN_WORDS 12
-    #else
-        #define uECC_MIN_WORDS 24
-    #endif
+    #define uECC_MIN_WORDS 24
 #endif
 #if uECC_SUPPORTS_256
     #undef uECC_MIN_WORDS
@@ -822,7 +818,7 @@ uECC_MSP430_LOOPED(square)(uECC_word_t *result,
     #undef uECC_MIN_WORDS
     #define uECC_MIN_WORDS 14
 #endif
-#if uECC_SUPPORTS_192
+#if uECC_SUPPORTS_192 || (uECC_SUPPORTS_384 && uECC_MSP430_DO_MULT_UNROLL)
     #undef uECC_MIN_WORDS
     #define uECC_MIN_WORDS 12
 #endif
@@ -1929,6 +1925,361 @@ static void ct_select_comb_point(uECC_word_t *out,
 #undef uECC_MSP_SC_NEXT
 #undef uECC_MSP_SC_ALL
 #endif /* ct_select_comb_point */
+
+#if uECC_USE_MONT_REDC
+
+#if (uECC_MSP430_HWMULT == 32)
+/* Constant-time 32-bit digit FIPS product-scanning Montgomery reduction for MSP430 MPY32:
+   result = product * R^-1 mod mod (num_words must be even, e.g. 16 or 24).
+   Stores q[0..d-1] in place in product[0..2d-1]; result may alias product. */
+uECC_MAYBE_UNUSED __attribute__((noinline))
+static void uECC_vli_mont_redc(uECC_word_t *result,
+                               uECC_word_t *product,
+                               const uECC_word_t *mod,
+                               uECC_mont_inv_t m0inv,
+                               wordcount_t num_words) {
+    uint16_t inv_pair[2];
+    uECC_word_t tmp[uECC_MAX_WORDS];
+    uECC_word_t top_carry, borrow, mask;
+    wordcount_t i;
+
+    inv_pair[0] = (uint16_t)(m0inv & 0xFFFFu);
+    inv_pair[1] = (uint16_t)(m0inv >> 16);
+
+    {
+        register uECC_word_t *r12 __asm__("r12") = result;
+        register uECC_word_t *r13 __asm__("r13") = product;
+        register const uECC_word_t *r14 __asm__("r14") = mod;
+        register uint16_t r15 __asm__("r15") = (uint16_t)((uint8_t)num_words >> 1);
+        register const uint16_t *r5 __asm__("r5") = inv_pair;
+        __asm__ volatile (
+            uECC_MSP430_DINT
+            uECC_MSP430_PUSH("r12")         /* save result ptr for Phase 2 */
+            uECC_MSP430_MOVA " r14, r9 \n\t"  /* r9 = &mod[0] (for mod[0] in Phase 1) */
+            uECC_MSP430_MOVA " r14, r8 \n\t"  /* r8 = m_cur = &mod[0] */
+            uECC_MSP430_MOVA " r13, r12 \n\t" /* r12 = tk_ptr = &product[0] */
+            "mov r15, r10 \n\t"             /* r10 = kcnt = d */
+            "clr r14 \n\t"                  /* r14 = len = 0 */
+            "clr r11 \n\t"                  /* r11 = c2 = 0 */
+            "mov #0, " uECC_MSP430_RES0 " \n\t"
+            "mov #0, " uECC_MSP430_RES1 " \n\t"
+            "mov #0, " uECC_MSP430_RES2 " \n\t"
+            "mov #0, " uECC_MSP430_RES3 " \n\t"
+
+            /* Phase 1: k = 0 .. d - 1. */
+            "1: \n\t"
+            "tst r14 \n\t"
+            "jz 3f \n\t"
+            uECC_MSP430_MOVA " r13, r7 \n\t"
+            uECC_MSP430_MOVA " r8, r6 \n\t"
+            "mov r14, r15 \n\t"
+            "2: \n\t"
+            "mov @r7+, " uECC_MSP430_MAC32L " \n\t"
+            "mov @r7+, " uECC_MSP430_MAC32H " \n\t"
+            "mov 0(r6), " uECC_MSP430_OP2L " \n\t"
+            "mov 2(r6), " uECC_MSP430_OP2H " \n\t"
+            uECC_MSP430_SUBA " #4, r6 \n\t"
+            "nop \n\t"
+            "nop \n\t"
+            "add " uECC_MSP430_SUMEXT ", r11 \n\t"
+            "dec r15 \n\t"
+            "jnz 2b \n\t"
+            "3: \n\t"
+            /* acc += product[k] (0(r12), 2(r12)). */
+            "add 0(r12), " uECC_MSP430_RES0 " \n\t"
+            "addc 2(r12), " uECC_MSP430_RES1 " \n\t"
+            "adc " uECC_MSP430_RES2 " \n\t"
+            "adc " uECC_MSP430_RES3 " \n\t"
+            "adc r11 \n\t"
+            /* Save RES0..RES3, compute q_k = (RES1:RES0) * m0inv mod 2^32. */
+            "mov " uECC_MSP430_RES0 ", r6 \n\t"
+            "mov " uECC_MSP430_RES1 ", r7 \n\t"
+            "mov " uECC_MSP430_RES2 ", r15 \n\t"
+            "push " uECC_MSP430_RES3 " \n\t"
+            "mov r6, " uECC_MSP430_MPY32L " \n\t"
+            "mov r7, " uECC_MSP430_MPY32H " \n\t"
+            "mov 0(r5), " uECC_MSP430_OP2L " \n\t"
+            "mov 2(r5), " uECC_MSP430_OP2H " \n\t"
+            "nop \n\t"
+            "nop \n\t"
+            "nop \n\t"
+            "nop \n\t"
+            "mov " uECC_MSP430_RES0 ", 0(r12) \n\t"
+            "mov " uECC_MSP430_RES1 ", 2(r12) \n\t"
+            /* Restore RES0..RES3 and accumulate q_k * mod[0]. */
+            "mov r6, " uECC_MSP430_RES0 " \n\t"
+            "mov r7, " uECC_MSP430_RES1 " \n\t"
+            "mov r15, " uECC_MSP430_RES2 " \n\t"
+            "pop " uECC_MSP430_RES3 " \n\t"
+            "mov 0(r12), " uECC_MSP430_MAC32L " \n\t"
+            "mov 2(r12), " uECC_MSP430_MAC32H " \n\t"
+            "mov 0(r9), " uECC_MSP430_OP2L " \n\t"
+            "mov 2(r9), " uECC_MSP430_OP2H " \n\t"
+            uECC_MSP430_ADDA " #4, r12 \n\t"
+            "nop \n\t"
+            "nop \n\t"
+            "nop \n\t"
+            "add " uECC_MSP430_SUMEXT ", r11 \n\t"
+            /* Shift accumulator down 32 bits (RES1:RES0 == 0). */
+            "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t"
+            "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t"
+            "mov r11, " uECC_MSP430_RES2 " \n\t"
+            "mov #0, " uECC_MSP430_RES3 " \n\t"
+            "clr r11 \n\t"
+            uECC_MSP430_ADDA " #4, r8 \n\t"
+            "inc r14 \n\t"
+            "dec r10 \n\t"
+            "jnz 1b \n\t"
+
+            /* Transition to Phase 2 (k = d .. 2d - 1): r14 == d here. */
+            uECC_MSP430_MOVA " r12, r9 \n\t"    /* r9 = tk_ptr = &product[2d] */
+            uECC_MSP430_POP("r12")              /* r12 = result */
+            uECC_MSP430_SUBA " #4, r8 \n\t"     /* r8 = &mod[2(d-1)] */
+            uECC_MSP430_ADDA " #4, r13 \n\t"    /* r13 = &product[2] */
+            "mov r14, r10 \n\t"                 /* r10 = kcnt = d */
+            "dec r14 \n\t"                      /* r14 = len = d - 1 */
+
+            "4: \n\t"
+            "add @r9+, " uECC_MSP430_RES0 " \n\t"
+            "addc @r9+, " uECC_MSP430_RES1 " \n\t"
+            "adc " uECC_MSP430_RES2 " \n\t"
+            "adc " uECC_MSP430_RES3 " \n\t"
+            "adc r11 \n\t"
+            "tst r14 \n\t"
+            "jz 6f \n\t"
+            uECC_MSP430_MOVA " r13, r7 \n\t"
+            uECC_MSP430_MOVA " r8, r6 \n\t"
+            "mov r14, r15 \n\t"
+            "5: \n\t"
+            "mov @r7+, " uECC_MSP430_MAC32L " \n\t"
+            "mov @r7+, " uECC_MSP430_MAC32H " \n\t"
+            "mov 0(r6), " uECC_MSP430_OP2L " \n\t"
+            "mov 2(r6), " uECC_MSP430_OP2H " \n\t"
+            uECC_MSP430_SUBA " #4, r6 \n\t"
+            "nop \n\t"
+            "nop \n\t"
+            "add " uECC_MSP430_SUMEXT ", r11 \n\t"
+            "dec r15 \n\t"
+            "jnz 5b \n\t"
+            "6: \n\t"
+            "mov " uECC_MSP430_RES0 ", 0(r12) \n\t"
+            "mov " uECC_MSP430_RES1 ", 2(r12) \n\t"
+            uECC_MSP430_ADDA " #4, r12 \n\t"
+            "mov " uECC_MSP430_RES2 ", " uECC_MSP430_RES0 " \n\t"
+            "mov " uECC_MSP430_RES3 ", " uECC_MSP430_RES1 " \n\t"
+            "mov r11, " uECC_MSP430_RES2 " \n\t"
+            "mov #0, " uECC_MSP430_RES3 " \n\t"
+            "clr r11 \n\t"
+            uECC_MSP430_ADDA " #4, r13 \n\t"
+            "dec r14 \n\t"
+            "dec r10 \n\t"
+            "jnz 4b \n\t"
+
+            "mov " uECC_MSP430_RES0 ", r15 \n\t"
+            uECC_MSP430_RINT
+            : "+r" (r12), "+r" (r13), "+r" (r14), "+r" (r15), "+r" (r5)
+            :
+            : "r6", "r7", "r8", "r9", "r10", "r11", "cc", "memory"
+        );
+        top_carry = r15;
+    }
+
+    borrow = uECC_vli_sub(tmp, result, mod, num_words);
+    mask = (uECC_word_t)0 - (uECC_word_t)(borrow & (top_carry ^ 1u));
+    uECC_BARRIER_R(mask);
+    for (i = 0; i < num_words; ++i) {
+        result[i] = (uECC_word_t)((result[i] & mask) |
+                                  (tmp[i] & (uECC_word_t)~mask));
+    }
+}
+#define asm_mont_redc 1
+
+#elif (uECC_MSP430_HWMULT == 16)
+/* Constant-time 16-bit FIPS product-scanning Montgomery reduction for MSP430 MPY16:
+   result = product * R^-1 mod mod. result may alias product. */
+uECC_MAYBE_UNUSED __attribute__((noinline))
+static void uECC_vli_mont_redc(uECC_word_t *result,
+                               uECC_word_t *product,
+                               const uECC_word_t *mod,
+                               uECC_mont_inv_t m0inv,
+                               wordcount_t num_words) {
+    uECC_word_t tmp[uECC_MAX_WORDS];
+    uECC_word_t top_carry, borrow, mask;
+    wordcount_t i;
+
+    {
+        register uECC_word_t *r12 __asm__("r12") = result;
+        register uECC_word_t *r13 __asm__("r13") = product;
+        register const uECC_word_t *r14 __asm__("r14") = mod;
+        register uint16_t r15 __asm__("r15") = (uint16_t)(uint8_t)num_words;
+        register uint16_t r5 __asm__("r5") = (uint16_t)m0inv;
+        __asm__ volatile (
+            uECC_MSP430_DINT
+            uECC_MSP430_PUSH("r12")
+            uECC_MSP430_MOVA " r14, r9 \n\t"  /* r9 = &mod[0] */
+            uECC_MSP430_MOVA " r14, r8 \n\t"  /* r8 = m_cur = &mod[0] */
+            uECC_MSP430_MOVA " r13, r12 \n\t" /* r12 = tk_ptr = &product[0] */
+            "mov r15, r10 \n\t"             /* r10 = kcnt = n */
+            "clr r14 \n\t"                  /* r14 = len = 0 */
+            "clr r11 \n\t"                  /* r11 = c2 = 0 */
+            "mov #0, " uECC_MSP430_RESLO " \n\t"
+            "mov #0, " uECC_MSP430_RESHI " \n\t"
+
+            /* Phase 1: k = 0 .. n - 1. */
+            "1: \n\t"
+            "tst r14 \n\t"
+            "jz 3f \n\t"
+            uECC_MSP430_MOVA " r13, r7 \n\t"
+            uECC_MSP430_MOVA " r8, r6 \n\t"
+            "mov r14, r15 \n\t"
+            "2: \n\t"
+            "mov @r7+, " uECC_MSP430_MAC " \n\t"
+            "mov @r6, " uECC_MSP430_OP2 " \n\t"
+            uECC_MSP430_SUBA " #2, r6 \n\t"
+            "add " uECC_MSP430_SUMEXT ", r11 \n\t"
+            "dec r15 \n\t"
+            "jnz 2b \n\t"
+            "3: \n\t"
+            "add 0(r12), " uECC_MSP430_RESLO " \n\t"
+            "adc " uECC_MSP430_RESHI " \n\t"
+            "adc r11 \n\t"
+            /* Save RESLO/RESHI, compute q_k = (RESLO * m0inv) & 0xFFFF. */
+            "mov " uECC_MSP430_RESLO ", r6 \n\t"
+            "mov " uECC_MSP430_RESHI ", r7 \n\t"
+            "mov r6, " uECC_MSP430_MPY " \n\t"
+            "mov r5, " uECC_MSP430_OP2 " \n\t"
+            uECC_MSP430_MPY16_GAP "\n\t"
+            "mov " uECC_MSP430_RESLO ", 0(r12) \n\t"
+            /* Restore RESLO/RESHI and accumulate q_k * mod[0]. */
+            "mov r6, " uECC_MSP430_RESLO " \n\t"
+            "mov r7, " uECC_MSP430_RESHI " \n\t"
+            "mov 0(r12), " uECC_MSP430_MAC " \n\t"
+            "mov 0(r9), " uECC_MSP430_OP2 " \n\t"
+            uECC_MSP430_ADDA " #2, r12 \n\t"
+            uECC_MSP430_MPY16_GAP "\n\t"
+            "add " uECC_MSP430_SUMEXT ", r11 \n\t"
+            "mov " uECC_MSP430_RESHI ", " uECC_MSP430_RESLO " \n\t"
+            "mov r11, " uECC_MSP430_RESHI " \n\t"
+            "clr r11 \n\t"
+            uECC_MSP430_ADDA " #2, r8 \n\t"
+            "inc r14 \n\t"
+            "dec r10 \n\t"
+            "jnz 1b \n\t"
+
+            /* Transition to Phase 2 (k = n .. 2n - 1). */
+            uECC_MSP430_MOVA " r12, r9 \n\t"
+            uECC_MSP430_POP("r12")
+            uECC_MSP430_SUBA " #2, r8 \n\t"
+            uECC_MSP430_ADDA " #2, r13 \n\t"
+            "mov r14, r10 \n\t"
+            "dec r14 \n\t"
+
+            "4: \n\t"
+            "add @r9+, " uECC_MSP430_RESLO " \n\t"
+            "adc " uECC_MSP430_RESHI " \n\t"
+            "adc r11 \n\t"
+            "tst r14 \n\t"
+            "jz 6f \n\t"
+            uECC_MSP430_MOVA " r13, r7 \n\t"
+            uECC_MSP430_MOVA " r8, r6 \n\t"
+            "mov r14, r15 \n\t"
+            "5: \n\t"
+            "mov @r7+, " uECC_MSP430_MAC " \n\t"
+            "mov @r6, " uECC_MSP430_OP2 " \n\t"
+            uECC_MSP430_SUBA " #2, r6 \n\t"
+            "add " uECC_MSP430_SUMEXT ", r11 \n\t"
+            "dec r15 \n\t"
+            "jnz 5b \n\t"
+            "6: \n\t"
+            "mov " uECC_MSP430_RESLO ", 0(r12) \n\t"
+            uECC_MSP430_ADDA " #2, r12 \n\t"
+            "mov " uECC_MSP430_RESHI ", " uECC_MSP430_RESLO " \n\t"
+            "mov r11, " uECC_MSP430_RESHI " \n\t"
+            "clr r11 \n\t"
+            uECC_MSP430_ADDA " #2, r13 \n\t"
+            "dec r14 \n\t"
+            "dec r10 \n\t"
+            "jnz 4b \n\t"
+
+            "mov " uECC_MSP430_RESLO ", r15 \n\t"
+            uECC_MSP430_RINT
+            : "+r" (r12), "+r" (r13), "+r" (r14), "+r" (r15), "+r" (r5)
+            :
+            : "r6", "r7", "r8", "r9", "r10", "r11", "cc", "memory"
+        );
+        top_carry = r15;
+    }
+
+    borrow = uECC_vli_sub(tmp, result, mod, num_words);
+    mask = (uECC_word_t)0 - (uECC_word_t)(borrow & (top_carry ^ 1u));
+    uECC_BARRIER_R(mask);
+    for (i = 0; i < num_words; ++i) {
+        result[i] = (uECC_word_t)((result[i] & mask) |
+                                  (tmp[i] & (uECC_word_t)~mask));
+    }
+}
+#define asm_mont_redc 1
+
+#else /* uECC_MSP430_HWMULT == 0 */
+/* Constant-time software-multiply operand-scanning Montgomery reduction for MSP430
+   without a hardware multiplier (reuses uECC_MSP430_SW_MUL16). */
+uECC_MAYBE_UNUSED __attribute__((noinline))
+static void uECC_vli_mont_redc(uECC_word_t *result,
+                               uECC_word_t *product,
+                               const uECC_word_t *mod,
+                               uECC_mont_inv_t m0inv,
+                               wordcount_t num_words) {
+    uECC_word_t tmp[uECC_MAX_WORDS];
+    uECC_word_t top_carry = 0;
+    uECC_word_t borrow, mask;
+    uint16_t inv16 = (uint16_t)m0inv;
+    wordcount_t i;
+
+    for (i = 0; i < num_words; ++i) {
+        uint16_t q = (uint16_t)uECC_msp430_mul16(product[i], inv16);
+        register uECC_word_t *r12 __asm__("r12") = product + i;
+        register const uECC_word_t *r13 __asm__("r13") = mod;
+        register uint16_t r14 __asm__("r14") = q;
+        register uint16_t r15 __asm__("r15") = (uint16_t)(uint8_t)num_words;
+        register uint16_t r5 __asm__("r5") = top_carry;
+        __asm__ volatile (
+            "clr r8 \n\t"
+            "1: \n\t"
+            "mov @r13+, r7 \n\t"
+            uECC_MSP430_SW_MUL16("r9", "r14", "r8", "r7")
+            "add 0(r12), r7 \n\t"
+            "adc r8 \n\t"
+            "mov r7, 0(r12) \n\t"
+            uECC_MSP430_ADDA " #2, r12 \n\t"
+            "dec r15 \n\t"
+            "jnz 1b \n\t"
+            /* Fold carry (r8) + top_carry (r5) into product[i + num_words] (*r12). */
+            "clr r7 \n\t"
+            "add 0(r12), r8 \n\t"
+            "adc r7 \n\t"
+            "add r5, r8 \n\t"
+            "adc r7 \n\t"
+            "mov r8, 0(r12) \n\t"
+            "mov r7, r5 \n\t"
+            : "+r" (r12), "+r" (r13), "+r" (r14), "+r" (r15), "+r" (r5)
+            :
+            : "r7", "r8", "r9", "cc", "memory"
+        );
+        top_carry = r5;
+    }
+
+    borrow = uECC_vli_sub(tmp, product + num_words, mod, num_words);
+    mask = (uECC_word_t)0 - (uECC_word_t)(borrow & (top_carry ^ 1u));
+    uECC_BARRIER_R(mask);
+    for (i = 0; i < num_words; ++i) {
+        result[i] = (uECC_word_t)((product[num_words + i] & mask) |
+                                  (tmp[i] & (uECC_word_t)~mask));
+    }
+}
+#define asm_mont_redc 1
+#endif /* uECC_MSP430_HWMULT */
+
+#endif /* uECC_USE_MONT_REDC */
 
 #endif /* (uECC_OPTIMIZATION_LEVEL >= 1) */
 

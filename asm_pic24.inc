@@ -740,6 +740,149 @@ static void ct_select_comb_point(uECC_word_t *out,
 #undef uECC_PIC24_SC_ALL
 #endif /* ct_select_comb_point */
 
+#if uECC_USE_MONT_REDC
+/* Constant-time 16-bit FIPS product-scanning Montgomery reduction for PIC24/dsPIC33:
+   result = product * R^-1 mod mod. Copies mod to stack RAM once to avoid PSV stalls
+   on the n^2 reads; stores q[0..n-1] in place in product[0..n-1]; result may alias product. */
+uECC_MAYBE_UNUSED __attribute__((noinline))
+static void uECC_vli_mont_redc(uECC_word_t *result,
+                               uECC_word_t *product,
+                               const uECC_word_t *mod,
+                               uECC_mont_inv_t m0inv,
+                               wordcount_t num_words) {
+    uECC_word_t mod_ram[uECC_MAX_WORDS];
+    uECC_word_t tmp[uECC_MAX_WORDS];
+    uECC_word_t top_carry, borrow, mask;
+    wordcount_t i;
+
+    for (i = 0; i < num_words; ++i) { mod_ram[i] = mod[i]; }
+    {
+        register uECC_word_t *w0 __asm__("w0") = result;
+        register uECC_word_t *w1 __asm__("w1") = product;
+        register const uECC_word_t *w2 __asm__("w2") = mod_ram;
+        register uint16_t w3 __asm__("w3") = (uint16_t)(uint8_t)num_words;
+        register uint16_t w6 __asm__("w6") = (uint16_t)m0inv;
+        __asm__ volatile (
+            "push w0 \n\t"              /* [w15-4] = result */
+            "push w6 \n\t"              /* [w15-2] = inv16 */
+            "mov w1, w0 \n\t"           /* w0 = tk_ptr = &product[0] */
+            "mov w3, w6 \n\t"           /* w6 = kcnt = n */
+            "mov [w2], w3 \n\t"         /* w3 = mod_ram[0] */
+            "mov #0, w7 \n\t"
+            "mov #0, w8 \n\t"
+            "mov #0, w9 \n\t"
+            "mov #0, w10 \n\t"          /* w10 = len = 0 */
+
+            /* Phase 1: k = 0 .. n - 1. */
+            "1: \n\t"
+            "cp0 w10 \n\t"
+            "bra z, 4f \n\t"
+            "mov w1, w11 \n\t"
+            "mov w2, w12 \n\t"
+            "lsr w10, w13 \n\t"
+            "bra nc, 2f \n\t"
+            "inc w13, w13 \n\t"
+            "bra 3f \n\t"
+            "2: \n\t"
+            "mov [w11++], w4 \n\t"
+            "mul.uu w4, [w12--], w4 \n\t"
+            "add w7, w4, w7 \n\t"
+            "addc w8, w5, w8 \n\t"
+            "addc w9, #0, w9 \n\t"
+            "3: \n\t"
+            "mov [w11++], w4 \n\t"
+            "mul.uu w4, [w12--], w4 \n\t"
+            "add w7, w4, w7 \n\t"
+            "addc w8, w5, w8 \n\t"
+            "addc w9, #0, w9 \n\t"
+            "dec w13, w13 \n\t"
+            "bra nz, 2b \n\t"
+            "4: \n\t"
+            /* acc += product[k] (*w0). */
+            "mov [w0], w4 \n\t"
+            "add w7, w4, w7 \n\t"
+            "addc w8, #0, w8 \n\t"
+            "addc w9, #0, w9 \n\t"
+            /* q_k = (w7 * inv16) & 0xFFFF; store to *w0++; acc += q_k * mod[0]. */
+            "mov [w15-2], w4 \n\t"
+            "mul.uu w7, w4, w4 \n\t"
+            "mov w4, [w0++] \n\t"
+            "mul.uu w4, w3, w4 \n\t"
+            "add w7, w4, w7 \n\t"
+            "addc w8, w5, w8 \n\t"
+            "addc w9, #0, w9 \n\t"
+            "mov w8, w7 \n\t"
+            "mov w9, w8 \n\t"
+            "mov #0, w9 \n\t"
+            "inc2 w2, w2 \n\t"
+            "inc w10, w10 \n\t"
+            "dec w6, w6 \n\t"
+            "bra nz, 1b \n\t"
+
+            /* Transition to Phase 2 (k = n .. 2n - 1): w10 == n here. */
+            "mov w0, w3 \n\t"           /* w3 = tk_ptr = &product[n] */
+            "pop w4 \n\t"               /* discard inv16 */
+            "pop w0 \n\t"               /* w0 = result */
+            "dec2 w2, w2 \n\t"          /* w2 = &mod_ram[n - 1] */
+            "inc2 w1, w1 \n\t"          /* w1 = &product[1] */
+            "mov w10, w6 \n\t"          /* w6 = kcnt = n */
+            "dec w10, w10 \n\t"         /* w10 = len = n - 1 */
+
+            "5: \n\t"
+            "mov [w3++], w4 \n\t"
+            "add w7, w4, w7 \n\t"
+            "addc w8, #0, w8 \n\t"
+            "addc w9, #0, w9 \n\t"
+            "cp0 w10 \n\t"
+            "bra z, 8f \n\t"
+            "mov w1, w11 \n\t"
+            "mov w2, w12 \n\t"
+            "lsr w10, w13 \n\t"
+            "bra nc, 6f \n\t"
+            "inc w13, w13 \n\t"
+            "bra 7f \n\t"
+            "6: \n\t"
+            "mov [w11++], w4 \n\t"
+            "mul.uu w4, [w12--], w4 \n\t"
+            "add w7, w4, w7 \n\t"
+            "addc w8, w5, w8 \n\t"
+            "addc w9, #0, w9 \n\t"
+            "7: \n\t"
+            "mov [w11++], w4 \n\t"
+            "mul.uu w4, [w12--], w4 \n\t"
+            "add w7, w4, w7 \n\t"
+            "addc w8, w5, w8 \n\t"
+            "addc w9, #0, w9 \n\t"
+            "dec w13, w13 \n\t"
+            "bra nz, 6b \n\t"
+            "8: \n\t"
+            "mov w7, [w0++] \n\t"
+            "mov w8, w7 \n\t"
+            "mov w9, w8 \n\t"
+            "mov #0, w9 \n\t"
+            "inc2 w1, w1 \n\t"
+            "dec w10, w10 \n\t"
+            "dec w6, w6 \n\t"
+            "bra nz, 5b \n\t"
+            "mov w7, w3 \n\t"           /* return carry_out in w3 */
+            : "+r" (w0), "+r" (w1), "+r" (w2), "+r" (w3), "+r" (w6)
+            :
+            : "w4", "w5", "w7", "w8", "w9", "w10", "w11", "w12", "w13", "cc", "memory"
+        );
+        top_carry = w3;
+    }
+
+    borrow = uECC_vli_sub(tmp, result, mod_ram, num_words);
+    mask = (uECC_word_t)0 - (uECC_word_t)(borrow & (top_carry ^ 1u));
+    uECC_BARRIER_R(mask);
+    for (i = 0; i < num_words; ++i) {
+        result[i] = (uECC_word_t)((result[i] & mask) |
+                                  (tmp[i] & (uECC_word_t)~mask));
+    }
+}
+#define asm_mont_redc 1
+#endif /* uECC_USE_MONT_REDC */
+
 #endif /* (uECC_OPTIMIZATION_LEVEL >= 1) */
 
 #endif /* _UECC_ASM_PIC24_H_ */

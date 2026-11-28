@@ -1908,4 +1908,8 @@ static void ct_select_comb_point(uECC_word_t *out,
 #undef uECC_T1_SC_ALL
 #endif /* ct_select_comb_point */
 
+#if uECC_USE_MONT_REDC
+#include "asm_arm_mont.inc"
+#endif
+
 #endif /* _UECC_ASM_ARM_H_ */

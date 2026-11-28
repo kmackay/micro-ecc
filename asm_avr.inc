@@ -103,11 +103,7 @@ static inline __attribute__((always_inline)) uint8_t uECC_avr_lt(uint8_t a, uint
 #define uECC_WORD_LT(a, b) uECC_avr_lt((a), (b))
 
 #if uECC_SUPPORTS_384
-    #if uECC_ASM_MULT_UNROLL && defined(__AVR_HAVE_MUL__) && defined(__AVR_HAVE_MOVW__)
-        #define uECC_MIN_WORDS 24
-    #else
-        #define uECC_MIN_WORDS 48
-    #endif
+    #define uECC_MIN_WORDS 48
 #endif
 #if uECC_SUPPORTS_256
     #undef uECC_MIN_WORDS
@@ -117,7 +113,7 @@ static inline __attribute__((always_inline)) uint8_t uECC_avr_lt(uint8_t a, uint
     #undef uECC_MIN_WORDS
     #define uECC_MIN_WORDS 28
 #endif
-#if uECC_SUPPORTS_192
+#if uECC_SUPPORTS_192 || (uECC_SUPPORTS_384 && uECC_ASM_MULT_UNROLL && defined(__AVR_HAVE_MUL__) && defined(__AVR_HAVE_MOVW__))
     #undef uECC_MIN_WORDS
     #define uECC_MIN_WORDS 24
 #endif
@@ -1488,6 +1484,187 @@ static void ct_select_comb_point(uECC_word_t *out,
 #undef uECC_AVR_SC_BYTE
 #undef uECC_AVR_SC_PTS
 #endif /* uECC_FIXED_BASE_COMB */
+
+#if uECC_USE_MONT_REDC && defined(__AVR_HAVE_MUL__) && defined(__AVR_HAVE_MOVW__)
+/* One byte step of 4-byte-limb SOS Montgomery reduction on AVR:
+   adds T[4*i + j] + mod[j] * (q3:q2:q1:q0) into 5-byte sliding window (c4:c3:c2:c1:c0),
+   stores c0 to *Z++, and clears c0 for reuse as next c4.
+   28 cycles for 4 byte-products (7 cycles/product). Registers:
+   r2=zero, r16:r17=t0:t1, r18..r21=q0..q3, r22=m, r23=t, Y=mod_ptr, Z=t_ptr. */
+#define AVR_MONT_STEP(c0, c1, c2, c3, c4) \
+    "ld   r22, Y+ \n\t" \
+    "ld   r23, Z \n\t" \
+    "mul  r22, r20 \n\t" \
+    "movw r16, r0 \n\t" \
+    "mul  r22, r18 \n\t" \
+    "add  r0, r23 \n\t" \
+    "adc  r1, r2 \n\t" \
+    "add  " c0 ", r0 \n\t" \
+    "adc  " c1 ", r1 \n\t" \
+    "adc  " c2 ", r16 \n\t" \
+    "adc  " c3 ", r17 \n\t" \
+    "adc  " c4 ", r2 \n\t" \
+    "st   Z+, " c0 " \n\t" \
+    "mul  r22, r21 \n\t" \
+    "movw r16, r0 \n\t" \
+    "mul  r22, r19 \n\t" \
+    "add  " c1 ", r0 \n\t" \
+    "adc  " c2 ", r1 \n\t" \
+    "adc  " c3 ", r16 \n\t" \
+    "adc  " c4 ", r17 \n\t" \
+    "clr  " c0 " \n\t"
+
+/* Constant-time 4-byte-limb SOS Montgomery reduction for AVR with MUL/MOVW.
+   Handles any num_words that is a multiple of 4 (e.g. 32 for 256-bit, 48 for 384-bit). */
+uECC_MAYBE_UNUSED __attribute__((noinline))
+static void uECC_vli_mont_redc(uECC_word_t *result,
+                               uECC_word_t *product,
+                               const uECC_word_t *mod,
+                               uECC_mont_inv_t m0inv,
+                               wordcount_t num_words) {
+    uint8_t args[9];
+    uint8_t *ap = args;
+    uECC_word_t top_carry;
+    uECC_word_t tmp[uECC_MAX_WORDS];
+    uECC_word_t borrow, mask;
+    wordcount_t i;
+
+    args[0] = (uint8_t)((uint16_t)(uintptr_t)product & 0xFFu);
+    args[1] = (uint8_t)((uint16_t)(uintptr_t)product >> 8);
+    args[2] = (uint8_t)((uint16_t)(uintptr_t)mod & 0xFFu);
+    args[3] = (uint8_t)((uint16_t)(uintptr_t)mod >> 8);
+    args[4] = (uint8_t)(m0inv & 0xFFu);
+    args[5] = (uint8_t)((m0inv >> 8) & 0xFFu);
+    args[6] = (uint8_t)((m0inv >> 16) & 0xFFu);
+    args[7] = (uint8_t)((m0inv >> 24) & 0xFFu);
+    args[8] = (uint8_t)((uint8_t)num_words >> 2);
+
+    __asm__ volatile (
+        "push r28 \n\t"
+        "push r29 \n\t"
+        "push r30 \n\t"
+        "push r31 \n\t"
+        "clr  r2 \n\t"
+        "ld   r26, Z+ \n\t"
+        "ld   r27, Z+ \n\t"         /* X = &product[0] */
+        "ld   r4,  Z+ \n\t"
+        "ld   r5,  Z+ \n\t"         /* r4:r5 = mod */
+        "ld   r6,  Z+ \n\t"
+        "ld   r7,  Z+ \n\t"
+        "ld   r8,  Z+ \n\t"
+        "ld   r9,  Z+ \n\t"         /* r6..r9 = m0inv */
+        "ld   r25, Z \n\t"          /* r25 = num_words / 4 */
+        "mov  r3,  r25 \n\t"        /* r3 = outer_cnt */
+        "clr  r15 \n\t"             /* r15 = top_carry */
+
+        "3: \n\t"                   /* Outer loop: 32-bit limb i = 0 .. n/4 - 1 */
+        "movw r30, r26 \n\t"        /* Z = &T[4*i] */
+        "ld   r10, Z+ \n\t"
+        "ld   r11, Z+ \n\t"
+        "ld   r12, Z+ \n\t"
+        "ld   r13, Z \n\t"
+        /* q[0..3] (r18..r21) = (T[4i..4i+3] * m0inv) mod 2^32 (10 muls). */
+        "clr  r20 \n\t"
+        "clr  r21 \n\t"
+        "mul  r10, r6 \n\t"
+        "movw r18, r0 \n\t"
+        "mul  r10, r7 \n\t"
+        "add  r19, r0 \n\t"
+        "adc  r20, r1 \n\t"
+        "adc  r21, r2 \n\t"
+        "mul  r11, r6 \n\t"
+        "add  r19, r0 \n\t"
+        "adc  r20, r1 \n\t"
+        "adc  r21, r2 \n\t"
+        "mul  r10, r8 \n\t"
+        "add  r20, r0 \n\t"
+        "adc  r21, r1 \n\t"
+        "mul  r11, r7 \n\t"
+        "add  r20, r0 \n\t"
+        "adc  r21, r1 \n\t"
+        "mul  r12, r6 \n\t"
+        "add  r20, r0 \n\t"
+        "adc  r21, r1 \n\t"
+        "mul  r10, r9 \n\t"
+        "add  r21, r0 \n\t"
+        "mul  r11, r8 \n\t"
+        "add  r21, r0 \n\t"
+        "mul  r12, r7 \n\t"
+        "add  r21, r0 \n\t"
+        "mul  r13, r6 \n\t"
+        "add  r21, r0 \n\t"
+
+        /* Inner loop: j = 0 .. num_words - 1 in 4-byte steps. */
+        "movw r30, r26 \n\t"        /* Z = &T[4*i] */
+        "movw r28, r4 \n\t"         /* Y = &mod[0] */
+        "clr  r10 \n\t"
+        "clr  r11 \n\t"
+        "clr  r12 \n\t"
+        "clr  r13 \n\t"
+        "clr  r14 \n\t"
+        "mov  r24, r25 \n\t"        /* j_cnt = num_words / 4 */
+        "1: \n\t"
+        AVR_MONT_STEP("r10", "r11", "r12", "r13", "r14")
+        AVR_MONT_STEP("r11", "r12", "r13", "r14", "r10")
+        AVR_MONT_STEP("r12", "r13", "r14", "r10", "r11")
+        AVR_MONT_STEP("r13", "r14", "r10", "r11", "r12")
+        "mov  r13, r12 \n\t"
+        "mov  r12, r11 \n\t"
+        "mov  r11, r10 \n\t"
+        "mov  r10, r14 \n\t"
+        "clr  r14 \n\t"
+        "dec  r24 \n\t"
+        "breq 2f \n\t"
+        "rjmp 1b \n\t"
+        "2: \n\t"
+
+        /* Fold 4-byte window (r13:r12:r11:r10) + top_carry (r15) into Z[0..3]. */
+        "lsr  r15 \n\t"             /* C = top_carry */
+        "ld   r23, Z \n\t"
+        "adc  r10, r23 \n\t"
+        "st   Z+, r10 \n\t"
+        "ld   r23, Z \n\t"
+        "adc  r11, r23 \n\t"
+        "st   Z+, r11 \n\t"
+        "ld   r23, Z \n\t"
+        "adc  r12, r23 \n\t"
+        "st   Z+, r12 \n\t"
+        "ld   r23, Z \n\t"
+        "adc  r13, r23 \n\t"
+        "st   Z+, r13 \n\t"
+        "clr  r15 \n\t"
+        "adc  r15, r2 \n\t"         /* r15 = new top_carry in {0, 1} */
+
+        "adiw r26, 4 \n\t"          /* X += 4 */
+        "dec  r3 \n\t"
+        "breq 4f \n\t"
+        "rjmp 3b \n\t"
+        "4: \n\t"
+        "pop  r31 \n\t"
+        "pop  r30 \n\t"
+        "st   Z, r15 \n\t"
+        "pop  r29 \n\t"
+        "pop  r28 \n\t"
+        "clr  __zero_reg__ \n\t"
+        : "+z" (ap)
+        :
+        : "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12",
+          "r13", "r14", "r15", "r16", "r17", "r18", "r19", "r20", "r21", "r22",
+          "r23", "r24", "r25", "r26", "r27", "cc", "memory"
+    );
+    top_carry = args[0];
+
+    borrow = uECC_vli_sub(tmp, product + num_words, mod, num_words);
+    mask = (uECC_word_t)0 - (uECC_word_t)(borrow & (top_carry ^ 1u));
+    uECC_BARRIER_R(mask);
+    for (i = 0; i < num_words; ++i) {
+        result[i] = (uECC_word_t)((product[num_words + i] & mask) |
+                                  (tmp[i] & (uECC_word_t)~mask));
+    }
+}
+#undef AVR_MONT_STEP
+#define asm_mont_redc 1
+#endif /* uECC_USE_MONT_REDC && __AVR_HAVE_MUL__ && __AVR_HAVE_MOVW__ */
 
 #if (defined(__GNUC__) && ((__GNUC__ > 4) || (__GNUC__ == 4 && __GNUC_MINOR__ >= 6))) || defined(__clang__)
 #pragma GCC diagnostic pop

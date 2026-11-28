@@ -789,6 +789,138 @@ static void ct_select_comb_point(uECC_word_t *out,
 #undef uECC_PIC18_SC_IDX
 #endif /* uECC_FIXED_BASE_COMB */
 
+#if uECC_USE_MONT_REDC
+/* Constant-time 8-bit FIPS product-scanning Montgomery reduction for PIC18:
+   result = product * R^-1 mod mod. Stores q[0..n-1] directly into product[0..n-1]
+   using zero extra RAM buffers; result may alias product. */
+uECC_MAYBE_UNUSED
+static void uECC_vli_mont_redc(uECC_word_t *result,
+                               uECC_word_t *product,
+                               const uECC_word_t *mod,
+                               uECC_mont_inv_t m0inv,
+                               wordcount_t num_words) {
+    uECC_word_t tmp[uECC_MAX_WORDS];
+    uECC_word_t top_carry, borrow, mask;
+    wordcount_t i;
+
+    __asm(uECC_PIC18_ENTER);
+    uECC_pic18_g.result = (uint16_t)result;
+    uECC_pic18_g.left = (uint16_t)product;
+    uECC_pic18_g.right = (uint16_t)mod;
+    uECC_pic18_g.num = (uint8_t)num_words;
+    uECC_pic18_g.scratch[9] = mod[0];                           /* T0 = mod[0] */
+    uECC_pic18_g.scratch[10] = (uint8_t)m0inv;                  /* T1 = m0inv */
+    uECC_PIC18_USES_REGS();
+    __asm(
+        uECC_PIC18_BANKSEL
+        uECC_PIC18_SAVE_FSR(0)
+        uECC_PIC18_SAVE_FSR(1)
+        uECC_PIC18_SAVE_FSR(2)
+
+        "clrf " uECC_PIC18_C0 ",b \n"
+        "clrf " uECC_PIC18_C1 ",b \n"
+        "clrf " uECC_PIC18_C2 ",b \n"
+        "movf " uECC_PIC18_NUM ",w,b \n"
+        "movwf " uECC_PIC18_KCNT ",b \n"
+        "clrf " uECC_PIC18_LEN ",b \n"
+        /* Phase 1 (k = 0 .. n-1): FSR2 walks &product[k], storing q[k] in place. */
+        uECC_PIC18_LOAD_FSR(2, uECC_PIC18_LEFT, uECC_PIC18_LEFT1)
+        "uecc_p18_mr_p1: \n"
+        "movf " uECC_PIC18_LEN ",w,b \n"
+        "bz uecc_p18_mr_p1_nomac \n"
+        uECC_PIC18_LOAD_FSR(0, uECC_PIC18_LEFT, uECC_PIC18_LEFT1)
+        uECC_PIC18_LOAD_FSR(1, uECC_PIC18_RIGHT, uECC_PIC18_RIGHT1)
+        "movf " uECC_PIC18_LEN ",w,b \n"
+        uECC_PIC18_MACS_LOOP("uecc_p18_mr_m1", uECC_PIC18_C0, uECC_PIC18_C1, uECC_PIC18_C2)
+        "uecc_p18_mr_p1_nomac: \n"
+        /* acc += product[k] (*FSR2). */
+        "movf indf2,w,c \n"
+        "addwf " uECC_PIC18_C0 ",f,b \n"
+        "movlw 0 \n"
+        "addwfc " uECC_PIC18_C1 ",f,b \n"
+        "addwfc " uECC_PIC18_C2 ",f,b \n"
+        /* q_k = (C0 * m0inv) & 0xFF; store to *FSR2++; acc += q_k * mod[0]. */
+        "movf " uECC_PIC18_C0 ",w,b \n"
+        "mulwf " uECC_PIC18_T1 ",b \n"
+        "movf prodl,w,c \n"
+        "movwf postinc2,c \n"
+        "mulwf " uECC_PIC18_T0 ",b \n"
+        "movf prodl,w,c \n"
+        "addwf " uECC_PIC18_C0 ",f,b \n"
+        "movf prodh,w,c \n"
+        "addwfc " uECC_PIC18_C1 ",f,b \n"
+        "movlw 0 \n"
+        "addwfc " uECC_PIC18_C2 ",f,b \n"
+        /* Shift accumulator down 1 byte (C0 was 0). */
+        "movf " uECC_PIC18_C1 ",w,b \n"
+        "movwf " uECC_PIC18_C0 ",b \n"
+        "movf " uECC_PIC18_C2 ",w,b \n"
+        "movwf " uECC_PIC18_C1 ",b \n"
+        "clrf " uECC_PIC18_C2 ",b \n"
+        uECC_PIC18_INC16(uECC_PIC18_RIGHT, uECC_PIC18_RIGHT1)
+        "incf " uECC_PIC18_LEN ",f,b \n"
+        "decfsz " uECC_PIC18_KCNT ",f,b \n"
+        "bra uecc_p18_mr_p1 \n"
+
+        /* Transition to Phase 2 (k = n .. 2n-1): save &product[n] in T2:DIAG,
+           RIGHT = &mod[n-1], LEFT = &product[1], LEN = n-1, FSR2 = result. */
+        "movf fsr2l,w,c \n"
+        "movwf " uECC_PIC18_T2 ",b \n"
+        "movf fsr2h,w,c \n"
+        "movwf " uECC_PIC18_DIAG ",b \n"
+        uECC_PIC18_DEC16(uECC_PIC18_RIGHT, uECC_PIC18_RIGHT1)
+        uECC_PIC18_INC16(uECC_PIC18_LEFT, uECC_PIC18_LEFT1)
+        "decf " uECC_PIC18_LEN ",f,b \n"
+        "movf " uECC_PIC18_NUM ",w,b \n"
+        "movwf " uECC_PIC18_KCNT ",b \n"
+        uECC_PIC18_LOAD_FSR(2, uECC_PIC18_RES, uECC_PIC18_RES1)
+
+        "uecc_p18_mr_p2: \n"
+        /* acc += product[k] (via T2:DIAG), advancing T2:DIAG. */
+        uECC_PIC18_LOAD_FSR(0, uECC_PIC18_T2, uECC_PIC18_DIAG)
+        "movf postinc0,w,c \n"
+        "addwf " uECC_PIC18_C0 ",f,b \n"
+        "movlw 0 \n"
+        "addwfc " uECC_PIC18_C1 ",f,b \n"
+        "addwfc " uECC_PIC18_C2 ",f,b \n"
+        "movf fsr0l,w,c \n"
+        "movwf " uECC_PIC18_T2 ",b \n"
+        "movf fsr0h,w,c \n"
+        "movwf " uECC_PIC18_DIAG ",b \n"
+        "movf " uECC_PIC18_LEN ",w,b \n"
+        "bz uecc_p18_mr_p2_nomac \n"
+        uECC_PIC18_LOAD_FSR(0, uECC_PIC18_LEFT, uECC_PIC18_LEFT1)
+        uECC_PIC18_LOAD_FSR(1, uECC_PIC18_RIGHT, uECC_PIC18_RIGHT1)
+        "movf " uECC_PIC18_LEN ",w,b \n"
+        uECC_PIC18_MACS_LOOP("uecc_p18_mr_m2", uECC_PIC18_C0, uECC_PIC18_C1, uECC_PIC18_C2)
+        "uecc_p18_mr_p2_nomac: \n"
+        uECC_PIC18_COLUMN_END
+        uECC_PIC18_INC16(uECC_PIC18_LEFT, uECC_PIC18_LEFT1)
+        "decf " uECC_PIC18_LEN ",f,b \n"
+        "decfsz " uECC_PIC18_KCNT ",f,b \n"
+        "bra uecc_p18_mr_p2 \n"
+
+        /* Return top carry (C0) through PRODL. */
+        "movf " uECC_PIC18_C0 ",w,b \n"
+        "movwf prodl,c \n"
+        uECC_PIC18_RESTORE_FSR(0)
+        uECC_PIC18_RESTORE_FSR(1)
+        uECC_PIC18_RESTORE_FSR(2)
+        uECC_PIC18_LEAVE
+    );
+    top_carry = PRODL;
+
+    borrow = uECC_vli_sub(tmp, result, mod, num_words);
+    mask = (uECC_word_t)0 - (uECC_word_t)(borrow & (top_carry ^ 1u));
+    uECC_BARRIER_R(mask);
+    for (i = 0; i < num_words; ++i) {
+        result[i] = (uECC_word_t)((result[i] & mask) |
+                                  (tmp[i] & (uECC_word_t)~mask));
+    }
+}
+#define asm_mont_redc 1
+#endif /* uECC_USE_MONT_REDC */
+
 #endif /* (uECC_OPTIMIZATION_LEVEL >= 1) */
 
 #endif /* _UECC_ASM_PIC18_H_ */

@@ -138,6 +138,14 @@ uECC_MAYBE_UNUSED static uECC_word_t ct_eq_mask(uint8_t a, uint8_t b) {
 #define uECC_FULL_384_WORDS (48 / uECC_WORD_SIZE)
 #endif
 
+#if uECC_USE_MONT_REDC
+#if (uECC_WORD_SIZE == 8)
+    typedef uint64_t uECC_mont_inv_t;
+#else
+    typedef uint32_t uECC_mont_inv_t;
+#endif
+#endif
+
 #if (uECC_OPTIMIZATION_LEVEL >= 1)
 #if (uECC_PLATFORM == uECC_arm || uECC_PLATFORM == uECC_arm_thumb || \
         uECC_PLATFORM == uECC_arm_thumb2) && uECC_HAVE_GNU_ASM
@@ -370,7 +378,8 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 #endif /* !asm_sub */
 
 #if !asm_mult || (uECC_SQUARE_FUNC && !asm_square) || \
-    (uECC_SUPPORTS_secp256k1 && (uECC_OPTIMIZATION_LEVEL > 0) && (uECC_WORD_SIZE == 8))
+    (uECC_SUPPORTS_secp256k1 && (uECC_OPTIMIZATION_LEVEL > 0) && (uECC_WORD_SIZE == 8)) || \
+    (uECC_USE_MONT_REDC && !asm_mont_redc && (uECC_WORD_SIZE == 8) && !SUPPORTS_INT128)
 #if uECC_WORD_SIZE == 8 && !SUPPORTS_INT128
 static void muladd(uECC_word_t a,
                    uECC_word_t b,
@@ -690,6 +699,122 @@ static void vli_square_karatsuba_384(uECC_word_t *result,
     vli_prop_carry_half384(result + 3 * h, carry);
 }
 #endif /* uECC_SQUARE_FUNC && (asm_square_192 || uECC_HAVE_SQUARE_192) */
+
+#if uECC_USE_MONT_REDC
+#if !asm_mont_redc
+#if (uECC_WORD_SIZE == 8) && !SUPPORTS_INT128
+static uECC_word_t vli_mont_mac(uECC_word_t a, uECC_word_t b, uECC_word_t c, uECC_word_t *carry) {
+    uECC_word_t r0 = c, r1 = 0, r2 = 0;
+    muladd(a, b, &r0, &r1, &r2);
+    r0 += *carry;
+    *carry = r1 + (r0 < *carry);
+    return r0;
+}
+#else
+static uECC_word_t vli_mont_mac(uECC_word_t a, uECC_word_t b, uECC_word_t c, uECC_word_t *carry) {
+    uECC_dword_t p = uECC_MUL_WORD(a, b) + c + *carry;
+    *carry = (uECC_word_t)(p >> uECC_WORD_BITS);
+    return (uECC_word_t)p;
+}
+#endif
+
+/* Generic constant-time Montgomery reduction: result = product * R^-1 mod mod,
+   where R = 2^(uECC_WORD_BITS * num_words), mod is odd, m0inv = -mod^-1 mod 2^W,
+   and product (2 * num_words words) < mod * R. product is overwritten as scratch;
+   result may alias product. */
+uECC_MAYBE_UNUSED uECC_NOINLINE
+static void uECC_vli_mont_redc(uECC_word_t *result,
+                               uECC_word_t *product,
+                               const uECC_word_t *mod,
+                               uECC_mont_inv_t m0inv,
+                               wordcount_t num_words) {
+    uECC_word_t tmp[uECC_MAX_WORDS];
+    uECC_word_t top_carry = 0;
+    uECC_word_t inv = (uECC_word_t)m0inv;
+    uECC_word_t borrow, mask;
+    wordcount_t i, j;
+
+    for (i = 0; i < num_words; ++i) {
+        uECC_word_t m = uECC_MUL_WORD_LO(product[i], inv);
+        uECC_word_t carry = 0;
+        uECC_word_t s1, c1, s2, c2;
+        for (j = 0; j < num_words; ++j) {
+            product[i + j] = vli_mont_mac(m, mod[j], product[i + j], &carry);
+        }
+        s1 = (uECC_word_t)(product[i + num_words] + carry);
+        c1 = uECC_WORD_LT(s1, carry);
+        s2 = (uECC_word_t)(s1 + top_carry);
+        c2 = uECC_WORD_LT(s2, top_carry);
+        product[i + num_words] = s2;
+        top_carry = (uECC_word_t)(c1 + c2);
+    }
+
+    borrow = uECC_vli_sub(tmp, product + num_words, mod, num_words);
+    mask = (uECC_word_t)0 - (uECC_word_t)(borrow & (top_carry ^ 1));
+    uECC_BARRIER_R(mask);
+    for (i = 0; i < num_words; ++i) {
+        result[i] = (uECC_word_t)((product[num_words + i] & mask) |
+                                  (tmp[i] & (uECC_word_t)~mask));
+    }
+}
+#endif /* !asm_mont_redc */
+
+#if !asm_mont_mult && (uECC_WORD_SIZE == 8) && SUPPORTS_INT128
+/* Fused 64-bit CIOS Montgomery multiplication using __uECC_dword_t:
+   result = left * right * R^-1 mod mod. result may alias left or right. */
+uECC_MAYBE_UNUSED uECC_NOINLINE
+static void uECC_vli_mont_mult(uECC_word_t *result,
+                               const uECC_word_t *left,
+                               const uECC_word_t *right,
+                               const uECC_word_t *mod,
+                               uECC_mont_inv_t m0inv,
+                               wordcount_t num_words) {
+    uint64_t t[uECC_MAX_WORDS + 1];
+    uint64_t tmp[uECC_MAX_WORDS];
+    uint64_t borrow, mask;
+    wordcount_t i, j;
+
+    for (i = 0; i <= num_words; ++i) {
+        t[i] = 0;
+    }
+    for (i = 0; i < num_words; ++i) {
+        uint64_t ai = left[i];
+        uint64_t c = 0;
+        uint64_t top, q;
+        uECC_dword_t p;
+
+        for (j = 0; j < num_words; ++j) {
+            p = (uECC_dword_t)ai * right[j] + t[j] + c;
+            t[j] = (uint64_t)p;
+            c = (uint64_t)(p >> 64);
+        }
+        p = (uECC_dword_t)t[num_words] + c;
+        t[num_words] = (uint64_t)p;
+        top = (uint64_t)(p >> 64);
+
+        q = t[0] * m0inv;
+        p = (uECC_dword_t)q * mod[0] + t[0];
+        c = (uint64_t)(p >> 64);
+        for (j = 1; j < num_words; ++j) {
+            p = (uECC_dword_t)q * mod[j] + t[j] + c;
+            t[j - 1] = (uint64_t)p;
+            c = (uint64_t)(p >> 64);
+        }
+        p = (uECC_dword_t)t[num_words] + c;
+        t[num_words - 1] = (uint64_t)p;
+        t[num_words] = top + (uint64_t)(p >> 64);
+    }
+
+    borrow = uECC_vli_sub(tmp, t, mod, num_words);
+    mask = (uint64_t)0 - (uint64_t)(borrow & (t[num_words] ^ 1));
+    uECC_BARRIER_R(mask);
+    for (i = 0; i < num_words; ++i) {
+        result[i] = (t[i] & mask) | (tmp[i] & ~mask);
+    }
+}
+#define asm_mont_mult 1
+#endif /* !asm_mont_mult && (uECC_WORD_SIZE == 8) && SUPPORTS_INT128 */
+#endif /* uECC_USE_MONT_REDC */
 
 /* Computes result = (left + right) % mod.
    Assumes that left < mod and right < mod, and that result does not overlap mod. */

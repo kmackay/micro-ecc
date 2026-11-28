@@ -661,6 +661,13 @@
 #define uECC_USE_P256_MONT \
     (uECC_SUPPORTS_secp256r1 && (uECC_OPTIMIZATION_LEVEL > 0) && uECC_P256_MONTGOMERY)
 
+/* uECC_USE_MONT_REDC - If nonzero, enables generic Montgomery reduction
+   (uECC_vli_mont_redc) and optional fused Montgomery multiplication
+   (uECC_vli_mont_mult). */
+#ifndef uECC_USE_MONT_REDC
+    #define uECC_USE_MONT_REDC 0
+#endif
+
 #define uECC_USE_SECP256K1_GLV (uECC_SECP256K1_GLV && uECC_SUPPORTS_secp256k1)
 #define uECC_USE_SECP256K1_GLV_ECDH (uECC_SECP256K1_GLV_ECDH && uECC_SUPPORTS_secp256k1 && uECC_MULT_WINDOW)
 #define uECC_NEED_NON_GLV_VERIFY (!(uECC_USE_SECP256K1_GLV && uECC_ONLY_SECP256K1))
