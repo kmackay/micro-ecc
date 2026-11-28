@@ -6,11 +6,20 @@
    skips) and use scratch bytes in uECC_pic18_g (overlaying mm_r at L2+, or
    s14_s at L1).
 
-   Layout: de = { d[19], e[19], mod[19] } and fg = { f[19], g[19] } (signed
-   14-bit limbs, stride 38 bytes); t = { u, v, q, r }. */
+   Layout: de = { d[N], e[N], mod[N] } and fg = { f[N], g[N] } (signed
+   14-bit limbs, N = S14_LIMBS_MAX = 19 or 28 with secp384r1, stride 38 or
+   56 bytes); t = { u, v, q, r }. */
 
 #ifndef _UECC_ASM_PIC18_SAFEGCD_H_
 #define _UECC_ASM_PIC18_SAFEGCD_H_
+
+#if uECC_SUPPORTS_secp384r1
+    #define PIC18_S14_E0 "56"   /* 2 * 28 */
+    #define PIC18_S14_M0 "112"  /* 4 * 28 */
+#else
+    #define PIC18_S14_E0 "38"   /* 2 * 19 */
+    #define PIC18_S14_M0 "76"   /* 4 * 19 */
+#endif
 
 /* Scratch offsets in uECC_pic18_g (single bank, banked addressing ",b").
    Offsets 8..13 (SAVE0..SAVE2) and 24 (SAVEBSR) are reserved by asm_pic18.inc. */
@@ -176,13 +185,13 @@ static void s14_update_de_asm(int16_t *de, const int16_t *t, uint16_t mod_inv14,
         /* FSR0 = &d[0], FSR1 = &e[0] (de + 38), FSR2 = &mod[0] (de + 76). */
         uECC_PIC18_LOAD_FSR(0, uECC_PIC18_RES, uECC_PIC18_RES1)
         "movf " uECC_PIC18_RES ",w,b \n"
-        "addlw 38 \n"
+        "addlw " PIC18_S14_E0 " \n"
         "movwf fsr1l,c \n"
         "movlw 0 \n"
         "addwfc " uECC_PIC18_RES1 ",w,b \n"
         "movwf fsr1h,c \n"
         "movf " uECC_PIC18_RES ",w,b \n"
-        "addlw 76 \n"
+        "addlw " PIC18_S14_M0 " \n"
         "movwf fsr2l,c \n"
         "movlw 0 \n"
         "addwfc " uECC_PIC18_RES1 ",w,b \n"
@@ -401,7 +410,7 @@ static void s14_update_fg_asm(int16_t *fg, const int16_t *t, uint16_t len) {
         /* FSR0 = &f[0], FSR1 = &g[0] (fg + 38). */
         uECC_PIC18_LOAD_FSR(0, uECC_PIC18_RES, uECC_PIC18_RES1)
         "movf " uECC_PIC18_RES ",w,b \n"
-        "addlw 38 \n"
+        "addlw " PIC18_S14_E0 " \n"
         "movwf fsr1l,c \n"
         "movlw 0 \n"
         "addwfc " uECC_PIC18_RES1 ",w,b \n"
@@ -514,6 +523,8 @@ static void s14_update_fg_asm(int16_t *fg, const int16_t *t, uint16_t len) {
 #undef uECC_PIC18_S14_SHR14_SUB
 #undef uECC_PIC18_S14_LOAD_T
 #undef uECC_PIC18_S14_CLEAR_ACC
+#undef PIC18_S14_E0
+#undef PIC18_S14_M0
 #define asm_s14_update 1
 
 #endif /* _UECC_ASM_PIC18_SAFEGCD_H_ */

@@ -92,7 +92,9 @@ int32_t uECC_mips_mac(int32_t acc, int32_t a, int32_t b) {
    secp192r1, secp224r1 and secp256r1/secp256k1), and the loop below for other lengths.
    With uECC_ASM_MODADDSUB, uECC_vli_modAdd / uECC_vli_modSub call unrolled code
    (asm_mips_modaddsub.inc). */
-#if uECC_ASM_MULT_UNROLL
+#define uECC_MIPS_DO_MULT_UNROLL (uECC_ASM_MULT_UNROLL && !uECC_ONLY_SECP384R1)
+#define uECC_MIPS_DO_MODADDSUB (uECC_ASM_MODADDSUB && !uECC_ONLY_SECP384R1)
+#if uECC_MIPS_DO_MULT_UNROLL
     #define uECC_MIPS_MULT_LOOP static void vli_mult_loop
 #else
     #define uECC_MIPS_MULT_LOOP uECC_VLI_API void uECC_vli_mult
@@ -101,9 +103,9 @@ int32_t uECC_mips_mac(int32_t acc, int32_t a, int32_t b) {
     (((n) == 5 && uECC_SUPPORTS_secp160r1) || ((n) == 6 && uECC_SUPPORTS_secp192r1) || \
      ((n) == 7 && uECC_SUPPORTS_secp224r1) || \
      ((n) == 8 && (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)))
-#define uECC_MIPS_UNROLL(n) (uECC_ASM_MULT_UNROLL && uECC_MIPS_CURVE_SIZE(n))
-#define uECC_MIPS_UNROLL_L4(n) (uECC_ASM_MODADDSUB && uECC_MIPS_CURVE_SIZE(n))
-#if uECC_ASM_MODADDSUB
+#define uECC_MIPS_UNROLL(n) (uECC_MIPS_DO_MULT_UNROLL && uECC_MIPS_CURVE_SIZE(n))
+#define uECC_MIPS_UNROLL_L4(n) (uECC_MIPS_DO_MODADDSUB && uECC_MIPS_CURVE_SIZE(n))
+#if uECC_MIPS_DO_MODADDSUB
     #define uECC_MIPS_MODADD_LOOP  static void vli_modAdd_loop
     #define uECC_MIPS_MODSUB_LOOP  static void vli_modSub_loop
 #else
@@ -354,7 +356,7 @@ uECC_MIPS_MULT_LOOP(uECC_word_t *result,
     );
 }
 
-#if uECC_ASM_MULT_UNROLL
+#if uECC_MIPS_DO_MULT_UNROLL
 #include "asm_mips_mult_square.inc"
 
 /* Computes result = left * right: unrolled code for the enabled curve sizes, else the loop
@@ -552,7 +554,7 @@ uECC_MIPS_MODSUB_LOOP(uECC_word_t *result,
 #define asm_modSub 1
 #endif /* uECC_CONSTANT_TIME */
 
-#if uECC_ASM_MODADDSUB
+#if uECC_MIPS_DO_MODADDSUB
 #include "asm_mips_modaddsub.inc"
 
 __attribute__((noinline))

@@ -288,9 +288,11 @@ uECC_VLI_API uECC_word_t uECC_vli_isZero(const uECC_word_t *vli, wordcount_t num
    and at level 3 and up as the fallback for sizes without unrolled code (which only the
    uECC_ENABLE_VLI_API functions use, e.g. 11 words for the secp160r1 order). */
 
-#if uECC_ASM_MULT_UNROLL
+#define uECC_MSP430_DO_MULT_UNROLL (uECC_ASM_MULT_UNROLL && !uECC_ONLY_SECP384R1)
+
+#if uECC_MSP430_DO_MULT_UNROLL
     #define uECC_MSP430_LOOPED(name) static void vli_##name##_loop
-    #define uECC_MSP430_LOOPED_SQUARE uECC_ENABLE_VLI_API
+    #define uECC_MSP430_LOOPED_SQUARE (uECC_ENABLE_VLI_API || uECC_SUPPORTS_secp384r1)
 #else
     #define uECC_MSP430_LOOPED(name) uECC_VLI_API void uECC_vli_##name
     #define uECC_MSP430_LOOPED_SQUARE 1
@@ -299,9 +301,10 @@ uECC_VLI_API uECC_word_t uECC_vli_isZero(const uECC_word_t *vli, wordcount_t num
    secp160r1 (whose order n has 161 bits). */
 #define uECC_MSP430_MODN_ODD \
     (uECC_SUPPORTS_secp160r1 && (uECC_MODN_MULT != 0) && (uECC_OPTIMIZATION_LEVEL > 0))
-#if uECC_ASM_MULT_UNROLL
+#if uECC_MSP430_DO_MULT_UNROLL
     #define uECC_MSP430_LOOPED_MULT \
-        (uECC_ENABLE_VLI_API || (uECC_MSP430_MODN_ODD && (uECC_MSP430_HWMULT != 32)))
+        (uECC_ENABLE_VLI_API || uECC_SUPPORTS_secp384r1 || \
+         (uECC_MSP430_MODN_ODD && (uECC_MSP430_HWMULT != 32)))
     #define uECC_MSP430_LOOPED_MULT_NAME static void vli_mult_loop
 #else
     #define uECC_MSP430_LOOPED_MULT 1
@@ -790,7 +793,7 @@ uECC_MSP430_LOOPED(square)(uECC_word_t *result,
 
 #endif /* uECC_MSP430_HWMULT */
 
-#if !uECC_ASM_MULT_UNROLL
+#if !uECC_MSP430_DO_MULT_UNROLL
     #define asm_mult 1
     #if uECC_SQUARE_FUNC
         #define asm_square 1
@@ -802,7 +805,11 @@ uECC_MSP430_LOOPED(square)(uECC_word_t *result,
 
 #if uECC_MSP430_UNROLLED_ASR
 
+#if uECC_SUPPORTS_secp384r1
+    #define uECC_MIN_WORDS 24
+#endif
 #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+    #undef uECC_MIN_WORDS
     #define uECC_MIN_WORDS 16
 #endif
 #if uECC_SUPPORTS_secp224r1
@@ -1423,7 +1430,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
 
 /* ---- Unrolled multiplication and squaring (uECC_ASM_MULT_UNROLL) ---- */
 
-#if uECC_ASM_MULT_UNROLL
+#if uECC_MSP430_DO_MULT_UNROLL
 
 /* Hardware multiplier: product scanning, unrolled for each curve size.
    Software multiplication & squaring: Karatsuba down to 2..4-word leaves (see
@@ -1571,14 +1578,14 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         return;
     }
 #endif
-#if uECC_ENABLE_VLI_API
+#if uECC_MSP430_LOOPED_SQUARE
     vli_square_loop(result, left, num_words);
 #endif
 }
 #define asm_square 1
 #endif /* uECC_SQUARE_FUNC */
 
-#endif /* uECC_ASM_MULT_UNROLL */
+#endif /* uECC_MSP430_DO_MULT_UNROLL */
 
 /* ---- safegcd helpers (from msp_mmod; used from level 1) ---- */
 

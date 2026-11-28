@@ -26,17 +26,19 @@ ALL_TARGETS = [
     "pic18", "pic24", "dspic33a", "mips",
 ]
 
-COMMON_FLAGS = [
-    "-DuECC_CONSTANT_TIME=1",
-    "-DuECC_SUPPORTS_secp160r1=0",
-    "-DuECC_SUPPORTS_secp192r1=0",
-    "-DuECC_SUPPORTS_secp224r1=0",
-    "-DuECC_SUPPORTS_secp256k1=0",
-    "-DuECC_SUPPORTS_secp256r1=1",
-]
-
-# Four contrasting secret scalars (random, tiny/low-Hamming, alternating bits, high+low bits)
-KEYS_BODY = r"""
+CURVE_CONFIGS = {
+    "secp256r1": (
+        [
+            "-DuECC_CONSTANT_TIME=1",
+            "-DuECC_SUPPORTS_secp160r1=0",
+            "-DuECC_SUPPORTS_secp192r1=0",
+            "-DuECC_SUPPORTS_secp224r1=0",
+            "-DuECC_SUPPORTS_secp256k1=0",
+            "-DuECC_SUPPORTS_secp256r1=1",
+            "-DuECC_SUPPORTS_secp384r1=0",
+        ],
+        r"""
+#define CT_CURVE() uECC_secp256r1()
 static const uint8_t PRIVS[4][32] = {
     {0xc9,0xaf,0xa9,0xd8,0x45,0xba,0x75,0x16,0x6b,0x5c,0x21,0x57,0x67,0xb1,0xd6,0x93,0x4e,0x50,0xc3,0xdb,0x36,0xe8,0x9b,0x12,0x7b,0x8a,0x62,0x2b,0x12,0x0f,0x67,0x21},
     {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x7f,0xff},
@@ -49,7 +51,7 @@ static uint8_t priv[32], pub2[64], hash[32], out[64];
 static unsigned rng_idx;
 static int fixed_k_rng(uint8_t *d, unsigned s) {
     unsigned i;
-    for (i = 0; i < s; i++) d[i] = PRIVS[rng_idx][i & 31];
+    for (i = 0; i < s; i++) d[i] = PRIVS[rng_idx][i % 32u];
     return 1;
 }
 static void load_static(void) {
@@ -61,7 +63,49 @@ static void load_priv(unsigned k) {
     unsigned i;
     for (i = 0; i < 32; i++) priv[i] = PRIVS[k][i];
 }
-"""
+""",
+    ),
+    "secp384r1": (
+        [
+            "-DuECC_CONSTANT_TIME=1",
+            "-DuECC_SUPPORTS_secp160r1=0",
+            "-DuECC_SUPPORTS_secp192r1=0",
+            "-DuECC_SUPPORTS_secp224r1=0",
+            "-DuECC_SUPPORTS_secp256k1=0",
+            "-DuECC_SUPPORTS_secp256r1=0",
+            "-DuECC_SUPPORTS_secp384r1=1",
+        ],
+        r"""
+#define CT_CURVE() uECC_secp384r1()
+static const uint8_t PRIVS[4][48] = {
+    {0x6b,0x9d,0x3d,0xad,0x2e,0x1b,0x8c,0x1c,0x05,0xb1,0x98,0x75,0xb6,0x65,0x9f,0x4d,0xe2,0x3c,0x3b,0x66,0x7b,0xf2,0x97,0xba,0x9a,0xa4,0x77,0x40,0x78,0x71,0x37,0xd8,0x96,0xd5,0x72,0x4e,0x4c,0x70,0xa8,0x25,0xf8,0x72,0xc9,0xea,0x60,0xd2,0xed,0xf5},
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x7f,0xff},
+    {0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55},
+    {0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x01},
+};
+static const uint8_t PUB2[96]  = {0xcf,0xb6,0xbd,0x53,0xde,0x2c,0x21,0x87,0x16,0x67,0x31,0x79,0xe3,0xab,0x55,0x96,0x01,0x63,0x87,0x3e,0x2a,0x40,0xbf,0xdc,0x2a,0x90,0x73,0x87,0xc7,0x79,0xb5,0xee,0xdd,0xab,0x36,0xb8,0xb8,0x68,0x1e,0x90,0x25,0xf7,0x54,0xc9,0x56,0x71,0xc0,0xb8,0x1b,0xc8,0x59,0x57,0x0e,0xe8,0x9c,0x4a,0x6e,0xfa,0x71,0x0e,0x71,0x31,0x7b,0xac,0x8d,0xe7,0xa2,0x16,0xdd,0x9d,0x23,0xc7,0x3b,0xe7,0xc2,0xd2,0xa6,0x4a,0xda,0x22,0x6c,0xad,0xaa,0x09,0x11,0x43,0x4c,0x33,0xac,0x36,0x9b,0x01,0x2a,0x22,0x3f,0x65};
+static const uint8_t HASH[48]  = {0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5,0xa5};
+static uint8_t priv[48], pub2[96], hash[48], out[96];
+static unsigned rng_idx;
+static int fixed_k_rng(uint8_t *d, unsigned s) {
+    unsigned i;
+    for (i = 0; i < s; i++) d[i] = PRIVS[rng_idx][i % 48u];
+    return 1;
+}
+static void load_static(void) {
+    unsigned i;
+    for (i = 0; i < 96; i++) pub2[i] = PUB2[i];
+    for (i = 0; i < 48; i++) hash[i] = HASH[i];
+}
+static void load_priv(unsigned k) {
+    unsigned i;
+    for (i = 0; i < 48; i++) priv[i] = PRIVS[k][i];
+}
+""",
+    ),
+}
+
+COMMON_FLAGS, KEYS_BODY = CURVE_CONFIGS["secp256r1"]
 
 
 def check_ct(tc, arch):
@@ -113,14 +157,14 @@ static inline uint32_t dt(uint32_t s) { uint32_t e = SYST_CVR; return ((s - e) &
 """ + KEYS_BODY + r"""
 static void run(void) {
     SYST_RVR = 0x00FFFFFFu; SYST_CVR = 0; SYST_CSR = 5;
-    uECC_Curve c = uECC_secp256r1(); uECC_set_rng(fixed_k_rng); load_static();
+    uECC_Curve c = CT_CURVE(); uECC_set_rng(fixed_k_rng); load_static();
     int ok = 1; unsigned i;
     for (i = 0; i < 4; i++) {
         load_priv(i);
         uint32_t s = t0(); ok &= uECC_shared_secret(pub2, priv, out, c); uint32_t te = dt(s);
         s = t0(); ok &= uECC_compute_public_key(priv, out, c); uint32_t tk = dt(s);
         rng_idx = (i + 1) & 3;
-        s = t0(); ok &= uECC_sign(priv, hash, 32, out, c); uint32_t ts = dt(s);
+        s = t0(); ok &= uECC_sign(priv, hash, sizeof(hash), out, c); uint32_t ts = dt(s);
         semi_puts(" E="); putu(te); semi_puts(" K="); putu(tk); semi_puts(" S="); putu(ts);
     }
     semi_puts(ok ? " PASS=1\n" : " PASS=0\n");
@@ -162,14 +206,14 @@ def test_avr(tc, tools, L, td):
 static void ps(const char *s) { while (*s) UDR0 = *s++; }
 """ + KEYS_BODY + r"""
 int main(void) {
-    uECC_Curve c = uECC_secp256r1(); uECC_set_rng(fixed_k_rng); load_static();
+    uECC_Curve c = CT_CURVE(); uECC_set_rng(fixed_k_rng); load_static();
     int ok = 1; unsigned i;
     for (i = 0; i < 4; i++) {
         load_priv(i);
         ps(" E="); MON(); ok &= uECC_shared_secret(pub2, priv, out, c); MOFF();
         ps(" K="); MON(); ok &= uECC_compute_public_key(priv, out, c); MOFF();
         rng_idx = (i + 1) & 3;
-        ps(" S="); MON(); ok &= uECC_sign(priv, hash, 32, out, c); MOFF();
+        ps(" S="); MON(); ok &= uECC_sign(priv, hash, sizeof(hash), out, c); MOFF();
     }
     ps(ok ? " PASS=1\n" : " PASS=0\n");
     EXIT(ok ? 0 : 1);
@@ -199,14 +243,14 @@ def test_msp(tc, tools, L, td, sw=False):
 static void ps(const char *s) { while (*s) PUTC(*s++); }
 """ + KEYS_BODY + r"""
 int main(void) {
-    uECC_Curve c = uECC_secp256r1(); uECC_set_rng(fixed_k_rng); load_static();
+    uECC_Curve c = CT_CURVE(); uECC_set_rng(fixed_k_rng); load_static();
     int ok = 1; unsigned i;
     for (i = 0; i < 4; i++) {
         load_priv(i);
         ps(" E="); MON(); ok &= uECC_shared_secret(pub2, priv, out, c); MOFF();
         ps(" K="); MON(); ok &= uECC_compute_public_key(priv, out, c); MOFF();
         rng_idx = (i + 1) & 3;
-        ps(" S="); MON(); ok &= uECC_sign(priv, hash, 32, out, c); MOFF();
+        ps(" S="); MON(); ok &= uECC_sign(priv, hash, sizeof(hash), out, c); MOFF();
     }
     ps(ok ? " PASS=1\n" : " PASS=0\n");
     EXIT(ok ? 0 : 1);
@@ -241,7 +285,7 @@ void __attribute__((noinline)) mark(void) { mcnt++; }
 void __attribute__((noinline)) done(void) { for (;;) {} }
 """ + KEYS_BODY + r"""
 int main(void) {
-    uECC_Curve c = uECC_secp256r1(); uECC_set_rng(fixed_k_rng); load_static();
+    uECC_Curve c = CT_CURVE(); uECC_set_rng(fixed_k_rng); load_static();
     expected = 1;
     uint8_t ok = 1;
     unsigned i;
@@ -253,7 +297,7 @@ int main(void) {
         mark(); if (!uECC_shared_secret(pub2, priv, out, c)) ok = 0; mark();
         mark(); if (!uECC_compute_public_key(priv, out, c)) ok = 0; mark();
         rng_idx = (i + 1) & 3;
-        mark(); if (!uECC_sign(priv, hash, 32, out, c)) ok = 0; mark();
+        mark(); if (!uECC_sign(priv, hash, sizeof(hash), out, c)) ok = 0; mark();
     }
     result = ok;
     done();
@@ -292,7 +336,7 @@ void __attribute__((noinline)) mark(void) { mcnt++; }
 void __attribute__((noinline)) done(void) { for (;;) {} }
 """ + KEYS_BODY + r"""
 int main(void) {
-    uECC_Curve c = uECC_secp256r1(); uECC_set_rng(fixed_k_rng); load_static();
+    uECC_Curve c = CT_CURVE(); uECC_set_rng(fixed_k_rng); load_static();
     expected = 1;
     int ok = 1; unsigned i;
     for (i = 0; i < 4; i++) {
@@ -300,7 +344,7 @@ int main(void) {
         mark(); ok &= uECC_shared_secret(pub2, priv, out, c); mark();
         mark(); ok &= uECC_compute_public_key(priv, out, c); mark();
         rng_idx = (i + 1) & 3;
-        mark(); ok &= uECC_sign(priv, hash, 32, out, c); mark();
+        mark(); ok &= uECC_sign(priv, hash, sizeof(hash), out, c); mark();
     }
     result = (uint16_t)ok;
     done();
@@ -339,7 +383,7 @@ void __attribute__((noinline)) mark(void) { mcnt++; }
 void __attribute__((noinline)) done(void) { for (;;) {} }
 """ + KEYS_BODY + r"""
 int main(void) {
-    uECC_Curve c = uECC_secp256r1(); uECC_set_rng(fixed_k_rng); load_static();
+    uECC_Curve c = CT_CURVE(); uECC_set_rng(fixed_k_rng); load_static();
     expected = 1;
     int ok = 1; unsigned i;
     for (i = 0; i < 4; i++) {
@@ -347,7 +391,7 @@ int main(void) {
         mark(); ok &= uECC_shared_secret(pub2, priv, out, c); mark();
         mark(); ok &= uECC_compute_public_key(priv, out, c); mark();
         rng_idx = (i + 1) & 3;
-        mark(); ok &= uECC_sign(priv, hash, 32, out, c); mark();
+        mark(); ok &= uECC_sign(priv, hash, sizeof(hash), out, c); mark();
     }
     result = (uint32_t)ok;
     done();
@@ -385,14 +429,14 @@ volatile uint32_t mcnt;
 void __attribute__((noinline)) mark(void) { mcnt++; }
 """ + KEYS_BODY + r"""
 int main(void) {
-    uECC_Curve c = uECC_secp256r1(); uECC_set_rng(fixed_k_rng); load_static();
+    uECC_Curve c = CT_CURVE(); uECC_set_rng(fixed_k_rng); load_static();
     int ok = 1; unsigned i;
     for (i = 0; i < 4; i++) {
         load_priv(i);
         mark(); ok &= uECC_shared_secret(pub2, priv, out, c); mark();
         mark(); ok &= uECC_compute_public_key(priv, out, c); mark();
         rng_idx = (i + 1) & 3;
-        mark(); ok &= uECC_sign(priv, hash, 32, out, c); mark();
+        mark(); ok &= uECC_sign(priv, hash, sizeof(hash), out, c); mark();
     }
     q_write(ok ? "PASS=1\n" : "PASS=0\n", 7);
     return ok ? 0 : 1;
@@ -477,10 +521,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--list", action="store_true", help="List detected/skipped targets and exit")
     ap.add_argument("--arches", help=f"Comma-separated subset of targets ({','.join(ALL_TARGETS)})")
+    ap.add_argument("--curve", choices=sorted(CURVE_CONFIGS), default="secp256r1", help="Curve to verify (default: secp256r1)")
     ap.add_argument("--levels", default="1,2,3,4,5", help="Comma-separated optimization levels (default: 1,2,3,4,5)")
     ap.add_argument("-j", "--jobs", type=int, default=min(8, max(2, os.cpu_count() or 4)),
                     help="Max parallel jobs")
     args = ap.parse_args()
+    global COMMON_FLAGS, KEYS_BODY
+    COMMON_FLAGS, KEYS_BODY = CURVE_CONFIGS[args.curve]
 
     tc = tc_mod.Toolchains()
     req = [a.strip() for a in args.arches.split(",") if a.strip()] if args.arches else None
@@ -494,7 +541,7 @@ def main():
 
     levels = [int(x.strip()) for x in args.levels.split(",") if x.strip()]
     tools = prepare_tools(tc, avail)
-    print(f"Checking 0-spread constant-time execution across {len(avail)} targets x levels {levels}...")
+    print(f"Checking 0-spread constant-time execution ({args.curve}) across {len(avail)} targets x levels {levels}...")
 
     fails = []
     rows = []

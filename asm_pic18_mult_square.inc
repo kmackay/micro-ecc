@@ -146,7 +146,7 @@
     label "_nodiag: \n" \
     uECC_PIC18_COLUMN_END
 
-#if uECC_ASM_MULT_UNROLL
+#if uECC_ASM_MULT_UNROLL && !uECC_ONLY_SECP384R1
 /* Karatsuba workspace (fixed offsets, used by the generated code): X (0) and Y (16), the
    leaf operands (16 bytes each); Z (32), the leaf result (32); RL (64) and RH (96), L and
    H (32 each); DA (128) and DB (144), A_l - A_h and B_l - B_h (16 each), later reused for T
@@ -171,7 +171,7 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
         uECC_PIC18_SAVE_FSR(1)
         uECC_PIC18_SAVE_FSR(2)
         uECC_PIC18_LOAD_FSR(2, uECC_PIC18_RES, uECC_PIC18_RES1)
-#if uECC_ASM_MULT_UNROLL
+#if uECC_ASM_MULT_UNROLL && !uECC_ONLY_SECP384R1
     #if uECC_SUPPORTS_secp160r1
         "movf " uECC_PIC18_NUM ",w,b \n"
         "xorlw 20 \n"
@@ -8051,7 +8051,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         uECC_PIC18_SAVE_FSR(1)
         uECC_PIC18_SAVE_FSR(2)
         uECC_PIC18_LOAD_FSR(2, uECC_PIC18_RES, uECC_PIC18_RES1)
-#if uECC_ASM_MULT_UNROLL
+#if uECC_ASM_MULT_UNROLL && !uECC_ONLY_SECP384R1
     #if uECC_SUPPORTS_secp160r1
         "movf " uECC_PIC18_NUM ",w,b \n"
         "xorlw 20 \n"

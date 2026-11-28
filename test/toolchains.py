@@ -37,6 +37,7 @@ HARNESS_DIR = os.path.join(TEST_DIR, "harness")
 SIM_DIR = os.path.join(TEST_DIR, "simulators")
 
 ALL5 = ("secp160r1", "secp192r1", "secp224r1", "secp256r1", "secp256k1")
+ALL6 = ALL5 + ("secp384r1",)
 
 _SIM_BUILD_LOCK = threading.Lock()
 XC16_LOCK = threading.Lock()
@@ -429,7 +430,7 @@ class Toolchains:
 
 
 def cdefs(curves):
-    return [f"-DuECC_SUPPORTS_{c}={1 if c in curves else 0}" for c in ALL5]
+    return [f"-DuECC_SUPPORTS_{c}={1 if c in curves else 0}" for c in ALL6]
 
 
 def parse_gnu_size(size_bin, obj, env=None):

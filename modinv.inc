@@ -38,12 +38,18 @@
    Yang ("Fast constant-time gcd computation and modular inversion", 2019), in the
    form used by libsecp256k1 (signed 30-bit limbs, batches of 30 "half-delta"
    divsteps; see libsecp256k1's doc/safegcd_implementation.md). Works for any odd
-   modulus of up to 256 bits. */
+   modulus of up to 256 bits (or up to 384 bits when uECC_SUPPORTS_secp384r1 is enabled). */
 
-#define S30_LIMBS_MAX 9                        /* 9 * 30 = 270 >= 256 + 2 bits */
+#if uECC_SUPPORTS_secp384r1
+    #define S30_LIMBS_MAX 13                   /* 13 * 30 = 390 >= 384 + 2 bits */
+    #define S30_BATCHES_FOR(len) (((len) > 9) ? 30 : 20)
+                                               /* 30 * 30 = 900 >= 885 divsteps (B <= 384) */
+#else
+    #define S30_LIMBS_MAX 9                    /* 9 * 30 = 270 >= 256 + 2 bits */
+    #define S30_BATCHES_FOR(len) ((void)(len), 20)
+                                               /* 20 * 30 = 600 >= 590 divsteps (B <= 256) */
+#endif
 #define S30_MASK ((int32_t)0x3FFFFFFF)
-#define S30_BATCHES 20                         /* 20 * 30 = 600 >= 590 divsteps,
-                                                  enough for any input < 2^256 */
 
 /* Transition matrix [u v; q r] for a batch of divsteps (scaled by 2^30). */
 typedef struct {
@@ -328,13 +334,15 @@ static uint32_t s30_setup(int32_t *de,
 #endif
 
 #if uECC_SAFEGCD_CT
-/* Constant-time s30 loop (20 batches of s30_divsteps). Returns the sign limb f[len - 1]. */
+/* Constant-time s30 loop (20 batches for <= 256 bits, 30 for <= 384 bits).
+   Returns the sign limb f[len - 1]. */
 static int32_t s30_loop_ct(int32_t *de, int32_t *fg, uint32_t inv, wordcount_t len) {
     int32_t *f = fg, *g = fg + S30_LIMBS_MAX;
     s30_trans t;
     int32_t zeta = -1;                         /* delta = 1/2 */
+    const wordcount_t batches = (wordcount_t)S30_BATCHES_FOR(len);
     wordcount_t i;
-    for (i = 0; i < S30_BATCHES; ++i) {
+    for (i = 0; i < batches; ++i) {
         zeta = s30_divsteps(zeta, (uint32_t)f[0], (uint32_t)g[0], &t);
         S30_UPDATE(de, fg, t, inv, len, len);
     }
@@ -423,10 +431,16 @@ uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
    limbs and batches of 14 divsteps, so that every product is 16x16->32 bits. For
    platforms without a fast 32x32->64-bit multiply (8-bit AVR, Cortex-M0). */
 
-#define S14_LIMBS_MAX 19                       /* see uECC_vli_modInv */
+#if uECC_SUPPORTS_secp384r1
+    #define S14_LIMBS_MAX 28                   /* 28 * 14 = 392 >= 384 + 2 bits */
+    #define S14_BATCHES_FOR(bits) ((uint8_t)(((bits) > 256u) ? 64u : 43u))
+                                               /* 64 * 14 = 896 >= 885 divsteps (B <= 384) */
+#else
+    #define S14_LIMBS_MAX 19                   /* 19 * 14 = 266 >= 256 + 2 bits */
+    #define S14_BATCHES_FOR(bits) ((void)(bits), (uint8_t)43u)
+                                               /* 43 * 14 = 602 >= 590 divsteps (B <= 256) */
+#endif
 #define S14_MASK 0x3FFF
-#define S14_BATCHES 43                         /* 43 * 14 = 602 >= 590 divsteps,
-                                                  enough for any input < 2^256 */
 #define S14_SHRINK_FG (uECC_S14_FAST && \
     ((uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_pic24) || \
      (uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18)))
@@ -778,9 +792,10 @@ static uint16_t s14_setup(s14_t *de,
 #if S14_SHRINK_FG
 /* Constant-time s14 loop with deterministic f/g length schedule.
    Worst-case half-delta divstep count for B-bit inputs is floor((45907*B + 26313)/19929)
-   (590 for B = 256, 369 for B = 160); (37*B + 21) >> 4 is a tight upper bound for all
-   B <= 256 (593 for B = 256). With rem divsteps remaining, |f|,|g| < 2^(14*L) whenever
-   rem <= 18*L - 2 (>3 bits margin for all B in [8, 256]). Returns the sign limb f[len_fg - 1]. */
+   (885 for B = 384, 590 for B = 256, 369 for B = 160); (37*B + 21) >> 4 is a tight upper
+   bound for all B <= 384 (889 for B = 384, 593 for B = 256). With rem divsteps remaining,
+   |f|,|g| < 2^(14*L) whenever rem <= 18*L - 2 (>3 bits margin for all B in [8, 384]).
+   Returns the sign limb f[len_fg - 1]. */
 static s14_t s14_loop_ct(s14_t *de, s14_t *fg, uint16_t inv, wordcount_t len, unsigned bits) {
     s14_t *f = fg, *g = fg + S14_LIMBS_MAX;
     s14_trans t;
@@ -805,14 +820,15 @@ static s14_t s14_loop_ct(s14_t *de, s14_t *fg, uint16_t inv, wordcount_t len, un
     return f[len_fg - 1];
 }
 #else
-/* Constant-time s14 loop (fixed S14_BATCHES iterations). Returns the sign limb f[len - 1]. */
+/* Constant-time s14 loop (43 batches for <= 256 bits, 64 for <= 384 bits).
+   Returns the sign limb f[len - 1]. */
 static s14_t s14_loop_ct(s14_t *de, s14_t *fg, uint16_t inv, wordcount_t len, unsigned bits) {
     s14_t *f = fg, *g = fg + S14_LIMBS_MAX;
     s14_trans t;
     s14_t zeta = -1;
+    const uint8_t batches = S14_BATCHES_FOR(bits);
     uint8_t nb;
-    (void)bits;
-    for (nb = 0; nb < S14_BATCHES; ++nb) {
+    for (nb = 0; nb < batches; ++nb) {
         zeta = s14_divsteps(zeta, (s14_ut)f[0], (s14_ut)g[0], &t);
         S14_UPDATE(de, fg, t, inv, len, len);
     }

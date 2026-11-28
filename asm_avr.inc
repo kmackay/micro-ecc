@@ -52,6 +52,22 @@
 #define DEC_30 29
 #define DEC_31 30
 #define DEC_32 31
+#define DEC_33 32
+#define DEC_34 33
+#define DEC_35 34
+#define DEC_36 35
+#define DEC_37 36
+#define DEC_38 37
+#define DEC_39 38
+#define DEC_40 39
+#define DEC_41 40
+#define DEC_42 41
+#define DEC_43 42
+#define DEC_44 43
+#define DEC_45 44
+#define DEC_46 45
+#define DEC_47 46
+#define DEC_48 47
 
 #define DEC(N) CONCAT(DEC_, N)
 
@@ -86,7 +102,11 @@ static inline __attribute__((always_inline)) uint8_t uECC_avr_lt(uint8_t a, uint
 }
 #define uECC_WORD_LT(a, b) uECC_avr_lt((a), (b))
 
+#if uECC_SUPPORTS_secp384r1
+    #define uECC_MIN_WORDS 48
+#endif
 #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+    #undef uECC_MIN_WORDS
     #define uECC_MIN_WORDS 32
 #endif
 #if uECC_SUPPORTS_secp224r1
@@ -271,10 +291,16 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
         "done_%=: \n\t"
     #else
         /* Other size sets: add the remaining num_words - uECC_MIN_WORDS bytes
-           in chunks of 8/4/2/1 selected by its bits. */
+           in chunks of 16/8/4/2/1 selected by its bits. */
         "subi %[num], " STR(uECC_MIN_WORDS) " \n\t"
         AVR_ADD_FIRST_BYTE
         REPEAT(DEC(uECC_MIN_WORDS), AVR_ADC_BYTE)
+        #if (uECC_MAX_WORDS - uECC_MIN_WORDS) >= 16
+        "sbrs %[num], 4 \n\t"
+        "rjmp add_skip16_%= \n\t"
+        REPEAT(16, AVR_ADC_BYTE)
+        "add_skip16_%=: \n\t"
+        #endif
         #if (uECC_MAX_WORDS - uECC_MIN_WORDS) >= 8
         "sbrs %[num], 3 \n\t"
         "rjmp add_skip8_%= \n\t"
@@ -380,6 +406,12 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
         "subi %[num], " STR(uECC_MIN_WORDS) " \n\t"
         AVR_SUB_FIRST_BYTE
         REPEAT(DEC(uECC_MIN_WORDS), AVR_SBC_BYTE)
+        #if (uECC_MAX_WORDS - uECC_MIN_WORDS) >= 16
+        "sbrs %[num], 4 \n\t"
+        "rjmp sub_skip16_%= \n\t"
+        REPEAT(16, AVR_SBC_BYTE)
+        "sub_skip16_%=: \n\t"
+        #endif
         #if (uECC_MAX_WORDS - uECC_MIN_WORDS) >= 8
         "sbrs %[num], 3 \n\t"
         "rjmp sub_skip8_%= \n\t"
@@ -469,6 +501,15 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
     tag "_done_%=: \n\t"
 #else
 #define AVR_MOD_NEEDS_EXTRA 1
+#if (uECC_MAX_WORDS - uECC_MIN_WORDS) >= 16
+#define AVR_MOD_TAIL16(cont_op, tag) \
+    "sbrs %[extra], 4 \n\t" \
+    "rjmp " tag "_s16_%= \n\t" \
+    REPEAT(16, cont_op) \
+    tag "_s16_%=: \n\t"
+#else
+#define AVR_MOD_TAIL16(cont_op, tag)
+#endif
 #if (uECC_MAX_WORDS - uECC_MIN_WORDS) >= 8
 #define AVR_MOD_TAIL8(cont_op, tag) \
     "sbrs %[extra], 3 \n\t" \
@@ -508,6 +549,7 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 #define AVR_MOD_CHAIN(first_op, cont_op, tag) \
     first_op \
     REPEAT(DEC(uECC_MIN_WORDS), cont_op) \
+    AVR_MOD_TAIL16(cont_op, tag) \
     AVR_MOD_TAIL8(cont_op, tag) \
     AVR_MOD_TAIL4(cont_op, tag) \
     AVR_MOD_TAIL2(cont_op, tag) \
@@ -761,7 +803,27 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
 #endif /* uECC_CONSTANT_TIME */
 #endif /* uECC_ASM_MODADDSUB && uECC_ASM_ADDSUB_UNROLL */
 
-#if uECC_ASM_MULT_UNROLL && defined(__AVR_HAVE_MUL__) && defined(__AVR_HAVE_MOVW__)
+#if uECC_ASM_MULT_UNROLL && !uECC_ONLY_SECP384R1 && \
+    defined(__AVR_HAVE_MUL__) && defined(__AVR_HAVE_MOVW__)
+
+#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+    #define uECC_AVR_MAX_UNROLL_WORDS 32
+#elif uECC_SUPPORTS_secp224r1
+    #define uECC_AVR_MAX_UNROLL_WORDS 28
+#elif uECC_SUPPORTS_secp192r1
+    #define uECC_AVR_MAX_UNROLL_WORDS 24
+#else
+    #define uECC_AVR_MAX_UNROLL_WORDS 21
+#endif
+
+#if uECC_SUPPORTS_secp384r1
+static void avr_vli_mult_loop(uECC_word_t *result, const uECC_word_t *left,
+                              const uECC_word_t *right, wordcount_t num_words);
+#if uECC_SQUARE_FUNC
+static void avr_vli_square_loop(uECC_word_t *result, const uECC_word_t *left,
+                                wordcount_t num_words);
+#endif
+#endif
 
 /* Constant-time multiply and square (asm_avr_mult_square.inc):
  *   mult 20:     2-level subtractive Karatsuba, fully unrolled; num_words == 21
@@ -781,23 +843,27 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
                                 const uECC_word_t *left,
                                 const uECC_word_t *right,
                                 wordcount_t num_words) {
+#if uECC_SUPPORTS_secp384r1
+    if (num_words == 48) {
+        avr_vli_mult_loop(result, left, right, num_words);
+        return;
+    }
+#endif
     /* num_words should already be in r18. */
     register wordcount_t r18 __asm__("r18") = num_words;
 
     __asm__ volatile (
-        /* Dispatch on num_words. secp160r1 alone gives MAX_WORDS == 21 (for n),
-           so other curves are present iff uECC_MAX_WORDS > 21. Short branches
-           stay in this header; uECC_JMP reaches the multi-KB curve blocks. */
-#if uECC_SUPPORTS_secp160r1 && (uECC_MAX_WORDS > 21)
+        /* Dispatch on num_words for <= 256-bit unrolled curves. */
+#if uECC_SUPPORTS_secp160r1 && (uECC_AVR_MAX_UNROLL_WORDS > 21)
         "cpi r18, 22 \n\t"
         "brlo 20f \n\t"
 #endif
-#if uECC_SUPPORTS_secp192r1 && ((uECC_MIN_WORDS < 24) || (uECC_MAX_WORDS > 24))
+#if uECC_SUPPORTS_secp192r1 && ((uECC_MIN_WORDS < 24) || (uECC_AVR_MAX_UNROLL_WORDS > 24))
     #if (uECC_MIN_WORDS == 24)
         "cpi r18, 24 \n\t"
         "breq 24f \n\t"
     #else
-        #if (uECC_MAX_WORDS > 24)
+        #if (uECC_AVR_MAX_UNROLL_WORDS > 24)
         "cpi r18, 24 \n\t"
         "brne 19f \n\t"
         #endif
@@ -805,12 +871,12 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
         "19: \n\t"
     #endif
 #endif
-#if uECC_SUPPORTS_secp224r1 && ((uECC_MIN_WORDS < 28) || (uECC_MAX_WORDS > 28))
+#if uECC_SUPPORTS_secp224r1 && ((uECC_MIN_WORDS < 28) || (uECC_AVR_MAX_UNROLL_WORDS > 28))
     #if (uECC_MIN_WORDS == 28)
         "cpi r18, 28 \n\t"
         "breq 28f \n\t"
     #else
-        #if (uECC_MAX_WORDS > 28)
+        #if (uECC_AVR_MAX_UNROLL_WORDS > 28)
         "cpi r18, 28 \n\t"
         "brne 27f \n\t"
         #endif
@@ -844,7 +910,7 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
         uECC_JMP "99f \n\t"
         "84: \n\t"
         FAST_MULT_ASM_20_EXT_21
-    #if (uECC_MAX_WORDS > 21)
+    #if (uECC_AVR_MAX_UNROLL_WORDS > 21)
         uECC_JMP "99f \n\t"
     #endif
 #endif
@@ -885,21 +951,27 @@ __attribute((noinline))
 uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
+#if uECC_SUPPORTS_secp384r1
+    if (num_words == 48) {
+        avr_vli_square_loop(result, left, num_words);
+        return;
+    }
+#endif
     /* num_words should already be in r20. */
     register wordcount_t r20 __asm__("r20") = num_words;
 
     __asm__ volatile (
         /* Multi-curve size dispatch (same structure as uECC_vli_mult). */
-#if uECC_SUPPORTS_secp160r1 && (uECC_MAX_WORDS > 21)
+#if uECC_SUPPORTS_secp160r1 && (uECC_AVR_MAX_UNROLL_WORDS > 21)
         "cpi r20, 22 \n\t"
         "brlo 20f \n\t"
 #endif
-#if uECC_SUPPORTS_secp192r1 && ((uECC_MIN_WORDS < 24) || (uECC_MAX_WORDS > 24))
+#if uECC_SUPPORTS_secp192r1 && ((uECC_MIN_WORDS < 24) || (uECC_AVR_MAX_UNROLL_WORDS > 24))
     #if (uECC_MIN_WORDS == 24)
         "cpi r20, 24 \n\t"
         "breq 24f \n\t"
     #else
-        #if (uECC_MAX_WORDS > 24)
+        #if (uECC_AVR_MAX_UNROLL_WORDS > 24)
         "cpi r20, 24 \n\t"
         "brne 19f \n\t"
         #endif
@@ -907,12 +979,12 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         "19: \n\t"
     #endif
 #endif
-#if uECC_SUPPORTS_secp224r1 && ((uECC_MIN_WORDS < 28) || (uECC_MAX_WORDS > 28))
+#if uECC_SUPPORTS_secp224r1 && ((uECC_MIN_WORDS < 28) || (uECC_AVR_MAX_UNROLL_WORDS > 28))
     #if (uECC_MIN_WORDS == 28)
         "cpi r20, 28 \n\t"
         "breq 28f \n\t"
     #else
-        #if (uECC_MAX_WORDS > 28)
+        #if (uECC_AVR_MAX_UNROLL_WORDS > 28)
         "cpi r20, 28 \n\t"
         "brne 27f \n\t"
         #endif
@@ -943,14 +1015,14 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         uECC_JMP "99f \n\t"
         "84: \n\t"
         FAST_SQUARE_ASM_20_EXT_21
-    #if (uECC_MAX_WORDS > 21)
+    #if (uECC_AVR_MAX_UNROLL_WORDS > 21)
         uECC_JMP "99f \n\t"
     #endif
 #endif
 #if uECC_SUPPORTS_secp192r1
         "24: \n\t"
         FAST_SQUARE_ASM_24
-    #if (uECC_MAX_WORDS > 24)
+    #if (uECC_AVR_MAX_UNROLL_WORDS > 24)
         uECC_JMP "99f \n\t"
     #endif
 #endif
@@ -1096,9 +1168,14 @@ static cmpresult_t uECC_vli_cmp_unsafe(const uECC_word_t *left,
 #define asm_cmp_unsafe 1
 #endif
 
-#if !asm_mult && defined(__AVR_HAVE_MUL__)
+#if (!asm_mult || uECC_SUPPORTS_secp384r1) && defined(__AVR_HAVE_MUL__)
 __attribute((noinline))
-uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
+#if !asm_mult
+uECC_VLI_API void uECC_vli_mult(
+#else
+static void avr_vli_mult_loop(
+#endif
+                                uECC_word_t *result,
                                 const uECC_word_t *left,
                                 const uECC_word_t *right,
                                 wordcount_t num_words) {
@@ -1190,11 +1267,19 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
         : "r0", "cc", "memory"
     );
 }
+#if !asm_mult
 #define asm_mult 1
 #endif
+#endif
 
-#if (uECC_SQUARE_FUNC && !asm_square && defined(__AVR_HAVE_MUL__) && defined(__AVR_HAVE_MOVW__))
-uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
+#if (uECC_SQUARE_FUNC && (!asm_square || uECC_SUPPORTS_secp384r1) && defined(__AVR_HAVE_MUL__) && defined(__AVR_HAVE_MOVW__))
+#if !asm_square
+uECC_VLI_API void uECC_vli_square(
+#else
+__attribute__((noinline))
+static void avr_vli_square_loop(
+#endif
+                                  uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
     uint8_t r0 = 0;
@@ -1277,8 +1362,10 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         : "r0", "r26", "r27", "r30", "r31", "cc", "memory"
     );
 }
+#if !asm_square
 #define asm_square 1
-#endif /* uECC_SQUARE_FUNC && !asm_square */
+#endif
+#endif /* uECC_SQUARE_FUNC && (!asm_square || secp384r1) */
 
 
 #if (uECC_SAFEGCD == 2) && defined(__AVR_HAVE_MUL__) && defined(__AVR_HAVE_MOVW__)

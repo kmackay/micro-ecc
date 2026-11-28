@@ -3,7 +3,11 @@
 #ifndef _UECC_ASM_ARM_H_
 #define _UECC_ASM_ARM_H_
 
+#if uECC_SUPPORTS_secp384r1
+    #define uECC_MIN_WORDS 12
+#endif
 #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+    #undef uECC_MIN_WORDS
     #define uECC_MIN_WORDS 8
 #endif
 #if uECC_SUPPORTS_secp224r1
@@ -165,6 +169,17 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
     register uint32_t carry __asm__("r3");
+#if uECC_SUPPORTS_secp384r1
+#if (uECC_MIN_WORDS < 12)
+    if (num_words == 12)
+#endif
+    {
+        ARM_T1_ASM(ARM_THUMB1_ADD_PAIR_FIRST ARM_THUMB1_ADD_PAIR_NEXT
+                   ARM_THUMB1_ADD_PAIR_NEXT ARM_THUMB1_ADD_PAIR_NEXT
+                   ARM_THUMB1_ADD_PAIR_NEXT ARM_THUMB1_ADD_PAIR_NEXT ARM_T1_CARRY, carry);
+        return carry;
+    }
+#endif
 #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
 #if (uECC_MIN_WORDS < 8)
     if (num_words == 8)
@@ -213,6 +228,17 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
     register uint32_t borrow __asm__("r3");
+#if uECC_SUPPORTS_secp384r1
+#if (uECC_MIN_WORDS < 12)
+    if (num_words == 12)
+#endif
+    {
+        ARM_T1_ASM(ARM_THUMB1_SUB_PAIR_FIRST ARM_THUMB1_SUB_PAIR_NEXT
+                   ARM_THUMB1_SUB_PAIR_NEXT ARM_THUMB1_SUB_PAIR_NEXT
+                   ARM_THUMB1_SUB_PAIR_NEXT ARM_THUMB1_SUB_PAIR_NEXT ARM_T1_BORROW, borrow);
+        return borrow;
+    }
+#endif
 #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
 #if (uECC_MIN_WORDS < 8)
     if (num_words == 8)
@@ -281,6 +307,16 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
     "sbcs  r6, r6, r12 \n\t" \
     "stmia %[dptr]!, {r3, r4, r5, r6} \n\t"
 
+/* Middle 4 words (with pointer writeback) for 12-word add/sub. */
+#define ARM_MID4(op) \
+    "ldmia %[lptr]!, {r3, r4, r5, r6} \n\t" \
+    "ldmia %[rptr]!, {r8, r9, r10, r12} \n\t" \
+    op "  r3, r3, r8 \n\t" \
+    op "  r4, r4, r9 \n\t" \
+    op "  r5, r5, r10 \n\t" \
+    op "  r6, r6, r12 \n\t" \
+    "stmia %[dptr]!, {r3, r4, r5, r6} \n\t"
+
 /* Tail of N words (N = 1..4) after the 4-word head, with op = adcs or sbcs. */
 #define ARM_TAIL4(op) \
     "ldmia %[lptr], {r3, r4, r5, r6} \n\t" \
@@ -334,6 +370,15 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
     register uint32_t carry __asm__("r3");
+#if uECC_SUPPORTS_secp384r1
+#if (uECC_MIN_WORDS < 12)
+    if (num_words == 12)
+#endif
+    {
+        ARM_T2_ASM(ARM_ADD_HEAD4 ARM_MID4("adcs") ARM_TAIL4("adcs") ARM_T2_CARRY, carry);
+        return carry;
+    }
+#endif
 #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
 #if (uECC_MIN_WORDS < 8)
     if (num_words == 8)
@@ -379,6 +424,15 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
     register uint32_t borrow __asm__("r3");
+#if uECC_SUPPORTS_secp384r1
+#if (uECC_MIN_WORDS < 12)
+    if (num_words == 12)
+#endif
+    {
+        ARM_T2_ASM(ARM_SUB_HEAD4 ARM_MID4("sbcs") ARM_TAIL4("sbcs") ARM_T2_BORROW, borrow);
+        return borrow;
+    }
+#endif
 #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
 #if (uECC_MIN_WORDS < 8)
     if (num_words == 8)
@@ -424,7 +478,7 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 #include "asm_arm_rshift.inc"
 
 /* Fused modAdd / modSub for Thumb-2 and ARM (uECC_ASM_MODADDSUB). */
-#if uECC_ASM_MODADDSUB && (uECC_PLATFORM != uECC_arm_thumb)
+#if uECC_ASM_MODADDSUB && (uECC_PLATFORM != uECC_arm_thumb) && !uECC_ONLY_SECP384R1
 #include "asm_arm_modaddsub.inc"
 #endif
 
@@ -433,7 +487,7 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 /* Multiplication / squaring: unrolled with uECC_ASM_MULT_UNROLL for Thumb-2 / ARM; for
    Thumb-1 the compact word-row loops (smaller and faster than the generic
    versions) are used without uECC_ASM_MULT_UNROLL, and Karatsuba unrolled versions with it. */
-#if uECC_ASM_MULT_UNROLL || \
+#if (uECC_ASM_MULT_UNROLL && !uECC_ONLY_SECP384R1) || \
     ((uECC_OPTIMIZATION_LEVEL > 0) && (uECC_PLATFORM == uECC_arm_thumb))
 
 #if (uECC_PLATFORM != uECC_arm_thumb)
@@ -444,12 +498,30 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
     #include "asm_arm_mult_square.inc"
 #endif
 
-#if (uECC_ARM_NUM_SIZES > 1)
+#define uECC_ARM_NUM_UNROLL_SIZES \
+    (uECC_ARM_NEED_5 + uECC_ARM_NEED_6 + uECC_ARM_NEED_7 + uECC_ARM_NEED_8)
+
+#if uECC_SUPPORTS_secp384r1
+static void arm_vli_mult_loop(uECC_word_t *result, const uECC_word_t *left,
+                              const uECC_word_t *right, wordcount_t num_words);
+#if uECC_SQUARE_FUNC
+static void arm_vli_square_loop(uECC_word_t *result, const uECC_word_t *left,
+                                wordcount_t num_words);
+#endif
+#endif
+
+#if (uECC_ARM_NUM_UNROLL_SIZES > 1)
 
 uECC_VLI_API void uECC_vli_mult(uint32_t *result,
                                 const uint32_t *left,
                                 const uint32_t *right,
                                 wordcount_t num_words) {
+#if uECC_SUPPORTS_secp384r1
+    if (num_words == 12) {
+        arm_vli_mult_loop(result, left, right, num_words);
+        return;
+    }
+#endif
     register uint32_t *r0 __asm__("r0") = result;
     register const uint32_t *r1 __asm__("r1") = left;
     register const uint32_t *r2 __asm__("r2") = right;
@@ -471,6 +543,12 @@ uECC_VLI_API void uECC_vli_mult(uint32_t *result,
 uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
+#if uECC_SUPPORTS_secp384r1
+    if (num_words == 12) {
+        arm_vli_square_loop(result, left, num_words);
+        return;
+    }
+#endif
     register uint32_t *r0 __asm__("r0") = result;
     register const uint32_t *r1 __asm__("r1") = left;
     register uint32_t r2 __asm__("r2") = num_words;
@@ -488,12 +566,18 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 #define asm_square 1
 #endif /* uECC_SQUARE_FUNC */
 
-#else /* uECC_ARM_NUM_SIZES == 1 */
+#else /* uECC_ARM_NUM_UNROLL_SIZES == 1 */
 
 uECC_VLI_API void uECC_vli_mult(uint32_t *result,
                                 const uint32_t *left,
                                 const uint32_t *right,
                                 wordcount_t num_words) {
+#if uECC_SUPPORTS_secp384r1
+    if (num_words == 12) {
+        arm_vli_mult_loop(result, left, right, num_words);
+        return;
+    }
+#endif
 #if uECC_SUPPORTS_secp160r1
     if (num_words == 5) {
         register uint32_t *r0 __asm__("r0") = result;
@@ -566,6 +650,12 @@ uECC_VLI_API void uECC_vli_mult(uint32_t *result,
 uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
+#if uECC_SUPPORTS_secp384r1
+    if (num_words == 12) {
+        arm_vli_square_loop(result, left, num_words);
+        return;
+    }
+#endif
 #if uECC_SUPPORTS_secp160r1
     if (num_words == 5) {
         register uint32_t *r0 __asm__("r0") = result;
@@ -634,13 +724,20 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 
 #else /* uECC_PLATFORM == uECC_arm_thumb */
 
-#if !uECC_ASM_MULT_UNROLL
+#define uECC_THUMB1_DO_MULT_UNROLL (uECC_ASM_MULT_UNROLL && !uECC_ONLY_SECP384R1)
+
+#if !uECC_THUMB1_DO_MULT_UNROLL || uECC_SUPPORTS_secp384r1
 
 /* Computes result = left * right for Thumb-1 (Cortex-M0) with a row loop: for
    each left[i], result[i..] += left[i] * right. muls is only 32x32->32, so each
    word product is built from four 16x16 products; the halves of left[i] stay in
-   r8 / r9 for the whole row. Used at levels 1-2. */
-uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
+   r8 / r9 for the whole row. Used at levels 1-3 and for secp384r1. */
+#if !uECC_THUMB1_DO_MULT_UNROLL
+uECC_VLI_API void uECC_vli_mult(
+#else
+static void thumb1_vli_mult_loop(
+#endif
+                                uECC_word_t *result,
                                 const uECC_word_t *left,
                                 const uECC_word_t *right,
                                 wordcount_t num_words) {
@@ -732,9 +829,12 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
         : "r8", "r9", "r10", "r11", "r12", "cc", "memory"
     );
 }
+#if !uECC_THUMB1_DO_MULT_UNROLL
 #define asm_mult 1
+#endif
+#endif /* !uECC_THUMB1_DO_MULT_UNROLL || uECC_SUPPORTS_secp384r1 */
 
-#else /* uECC_ASM_MULT_UNROLL */
+#if uECC_THUMB1_DO_MULT_UNROLL
 
 #include "asm_arm_mult_square.inc"
 
@@ -777,6 +877,12 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
                                 const uECC_word_t *left,
                                 const uECC_word_t *right,
                                 wordcount_t num_words) {
+#if uECC_SUPPORTS_secp384r1
+    if (num_words == 12) {
+        thumb1_vli_mult_loop(result, left, right, num_words);
+        return;
+    }
+#endif
 #if uECC_SUPPORTS_secp160r1
     if (num_words == 5) {
         register uint32_t *r0 __asm__("r0") = result;
@@ -844,14 +950,19 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 }
 #define asm_mult 1
 
-#endif /* !uECC_ASM_MULT_UNROLL */
+#endif /* uECC_THUMB1_DO_MULT_UNROLL */
 
 #if uECC_SQUARE_FUNC
-#if !uECC_ASM_MULT_UNROLL
-/* Computes result = left^2 for Thumb-1 (levels 1-2). Phase 1 accumulates the
+#if !uECC_THUMB1_DO_MULT_UNROLL || uECC_SUPPORTS_secp384r1
+/* Computes result = left^2 for Thumb-1 (levels 2-3 and secp384r1). Phase 1 accumulates the
    cross products left[i] * left[j] (i < j) with the row loop of uECC_vli_mult;
    phase 2 doubles them and adds the squares left[i]^2 in a single pass. */
-uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
+#if !uECC_THUMB1_DO_MULT_UNROLL
+uECC_VLI_API void uECC_vli_square(
+#else
+static void thumb1_vli_square_loop(
+#endif
+                                  uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
     /* Operands are pinned to their namesake registers so that the register
@@ -990,7 +1101,9 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         : "r8", "r9", "r10", "r11", "r12", "cc", "memory"
     );
 }
-#else /* uECC_ASM_MULT_UNROLL */
+#endif /* !uECC_THUMB1_DO_MULT_UNROLL || uECC_SUPPORTS_secp384r1 */
+
+#if uECC_THUMB1_DO_MULT_UNROLL
 
 #include "asm_arm_thumb1_square.inc"
 
@@ -1025,6 +1138,12 @@ void uECC_vli_sqr4_thumb1(void) {
 uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
+#if uECC_SUPPORTS_secp384r1
+    if (num_words == 12) {
+        thumb1_vli_square_loop(result, left, num_words);
+        return;
+    }
+#endif
 #if uECC_SUPPORTS_secp160r1
     if (num_words == 5) {
         register uint32_t *r0 __asm__("r0") = result;
@@ -1086,7 +1205,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
     }
 #endif
 }
-#endif /* !uECC_ASM_MULT_UNROLL */
+#endif /* uECC_THUMB1_DO_MULT_UNROLL */
 #define asm_square 1
 #endif /* uECC_SQUARE_FUNC */
 
@@ -1227,8 +1346,13 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 #define asm_sub 1
 #endif
 
+#if !asm_mult || (uECC_SUPPORTS_secp384r1 && (uECC_PLATFORM != uECC_arm_thumb))
 #if !asm_mult
-uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
+uECC_VLI_API void uECC_vli_mult(
+#else
+static void arm_vli_mult_loop(
+#endif
+                                uECC_word_t *result,
                                 const uECC_word_t *left,
                                 const uECC_word_t *right,
                                 wordcount_t num_words) {
@@ -1392,12 +1516,19 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
     );
 #endif
 }
+#if !asm_mult
 #define asm_mult 1
+#endif
 #endif
 
 #if uECC_SQUARE_FUNC
+#if !asm_square || (uECC_SUPPORTS_secp384r1 && (uECC_PLATFORM != uECC_arm_thumb))
 #if !asm_square
-uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
+uECC_VLI_API void uECC_vli_square(
+#else
+static void arm_vli_square_loop(
+#endif
+                                  uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
 #if (uECC_PLATFORM != uECC_arm_thumb)
@@ -1577,7 +1708,9 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
     );
 #endif
 }
+#if !asm_square
 #define asm_square 1
+#endif
 #endif
 #endif /* uECC_SQUARE_FUNC */
 

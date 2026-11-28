@@ -7,6 +7,40 @@
 #ifndef _UECC_ASM_ARM_MODADDSUB_H_
 #define _UECC_ASM_ARM_MODADDSUB_H_
 
+#if uECC_SUPPORTS_secp384r1
+/* Constant-time 12-word modAdd/modSub fallback for secp384r1 when included alongside
+   <= 256-bit curves (which use the fused register-resident asm below). */
+static void arm_vli_modAdd_12(uECC_word_t *result,
+                              const uECC_word_t *left,
+                              const uECC_word_t *right,
+                              const uECC_word_t *mod) {
+    uECC_word_t tmp[12];
+    uECC_word_t carry = uECC_vli_add(result, left, right, 12);
+    uECC_word_t borrow = uECC_vli_sub(tmp, result, mod, 12);
+    uECC_word_t mask = (uECC_word_t)0 - (uECC_word_t)(carry | (borrow ^ 1u));
+    unsigned i;
+    uECC_BARRIER_G(mask);
+    for (i = 0; i < 12; ++i) {
+        result[i] ^= (result[i] ^ tmp[i]) & mask;
+    }
+}
+
+static void arm_vli_modSub_12(uECC_word_t *result,
+                              const uECC_word_t *left,
+                              const uECC_word_t *right,
+                              const uECC_word_t *mod) {
+    uECC_word_t tmp[12];
+    uECC_word_t borrow = uECC_vli_sub(result, left, right, 12);
+    uECC_word_t mask = (uECC_word_t)0 - borrow;
+    unsigned i;
+    uECC_vli_add(tmp, result, mod, 12);
+    uECC_BARRIER_G(mask);
+    for (i = 0; i < 12; ++i) {
+        result[i] ^= (result[i] ^ tmp[i]) & mask;
+    }
+}
+#endif /* uECC_SUPPORTS_secp384r1 */
+
 #if uECC_CONSTANT_TIME
 /* Computes result = (left + right) % mod in constant time: result = left +
    right, then result -= mod, then mod is added back if the sum was < mod (the
@@ -18,6 +52,12 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
+#if uECC_SUPPORTS_secp384r1
+    if (num_words == 12) {
+        arm_vli_modAdd_12(result, left, right, mod);
+        return;
+    }
+#endif
     register uECC_word_t *r0 __asm__("r0") = result;
     register const uECC_word_t *r1 __asm__("r1") = left;
     register const uECC_word_t *r2 __asm__("r2") = right;
@@ -268,6 +308,12 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
+#if uECC_SUPPORTS_secp384r1
+    if (num_words == 12) {
+        arm_vli_modSub_12(result, left, right, mod);
+        return;
+    }
+#endif
     register uECC_word_t *r0 __asm__("r0") = result;
     register const uECC_word_t *r1 __asm__("r1") = left;
     register const uECC_word_t *r2 __asm__("r2") = right;
@@ -465,6 +511,12 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
+#if uECC_SUPPORTS_secp384r1
+    if (num_words == 12) {
+        arm_vli_modAdd_12(result, left, right, mod);
+        return;
+    }
+#endif
     register uECC_word_t *r0 __asm__("r0") = result;
     register const uECC_word_t *r1 __asm__("r1") = left;
     register const uECC_word_t *r2 __asm__("r2") = right;
@@ -691,6 +743,12 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
+#if uECC_SUPPORTS_secp384r1
+    if (num_words == 12) {
+        arm_vli_modSub_12(result, left, right, mod);
+        return;
+    }
+#endif
     register uECC_word_t *r0 __asm__("r0") = result;
     register const uECC_word_t *r1 __asm__("r1") = left;
     register const uECC_word_t *r2 __asm__("r2") = right;

@@ -5,11 +5,26 @@
    Both functions are strictly constant-time and keep the 32-bit accumulators
    (cd/ce or cf/cg) in registers r4..r11 across the entire limb loop.
 
-   Layout: de = { d[19], e[19], mod[19] } and fg = { f[19], g[19] } (signed
-   14-bit limbs, stride 38 bytes); t = { u, v, q, r }. */
+   Layout: de = { d[N], e[N], mod[N] } and fg = { f[N], g[N] } (signed
+   14-bit limbs, N = S14_LIMBS_MAX = 19 or 28 with secp384r1, stride 38 or
+   56 bytes); t = { u, v, q, r }. */
 
 #ifndef _UECC_ASM_AVR_SAFEGCD_H_
 #define _UECC_ASM_AVR_SAFEGCD_H_
+
+#if uECC_SUPPORTS_secp384r1
+    #define AVR_S14_E0    "56"   /* 2 * 28 */
+    #define AVR_S14_E1    "57"   /* 2 * 28 + 1 */
+    #define AVR_S14_E2    "58"   /* 2 * 28 + 2 */
+    #define AVR_S14_E3    "59"   /* 2 * 28 + 3 (<= 63, valid for ldd/std) */
+    #define AVR_S14_ADD_M "adiw  r26, 56 \n\t" "adiw  r26, 56 \n\t" /* +112 */
+#else
+    #define AVR_S14_E0    "38"   /* 2 * 19 */
+    #define AVR_S14_E1    "39"   /* 2 * 19 + 1 */
+    #define AVR_S14_E2    "40"   /* 2 * 19 + 2 */
+    #define AVR_S14_E3    "41"   /* 2 * 19 + 3 */
+    #define AVR_S14_ADD_M "adiw  r26, 60 \n\t" "adiw  r26, 16 \n\t" /* +76 */
+#endif
 
 /* Signed 16x16->32 MAC: (a3:a2:a1:a0) += (x1:x0) * (y1:y0), assuming r2 == 0.
    All of x0, x1, y0, y1 must be in r16..r23 (required by mulsu). */
@@ -85,8 +100,7 @@ static void s14_update_de_asm(int16_t *de, const int16_t *t, uint16_t mod_inv14,
         "dec   r3 \n\t"
         "movw  r24, r20 \n\t"               /* save mod_inv14 in r25:r24 */
         "movw  r26, r30 \n\t"
-        "adiw  r26, 60 \n\t"
-        "adiw  r26, 16 \n\t"                /* X = &mod[0] */
+        AVR_S14_ADD_M                        /* X = &mod[0] */
         /* sd = d[len - 1] >> 15 -> r16 (0x00 or 0xFF); se = e[len - 1] >> 15 -> r17. */
         "mov   r18, r3 \n\t"
         "lsl   r18 \n\t"                    /* r18 = 2 * (len - 1) <= 36 */
@@ -95,7 +109,7 @@ static void s14_update_de_asm(int16_t *de, const int16_t *t, uint16_t mod_inv14,
         "ldd   r16, Z+1 \n\t"
         "lsl   r16 \n\t"
         "sbc   r16, r16 \n\t"               /* r16 = sd */
-        "ldd   r17, Z+39 \n\t"
+        "ldd   r17, Z+" AVR_S14_E1 " \n\t"
         "lsl   r17 \n\t"
         "sbc   r17, r17 \n\t"               /* r17 = se */
         "sub   r30, r18 \n\t"
@@ -130,8 +144,8 @@ static void s14_update_de_asm(int16_t *de, const int16_t *t, uint16_t mod_inv14,
         /* Limb 0: d[0] -> r21:r20, e[0] -> r23:r22. */
         "ldd   r20, Z+0 \n\t"
         "ldd   r21, Z+1 \n\t"
-        "ldd   r22, Z+38 \n\t"
-        "ldd   r23, Z+39 \n\t"
+        "ldd   r22, Z+" AVR_S14_E0 " \n\t"
+        "ldd   r23, Z+" AVR_S14_E1 " \n\t"
         /* cd = u * d[0] + v * e[0]; ce = q * d[0] + r * e[0]. */
         "ldd   r16, Y+0 \n\t"
         "ldd   r17, Y+1 \n\t"
@@ -193,8 +207,8 @@ static void s14_update_de_asm(int16_t *de, const int16_t *t, uint16_t mod_inv14,
         "1: \n\t"
         "ldd   r20, Z+2 \n\t"
         "ldd   r21, Z+3 \n\t"
-        "ldd   r22, Z+40 \n\t"
-        "ldd   r23, Z+41 \n\t"
+        "ldd   r22, Z+" AVR_S14_E2 " \n\t"
+        "ldd   r23, Z+" AVR_S14_E3 " \n\t"
         "ld    r18, X+ \n\t"
         "ld    r19, X+ \n\t"
         "movw  r16, r24 \n\t"
@@ -217,8 +231,8 @@ static void s14_update_de_asm(int16_t *de, const int16_t *t, uint16_t mod_inv14,
         "1: \n\t"
         "ldd   r20, Z+2 \n\t"
         "ldd   r21, Z+3 \n\t"
-        "ldd   r22, Z+40 \n\t"
-        "ldd   r23, Z+41 \n\t"
+        "ldd   r22, Z+" AVR_S14_E2 " \n\t"
+        "ldd   r23, Z+" AVR_S14_E3 " \n\t"
         "ld    r24, X+ \n\t"
         "ld    r25, X+ \n\t"
         "ldd   r16, Y+0 \n\t"
@@ -251,8 +265,8 @@ static void s14_update_de_asm(int16_t *de, const int16_t *t, uint16_t mod_inv14,
         "std   Z+1, r16 \n\t"
         "mov   r16, r9 \n\t"
         "andi  r16, 0x3F \n\t"
-        "std   Z+38, r8 \n\t"
-        "std   Z+39, r16 \n\t"
+        "std   Z+" AVR_S14_E0 ", r8 \n\t"
+        "std   Z+" AVR_S14_E1 ", r16 \n\t"
         AVR_S14_SHR14("r4", "r5", "r6", "r7")
         AVR_S14_SHR14("r8", "r9", "r10", "r11")
         "adiw  r30, 2 \n\t"
@@ -263,8 +277,8 @@ static void s14_update_de_asm(int16_t *de, const int16_t *t, uint16_t mod_inv14,
         "2: \n\t"
         "std   Z+0, r4 \n\t"
         "std   Z+1, r5 \n\t"
-        "std   Z+38, r8 \n\t"
-        "std   Z+39, r9 \n\t"
+        "std   Z+" AVR_S14_E0 ", r8 \n\t"
+        "std   Z+" AVR_S14_E1 ", r9 \n\t"
         "rjmp  90f \n\t"
         "80: \n\t"
         AVR_S14_MAC_BODY("r4", "r5", "r6", "r7", "r16", "r17", "r18", "r19")
@@ -309,8 +323,8 @@ static void s14_update_fg_asm(int16_t *fg, const int16_t *t, uint16_t len) {
         /* Limb 0: f[0] -> r21:r20, g[0] -> r23:r22. */
         "ldd   r20, Z+0 \n\t"
         "ldd   r21, Z+1 \n\t"
-        "ldd   r22, Z+38 \n\t"
-        "ldd   r23, Z+39 \n\t"
+        "ldd   r22, Z+" AVR_S14_E0 " \n\t"
+        "ldd   r23, Z+" AVR_S14_E1 " \n\t"
         "movw  r16, r12 \n\t"
         "movw  r18, r20 \n\t"
         "rcall 80f \n\t"
@@ -333,8 +347,8 @@ static void s14_update_fg_asm(int16_t *fg, const int16_t *t, uint16_t len) {
         "1: \n\t"
         "ldd   r20, Z+2 \n\t"
         "ldd   r21, Z+3 \n\t"
-        "ldd   r22, Z+40 \n\t"
-        "ldd   r23, Z+41 \n\t"
+        "ldd   r22, Z+" AVR_S14_E2 " \n\t"
+        "ldd   r23, Z+" AVR_S14_E3 " \n\t"
 #if uECC_S14_FAST
         "movw  r16, r12 \n\t"
         AVR_S14_MAC_BODY("r4", "r5", "r6", "r7", "r16", "r17", "r20", "r21")
@@ -364,8 +378,8 @@ static void s14_update_fg_asm(int16_t *fg, const int16_t *t, uint16_t len) {
         "std   Z+1, r16 \n\t"
         "mov   r16, r9 \n\t"
         "andi  r16, 0x3F \n\t"
-        "std   Z+38, r8 \n\t"
-        "std   Z+39, r16 \n\t"
+        "std   Z+" AVR_S14_E0 ", r8 \n\t"
+        "std   Z+" AVR_S14_E1 ", r16 \n\t"
         AVR_S14_SHR14("r4", "r5", "r6", "r7")
         AVR_S14_SHR14("r8", "r9", "r10", "r11")
         "adiw  r30, 2 \n\t"
@@ -376,8 +390,8 @@ static void s14_update_fg_asm(int16_t *fg, const int16_t *t, uint16_t len) {
         "2: \n\t"
         "std   Z+0, r4 \n\t"
         "std   Z+1, r5 \n\t"
-        "std   Z+38, r8 \n\t"
-        "std   Z+39, r9 \n\t"
+        "std   Z+" AVR_S14_E0 ", r8 \n\t"
+        "std   Z+" AVR_S14_E1 ", r9 \n\t"
         "rjmp  90f \n\t"
         "80: \n\t"
         AVR_S14_MAC_BODY("r4", "r5", "r6", "r7", "r16", "r17", "r18", "r19")
@@ -398,6 +412,11 @@ static void s14_update_fg_asm(int16_t *fg, const int16_t *t, uint16_t len) {
 #undef AVR_S14_MAC_BODY
 #undef AVR_S14_MAC_POSY
 #undef AVR_S14_SHR14
+#undef AVR_S14_E0
+#undef AVR_S14_E1
+#undef AVR_S14_E2
+#undef AVR_S14_E3
+#undef AVR_S14_ADD_M
 #define asm_s14_update 1
 
 #endif /* _UECC_ASM_AVR_SAFEGCD_H_ */

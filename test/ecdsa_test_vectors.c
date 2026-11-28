@@ -26,6 +26,18 @@ Test secp256k1_tests[] = {
     },
 };
 
+
+Test secp384r1_tests[] = {
+    {
+        "6b9d3dad2e1b8c1c05b19875b6659f4de23c3b667bf297ba9aa47740787137d896d5724e4c70a825f872c9ea60d2edf5",
+        "ec3a4e415b4e19a4568618029f427fa5da9a8bc4ae92e02e06aae5286b300c64def8f0ea9055866064a254515480bc138015d9b72d7d57244ea8ef9ac0c621896708a59367f9dfb9f54ca84b3f1c9db1288b231c3ae0d4fe7344fd2533264720",
+        "94ed910d1a099dad3254e9242ae85abde4ba15168eaf0ca87a555fd56d10fbca2907e3e83ba95368623b8c4686915cf9",
+        "9a9083505bc92276aec4be312696ef7bf3bf603f4bbd381196a029f340585312313bca4a9b5b890efee42c77b1ee25fe",
+        "94edbb92a5ecb8aad4736e56c691916b3f88140666ce9fa73d64c4ea95ad133c81a648152e44acf96e36dd1e80fabe46",
+        "99ef4aeb15f178cea1fe40db2603138f130e740a19624526203b6351d0a3a94fa329c145786e679e7b82c71a38628ac8"
+    },
+};
+
 extern int uECC_sign_with_k(const uint8_t *private_key,
                             const uint8_t *message_hash,
                             unsigned hash_size,
@@ -52,14 +64,14 @@ void strtobytes(const char* str, uint8_t* bytes, int count) {
 }
 
 int run(Test* tests, int num_tests, uECC_Curve curve) {
-    uint8_t private[32] = {0};
-    uint8_t public[64] = {0};
-    uint8_t k[32] = {0};
-    uint8_t hash[32] = {0};
-    uint8_t r[32] = {0};
-    uint8_t s[32] = {0};
+    uint8_t private[48] = {0};
+    uint8_t public[96] = {0};
+    uint8_t k[48] = {0};
+    uint8_t hash[48] = {0};
+    uint8_t r[48] = {0};
+    uint8_t s[48] = {0};
 
-    uint8_t signature[64] = {0};
+    uint8_t signature[96] = {0};
 
     int result;
     int i;
@@ -122,6 +134,9 @@ int run(Test* tests, int num_tests, uECC_Curve curve) {
 int main() {
 #if uECC_SUPPORTS_secp256k1
     RUN_TESTS(secp256k1)
+#endif
+#if uECC_SUPPORTS_secp384r1
+    RUN_TESTS(secp384r1)
 #endif
 
     return 0;

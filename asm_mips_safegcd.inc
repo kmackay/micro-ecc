@@ -3,8 +3,8 @@
 /* 32-bit MIPS (uECC_mips) matrix updates for the safegcd modular inversion with 30-bit limbs
    (uECC_SAFEGCD == 1; see uECC_vli_modInv in uECC.c), for MIPS32 and microMIPS.
 
-   Layout: de = { d[9], e[9], mod[9] } and fg = { f[9], g[9] } (signed 30-bit limbs);
-   t = { u, v, q, r }.
+   Layout: de = { d[N], e[N], mod[N] } and fg = { f[N], g[N] } (signed 30-bit limbs,
+   N = S30_LIMBS_MAX = 9 or 13 with secp384r1); t = { u, v, q, r }.
 
    Constant time: the loops run len - 1 times (len depends only on the curve size) and there are
    no other branches. The products are accumulated in HI:LO with MULT / MADD; the multiply unit
@@ -16,6 +16,18 @@
 
 #ifndef _UECC_ASM_MIPS_SAFEGCD_H_
 #define _UECC_ASM_MIPS_SAFEGCD_H_
+
+#if uECC_SUPPORTS_secp384r1
+    #define MIPS_S30_EM2 "44"    /* 4 * (13 - 2) */
+    #define MIPS_S30_EM1 "48"    /* 4 * (13 - 1) */
+    #define MIPS_S30_E0  "52"    /* 4 * 13 */
+    #define MIPS_S30_M0  "104"   /* 8 * 13 */
+#else
+    #define MIPS_S30_EM2 "28"    /* 4 * (9 - 2) */
+    #define MIPS_S30_EM1 "32"    /* 4 * (9 - 1) */
+    #define MIPS_S30_E0  "36"    /* 4 * 9 */
+    #define MIPS_S30_M0  "72"    /* 8 * 9 */
+#endif
 
 /* lo:hi = signed 64-bit value hi:lo >> 30 (t is a temporary). */
 #define uECC_MIPS_S30_SHR30(lo, hi, t) \
@@ -42,7 +54,7 @@ static void s30_update_de_asm(int32_t *de, const int32_t *t, uint32_t mod_inv30,
         "addu %[end], %[end], %[de] \n\t"         /* end = &d[len] */
         /* md = (u & sd) + (v & se), me = (q & sd) + (r & se) (sd, se: signs of d, e). */
         "lw %[x], -4(%[end]) \n\t"                /* d[len - 1] */
-        "lw %[y], 32(%[end]) \n\t"                /* e[len - 1] */
+        "lw %[y], " MIPS_S30_EM1 "(%[end]) \n\t"                /* e[len - 1] */
         "sra %[x], %[x], 31 \n\t"
         "sra %[y], %[y], 31 \n\t"
         "and %[md], %[u], %[x] \n\t"
@@ -53,8 +65,8 @@ static void s30_update_de_asm(int32_t *de, const int32_t *t, uint32_t mod_inv30,
         "addu %[me], %[me], %[y] \n\t"
         /* Limb 0: cd = u * d0 + v * e0, ce = q * d0 + r * e0. */
         "lw %[di], 0(%[de]) \n\t"
-        "lw %[ei], 36(%[de]) \n\t"
-        "lw %[mi], 72(%[de]) \n\t"
+        "lw %[ei], " MIPS_S30_E0 "(%[de]) \n\t"
+        "lw %[mi], " MIPS_S30_M0 "(%[de]) \n\t"
         "mult %[u], %[di] \n\t"
         "nop \n\t"
         "nop \n\t"
@@ -103,8 +115,8 @@ static void s30_update_de_asm(int32_t *de, const int32_t *t, uint32_t mod_inv30,
         "mtlo %[cdl] \n\t"
         "mthi %[cdh] \n\t"
         "madd %[u], %[di] \n\t"
-        "lw %[ei], 36(%[p]) \n\t"
-        "lw %[mi], 72(%[p]) \n\t"
+        "lw %[ei], " MIPS_S30_E0 "(%[p]) \n\t"
+        "lw %[mi], " MIPS_S30_M0 "(%[p]) \n\t"
         "madd %[v], %[ei] \n\t"
         "addiu %[p], %[p], 4 \n\t"
         "nop \n\t"
@@ -127,7 +139,7 @@ static void s30_update_de_asm(int32_t *de, const int32_t *t, uint32_t mod_inv30,
         "mflo %[cel] \n\t"
         "mfhi %[ceh] \n\t"
         "and %[x], %[cel], %[msk] \n\t"
-        "sw %[x], 28(%[p]) \n\t"                  /* e[i - 1] */
+        "sw %[x], " MIPS_S30_EM2 "(%[p]) \n\t"                  /* e[i - 1] */
         "srl %[cel], %[cel], 30 \n\t"
         "sll %[x], %[ceh], 2 \n\t"
         "or %[cel], %[cel], %[x] \n\t"
@@ -135,7 +147,7 @@ static void s30_update_de_asm(int32_t *de, const int32_t *t, uint32_t mod_inv30,
         "sra %[ceh], %[ceh], 30 \n\t"
         /* Top limbs get the remaining signed carries. */
         "sw %[cdl], -4(%[p]) \n\t"                /* d[len - 1] */
-        "sw %[cel], 32(%[p]) \n\t"                /* e[len - 1] */
+        "sw %[cel], " MIPS_S30_EM1 "(%[p]) \n\t"                /* e[len - 1] */
         ".set pop \n\t"
         : [p] "=&r" (p), [end] "+&r" (end), [u] "=&r" (u), [v] "=&r" (v), [q] "=&r" (q),
           [r] "=&r" (r), [md] "=&r" (md), [me] "=&r" (me), [msk] "=&r" (msk), [cdl] "=&r" (cdl),
@@ -163,7 +175,7 @@ static void s30_update_fg_asm(int32_t *fg, const int32_t *t, uint32_t len) {
         "addu %[end], %[end], %[fg] \n\t"         /* end = &f[len] */
         /* Limb 0: cf = u * f0 + v * g0, cg = q * f0 + r * g0 (low 30 bits are zero). */
         "lw %[fi], 0(%[fg]) \n\t"
-        "lw %[gi], 36(%[fg]) \n\t"
+        "lw %[gi], " MIPS_S30_E0 "(%[fg]) \n\t"
         "mult %[u], %[fi] \n\t"
         "addiu %[p], %[fg], 4 \n\t"               /* p = &f[1] */
         "nop \n\t"
@@ -186,7 +198,7 @@ static void s30_update_fg_asm(int32_t *fg, const int32_t *t, uint32_t len) {
         "mtlo %[cfl] \n\t"
         "mthi %[cfh] \n\t"
         "madd %[u], %[fi] \n\t"
-        "lw %[gi], 36(%[p]) \n\t"
+        "lw %[gi], " MIPS_S30_E0 "(%[p]) \n\t"
         "addiu %[p], %[p], 4 \n\t"
         "madd %[v], %[gi] \n\t"
         "nop \n\t"
@@ -206,14 +218,14 @@ static void s30_update_fg_asm(int32_t *fg, const int32_t *t, uint32_t len) {
         "mflo %[cgl] \n\t"
         "mfhi %[cgh] \n\t"
         "and %[x], %[cgl], %[msk] \n\t"
-        "sw %[x], 28(%[p]) \n\t"                  /* g[i - 1] */
+        "sw %[x], " MIPS_S30_EM2 "(%[p]) \n\t"                  /* g[i - 1] */
         "srl %[cgl], %[cgl], 30 \n\t"
         "sll %[x], %[cgh], 2 \n\t"
         "or %[cgl], %[cgl], %[x] \n\t"
         "bne %[p], %[end], 1b \n\t"
         "sra %[cgh], %[cgh], 30 \n\t"
         "sw %[cfl], -4(%[p]) \n\t"                /* f[len - 1] */
-        "sw %[cgl], 32(%[p]) \n\t"                /* g[len - 1] */
+        "sw %[cgl], " MIPS_S30_EM1 "(%[p]) \n\t"                /* g[len - 1] */
         ".set pop \n\t"
         : [p] "=&r" (p), [end] "+&r" (end), [u] "=&r" (u), [v] "=&r" (v), [q] "=&r" (q),
           [r] "=&r" (r), [msk] "=&r" (msk), [cfl] "=&r" (cfl), [cfh] "=&r" (cfh),
@@ -224,6 +236,10 @@ static void s30_update_fg_asm(int32_t *fg, const int32_t *t, uint32_t len) {
 }
 
 #undef uECC_MIPS_S30_SHR30
+#undef MIPS_S30_EM2
+#undef MIPS_S30_EM1
+#undef MIPS_S30_E0
+#undef MIPS_S30_M0
 
 #define asm_s30_update 1
 

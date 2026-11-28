@@ -2,7 +2,7 @@
 
 /* Self-contained RFC 6979 deterministic ECDSA test vectors (SHA-256).
    Covers RFC 6979 Appendix A.2.3 (secp192r1), A.2.4 (secp224r1), A.2.5 (secp256r1),
-   plus secp256k1, secp160r1 (161-bit private key), and an h1 >= n reduction case. */
+   A.2.6 (secp384r1), plus secp256k1, secp160r1 (161-bit private key), and an h1 >= n case. */
 
 #include "uECC.h"
 
@@ -153,8 +153,8 @@ typedef struct {
 } RFC6979Vector;
 
 static int run_vector(const RFC6979Vector *vec, uECC_Curve curve, const uECC_HashContext *hctx) {
-    uint8_t priv_be[32] = {0}, hash_be[32] = {0}, exp_r[32] = {0}, exp_s[32] = {0};
-    uint8_t priv[32] = {0}, hash[32] = {0}, pub[64] = {0}, sig[64] = {0};
+    uint8_t priv_be[48] = {0}, hash_be[48] = {0}, exp_r[48] = {0}, exp_s[48] = {0};
+    uint8_t priv[48] = {0}, hash[48] = {0}, pub[96] = {0}, sig[96] = {0};
     unsigned priv_sz = (unsigned)uECC_curve_private_key_size(curve);
     unsigned nbytes = (unsigned)uECC_curve_public_key_size(curve) / 2u;
     unsigned i;
@@ -305,6 +305,28 @@ int main(void) {
             "38eac1686bc8926d8e5f44a2a6d060c35b6dadb4"
         };
         ok &= run_vector(&v, uECC_secp160r1(), &hctx.uECC);
+    }
+#endif
+
+#if uECC_SUPPORTS_secp384r1
+    {
+        /* RFC 6979 Appendix A.2.6 (P-384, SHA-256, "sample" and "test") */
+        const RFC6979Vector v1 = {
+            "P-384 SHA-256 sample",
+            "6b9d3dad2e1b8c1c05b19875b6659f4de23c3b667bf297ba9aa47740787137d896d5724e4c70a825f872c9ea60d2edf5",
+            H_SAMPLE, 32,
+            "21b13d1e013c7fa1392d03c5f99af8b30c570c6f98d4ea8e354b63a21d3daa33bde1e888e63355d92fa2b3c36d8fb2cd",
+            "f3aa443fb107745bf4bd77cb3891674632068a10ca67e3d45db2266fa7d1feebefdc63eccd1ac42ec0cb8668a4fa0ab0"
+        };
+        const RFC6979Vector v2 = {
+            "P-384 SHA-256 test",
+            "6b9d3dad2e1b8c1c05b19875b6659f4de23c3b667bf297ba9aa47740787137d896d5724e4c70a825f872c9ea60d2edf5",
+            H_TEST, 32,
+            "6d6defac9ab64dabafe36c6bf510352a4cc27001263638e5b16d9bb51d451559f918eedaf2293be5b475cc8f0188636b",
+            "2d46f3becbcc523d5f1a1256bf0c9b024d879ba9e838144c8ba6baeb4b53b47d51ab373f9845c0514eefb14024787265"
+        };
+        ok &= run_vector(&v1, uECC_secp384r1(), &hctx.uECC);
+        ok &= run_vector(&v2, uECC_secp384r1(), &hctx.uECC);
     }
 #endif
 

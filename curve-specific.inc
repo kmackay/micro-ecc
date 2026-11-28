@@ -8,6 +8,7 @@
 #define num_bytes_secp224r1 28
 #define num_bytes_secp256r1 32
 #define num_bytes_secp256k1 32
+#define num_bytes_secp384r1 48
 
 /* A curve and its prime p, for use in curve-specific code. On PIC18 these refer to the RAM copy of
    the curve parameters (see load_curve() in uECC.c), which holds this curve whenever its
@@ -57,6 +58,7 @@
 #define num_words_secp224r1 28
 #define num_words_secp256r1 32
 #define num_words_secp256k1 32
+#define num_words_secp384r1 48
 
 #define BYTES_TO_WORDS_8(a, b, c, d, e, f, g, h) \
     0x##a, 0x##b, 0x##c, 0x##d, 0x##e, 0x##f, 0x##g, 0x##h
@@ -69,6 +71,7 @@
 #define num_words_secp224r1 14
 #define num_words_secp256r1 16
 #define num_words_secp256k1 16
+#define num_words_secp384r1 24
 
 #define BYTES_TO_WORDS_8(a, b, c, d, e, f, g, h) 0x##b##a, 0x##d##c, 0x##f##e, 0x##h##g
 #define BYTES_TO_WORDS_4(a, b, c, d) 0x##b##a, 0x##d##c
@@ -80,6 +83,7 @@
 #define num_words_secp224r1 7
 #define num_words_secp256r1 8
 #define num_words_secp256k1 8
+#define num_words_secp384r1 12
 
 #define BYTES_TO_WORDS_8(a, b, c, d, e, f, g, h) 0x##d##c##b##a, 0x##h##g##f##e
 #define BYTES_TO_WORDS_4(a, b, c, d) 0x##d##c##b##a
@@ -91,6 +95,7 @@
 #define num_words_secp224r1 4
 #define num_words_secp256r1 4
 #define num_words_secp256k1 4
+#define num_words_secp384r1 6
 
 #define BYTES_TO_WORDS_8(a, b, c, d, e, f, g, h) 0x##h##g##f##e##d##c##b##a##ull
 #define BYTES_TO_WORDS_4(a, b, c, d) 0x##d##c##b##a##ull
@@ -363,7 +368,7 @@ static void vli_modHalf(uECC_word_t *a,
 #endif
 
 #if uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1 || \
-    uECC_SUPPORTS_secp224r1 || uECC_SUPPORTS_secp256r1
+    uECC_SUPPORTS_secp224r1 || uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp384r1
 #if uECC_DBL_3M5S
 /* dbl-2001-b (a = -3): 3M + 5S, 7 modAdd + 7 modSub, no halving, no copies.
    Z1 == 0 maps to Z3 == 0 (callers with uninitialized X1/Y1 skip when Z1 == 0). */
@@ -464,7 +469,7 @@ X_SIDE_WRAPPER(x_side_default)
 
 #if uECC_SUPPORT_COMPRESSED_POINT
 #if uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1 || \
-    uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1
+    uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1 || uECC_SUPPORTS_secp384r1
 /* Compute a = sqrt(a) (mod curve_p). */
 static void mod_sqrt_default(uECC_word_t *a, uECC_Curve curve) {
     bitcount_t i;
@@ -489,7 +494,8 @@ MOD_SQRT_WRAPPER(mod_sqrt_default)
 #endif /* uECC_SUPPORTS_secp... */
 #endif /* uECC_SUPPORT_COMPRESSED_POINT */
 
-#if (uECC_OPTIMIZATION_LEVEL > 0) && (uECC_WORD_SIZE == 4)
+#if (uECC_OPTIMIZATION_LEVEL > 0) && \
+    ((uECC_WORD_SIZE == 4) || ((uECC_WORD_SIZE == 8) && uECC_SUPPORTS_secp384r1))
 /* 32-bit constant-time fast reductions. Each vli_mmod_fast first folds the high
    half of the product into the low half with 64-bit column accumulators, giving
    r + c * 2^N (N = 32 * num_words). With d = 2^N - p (small and sparse),
@@ -505,19 +511,21 @@ MOD_SQRT_WRAPPER(mod_sqrt_default)
     int32_t t_ = c2_ | k_; \
     fold((r), (int32_t)(((uint32_t)(t_ | -t_) >> 31) - 1)); \
 } while (0)
-#endif /* (uECC_OPTIMIZATION_LEVEL > 0) && (uECC_WORD_SIZE == 4) */
+#endif /* (uECC_OPTIMIZATION_LEVEL > 0) && (WORD_SIZE == 4 || (WORD_SIZE == 8 && secp384r1)) */
 
 #if (uECC_OPTIMIZATION_LEVEL > 0) && (uECC_WORD_SIZE == 1) && \
     ((uECC_SUPPORTS_secp160r1 && !asm_mmod_fast_secp160r1) || \
      (uECC_SUPPORTS_secp192r1 && !asm_mmod_fast_secp192r1) || \
      (uECC_SUPPORTS_secp224r1 && !asm_mmod_fast_secp224r1) || \
      (uECC_SUPPORTS_secp256r1 && !asm_mmod_fast_secp256r1 && !uECC_USE_P256_MONT) || \
-     (uECC_SUPPORTS_secp256k1 && !asm_mmod_fast_secp256k1))
+     (uECC_SUPPORTS_secp256k1 && !asm_mmod_fast_secp256k1) || \
+     (uECC_SUPPORTS_secp384r1 && !asm_mmod_fast_secp384r1))
 /* vli_mmod_columns8 and vli_mmod_fold_select8 are only used by the NIST
-   (secp192r1 / secp224r1 / secp256r1) C reductions. */
+   (secp192r1 / secp224r1 / secp256r1 / secp384r1) C reductions. */
 #define uECC_MMOD8_NIST_C ((uECC_SUPPORTS_secp192r1 && !asm_mmod_fast_secp192r1) || \
                            (uECC_SUPPORTS_secp224r1 && !asm_mmod_fast_secp224r1) || \
-                           (uECC_SUPPORTS_secp256r1 && !asm_mmod_fast_secp256r1 && !uECC_USE_P256_MONT))
+                           (uECC_SUPPORTS_secp256r1 && !asm_mmod_fast_secp256r1 && !uECC_USE_P256_MONT) || \
+                           (uECC_SUPPORTS_secp384r1 && !asm_mmod_fast_secp384r1))
 /* 8-bit constant-time fast reductions. All shifts in the NIST reductions are
    whole 32-bit words, so the reduction can be computed one byte column at a
    time with a 16-bit accumulator: byte b of the result receives byte (b & 3)
@@ -624,12 +632,14 @@ static void vli_mmod_fold_select8(uint8_t *r, int16_t c, const int8_t *digits,
      (uECC_SUPPORTS_secp192r1 && !asm_mmod_fast_secp192r1) || \
      (uECC_SUPPORTS_secp224r1 && !asm_mmod_fast_secp224r1) || \
      (uECC_SUPPORTS_secp256r1 && !asm_mmod_fast_secp256r1 && !uECC_USE_P256_MONT) || \
-     (uECC_SUPPORTS_secp256k1 && !asm_mmod_fast_secp256k1))
+     (uECC_SUPPORTS_secp256k1 && !asm_mmod_fast_secp256k1) || \
+     (uECC_SUPPORTS_secp384r1 && !asm_mmod_fast_secp384r1))
 /* vli_mmod_columns16 and vli_mmod_fold_select16 are only used by the NIST
-   (secp192r1 / secp224r1 / secp256r1) C reductions. */
+   (secp192r1 / secp224r1 / secp256r1 / secp384r1) C reductions. */
 #define uECC_MMOD16_NIST_C ((uECC_SUPPORTS_secp192r1 && !asm_mmod_fast_secp192r1) || \
                             (uECC_SUPPORTS_secp224r1 && !asm_mmod_fast_secp224r1) || \
-                            (uECC_SUPPORTS_secp256r1 && !asm_mmod_fast_secp256r1 && !uECC_USE_P256_MONT))
+                            (uECC_SUPPORTS_secp256r1 && !asm_mmod_fast_secp256r1 && !uECC_USE_P256_MONT) || \
+                            (uECC_SUPPORTS_secp384r1 && !asm_mmod_fast_secp384r1))
 /* 16-bit constant-time fast reductions. Same approach as the 8-bit versions above,
    with 16-bit columns and 32-bit accumulators (two columns per 32-bit word). */
 #if uECC_MMOD16_NIST_C
@@ -2365,5 +2375,184 @@ static void omega_mult_secp256k1(uint64_t * result, const uint64_t * right) {
 #endif /* (uECC_OPTIMIZATION_LEVEL > 0 && !asm_mmod_fast_secp256k1) */
 
 #endif /* uECC_SUPPORTS_secp256k1 */
+
+#if uECC_SUPPORTS_secp384r1
+
+#if (uECC_OPTIMIZATION_LEVEL > 0)
+static void vli_mmod_fast_secp384r1(uECC_word_t *result, uECC_word_t *product);
+MMOD_FAST_WRAPPER(vli_mmod_fast_secp384r1)
+#endif
+
+/* 1 / n mod 2^(uECC_WORD_BITS * num_n_words), for uECC_MODN_MULT == 2. */
+#if uECC_MODN_MULT_TABLE
+static const uECC_word_t modn_inv_secp384r1[] uECC_COMB_PROGMEM = {
+    BYTES_TO_WORDS_8(BB, 23, 70, 17, 76, 9F, 2B, 91),
+    BYTES_TO_WORDS_8(D4, 44, DF, A2, 66, 7A, 57, AB),
+    BYTES_TO_WORDS_8(31, DB, A9, 0B, C2, 71, 93, 11),
+    BYTES_TO_WORDS_8(78, E8, 29, 99, A7, 45, 2B, 87),
+    BYTES_TO_WORDS_8(53, 6B, 0E, 1B, 93, DF, AF, 5E),
+    BYTES_TO_WORDS_8(E0, 44, 62, 1C, 82, 57, A3, CA)
+};
+#endif
+
+static const struct uECC_Curve_t curve_secp384r1 = {
+    num_words_secp384r1,
+    num_bytes_secp384r1,
+    384, /* num_n_bits */
+    { BYTES_TO_WORDS_8(FF, FF, FF, FF, 00, 00, 00, 00),
+        BYTES_TO_WORDS_8(00, 00, 00, 00, FF, FF, FF, FF),
+        BYTES_TO_WORDS_8(FE, FF, FF, FF, FF, FF, FF, FF),
+        BYTES_TO_WORDS_8(FF, FF, FF, FF, FF, FF, FF, FF),
+        BYTES_TO_WORDS_8(FF, FF, FF, FF, FF, FF, FF, FF),
+        BYTES_TO_WORDS_8(FF, FF, FF, FF, FF, FF, FF, FF) },
+    { BYTES_TO_WORDS_8(73, 29, C5, CC, 6A, 19, EC, EC),
+        BYTES_TO_WORDS_8(7A, A7, B0, 48, B2, 0D, 1A, 58),
+        BYTES_TO_WORDS_8(DF, 2D, 37, F4, 81, 4D, 63, C7),
+        BYTES_TO_WORDS_8(FF, FF, FF, FF, FF, FF, FF, FF),
+        BYTES_TO_WORDS_8(FF, FF, FF, FF, FF, FF, FF, FF),
+        BYTES_TO_WORDS_8(FF, FF, FF, FF, FF, FF, FF, FF) },
+    { BYTES_TO_WORDS_8(B7, 0A, 76, 72, 38, 5E, 54, 3A),
+        BYTES_TO_WORDS_8(6C, 29, 55, BF, 5D, F2, 02, 55),
+        BYTES_TO_WORDS_8(38, 2A, 54, 82, E0, 41, F7, 59),
+        BYTES_TO_WORDS_8(98, 9B, A7, 8B, 62, 3B, 1D, 6E),
+        BYTES_TO_WORDS_8(74, AD, 20, F3, 1E, C7, B1, 8E),
+        BYTES_TO_WORDS_8(37, 05, 8B, BE, 22, CA, 87, AA),
+
+        BYTES_TO_WORDS_8(5F, 0E, EA, 90, 7C, 1D, 43, 7A),
+        BYTES_TO_WORDS_8(9D, 81, 7E, 1D, CE, B1, 60, 0A),
+        BYTES_TO_WORDS_8(C0, B8, F0, B5, 13, 31, DA, E9),
+        BYTES_TO_WORDS_8(7C, 14, 9A, 28, BD, 1D, F4, F8),
+        BYTES_TO_WORDS_8(29, DC, 92, 92, BF, 98, 9E, 5D),
+        BYTES_TO_WORDS_8(6F, 2C, 26, 96, 4A, DE, 17, 36) },
+    { BYTES_TO_WORDS_8(EF, 2A, EC, D3, ED, C8, 85, 2A),
+        BYTES_TO_WORDS_8(9D, D1, 2E, 8A, 8D, 39, 56, C6),
+        BYTES_TO_WORDS_8(5A, 87, 13, 50, 8F, 08, 14, 03),
+        BYTES_TO_WORDS_8(12, 41, 81, FE, 6E, 9C, 1D, 18),
+        BYTES_TO_WORDS_8(19, 2D, F8, E3, 6B, 05, 8E, 98),
+        BYTES_TO_WORDS_8(E4, E7, 3E, E2, A7, 2F, 31, B3) },
+    #if uECC_FIXED_BASE_COMB
+    comb_G_secp384r1,
+    uECC_COMB_D_secp384r1,
+#endif
+#if (uECC_VERIFY_METHOD == 3)
+    verify_G_secp384r1,
+#endif
+    CURVE_FN(double_jacobian_default),
+#if uECC_SUPPORT_COMPRESSED_POINT
+    CURVE_FN(mod_sqrt_default),
+#endif
+    CURVE_FN(x_side_default),
+#if (uECC_OPTIMIZATION_LEVEL > 0)
+    CURVE_FN(vli_mmod_fast_secp384r1)
+#endif
+#if uECC_MODN_MULT_TABLE
+    , modn_inv_secp384r1
+#endif
+};
+
+uECC_Curve uECC_secp384r1(void) { return &curve_secp384r1; }
+
+#if (uECC_OPTIMIZATION_LEVEL > 0 && !asm_mmod_fast_secp384r1)
+/* Computes result = product % curve_p (p = 2^384 - 2^128 - 2^96 + 2^32 - 1), constant time.
+   See FIPS 186-4 / SEC 2 (2^384 = 2^128 + 2^96 - 2^32 + 1 mod p). */
+#if (uECC_WORD_SIZE == 1) || (uECC_WORD_SIZE == 2)
+/* Sums the terms column by column, then folds the carry using digits
+   (see vli_mmod_columns8 and vli_mmod_fold_select8). */
+static void vli_mmod_fast_secp384r1(uECC_word_t *result, uECC_word_t *product) {
+    static const uint8_t terms[] = {
+        0, 8, 9, 0x80 | 11, 0xFF,
+        0x80 | 0, 1, 0x80 | 8, 10, 11, 0xFF,
+        0x80 | 1, 2, 0x80 | 9, 11, 0xFF,
+        0, 0x80 | 2, 3, 8, 9, 0x80 | 10, 0x80 | 11, 0xFF,
+        0, 1, 0x80 | 3, 4, 8, 9, 9, 10, 0x80 | 11, 0x80 | 11, 0xFF,
+        1, 2, 0x80 | 4, 5, 9, 10, 10, 11, 0xFF,
+        2, 3, 0x80 | 5, 6, 10, 11, 11, 0xFF,
+        3, 4, 0x80 | 6, 7, 11, 0xFF,
+        4, 5, 0x80 | 7, 8, 0xFF,
+        5, 6, 0x80 | 8, 9, 0xFF,
+        6, 7, 0x80 | 9, 10, 0xFF,
+        7, 8, 0x80 | 10, 11, 0xFF };
+    static const int8_t digits[] = { 1, -1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0 };
+    MMOD_NIST(result, product, terms, digits, CURVE_P(secp384r1), num_words_secp384r1);
+}
+#else /* (uECC_WORD_SIZE == 4) || (uECC_WORD_SIZE == 8) */
+/* r += c * (2^128 + 2^96 - 2^32 + 1), where 2^384 = 2^128 + 2^96 - 2^32 + 1 (mod p).
+   Returns the carry. */
+static int32_t mmod_fold_secp384r1(uint32_t *r, int64_t c) {
+    int64_t acc;
+    acc = (int64_t)r[0] + c;  r[0] = (uint32_t)acc; acc >>= 32;
+    acc += (int64_t)r[1] - c; r[1] = (uint32_t)acc; acc >>= 32;
+    acc += r[2];              r[2] = (uint32_t)acc; acc >>= 32;
+    acc += (int64_t)r[3] + c; r[3] = (uint32_t)acc; acc >>= 32;
+    acc += (int64_t)r[4] + c; r[4] = (uint32_t)acc; acc >>= 32;
+    acc += r[5];              r[5] = (uint32_t)acc; acc >>= 32;
+    acc += r[6];              r[6] = (uint32_t)acc; acc >>= 32;
+    acc += r[7];              r[7] = (uint32_t)acc; acc >>= 32;
+    acc += r[8];              r[8] = (uint32_t)acc; acc >>= 32;
+    acc += r[9];              r[9] = (uint32_t)acc; acc >>= 32;
+    acc += r[10];             r[10] = (uint32_t)acc; acc >>= 32;
+    acc += r[11];             r[11] = (uint32_t)acc; acc >>= 32;
+    return (int32_t)acc;
+}
+
+static void vli_mmod_fast_secp384r1_32(uint32_t *result, const uint32_t *product) {
+    const int64_t a0 = product[12], a1 = product[13], a2 = product[14], a3 = product[15],
+                  a4 = product[16], a5 = product[17], a6 = product[18], a7 = product[19],
+                  a8 = product[20], a9 = product[21], a10 = product[22], a11 = product[23];
+    int64_t acc;
+    int32_t c;
+
+    acc = (int64_t)product[0] + a0 + a8 + a9 - a11;
+    result[0] = (uint32_t)acc; acc >>= 32;
+    acc += (int64_t)product[1] - a0 + a1 - a8 + a10 + a11;
+    result[1] = (uint32_t)acc; acc >>= 32;
+    acc += (int64_t)product[2] - a1 + a2 - a9 + a11;
+    result[2] = (uint32_t)acc; acc >>= 32;
+    acc += (int64_t)product[3] + a0 - a2 + a3 + a8 + a9 - a10 - a11;
+    result[3] = (uint32_t)acc; acc >>= 32;
+    acc += (int64_t)product[4] + a0 + a1 - a3 + a4 + a8 + 2 * a9 + a10 - 2 * a11;
+    result[4] = (uint32_t)acc; acc >>= 32;
+    acc += (int64_t)product[5] + a1 + a2 - a4 + a5 + a9 + 2 * a10 + a11;
+    result[5] = (uint32_t)acc; acc >>= 32;
+    acc += (int64_t)product[6] + a2 + a3 - a5 + a6 + a10 + 2 * a11;
+    result[6] = (uint32_t)acc; acc >>= 32;
+    acc += (int64_t)product[7] + a3 + a4 - a6 + a7 + a11;
+    result[7] = (uint32_t)acc; acc >>= 32;
+    acc += (int64_t)product[8] + a4 + a5 - a7 + a8;
+    result[8] = (uint32_t)acc; acc >>= 32;
+    acc += (int64_t)product[9] + a5 + a6 - a8 + a9;
+    result[9] = (uint32_t)acc; acc >>= 32;
+    acc += (int64_t)product[10] + a6 + a7 - a9 + a10;
+    result[10] = (uint32_t)acc; acc >>= 32;
+    acc += (int64_t)product[11] + a7 + a8 - a10 + a11;
+    result[11] = (uint32_t)acc; acc >>= 32;
+    c = (int32_t)acc;
+
+    MMOD_FINISH(mmod_fold_secp384r1, result, c);
+}
+
+#if (uECC_WORD_SIZE == 4)
+static void vli_mmod_fast_secp384r1(uint32_t *result, uint32_t *product) {
+    vli_mmod_fast_secp384r1_32(result, product);
+}
+#else /* uECC_WORD_SIZE == 8 */
+static void vli_mmod_fast_secp384r1(uint64_t *result, uint64_t *product) {
+    uint32_t p32[24];
+    uint32_t r32[12];
+    unsigned i;
+    for (i = 0; i < 12; ++i) {
+        p32[2 * i] = (uint32_t)product[i];
+        p32[2 * i + 1] = (uint32_t)(product[i] >> 32);
+    }
+    vli_mmod_fast_secp384r1_32(r32, p32);
+    for (i = 0; i < 6; ++i) {
+        result[i] = (uint64_t)r32[2 * i] | ((uint64_t)r32[2 * i + 1] << 32);
+    }
+}
+#endif /* uECC_WORD_SIZE == 4 / 8 */
+#endif /* uECC_WORD_SIZE */
+#endif /* (uECC_OPTIMIZATION_LEVEL > 0 && !asm_mmod_fast_secp384r1) */
+
+#endif /* uECC_SUPPORTS_secp384r1 */
 
 #endif /* _UECC_CURVE_SPECIFIC_H_ */

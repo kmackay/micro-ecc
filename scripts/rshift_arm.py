@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates asm_arm_rshift.inc: unrolled uECC_vli_rshift1 for ARM (5..8 words).
+"""Generates asm_arm_rshift.inc: unrolled uECC_vli_rshift1 for ARM (5..8 and 12 words).
 
 Thumb-2 / ARM: load all words with one ldm, shift the top word with lsrs and
 rotate the carry down through the rest with rrxs, then store with one stm.
@@ -19,41 +19,63 @@ def emit(s=""):
 T2_REGS = ["r1", "r2", "r3", "r4", "r5", "r6", "r12", "lr"]
 
 def t2_rshift(n):
+    if n == 12:
+        regs = ["r1", "r2", "r3", "r4", "r5", "r6"]
+        rl = "{" + ", ".join(regs) + "}"
+        return [
+            "add r12, %[p], #24",
+            f"ldmia r12, {rl}",
+            "lsrs r6, r6, #1",
+            "rrxs r5, r5",
+            "rrxs r4, r4",
+            "rrxs r3, r3",
+            "rrxs r2, r2",
+            "rrxs r1, r1",
+            f"stmia r12, {rl}",
+            f"ldmia %[p], {rl}",
+            "rrxs r6, r6",
+            "rrxs r5, r5",
+            "rrxs r4, r4",
+            "rrxs r3, r3",
+            "rrxs r2, r2",
+            "rrxs r1, r1",
+            f"stmia %[p], {rl}",
+        ]
     regs = T2_REGS[:n - 1] + ["lr"] if n < 8 else T2_REGS
     rl = "{" + ", ".join(regs) + "}"
     # For n < 8, the top word goes in lr so the list stays ascending.
-    lines = [f"ldmia r0, {rl}",
+    lines = [f"ldmia %[p], {rl}",
              "/* Shift the top word; rrxs shifts the carry into each lower word. */",
              f"lsrs {regs[-1]}, {regs[-1]}, #1"]
     for r in reversed(regs[:-1]):
         lines.append(f"rrxs {r}, {r}")
-    lines.append(f"stmia r0, {rl}")
+    lines.append(f"stmia %[p], {rl}")
     return lines
 
 def t1_rshift(n):
     a, b, t = "r1", "r2", "r3"
-    lines = [f"ldr {a}, [r0]",
+    lines = [f"ldr {a}, [%[p]]",
              "/* w[i] = (w[i] >> 1) | (w[i + 1] << 31), from the low word up. */"]
     # a holds w[i], b is loaded with w[i + 1]; they swap roles each step.
     for i in range(n - 1):
-        lines += [f"ldr {b}, [r0, #{4 * (i + 1)}]",
+        lines += [f"ldr {b}, [%[p], #{4 * (i + 1)}]",
                   f"lsrs {a}, {a}, #1",
                   f"lsls {t}, {b}, #31",
                   f"orrs {a}, {t}",
-                  f"str {a}, [r0, #{4 * i}]"]
+                  f"str {a}, [%[p], #{4 * i}]"]
         a, b = b, a
     lines += ["/* Top word: shift in a zero. */",
-              f"lsrs {a}, {a}, #1", f"str {a}, [r0, #{4 * (n - 1)}]"]
+              f"lsrs {a}, {a}, #1", f"str {a}, [%[p], #{4 * (n - 1)}]"]
     return lines
 
-SIZES = [(8, "(uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)"),
+SIZES = [(12, "uECC_SUPPORTS_secp384r1"),
+         (8, "(uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)"),
          (7, "uECC_SUPPORTS_secp224r1"),
          (6, "(uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1)"),
          (5, "uECC_SUPPORTS_secp160r1")]
 
 def func(gen, thumb1):
-    emit("uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {")
-    emit('    register uECC_word_t *r0 __asm__("r0") = vli;')
+    emit("uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {")
     for n, cond in SIZES:
         emit(f"#if {cond}")
         emit(f"#if (uECC_MIN_WORDS < {n})")
@@ -68,12 +90,12 @@ def func(gen, thumb1):
             else:
                 emit(f'            "{l} \\n\\t"')
         emit("            RESUME_SYNTAX")
-        emit('            : "+l" (r0)' if thumb1 else '            : "+r" (r0)')
         emit("            :")
+        emit('            : [p] "l" (vli)' if thumb1 else '            : [p] "r" (vli)')
         if thumb1:
             emit('            : "r1", "r2", "r3", "cc", "memory"')
         else:
-            regs = T2_REGS[:n - 1] + ["lr"] if n < 8 else T2_REGS
+            regs = ["r1", "r2", "r3", "r4", "r5", "r6", "r12"] if n == 12 else (T2_REGS[:n - 1] + ["lr"] if n < 8 else T2_REGS)
             emit("            : " + ", ".join(f'"{r}"' for r in regs) + ', "cc", "memory"')
         emit("        );")
         emit("        return;")

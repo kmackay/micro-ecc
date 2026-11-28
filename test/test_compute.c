@@ -16,13 +16,13 @@ void vli_print(char *str, uint8_t *vli, unsigned int size) {
 int main() {
     int i;
     int success;
-    uint8_t private[32];
-    uint8_t public[64];
-    uint8_t public_computed[64];
+    uint8_t private[48];
+    uint8_t public[96];
+    uint8_t public_computed[96];
 
     int c;
 
-    const struct uECC_Curve_t * curves[5];
+    const struct uECC_Curve_t * curves[6];
     int num_curves = 0;
 #if uECC_SUPPORTS_secp160r1
     curves[num_curves++] = uECC_secp160r1();
@@ -38,6 +38,9 @@ int main() {
 #endif
 #if uECC_SUPPORTS_secp256k1
     curves[num_curves++] = uECC_secp256k1();
+#endif
+#if uECC_SUPPORTS_secp384r1
+    curves[num_curves++] = uECC_secp384r1();
 #endif
 
     printf("Testing 256 random private key pairs\n");

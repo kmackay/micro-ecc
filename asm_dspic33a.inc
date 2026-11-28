@@ -44,8 +44,9 @@ static __inline__ __attribute__((always_inline)) uint32_t uECC_dspic33a_lt(uint3
    uECC_vli_modSub with uECC_ASM_MODADDSUB when uECC_CONSTANT_TIME is enabled) call fully unrolled
    code (asm_dspic33a_mult_square.inc) for every enabled curve size (5, 6, 7 and 8 words), and the
    loops below for other lengths. */
-#define uECC_DSPIC33A_MODADDSUB (uECC_ASM_MULT_UNROLL && uECC_ASM_MODADDSUB && uECC_CONSTANT_TIME)
-#if uECC_ASM_MULT_UNROLL
+#define uECC_DSPIC33A_DO_MULT_UNROLL (uECC_ASM_MULT_UNROLL && !uECC_ONLY_SECP384R1)
+#define uECC_DSPIC33A_MODADDSUB (uECC_DSPIC33A_DO_MULT_UNROLL && uECC_ASM_MODADDSUB && uECC_CONSTANT_TIME)
+#if uECC_DSPIC33A_DO_MULT_UNROLL
     #define uECC_DSPIC33A_LOOPED_MULT static void vli_mult_loop
 #else
     #define uECC_DSPIC33A_LOOPED_MULT uECC_VLI_API void uECC_vli_mult
@@ -201,7 +202,7 @@ uECC_DSPIC33A_LOOPED_MULT(uECC_word_t *result,
         : "w4", "w5", "w6", "w7", "w8", "w9", "w10", "w11", "w12", "w13", "cc", "memory"
     );
 }
-#if !uECC_ASM_MULT_UNROLL
+#if !uECC_DSPIC33A_DO_MULT_UNROLL
 #define asm_mult 1
 #endif
 
@@ -368,7 +369,7 @@ uECC_DSPIC33A_LOOPED_MOD(modSub)(uECC_word_t *result,
 #define asm_modSub 1
 #endif
 
-#if uECC_SQUARE_FUNC && !uECC_ASM_MULT_UNROLL
+#if uECC_SQUARE_FUNC && !uECC_DSPIC33A_DO_MULT_UNROLL
 /* Computes result = left^2 (result must not overlap left), with the multiplication (a looped
    squaring with the doubled cross products isn't faster here). */
 uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
@@ -379,7 +380,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 #define asm_square 1
 #endif
 
-#if uECC_ASM_MULT_UNROLL
+#if uECC_DSPIC33A_DO_MULT_UNROLL
 /* uECC_DSPIC33A_DSP - Opt-in DSP-engine (MAC.L) multiplication and squaring for dsPIC33A.
    Relies on unsigned 64-bit products being zero-extended into the 72-bit accumulator per PRM;
    MPLAB X simulator sign-extends them, so confirm on target silicon before enabling. Default: 0. */

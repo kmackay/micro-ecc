@@ -1,21 +1,29 @@
 #define uECC_NUM_CURVES ( \
     (uECC_SUPPORTS_secp160r1 != 0) + (uECC_SUPPORTS_secp192r1 != 0) + \
     (uECC_SUPPORTS_secp224r1 != 0) + (uECC_SUPPORTS_secp256r1 != 0) + \
-    (uECC_SUPPORTS_secp256k1 != 0))
+    (uECC_SUPPORTS_secp256k1 != 0) + (uECC_SUPPORTS_secp384r1 != 0))
 #define uECC_MULTI_CURVE (uECC_NUM_CURVES > 1)
 
 #define uECC_ONLY_SECP160R1 (uECC_SUPPORTS_secp160r1 && \
     !uECC_SUPPORTS_secp192r1 && !uECC_SUPPORTS_secp224r1 && \
-    !uECC_SUPPORTS_secp256r1 && !uECC_SUPPORTS_secp256k1)
+    !uECC_SUPPORTS_secp256r1 && !uECC_SUPPORTS_secp256k1 && \
+    !uECC_SUPPORTS_secp384r1)
 #define uECC_ONLY_SECP192R1 (uECC_SUPPORTS_secp192r1 && \
     !uECC_SUPPORTS_secp160r1 && !uECC_SUPPORTS_secp224r1 && \
-    !uECC_SUPPORTS_secp256r1 && !uECC_SUPPORTS_secp256k1)
+    !uECC_SUPPORTS_secp256r1 && !uECC_SUPPORTS_secp256k1 && \
+    !uECC_SUPPORTS_secp384r1)
 #define uECC_ONLY_SECP256R1 (uECC_SUPPORTS_secp256r1 && \
     !uECC_SUPPORTS_secp160r1 && !uECC_SUPPORTS_secp192r1 && \
-    !uECC_SUPPORTS_secp224r1 && !uECC_SUPPORTS_secp256k1)
+    !uECC_SUPPORTS_secp224r1 && !uECC_SUPPORTS_secp256k1 && \
+    !uECC_SUPPORTS_secp384r1)
 #define uECC_ONLY_SECP256K1 (uECC_SUPPORTS_secp256k1 && \
     !uECC_SUPPORTS_secp160r1 && !uECC_SUPPORTS_secp192r1 && \
-    !uECC_SUPPORTS_secp224r1 && !uECC_SUPPORTS_secp256r1)
+    !uECC_SUPPORTS_secp224r1 && !uECC_SUPPORTS_secp256r1 && \
+    !uECC_SUPPORTS_secp384r1)
+#define uECC_ONLY_SECP384R1 (uECC_SUPPORTS_secp384r1 && \
+    !uECC_SUPPORTS_secp160r1 && !uECC_SUPPORTS_secp192r1 && \
+    !uECC_SUPPORTS_secp224r1 && !uECC_SUPPORTS_secp256r1 && \
+    !uECC_SUPPORTS_secp256k1)
 #define uECC_IS_ARM32_OR_THUMB2 \
     (uECC_HAVE_GNU_ASM && ((uECC_PLATFORM == uECC_arm) || (uECC_PLATFORM == uECC_arm_thumb2)))
 #define uECC_IS_ARM_THUMB \
@@ -44,7 +52,8 @@
 #define uECC_ARM_NEED_6 (uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1)
 #define uECC_ARM_NEED_7 (uECC_SUPPORTS_secp224r1)
 #define uECC_ARM_NEED_8 (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
-#define uECC_ARM_NUM_SIZES (uECC_ARM_NEED_5 + uECC_ARM_NEED_6 + uECC_ARM_NEED_7 + uECC_ARM_NEED_8)
+#define uECC_ARM_NEED_12 (uECC_SUPPORTS_secp384r1)
+#define uECC_ARM_NUM_SIZES (uECC_ARM_NEED_5 + uECC_ARM_NEED_6 + uECC_ARM_NEED_7 + uECC_ARM_NEED_8 + uECC_ARM_NEED_12)
 
 /* ---- Assembly implementation tiers (levels 1-6; ignored on platforms without them) ---- */
 
@@ -207,6 +216,7 @@
     #elif (uECC_PLATFORM == uECC_avr)
         #define uECC_SQUARE_FUNC \
             ((uECC_OPTIMIZATION_LEVEL == 2) || (uECC_OPTIMIZATION_LEVEL == 3) || \
+             (uECC_ONLY_SECP384R1 && (uECC_OPTIMIZATION_LEVEL >= 2)) || \
              (uECC_OPTIMIZATION_LEVEL >= (uECC_MULTI_CURVE ? 6 : 5)))
     #elif (uECC_PLATFORM == uECC_msp430)
         #if (uECC_MSP430_HWMULT != 0)
@@ -214,12 +224,12 @@
         #else
             #define uECC_SQUARE_FUNC \
                 ((uECC_OPTIMIZATION_LEVEL >= 2) && \
-                 (uECC_OPTIMIZATION_LEVEL != (uECC_MULTI_CURVE ? 5 : 4)))
+                 (uECC_ONLY_SECP384R1 || (uECC_OPTIMIZATION_LEVEL != (uECC_MULTI_CURVE ? 5 : 4))))
         #endif
     #elif (uECC_PLATFORM == uECC_pic18) || (uECC_PLATFORM == uECC_pic24)
         #define uECC_SQUARE_FUNC \
             ((uECC_OPTIMIZATION_LEVEL >= 2) && \
-             (uECC_OPTIMIZATION_LEVEL != (uECC_MULTI_CURVE ? 5 : 4)))
+             (uECC_ONLY_SECP384R1 || (uECC_OPTIMIZATION_LEVEL != (uECC_MULTI_CURVE ? 5 : 4))))
     #elif (uECC_PLATFORM == uECC_dspic33a)
         #define uECC_SQUARE_FUNC (uECC_OPTIMIZATION_LEVEL >= (uECC_MULTI_CURVE ? 6 : 5))
     #elif (uECC_PLATFORM == uECC_mips)
@@ -478,6 +488,13 @@
         #else
             #define uECC_MULT_WINDOW 0
         #endif
+    #elif (uECC_PLATFORM == uECC_pic18) && uECC_SUPPORTS_secp384r1
+        /* Keep each per-coordinate window table (<= 144 B) inside a 256-byte PIC18 RAM bank. */
+        #if (uECC_OPTIMIZATION_LEVEL >= 6)
+            #define uECC_MULT_WINDOW 3
+        #else
+            #define uECC_MULT_WINDOW 0
+        #endif
     #else
         #if (uECC_OPTIMIZATION_LEVEL >= 6)
             #define uECC_MULT_WINDOW 4
@@ -562,7 +579,12 @@
 /* uECC_VERIFY_Q_WINDOW - wMOF window width for Q with uECC_VERIFY_METHOD 3: 2^(W-2) - 1
    extra affine points {3, 5, ..., 2^(W-1) - 1} * Q are kept on the stack (3..5). */
 #ifndef uECC_VERIFY_Q_WINDOW
-    #define uECC_VERIFY_Q_WINDOW 4
+    #if (uECC_PLATFORM == uECC_pic18) && uECC_SUPPORTS_secp384r1
+        /* Keep tabQ (96 B) inside a 256-byte PIC18 RAM bank (W=4 needs 288 B for secp384r1). */
+        #define uECC_VERIFY_Q_WINDOW 3
+    #else
+        #define uECC_VERIFY_Q_WINDOW 4
+    #endif
 #endif
 #if (uECC_VERIFY_METHOD == 3)
     #if (uECC_VERIFY_G_WINDOW < 4) || (uECC_VERIFY_G_WINDOW > 8)
@@ -790,6 +812,10 @@
         #undef uECC_MAX_WORDS
         #define uECC_MAX_WORDS 32
     #endif
+    #if uECC_SUPPORTS_secp384r1
+        #undef uECC_MAX_WORDS
+        #define uECC_MAX_WORDS 48
+    #endif
 #elif (uECC_WORD_SIZE == 2)
     #if uECC_SUPPORTS_secp160r1
         #define uECC_MAX_WORDS 12 /* Due to the size of curve_n. */
@@ -805,6 +831,10 @@
     #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
         #undef uECC_MAX_WORDS
         #define uECC_MAX_WORDS 16
+    #endif
+    #if uECC_SUPPORTS_secp384r1
+        #undef uECC_MAX_WORDS
+        #define uECC_MAX_WORDS 24
     #endif
 #elif (uECC_WORD_SIZE == 4)
     #if uECC_SUPPORTS_secp160r1
@@ -822,6 +852,10 @@
         #undef uECC_MAX_WORDS
         #define uECC_MAX_WORDS 8
     #endif
+    #if uECC_SUPPORTS_secp384r1
+        #undef uECC_MAX_WORDS
+        #define uECC_MAX_WORDS 12
+    #endif
 #elif (uECC_WORD_SIZE == 8)
     #if uECC_SUPPORTS_secp160r1
         #define uECC_MAX_WORDS 3
@@ -837,5 +871,9 @@
     #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
         #undef uECC_MAX_WORDS
         #define uECC_MAX_WORDS 4
+    #endif
+    #if uECC_SUPPORTS_secp384r1
+        #undef uECC_MAX_WORDS
+        #define uECC_MAX_WORDS 6
     #endif
 #endif /* uECC_WORD_SIZE */

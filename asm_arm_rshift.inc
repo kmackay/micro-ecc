@@ -10,7 +10,81 @@
 #if (uECC_PLATFORM == uECC_arm_thumb)
 
 uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
-    register uECC_word_t *r0 __asm__("r0") = vli;
+#if uECC_SUPPORTS_secp384r1
+#if (uECC_MIN_WORDS < 12)
+    if (num_words == 12)
+#endif
+    {
+        __asm__ volatile (
+            ".syntax unified \n\t"
+            "ldr r1, [%[p]] \n\t"
+            /* w[i] = (w[i] >> 1) | (w[i + 1] << 31), from the low word up. */
+            "ldr r2, [%[p], #4] \n\t"
+            "lsrs r1, r1, #1 \n\t"
+            "lsls r3, r2, #31 \n\t"
+            "orrs r1, r3 \n\t"
+            "str r1, [%[p], #0] \n\t"
+            "ldr r1, [%[p], #8] \n\t"
+            "lsrs r2, r2, #1 \n\t"
+            "lsls r3, r1, #31 \n\t"
+            "orrs r2, r3 \n\t"
+            "str r2, [%[p], #4] \n\t"
+            "ldr r2, [%[p], #12] \n\t"
+            "lsrs r1, r1, #1 \n\t"
+            "lsls r3, r2, #31 \n\t"
+            "orrs r1, r3 \n\t"
+            "str r1, [%[p], #8] \n\t"
+            "ldr r1, [%[p], #16] \n\t"
+            "lsrs r2, r2, #1 \n\t"
+            "lsls r3, r1, #31 \n\t"
+            "orrs r2, r3 \n\t"
+            "str r2, [%[p], #12] \n\t"
+            "ldr r2, [%[p], #20] \n\t"
+            "lsrs r1, r1, #1 \n\t"
+            "lsls r3, r2, #31 \n\t"
+            "orrs r1, r3 \n\t"
+            "str r1, [%[p], #16] \n\t"
+            "ldr r1, [%[p], #24] \n\t"
+            "lsrs r2, r2, #1 \n\t"
+            "lsls r3, r1, #31 \n\t"
+            "orrs r2, r3 \n\t"
+            "str r2, [%[p], #20] \n\t"
+            "ldr r2, [%[p], #28] \n\t"
+            "lsrs r1, r1, #1 \n\t"
+            "lsls r3, r2, #31 \n\t"
+            "orrs r1, r3 \n\t"
+            "str r1, [%[p], #24] \n\t"
+            "ldr r1, [%[p], #32] \n\t"
+            "lsrs r2, r2, #1 \n\t"
+            "lsls r3, r1, #31 \n\t"
+            "orrs r2, r3 \n\t"
+            "str r2, [%[p], #28] \n\t"
+            "ldr r2, [%[p], #36] \n\t"
+            "lsrs r1, r1, #1 \n\t"
+            "lsls r3, r2, #31 \n\t"
+            "orrs r1, r3 \n\t"
+            "str r1, [%[p], #32] \n\t"
+            "ldr r1, [%[p], #40] \n\t"
+            "lsrs r2, r2, #1 \n\t"
+            "lsls r3, r1, #31 \n\t"
+            "orrs r2, r3 \n\t"
+            "str r2, [%[p], #36] \n\t"
+            "ldr r2, [%[p], #44] \n\t"
+            "lsrs r1, r1, #1 \n\t"
+            "lsls r3, r2, #31 \n\t"
+            "orrs r1, r3 \n\t"
+            "str r1, [%[p], #40] \n\t"
+            /* Top word: shift in a zero. */
+            "lsrs r2, r2, #1 \n\t"
+            "str r2, [%[p], #44] \n\t"
+            RESUME_SYNTAX
+            :
+            : [p] "l" (vli)
+            : "r1", "r2", "r3", "cc", "memory"
+        );
+        return;
+    }
+#endif
 #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
 #if (uECC_MIN_WORDS < 8)
     if (num_words == 8)
@@ -18,49 +92,49 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
     {
         __asm__ volatile (
             ".syntax unified \n\t"
-            "ldr r1, [r0] \n\t"
+            "ldr r1, [%[p]] \n\t"
             /* w[i] = (w[i] >> 1) | (w[i + 1] << 31), from the low word up. */
-            "ldr r2, [r0, #4] \n\t"
+            "ldr r2, [%[p], #4] \n\t"
             "lsrs r1, r1, #1 \n\t"
             "lsls r3, r2, #31 \n\t"
             "orrs r1, r3 \n\t"
-            "str r1, [r0, #0] \n\t"
-            "ldr r1, [r0, #8] \n\t"
+            "str r1, [%[p], #0] \n\t"
+            "ldr r1, [%[p], #8] \n\t"
             "lsrs r2, r2, #1 \n\t"
             "lsls r3, r1, #31 \n\t"
             "orrs r2, r3 \n\t"
-            "str r2, [r0, #4] \n\t"
-            "ldr r2, [r0, #12] \n\t"
+            "str r2, [%[p], #4] \n\t"
+            "ldr r2, [%[p], #12] \n\t"
             "lsrs r1, r1, #1 \n\t"
             "lsls r3, r2, #31 \n\t"
             "orrs r1, r3 \n\t"
-            "str r1, [r0, #8] \n\t"
-            "ldr r1, [r0, #16] \n\t"
+            "str r1, [%[p], #8] \n\t"
+            "ldr r1, [%[p], #16] \n\t"
             "lsrs r2, r2, #1 \n\t"
             "lsls r3, r1, #31 \n\t"
             "orrs r2, r3 \n\t"
-            "str r2, [r0, #12] \n\t"
-            "ldr r2, [r0, #20] \n\t"
+            "str r2, [%[p], #12] \n\t"
+            "ldr r2, [%[p], #20] \n\t"
             "lsrs r1, r1, #1 \n\t"
             "lsls r3, r2, #31 \n\t"
             "orrs r1, r3 \n\t"
-            "str r1, [r0, #16] \n\t"
-            "ldr r1, [r0, #24] \n\t"
+            "str r1, [%[p], #16] \n\t"
+            "ldr r1, [%[p], #24] \n\t"
             "lsrs r2, r2, #1 \n\t"
             "lsls r3, r1, #31 \n\t"
             "orrs r2, r3 \n\t"
-            "str r2, [r0, #20] \n\t"
-            "ldr r2, [r0, #28] \n\t"
+            "str r2, [%[p], #20] \n\t"
+            "ldr r2, [%[p], #28] \n\t"
             "lsrs r1, r1, #1 \n\t"
             "lsls r3, r2, #31 \n\t"
             "orrs r1, r3 \n\t"
-            "str r1, [r0, #24] \n\t"
+            "str r1, [%[p], #24] \n\t"
             /* Top word: shift in a zero. */
             "lsrs r2, r2, #1 \n\t"
-            "str r2, [r0, #28] \n\t"
+            "str r2, [%[p], #28] \n\t"
             RESUME_SYNTAX
-            : "+l" (r0)
             :
+            : [p] "l" (vli)
             : "r1", "r2", "r3", "cc", "memory"
         );
         return;
@@ -73,44 +147,44 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
     {
         __asm__ volatile (
             ".syntax unified \n\t"
-            "ldr r1, [r0] \n\t"
+            "ldr r1, [%[p]] \n\t"
             /* w[i] = (w[i] >> 1) | (w[i + 1] << 31), from the low word up. */
-            "ldr r2, [r0, #4] \n\t"
+            "ldr r2, [%[p], #4] \n\t"
             "lsrs r1, r1, #1 \n\t"
             "lsls r3, r2, #31 \n\t"
             "orrs r1, r3 \n\t"
-            "str r1, [r0, #0] \n\t"
-            "ldr r1, [r0, #8] \n\t"
+            "str r1, [%[p], #0] \n\t"
+            "ldr r1, [%[p], #8] \n\t"
             "lsrs r2, r2, #1 \n\t"
             "lsls r3, r1, #31 \n\t"
             "orrs r2, r3 \n\t"
-            "str r2, [r0, #4] \n\t"
-            "ldr r2, [r0, #12] \n\t"
+            "str r2, [%[p], #4] \n\t"
+            "ldr r2, [%[p], #12] \n\t"
             "lsrs r1, r1, #1 \n\t"
             "lsls r3, r2, #31 \n\t"
             "orrs r1, r3 \n\t"
-            "str r1, [r0, #8] \n\t"
-            "ldr r1, [r0, #16] \n\t"
+            "str r1, [%[p], #8] \n\t"
+            "ldr r1, [%[p], #16] \n\t"
             "lsrs r2, r2, #1 \n\t"
             "lsls r3, r1, #31 \n\t"
             "orrs r2, r3 \n\t"
-            "str r2, [r0, #12] \n\t"
-            "ldr r2, [r0, #20] \n\t"
+            "str r2, [%[p], #12] \n\t"
+            "ldr r2, [%[p], #20] \n\t"
             "lsrs r1, r1, #1 \n\t"
             "lsls r3, r2, #31 \n\t"
             "orrs r1, r3 \n\t"
-            "str r1, [r0, #16] \n\t"
-            "ldr r1, [r0, #24] \n\t"
+            "str r1, [%[p], #16] \n\t"
+            "ldr r1, [%[p], #24] \n\t"
             "lsrs r2, r2, #1 \n\t"
             "lsls r3, r1, #31 \n\t"
             "orrs r2, r3 \n\t"
-            "str r2, [r0, #20] \n\t"
+            "str r2, [%[p], #20] \n\t"
             /* Top word: shift in a zero. */
             "lsrs r1, r1, #1 \n\t"
-            "str r1, [r0, #24] \n\t"
+            "str r1, [%[p], #24] \n\t"
             RESUME_SYNTAX
-            : "+l" (r0)
             :
+            : [p] "l" (vli)
             : "r1", "r2", "r3", "cc", "memory"
         );
         return;
@@ -123,39 +197,39 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
     {
         __asm__ volatile (
             ".syntax unified \n\t"
-            "ldr r1, [r0] \n\t"
+            "ldr r1, [%[p]] \n\t"
             /* w[i] = (w[i] >> 1) | (w[i + 1] << 31), from the low word up. */
-            "ldr r2, [r0, #4] \n\t"
+            "ldr r2, [%[p], #4] \n\t"
             "lsrs r1, r1, #1 \n\t"
             "lsls r3, r2, #31 \n\t"
             "orrs r1, r3 \n\t"
-            "str r1, [r0, #0] \n\t"
-            "ldr r1, [r0, #8] \n\t"
+            "str r1, [%[p], #0] \n\t"
+            "ldr r1, [%[p], #8] \n\t"
             "lsrs r2, r2, #1 \n\t"
             "lsls r3, r1, #31 \n\t"
             "orrs r2, r3 \n\t"
-            "str r2, [r0, #4] \n\t"
-            "ldr r2, [r0, #12] \n\t"
+            "str r2, [%[p], #4] \n\t"
+            "ldr r2, [%[p], #12] \n\t"
             "lsrs r1, r1, #1 \n\t"
             "lsls r3, r2, #31 \n\t"
             "orrs r1, r3 \n\t"
-            "str r1, [r0, #8] \n\t"
-            "ldr r1, [r0, #16] \n\t"
+            "str r1, [%[p], #8] \n\t"
+            "ldr r1, [%[p], #16] \n\t"
             "lsrs r2, r2, #1 \n\t"
             "lsls r3, r1, #31 \n\t"
             "orrs r2, r3 \n\t"
-            "str r2, [r0, #12] \n\t"
-            "ldr r2, [r0, #20] \n\t"
+            "str r2, [%[p], #12] \n\t"
+            "ldr r2, [%[p], #20] \n\t"
             "lsrs r1, r1, #1 \n\t"
             "lsls r3, r2, #31 \n\t"
             "orrs r1, r3 \n\t"
-            "str r1, [r0, #16] \n\t"
+            "str r1, [%[p], #16] \n\t"
             /* Top word: shift in a zero. */
             "lsrs r2, r2, #1 \n\t"
-            "str r2, [r0, #20] \n\t"
+            "str r2, [%[p], #20] \n\t"
             RESUME_SYNTAX
-            : "+l" (r0)
             :
+            : [p] "l" (vli)
             : "r1", "r2", "r3", "cc", "memory"
         );
         return;
@@ -168,34 +242,34 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
     {
         __asm__ volatile (
             ".syntax unified \n\t"
-            "ldr r1, [r0] \n\t"
+            "ldr r1, [%[p]] \n\t"
             /* w[i] = (w[i] >> 1) | (w[i + 1] << 31), from the low word up. */
-            "ldr r2, [r0, #4] \n\t"
+            "ldr r2, [%[p], #4] \n\t"
             "lsrs r1, r1, #1 \n\t"
             "lsls r3, r2, #31 \n\t"
             "orrs r1, r3 \n\t"
-            "str r1, [r0, #0] \n\t"
-            "ldr r1, [r0, #8] \n\t"
+            "str r1, [%[p], #0] \n\t"
+            "ldr r1, [%[p], #8] \n\t"
             "lsrs r2, r2, #1 \n\t"
             "lsls r3, r1, #31 \n\t"
             "orrs r2, r3 \n\t"
-            "str r2, [r0, #4] \n\t"
-            "ldr r2, [r0, #12] \n\t"
+            "str r2, [%[p], #4] \n\t"
+            "ldr r2, [%[p], #12] \n\t"
             "lsrs r1, r1, #1 \n\t"
             "lsls r3, r2, #31 \n\t"
             "orrs r1, r3 \n\t"
-            "str r1, [r0, #8] \n\t"
-            "ldr r1, [r0, #16] \n\t"
+            "str r1, [%[p], #8] \n\t"
+            "ldr r1, [%[p], #16] \n\t"
             "lsrs r2, r2, #1 \n\t"
             "lsls r3, r1, #31 \n\t"
             "orrs r2, r3 \n\t"
-            "str r2, [r0, #12] \n\t"
+            "str r2, [%[p], #12] \n\t"
             /* Top word: shift in a zero. */
             "lsrs r1, r1, #1 \n\t"
-            "str r1, [r0, #16] \n\t"
+            "str r1, [%[p], #16] \n\t"
             RESUME_SYNTAX
-            : "+l" (r0)
             :
+            : [p] "l" (vli)
             : "r1", "r2", "r3", "cc", "memory"
         );
         return;
@@ -207,7 +281,38 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
 #else /* Thumb-2 or 32-bit ARM */
 
 uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
-    register uECC_word_t *r0 __asm__("r0") = vli;
+#if uECC_SUPPORTS_secp384r1
+#if (uECC_MIN_WORDS < 12)
+    if (num_words == 12)
+#endif
+    {
+        __asm__ volatile (
+            ".syntax unified \n\t"
+            "add r12, %[p], #24 \n\t"
+            "ldmia r12, {r1, r2, r3, r4, r5, r6} \n\t"
+            "lsrs r6, r6, #1 \n\t"
+            "rrxs r5, r5 \n\t"
+            "rrxs r4, r4 \n\t"
+            "rrxs r3, r3 \n\t"
+            "rrxs r2, r2 \n\t"
+            "rrxs r1, r1 \n\t"
+            "stmia r12, {r1, r2, r3, r4, r5, r6} \n\t"
+            "ldmia %[p], {r1, r2, r3, r4, r5, r6} \n\t"
+            "rrxs r6, r6 \n\t"
+            "rrxs r5, r5 \n\t"
+            "rrxs r4, r4 \n\t"
+            "rrxs r3, r3 \n\t"
+            "rrxs r2, r2 \n\t"
+            "rrxs r1, r1 \n\t"
+            "stmia %[p], {r1, r2, r3, r4, r5, r6} \n\t"
+            RESUME_SYNTAX
+            :
+            : [p] "r" (vli)
+            : "r1", "r2", "r3", "r4", "r5", "r6", "r12", "cc", "memory"
+        );
+        return;
+    }
+#endif
 #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
 #if (uECC_MIN_WORDS < 8)
     if (num_words == 8)
@@ -215,7 +320,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
     {
         __asm__ volatile (
             ".syntax unified \n\t"
-            "ldmia r0, {r1, r2, r3, r4, r5, r6, r12, lr} \n\t"
+            "ldmia %[p], {r1, r2, r3, r4, r5, r6, r12, lr} \n\t"
             /* Shift the top word; rrxs shifts the carry into each lower word. */
             "lsrs lr, lr, #1 \n\t"
             "rrxs r12, r12 \n\t"
@@ -225,10 +330,10 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
             "rrxs r3, r3 \n\t"
             "rrxs r2, r2 \n\t"
             "rrxs r1, r1 \n\t"
-            "stmia r0, {r1, r2, r3, r4, r5, r6, r12, lr} \n\t"
+            "stmia %[p], {r1, r2, r3, r4, r5, r6, r12, lr} \n\t"
             RESUME_SYNTAX
-            : "+r" (r0)
             :
+            : [p] "r" (vli)
             : "r1", "r2", "r3", "r4", "r5", "r6", "r12", "lr", "cc", "memory"
         );
         return;
@@ -241,7 +346,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
     {
         __asm__ volatile (
             ".syntax unified \n\t"
-            "ldmia r0, {r1, r2, r3, r4, r5, r6, lr} \n\t"
+            "ldmia %[p], {r1, r2, r3, r4, r5, r6, lr} \n\t"
             /* Shift the top word; rrxs shifts the carry into each lower word. */
             "lsrs lr, lr, #1 \n\t"
             "rrxs r6, r6 \n\t"
@@ -250,10 +355,10 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
             "rrxs r3, r3 \n\t"
             "rrxs r2, r2 \n\t"
             "rrxs r1, r1 \n\t"
-            "stmia r0, {r1, r2, r3, r4, r5, r6, lr} \n\t"
+            "stmia %[p], {r1, r2, r3, r4, r5, r6, lr} \n\t"
             RESUME_SYNTAX
-            : "+r" (r0)
             :
+            : [p] "r" (vli)
             : "r1", "r2", "r3", "r4", "r5", "r6", "lr", "cc", "memory"
         );
         return;
@@ -266,7 +371,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
     {
         __asm__ volatile (
             ".syntax unified \n\t"
-            "ldmia r0, {r1, r2, r3, r4, r5, lr} \n\t"
+            "ldmia %[p], {r1, r2, r3, r4, r5, lr} \n\t"
             /* Shift the top word; rrxs shifts the carry into each lower word. */
             "lsrs lr, lr, #1 \n\t"
             "rrxs r5, r5 \n\t"
@@ -274,10 +379,10 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
             "rrxs r3, r3 \n\t"
             "rrxs r2, r2 \n\t"
             "rrxs r1, r1 \n\t"
-            "stmia r0, {r1, r2, r3, r4, r5, lr} \n\t"
+            "stmia %[p], {r1, r2, r3, r4, r5, lr} \n\t"
             RESUME_SYNTAX
-            : "+r" (r0)
             :
+            : [p] "r" (vli)
             : "r1", "r2", "r3", "r4", "r5", "lr", "cc", "memory"
         );
         return;
@@ -290,17 +395,17 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
     {
         __asm__ volatile (
             ".syntax unified \n\t"
-            "ldmia r0, {r1, r2, r3, r4, lr} \n\t"
+            "ldmia %[p], {r1, r2, r3, r4, lr} \n\t"
             /* Shift the top word; rrxs shifts the carry into each lower word. */
             "lsrs lr, lr, #1 \n\t"
             "rrxs r4, r4 \n\t"
             "rrxs r3, r3 \n\t"
             "rrxs r2, r2 \n\t"
             "rrxs r1, r1 \n\t"
-            "stmia r0, {r1, r2, r3, r4, lr} \n\t"
+            "stmia %[p], {r1, r2, r3, r4, lr} \n\t"
             RESUME_SYNTAX
-            : "+r" (r0)
             :
+            : [p] "r" (vli)
             : "r1", "r2", "r3", "r4", "lr", "cc", "memory"
         );
         return;

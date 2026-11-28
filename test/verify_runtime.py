@@ -16,7 +16,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import toolchains as tc_mod
 from toolchains import (
-    ALL5, HARNESS_DIR, REPO_ROOT, TEST_DIR, XC16_LOCK, XCDSC_LOCK,
+    ALL5, ALL6, HARNESS_DIR, REPO_ROOT, TEST_DIR, XC16_LOCK, XCDSC_LOCK,
     cdefs, print_target_status, select_targets,
 )
 
@@ -60,7 +60,7 @@ static uECC_word_t b_pub1[uECC_MAX_WORDS * 2], b_pub2[uECC_MAX_WORDS * 2], b_pub
 static uECC_word_t b_sec1[uECC_MAX_WORDS], b_sec2[uECC_MAX_WORDS];
 static uECC_word_t b_sig[uECC_MAX_WORDS * 2], b_hash[uECC_MAX_WORDS];
 #if uECC_SUPPORT_COMPRESSED_POINT
-static uint8_t b_comp[33];
+static uint8_t b_comp[uECC_MAX_WORDS * uECC_WORD_SIZE + 1];
 #endif
 
 static int mem_eq(const uint8_t *a, const uint8_t *b, unsigned n) {
@@ -74,8 +74,13 @@ static const uint8_t P256_PRIV1[32] = {0xc9,0xaf,0xa9,0xd8,0x45,0xba,0x75,0x16,0
 static const uint8_t P256_PUB2[64]  = {0x1c,0xcb,0xe9,0x1c,0x07,0x5f,0xc7,0xf4,0xf0,0x33,0xbf,0xa2,0x48,0xdb,0x8f,0xcc,0xd3,0x56,0x5d,0xe9,0x4b,0xbf,0xb1,0x2f,0x3c,0x59,0xff,0x46,0xc2,0x71,0xbf,0x83,0xce,0x40,0x14,0xc6,0x88,0x11,0xf9,0xa2,0x1a,0x1f,0xdb,0x2c,0x0e,0x61,0x13,0xe0,0x6d,0xb7,0xca,0x93,0xb7,0x40,0x4e,0x78,0xdc,0x7c,0xcd,0x5c,0xa8,0x9a,0x4c,0xa9};
 static const uint8_t P256_SEXP[32]  = {0x87,0x4c,0xc8,0x8b,0xaf,0x56,0x77,0x2e,0xba,0x61,0xb4,0xcc,0xb2,0x40,0xed,0x93,0xd9,0x6f,0x23,0x45,0xb3,0x46,0xd0,0xe7,0xf9,0xd5,0x8a,0x3a,0x55,0x55,0x35,0xd0};
 #endif
+#if uECC_SUPPORTS_secp384r1 && !uECC_VLI_NATIVE_LITTLE_ENDIAN
+static const uint8_t P384_PRIV1[48] = {0x6b,0x9d,0x3d,0xad,0x2e,0x1b,0x8c,0x1c,0x05,0xb1,0x98,0x75,0xb6,0x65,0x9f,0x4d,0xe2,0x3c,0x3b,0x66,0x7b,0xf2,0x97,0xba,0x9a,0xa4,0x77,0x40,0x78,0x71,0x37,0xd8,0x96,0xd5,0x72,0x4e,0x4c,0x70,0xa8,0x25,0xf8,0x72,0xc9,0xea,0x60,0xd2,0xed,0xf5};
+static const uint8_t P384_PUB2[96]  = {0xcf,0xb6,0xbd,0x53,0xde,0x2c,0x21,0x87,0x16,0x67,0x31,0x79,0xe3,0xab,0x55,0x96,0x01,0x63,0x87,0x3e,0x2a,0x40,0xbf,0xdc,0x2a,0x90,0x73,0x87,0xc7,0x79,0xb5,0xee,0xdd,0xab,0x36,0xb8,0xb8,0x68,0x1e,0x90,0x25,0xf7,0x54,0xc9,0x56,0x71,0xc0,0xb8,0x1b,0xc8,0x59,0x57,0x0e,0xe8,0x9c,0x4a,0x6e,0xfa,0x71,0x0e,0x71,0x31,0x7b,0xac,0x8d,0xe7,0xa2,0x16,0xdd,0x9d,0x23,0xc7,0x3b,0xe7,0xc2,0xd2,0xa6,0x4a,0xda,0x22,0x6c,0xad,0xaa,0x09,0x11,0x43,0x4c,0x33,0xac,0x36,0x9b,0x01,0x2a,0x22,0x3f,0x65};
+static const uint8_t P384_SEXP[48]  = {0x4a,0xd5,0x2f,0x04,0xc0,0x5d,0xeb,0xd7,0x7f,0xf8,0x1c,0xf8,0xe3,0x11,0x89,0xc3,0x70,0xf2,0xd9,0x63,0x0f,0x9e,0xc4,0x69,0xec,0x61,0x47,0xdb,0x8a,0x41,0x41,0x75,0xc9,0x68,0x84,0xce,0x97,0x60,0xf6,0xa8,0x70,0xfb,0xb3,0x39,0x83,0x9d,0x22,0x45};
+#endif
 
-static int test_one_curve(uECC_Curve c, int is_p256) {
+static int test_one_curve(uECC_Curve c, int curve_id) {
     uint8_t *priv1 = (uint8_t *)b_priv1;
     uint8_t *priv2 = (uint8_t *)b_priv2;
     uint8_t *pub1  = (uint8_t *)b_pub1;
@@ -88,7 +93,7 @@ static int test_one_curve(uECC_Curve c, int is_p256) {
     unsigned pub_sz = (unsigned)uECC_curve_public_key_size(c);
     unsigned sec_sz = pub_sz / 2;
     unsigned i;
-    (void)is_p256;
+    (void)curve_id;
 
     for (i = 0; i < sizeof(b_hash); ++i) hash[i] = (uint8_t)(0xA5u ^ i);
 
@@ -103,11 +108,19 @@ static int test_one_curve(uECC_Curve c, int is_p256) {
     if (!mem_eq(sec1, sec2, sec_sz)) return 0;
 
 #if uECC_SUPPORTS_secp256r1 && !uECC_VLI_NATIVE_LITTLE_ENDIAN
-    if (is_p256) {
+    if (curve_id == 1) {
         for (i = 0; i < 32; ++i) priv2[i] = P256_PRIV1[i];
         for (i = 0; i < 64; ++i) pub2[i] = P256_PUB2[i];
         if (!uECC_shared_secret(pub2, priv2, sec1, c)) return 0;
         if (!mem_eq(sec1, P256_SEXP, 32)) return 0;
+    }
+#endif
+#if uECC_SUPPORTS_secp384r1 && !uECC_VLI_NATIVE_LITTLE_ENDIAN
+    if (curve_id == 2) {
+        for (i = 0; i < 48; ++i) priv2[i] = P384_PRIV1[i];
+        for (i = 0; i < 96; ++i) pub2[i] = P384_PUB2[i];
+        if (!uECC_shared_secret(pub2, priv2, sec1, c)) return 0;
+        if (!mem_eq(sec1, P384_SEXP, 48)) return 0;
     }
 #endif
 
@@ -175,6 +188,9 @@ static int run_all_tests(void) {
 #endif
 #if uECC_SUPPORTS_secp256k1
     if (!test_one_curve(uECC_secp256k1(), 0)) ok = 0;
+#endif
+#if uECC_SUPPORTS_secp384r1
+    if (!test_one_curve(uECC_secp384r1(), 2)) ok = 0;
 #endif
     return ok;
 }
@@ -555,6 +571,8 @@ def build_jobs(avail, quick=False):
             add(f"rt_{a}_p256_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6"], ("secp256r1",))
             add(f"rt_{a}_mc5_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ALL5)
             add(f"rt_{a}_k1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6"], ("secp256k1",))
+            add(f"rt_{a}_p384_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ("secp384r1",))
+            add(f"rt_{a}_p384_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"], ("secp384r1",))
             add(f"rt_{a}_ct1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"], ("secp256r1",))
             add(f"rt_{a}_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp256r1",))
             add(f"rt_{a}_glv_vm2", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2"], ("secp256k1",))
@@ -571,6 +589,10 @@ def build_jobs(avail, quick=False):
         add(f"rt_{a}_le1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_ENABLE_VLI_API=1"], ALL5)
         add(f"rt_{a}_le1_mont0", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_P256_MONTGOMERY=0"], ("secp256r1",))
         add(f"rt_{a}_ct1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"], ALL5)
+        add(f"rt_{a}_p384_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ("secp384r1",))
+        add(f"rt_{a}_p384_ct1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1", "-DuECC_ENABLE_VLI_API=1"], ("secp384r1",))
+        add(f"rt_{a}_p384_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp384r1",))
+        add(f"rt_{a}_mc6_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6"], ALL6)
         add(f"rt_{a}_comp0_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_COMPRESSED_POINT=0"], ALL5)
         add(f"rt_{a}_glv_vm1_k1", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=1"], ("secp256k1",))
         add(f"rt_{a}_glv_vm2_mc5", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2"], ALL5)
@@ -607,6 +629,12 @@ def build_jobs(avail, quick=False):
             add(f"rt_{a}_p256_L{L}", a, [f"-DuECC_OPTIMIZATION_LEVEL={L}"], ("secp256r1",))
         add(f"rt_{a}_mc5_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ALL5)
         add(f"rt_{a}_mc5_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6"], ALL5)
+        add(f"rt_{a}_p384_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ("secp384r1",))
+        add(f"rt_{a}_p384_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6"], ("secp384r1",))
+        add(f"rt_{a}_p384_ct1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1"], ("secp384r1",))
+        add(f"rt_{a}_p384_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp384r1",))
+        add(f"rt_{a}_p256p384_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6"], ("secp256r1", "secp384r1"))
+        add(f"rt_{a}_mc6_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ALL6)
         add(f"rt_{a}_ct1_L1", a, ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1"], ("secp256r1",))
         add(f"rt_{a}_ct1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"], ("secp256r1",))
         add(f"rt_{a}_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp256r1",))

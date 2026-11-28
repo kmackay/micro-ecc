@@ -4,11 +4,25 @@
    uECC_vli_modInv in uECC.c). Naked functions so that every register (including
    r7 / r11) can be used without disturbing a frame pointer.
 
-   Layout: de = { d[9], e[9], mod[9] } and fg = { f[9], g[9] } (signed 30-bit
-   limbs); t = { u, v, q, r }. */
+   Layout: de = { d[N], e[N], mod[N] } and fg = { f[N], g[N] } (signed 30-bit
+   limbs, N = S30_LIMBS_MAX = 9 or 13 with secp384r1); t = { u, v, q, r }. */
 
 #ifndef _UECC_ASM_ARM_SAFEGCD_H_
 #define _UECC_ASM_ARM_SAFEGCD_H_
+
+#if uECC_SUPPORTS_secp384r1
+    #define ARM_S30_EM1  "#48"   /* 4 * (13 - 1) */
+    #define ARM_S30_E0   "#52"   /* 4 * 13 */
+    #define ARM_S30_E1   "#56"   /* 4 * (13 + 1) */
+    #define ARM_S30_M0   "#104"  /* 8 * 13 */
+    #define ARM_S30_M1   "#108"  /* 8 * 13 + 4 */
+#else
+    #define ARM_S30_EM1  "#32"   /* 4 * (9 - 1) */
+    #define ARM_S30_E0   "#36"   /* 4 * 9 */
+    #define ARM_S30_E1   "#40"   /* 4 * (9 + 1) */
+    #define ARM_S30_M0   "#72"   /* 8 * 9 */
+    #define ARM_S30_M1   "#76"   /* 8 * 9 + 4 */
+#endif
 
 /* Arithmetic shift of the signed 64-bit value hi:lo right by 30. */
 #define S30_SHR30(lo, hi) \
@@ -27,7 +41,7 @@ static void s30_update_de_asm(int32_t *de, const int32_t *t, uint32_t mod_inv30,
         "ldm r1, {r4-r7} \n\t"                 /* u, v, q, r */
         "add r3, r0, r3, lsl #2 \n\t"          /* r3 = &d[len] */
         "ldr r8, [r3, #-4] \n\t"               /* d[len - 1] */
-        "ldr r9, [r3, #32] \n\t"               /* e[len - 1] */
+        "ldr r9, [r3, " ARM_S30_EM1 "] \n\t"               /* e[len - 1] */
         "asr r8, r8, #31 \n\t"                 /* sd */
         "asr r9, r9, #31 \n\t"                 /* se */
         "and r10, r4, r8 \n\t"
@@ -41,7 +55,7 @@ static void s30_update_de_asm(int32_t *de, const int32_t *t, uint32_t mod_inv30,
         "ldr r12, [r0] \n\t"                   /* d0 */
         "smull r8, r9, r4, r12 \n\t"           /* cd = u * d0 */
         "smull r1, lr, r6, r12 \n\t"           /* ce = q * d0 */
-        "ldr r12, [r0, #36] \n\t"              /* e0 */
+        "ldr r12, [r0, " ARM_S30_E0 "] \n\t"              /* e0 */
         "smlal r8, r9, r5, r12 \n\t"           /* cd += v * e0 */
         "smlal r1, lr, r7, r12 \n\t"           /* ce += r * e0 */
         "mla r12, r2, r8, r10 \n\t"
@@ -50,7 +64,7 @@ static void s30_update_de_asm(int32_t *de, const int32_t *t, uint32_t mod_inv30,
         "mla r12, r2, r1, r11 \n\t"
         "bic r12, r12, #0xC0000000 \n\t"
         "sub r11, r11, r12 \n\t"               /* me -= (inv * ce + me) & M30 */
-        "ldr r12, [r0, #72] \n\t"              /* mod0 */
+        "ldr r12, [r0, " ARM_S30_M0 "] \n\t"              /* mod0 */
         "smlal r8, r9, r10, r12 \n\t"          /* cd += md * mod0 */
         "smlal r1, lr, r11, r12 \n\t"          /* ce += me * mod0 */
         S30_SHR30("r8", "r9")
@@ -62,16 +76,16 @@ static void s30_update_de_asm(int32_t *de, const int32_t *t, uint32_t mod_inv30,
         "ldr r12, [r0, #4] \n\t"               /* d[i] */
         "smlal r8, r9, r4, r12 \n\t"
         "smlal r1, lr, r6, r12 \n\t"
-        "ldr r12, [r0, #40] \n\t"              /* e[i] */
+        "ldr r12, [r0, " ARM_S30_E1 "] \n\t"              /* e[i] */
         "smlal r8, r9, r5, r12 \n\t"
         "smlal r1, lr, r7, r12 \n\t"
-        "ldr r12, [r0, #76] \n\t"              /* mod[i] */
+        "ldr r12, [r0, " ARM_S30_M1 "] \n\t"              /* mod[i] */
         "smlal r8, r9, r10, r12 \n\t"
         "smlal r1, lr, r11, r12 \n\t"
         "bic r12, r8, #0xC0000000 \n\t"
         "str r12, [r0] \n\t"                   /* d[i - 1] */
         "bic r12, r1, #0xC0000000 \n\t"
-        "str r12, [r0, #36] \n\t"              /* e[i - 1] */
+        "str r12, [r0, " ARM_S30_E0 "] \n\t"              /* e[i - 1] */
         S30_SHR30("r8", "r9")
         S30_SHR30("r1", "lr")
         "add r0, r0, #4 \n\t"
@@ -79,7 +93,7 @@ static void s30_update_de_asm(int32_t *de, const int32_t *t, uint32_t mod_inv30,
         "bne 1b \n\t"
         /* Top limbs get the remaining signed carries. */
         "str r8, [r0] \n\t"                    /* d[len - 1] */
-        "str r1, [r0, #36] \n\t"               /* e[len - 1] */
+        "str r1, [r0, " ARM_S30_E0 "] \n\t"               /* e[len - 1] */
         "pop {r4-r11, pc} \n\t"
         RESUME_SYNTAX
     );
@@ -97,7 +111,7 @@ static void s30_update_fg_asm(int32_t *fg, const int32_t *t, uint32_t len) {
         "ldr r12, [r0] \n\t"                   /* f0 */
         "smull r8, r9, r4, r12 \n\t"           /* cf = u * f0 */
         "smull r1, r3, r6, r12 \n\t"           /* cg = q * f0 */
-        "ldr r12, [r0, #36] \n\t"              /* g0 */
+        "ldr r12, [r0, " ARM_S30_E0 "] \n\t"              /* g0 */
         "smlal r8, r9, r5, r12 \n\t"           /* cf += v * g0 */
         "smlal r1, r3, r7, r12 \n\t"           /* cg += r * g0 */
         S30_SHR30("r8", "r9")                  /* Low 30 bits are zero. */
@@ -107,26 +121,31 @@ static void s30_update_fg_asm(int32_t *fg, const int32_t *t, uint32_t len) {
         "ldr r12, [r0, #4] \n\t"               /* f[i] */
         "smlal r8, r9, r4, r12 \n\t"
         "smlal r1, r3, r6, r12 \n\t"
-        "ldr r12, [r0, #40] \n\t"              /* g[i] */
+        "ldr r12, [r0, " ARM_S30_E1 "] \n\t"              /* g[i] */
         "smlal r8, r9, r5, r12 \n\t"
         "smlal r1, r3, r7, r12 \n\t"
         "bic r12, r8, #0xC0000000 \n\t"
         "str r12, [r0] \n\t"                   /* f[i - 1] */
         "bic r12, r1, #0xC0000000 \n\t"
-        "str r12, [r0, #36] \n\t"              /* g[i - 1] */
+        "str r12, [r0, " ARM_S30_E0 "] \n\t"              /* g[i - 1] */
         S30_SHR30("r8", "r9")
         S30_SHR30("r1", "r3")
         "add r0, r0, #4 \n\t"
         "cmp r0, r2 \n\t"
         "bne 1b \n\t"
         "str r8, [r0] \n\t"                    /* f[len - 1] */
-        "str r1, [r0, #36] \n\t"               /* g[len - 1] */
+        "str r1, [r0, " ARM_S30_E0 "] \n\t"               /* g[len - 1] */
         "pop {r4-r9, pc} \n\t"
         RESUME_SYNTAX
     );
 }
 
 #undef S30_SHR30
+#undef ARM_S30_EM1
+#undef ARM_S30_E0
+#undef ARM_S30_E1
+#undef ARM_S30_M0
+#undef ARM_S30_M1
 
 #define asm_s30_update 1
 
