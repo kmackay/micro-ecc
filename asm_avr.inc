@@ -3,6 +3,11 @@
 #ifndef _UECC_ASM_AVR_H_
 #define _UECC_ASM_AVR_H_
 
+#if (defined(__GNUC__) && ((__GNUC__ > 4) || (__GNUC__ == 4 && __GNUC_MINOR__ >= 6))) || defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Woverlength-strings"
+#endif
+
 #define CONCATX(a, ...) a ## __VA_ARGS__
 #define CONCAT(a, ...) CONCATX(a, __VA_ARGS__)
 
@@ -1355,5 +1360,9 @@ static void ct_select_comb_point(uECC_word_t *out,
 #undef uECC_AVR_SC_BYTE
 #undef uECC_AVR_SC_PTS
 #endif /* uECC_FIXED_BASE_COMB */
+
+#if (defined(__GNUC__) && ((__GNUC__ > 4) || (__GNUC__ == 4 && __GNUC_MINOR__ >= 6))) || defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 
 #endif /* _UECC_ASM_AVR_H_ */
