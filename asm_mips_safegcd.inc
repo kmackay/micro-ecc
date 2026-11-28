@@ -17,7 +17,7 @@
 #ifndef _UECC_ASM_MIPS_SAFEGCD_H_
 #define _UECC_ASM_MIPS_SAFEGCD_H_
 
-#if uECC_SUPPORTS_secp384r1
+#if uECC_SUPPORTS_384
     #define MIPS_S30_EM2 "44"    /* 4 * (13 - 2) */
     #define MIPS_S30_EM1 "48"    /* 4 * (13 - 1) */
     #define MIPS_S30_E0  "52"    /* 4 * 13 */

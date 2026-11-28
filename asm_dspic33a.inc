@@ -44,7 +44,7 @@ static __inline__ __attribute__((always_inline)) uint32_t uECC_dspic33a_lt(uint3
    uECC_vli_modSub with uECC_ASM_MODADDSUB when uECC_CONSTANT_TIME is enabled) call fully unrolled
    code (asm_dspic33a_mult_square.inc) for every enabled curve size (5, 6, 7 and 8 words), and the
    loops below for other lengths. */
-#define uECC_DSPIC33A_DO_MULT_UNROLL (uECC_ASM_MULT_UNROLL && !uECC_ONLY_SECP384R1)
+#define uECC_DSPIC33A_DO_MULT_UNROLL (uECC_ASM_MULT_UNROLL && !uECC_ONLY_384)
 #define uECC_DSPIC33A_MODADDSUB (uECC_DSPIC33A_DO_MULT_UNROLL && uECC_ASM_MODADDSUB && uECC_CONSTANT_TIME)
 #if uECC_DSPIC33A_DO_MULT_UNROLL
     #define uECC_DSPIC33A_LOOPED_MULT static void vli_mult_loop
@@ -406,22 +406,22 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 
 #define uECC_DSPIC33A_DISPATCH(call8, call7, call6, call5) \
     uECC_DSPIC33A_D8(call8) uECC_DSPIC33A_D7(call7) uECC_DSPIC33A_D6(call6) uECC_DSPIC33A_D5(call5)
-#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+#if uECC_SUPPORTS_256
     #define uECC_DSPIC33A_D8(call) if (num_words == 8) { call; return; }
 #else
     #define uECC_DSPIC33A_D8(call)
 #endif
-#if uECC_SUPPORTS_secp224r1
+#if uECC_SUPPORTS_224
     #define uECC_DSPIC33A_D7(call) if (num_words == 7) { call; return; }
 #else
     #define uECC_DSPIC33A_D7(call)
 #endif
-#if uECC_SUPPORTS_secp192r1
+#if uECC_SUPPORTS_192
     #define uECC_DSPIC33A_D6(call) if (num_words == 6) { call; return; }
 #else
     #define uECC_DSPIC33A_D6(call)
 #endif
-#if uECC_SUPPORTS_secp160r1
+#if uECC_SUPPORTS_160
     #define uECC_DSPIC33A_D5(call) if (num_words == 5) { call; return; }
 #else
     #define uECC_DSPIC33A_D5(call)

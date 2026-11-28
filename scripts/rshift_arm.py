@@ -68,11 +68,11 @@ def t1_rshift(n):
               f"lsrs {a}, {a}, #1", f"str {a}, [%[p], #{4 * (n - 1)}]"]
     return lines
 
-SIZES = [(12, "uECC_SUPPORTS_secp384r1"),
-         (8, "(uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)"),
-         (7, "uECC_SUPPORTS_secp224r1"),
-         (6, "(uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1)"),
-         (5, "uECC_SUPPORTS_secp160r1")]
+SIZES = [(12, "uECC_ARM_NEED_12"),
+         (8, "uECC_ARM_NEED_8"),
+         (7, "uECC_ARM_NEED_7"),
+         (6, "uECC_ARM_NEED_6"),
+         (5, "uECC_ARM_NEED_5")]
 
 def func(gen, thumb1):
     emit("uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {")

@@ -10,7 +10,7 @@
 #ifndef _UECC_ASM_ARM_SAFEGCD_H_
 #define _UECC_ASM_ARM_SAFEGCD_H_
 
-#if uECC_SUPPORTS_secp384r1
+#if uECC_SUPPORTS_384
     #define ARM_S30_EM1  "#48"   /* 4 * (13 - 1) */
     #define ARM_S30_E0   "#52"   /* 4 * 13 */
     #define ARM_S30_E1   "#56"   /* 4 * (13 + 1) */

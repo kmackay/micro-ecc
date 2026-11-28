@@ -16,7 +16,7 @@
  * where M = |A_L - A_H|^2 >= 0 is always subtracted.
  * ============================================================================ */
 
-#if (uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1 || uECC_SUPPORTS_secp224r1)
+#if (uECC_ARM_NEED_6 || uECC_ARM_NEED_7)
 #define FAST_SQUARE_THUMB1_SQR3_BODY \
     "sub   sp, #44 \n\t" \
     "mov   r12, r0 \n\t" \
@@ -177,7 +177,7 @@
     "bx    lr \n\t"
 #endif
 
-#if (uECC_SUPPORTS_secp224r1 || uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+#if (uECC_ARM_NEED_7 || uECC_ARM_NEED_8)
 /* Leaf subroutine (called with bl): result[0..7] = left[0..3]^2, with r0 =
    result, r1 = left (may alias). Clobbers r0-r12. One level of subtractive
    Karatsuba (M = |A0 - A1|^2 is always subtracted) over three 64-bit squares
@@ -386,7 +386,7 @@
     "bx    lr \n\t"
 #endif
 
-#if uECC_SUPPORTS_secp160r1
+#if uECC_ARM_NEED_5
 #define FAST_SQUARE_THUMB1_ASM_5 \
     "push  {r4-r7} \n\t" \
     "sub   sp, #32 \n\t" \
@@ -542,7 +542,7 @@
     "pop   {r4-r7} \n\t"
 #endif
 
-#if (uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1)
+#if uECC_ARM_NEED_6
 #define FAST_SQUARE_THUMB1_ASM_6 \
     "push  {r4-r7} \n\t" \
     "sub   sp, #32 \n\t" \
@@ -636,7 +636,7 @@
     "pop   {r4-r7} \n\t"
 #endif
 
-#if uECC_SUPPORTS_secp224r1
+#if uECC_ARM_NEED_7
 #define FAST_SQUARE_THUMB1_ASM_7 \
     "push  {r4-r7} \n\t" \
     "sub   sp, #40 \n\t" \
@@ -749,7 +749,7 @@
     "pop   {r4-r7} \n\t"
 #endif
 
-#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+#if uECC_ARM_NEED_8
 #define FAST_SQUARE_THUMB1_ASM_8 \
     "push  {r4-r7} \n\t" \
     "sub   sp, #40 \n\t" \

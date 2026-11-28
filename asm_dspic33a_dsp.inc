@@ -3,7 +3,7 @@
 #ifndef _UECC_ASM_DSPIC33A_DSP_H_
 #define _UECC_ASM_DSPIC33A_DSP_H_
 
-#if uECC_SUPPORTS_secp160r1
+#if uECC_SUPPORTS_160
 /* result = left * right, 5 words, DSP engine (result must not overlap left or right). */
 __attribute__((noinline))
 static void vli_mult_dsp_5(uint32_t *result, const uint32_t *left, const uint32_t *right) {
@@ -140,7 +140,7 @@ static void vli_square_dsp_5(uint32_t *result, const uint32_t *left) {
 #endif
 #endif
 
-#if uECC_SUPPORTS_secp192r1
+#if uECC_SUPPORTS_192
 /* result = left * right, 6 words, DSP engine (result must not overlap left or right). */
 __attribute__((noinline))
 static void vli_mult_dsp_6(uint32_t *result, const uint32_t *left, const uint32_t *right) {
@@ -306,7 +306,7 @@ static void vli_square_dsp_6(uint32_t *result, const uint32_t *left) {
 #endif
 #endif
 
-#if uECC_SUPPORTS_secp224r1
+#if uECC_SUPPORTS_224
 /* result = left * right, 7 words, DSP engine (result must not overlap left or right). */
 __attribute__((noinline))
 static void vli_mult_dsp_7(uint32_t *result, const uint32_t *left, const uint32_t *right) {
@@ -504,7 +504,7 @@ static void vli_square_dsp_7(uint32_t *result, const uint32_t *left) {
 #endif
 #endif
 
-#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+#if uECC_SUPPORTS_256
 /* result = left * right, 8 words, DSP engine (result must not overlap left or right). */
 __attribute__((noinline))
 static void vli_mult_dsp_8(uint32_t *result, const uint32_t *left, const uint32_t *right) {

@@ -46,8 +46,8 @@ static __inline__ __attribute__((always_inline)) uint16_t uECC_pic24_lt(uint16_t
 #if uECC_PIC24_DSP && !defined(__HAS_DSP__)
     #error "uECC_PIC24_DSP=1 requires a dsPIC part with the DSP engine (__HAS_DSP__)"
 #endif
-#define uECC_PIC24_DO_MULT_UNROLL (uECC_ASM_MULT_UNROLL && !uECC_ONLY_SECP384R1)
-#define uECC_PIC24_DO_ADDSUB_UNROLL (uECC_ASM_ADDSUB_UNROLL && !uECC_ONLY_SECP384R1)
+#define uECC_PIC24_DO_MULT_UNROLL (uECC_ASM_MULT_UNROLL && !uECC_ONLY_384)
+#define uECC_PIC24_DO_ADDSUB_UNROLL (uECC_ASM_ADDSUB_UNROLL && !uECC_ONLY_384)
 #define uECC_PIC24_DSP_LOOP (uECC_PIC24_DSP && !uECC_PIC24_DO_MULT_UNROLL)
 
 /* A loop over the words, unrolled twice: body is executed once per word while ptr != end (the
@@ -77,9 +77,9 @@ static __inline__ __attribute__((always_inline)) uint16_t uECC_pic24_lt(uint16_t
     #define uECC_PIC24_LOOPED(name) uECC_VLI_API void uECC_vli_##name
 #endif
 #define uECC_PIC24_CURVE_SIZE(n) \
-    (((n) == 10 && uECC_SUPPORTS_secp160r1) || ((n) == 12 && uECC_SUPPORTS_secp192r1) || \
-     ((n) == 14 && uECC_SUPPORTS_secp224r1) || \
-     ((n) == 16 && (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)))
+    (((n) == 10 && uECC_SUPPORTS_160) || ((n) == 12 && uECC_SUPPORTS_192) || \
+     ((n) == 14 && uECC_SUPPORTS_224) || \
+     ((n) == 16 && uECC_SUPPORTS_256))
 #define uECC_PIC24_UNROLL(n) (uECC_PIC24_DO_MULT_UNROLL && uECC_PIC24_CURVE_SIZE(n))
 #define uECC_PIC24_UNROLL_L4(n) (uECC_PIC24_DO_ADDSUB_UNROLL && uECC_PIC24_CURVE_SIZE(n))
 #if uECC_PIC24_DO_ADDSUB_UNROLL

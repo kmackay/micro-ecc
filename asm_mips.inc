@@ -92,17 +92,17 @@ int32_t uECC_mips_mac(int32_t acc, int32_t a, int32_t b) {
    secp192r1, secp224r1 and secp256r1/secp256k1), and the loop below for other lengths.
    With uECC_ASM_MODADDSUB, uECC_vli_modAdd / uECC_vli_modSub call unrolled code
    (asm_mips_modaddsub.inc). */
-#define uECC_MIPS_DO_MULT_UNROLL (uECC_ASM_MULT_UNROLL && !uECC_ONLY_SECP384R1)
-#define uECC_MIPS_DO_MODADDSUB (uECC_ASM_MODADDSUB && !uECC_ONLY_SECP384R1)
+#define uECC_MIPS_DO_MULT_UNROLL (uECC_ASM_MULT_UNROLL && !uECC_ONLY_384)
+#define uECC_MIPS_DO_MODADDSUB (uECC_ASM_MODADDSUB && !uECC_ONLY_384)
 #if uECC_MIPS_DO_MULT_UNROLL
     #define uECC_MIPS_MULT_LOOP static void vli_mult_loop
 #else
     #define uECC_MIPS_MULT_LOOP uECC_VLI_API void uECC_vli_mult
 #endif
 #define uECC_MIPS_CURVE_SIZE(n) \
-    (((n) == 5 && uECC_SUPPORTS_secp160r1) || ((n) == 6 && uECC_SUPPORTS_secp192r1) || \
-     ((n) == 7 && uECC_SUPPORTS_secp224r1) || \
-     ((n) == 8 && (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)))
+    (((n) == 5 && uECC_SUPPORTS_160) || ((n) == 6 && uECC_SUPPORTS_192) || \
+     ((n) == 7 && uECC_SUPPORTS_224) || \
+     ((n) == 8 && uECC_SUPPORTS_256))
 #define uECC_MIPS_UNROLL(n) (uECC_MIPS_DO_MULT_UNROLL && uECC_MIPS_CURVE_SIZE(n))
 #define uECC_MIPS_UNROLL_L4(n) (uECC_MIPS_DO_MODADDSUB && uECC_MIPS_CURVE_SIZE(n))
 #if uECC_MIPS_DO_MODADDSUB

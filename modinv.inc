@@ -38,9 +38,9 @@
    Yang ("Fast constant-time gcd computation and modular inversion", 2019), in the
    form used by libsecp256k1 (signed 30-bit limbs, batches of 30 "half-delta"
    divsteps; see libsecp256k1's doc/safegcd_implementation.md). Works for any odd
-   modulus of up to 256 bits (or up to 384 bits when uECC_SUPPORTS_secp384r1 is enabled). */
+   modulus of up to 256 bits (or up to 384 bits when a 384-bit curve is enabled). */
 
-#if uECC_SUPPORTS_secp384r1
+#if uECC_SUPPORTS_384
     #define S30_LIMBS_MAX 13                   /* 13 * 30 = 390 >= 384 + 2 bits */
     #define S30_BATCHES_FOR(len) (((len) > 9) ? 30 : 20)
                                                /* 30 * 30 = 900 >= 885 divsteps (B <= 384) */
@@ -431,7 +431,7 @@ uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
    limbs and batches of 14 divsteps, so that every product is 16x16->32 bits. For
    platforms without a fast 32x32->64-bit multiply (8-bit AVR, Cortex-M0). */
 
-#if uECC_SUPPORTS_secp384r1
+#if uECC_SUPPORTS_384
     #define S14_LIMBS_MAX 28                   /* 28 * 14 = 392 >= 384 + 2 bits */
     #define S14_BATCHES_FOR(bits) ((uint8_t)(((bits) > 256u) ? 64u : 43u))
                                                /* 64 * 14 = 896 >= 885 divsteps (B <= 384) */

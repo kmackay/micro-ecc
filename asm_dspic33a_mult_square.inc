@@ -8,7 +8,7 @@
 #ifndef _UECC_ASM_DSPIC33A_MULT_SQUARE_H_
 #define _UECC_ASM_DSPIC33A_MULT_SQUARE_H_
 
-#if uECC_SUPPORTS_secp160r1
+#if uECC_SUPPORTS_160
 #if !uECC_DSPIC33A_DSP
 /* result = left * right, 5 words (result must not overlap left or right). */
 __attribute__((noinline))
@@ -403,7 +403,7 @@ static void vli_modSub_5(uint32_t *result, const uint32_t *left, const uint32_t 
 #endif
 #endif
 
-#if uECC_SUPPORTS_secp192r1
+#if uECC_SUPPORTS_192
 #if !uECC_DSPIC33A_DSP
 /* result = left * right, 6 words (result must not overlap left or right). */
 __attribute__((noinline))
@@ -902,7 +902,7 @@ static void vli_modSub_6(uint32_t *result, const uint32_t *left, const uint32_t 
 #endif
 #endif
 
-#if uECC_SUPPORTS_secp224r1
+#if uECC_SUPPORTS_224
 #if !uECC_DSPIC33A_DSP
 /* result = left * right, 7 words (result must not overlap left or right). */
 __attribute__((noinline))
@@ -1524,7 +1524,7 @@ static void vli_modSub_7(uint32_t *result, const uint32_t *left, const uint32_t 
 #endif
 #endif
 
-#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+#if uECC_SUPPORTS_256
 #if !uECC_DSPIC33A_DSP
 /* result = left * right, 8 words (result must not overlap left or right). */
 __attribute__((noinline))

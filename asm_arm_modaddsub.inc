@@ -7,7 +7,7 @@
 #ifndef _UECC_ASM_ARM_MODADDSUB_H_
 #define _UECC_ASM_ARM_MODADDSUB_H_
 
-#if uECC_SUPPORTS_secp384r1
+#if uECC_ARM_NEED_12
 /* Constant-time 12-word modAdd/modSub fallback for secp384r1 when included alongside
    <= 256-bit curves (which use the fused register-resident asm below). */
 static void arm_vli_modAdd_12(uECC_word_t *result,
@@ -39,7 +39,7 @@ static void arm_vli_modSub_12(uECC_word_t *result,
         result[i] ^= (result[i] ^ tmp[i]) & mask;
     }
 }
-#endif /* uECC_SUPPORTS_secp384r1 */
+#endif /* uECC_ARM_NEED_12 */
 
 #if uECC_CONSTANT_TIME
 /* Computes result = (left + right) % mod in constant time: result = left +
@@ -52,7 +52,7 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
-#if uECC_SUPPORTS_secp384r1
+#if uECC_ARM_NEED_12
     if (num_words == 12) {
         arm_vli_modAdd_12(result, left, right, mod);
         return;
@@ -62,7 +62,7 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
     register const uECC_word_t *r1 __asm__("r1") = left;
     register const uECC_word_t *r2 __asm__("r2") = right;
     register const uECC_word_t *r3 __asm__("r3") = mod;
-#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+#if uECC_ARM_NEED_8
 #if (uECC_MIN_WORDS < 8)
     if (num_words == 8)
 #endif
@@ -129,7 +129,7 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
         return;
     }
 #endif
-#if uECC_SUPPORTS_secp224r1
+#if uECC_ARM_NEED_7
 #if (uECC_MIN_WORDS < 7)
     if (num_words == 7)
 #endif
@@ -190,7 +190,7 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
         return;
     }
 #endif
-#if (uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1)
+#if uECC_ARM_NEED_6
 #if (uECC_MIN_WORDS < 6)
     if (num_words == 6)
 #endif
@@ -246,7 +246,7 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
         return;
     }
 #endif
-#if uECC_SUPPORTS_secp160r1
+#if uECC_ARM_NEED_5
 #if (uECC_MIN_WORDS < 5)
     if (num_words == 5)
 #endif
@@ -308,7 +308,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
-#if uECC_SUPPORTS_secp384r1
+#if uECC_ARM_NEED_12
     if (num_words == 12) {
         arm_vli_modSub_12(result, left, right, mod);
         return;
@@ -318,7 +318,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
     register const uECC_word_t *r1 __asm__("r1") = left;
     register const uECC_word_t *r2 __asm__("r2") = right;
     register const uECC_word_t *r3 __asm__("r3") = mod;
-#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+#if uECC_ARM_NEED_8
 #if (uECC_MIN_WORDS < 8)
     if (num_words == 8)
 #endif
@@ -369,7 +369,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
         return;
     }
 #endif
-#if uECC_SUPPORTS_secp224r1
+#if uECC_ARM_NEED_7
 #if (uECC_MIN_WORDS < 7)
     if (num_words == 7)
 #endif
@@ -416,7 +416,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
         return;
     }
 #endif
-#if (uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1)
+#if uECC_ARM_NEED_6
 #if (uECC_MIN_WORDS < 6)
     if (num_words == 6)
 #endif
@@ -460,7 +460,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
         return;
     }
 #endif
-#if uECC_SUPPORTS_secp160r1
+#if uECC_ARM_NEED_5
 #if (uECC_MIN_WORDS < 5)
     if (num_words == 5)
 #endif
@@ -511,7 +511,7 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
-#if uECC_SUPPORTS_secp384r1
+#if uECC_ARM_NEED_12
     if (num_words == 12) {
         arm_vli_modAdd_12(result, left, right, mod);
         return;
@@ -521,7 +521,7 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
     register const uECC_word_t *r1 __asm__("r1") = left;
     register const uECC_word_t *r2 __asm__("r2") = right;
     register const uECC_word_t *r3 __asm__("r3") = mod;
-#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+#if uECC_ARM_NEED_8
 #if (uECC_MIN_WORDS < 8)
     if (num_words == 8)
 #endif
@@ -580,7 +580,7 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
         return;
     }
 #endif
-#if uECC_SUPPORTS_secp224r1
+#if uECC_ARM_NEED_7
 #if (uECC_MIN_WORDS < 7)
     if (num_words == 7)
 #endif
@@ -635,7 +635,7 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
         return;
     }
 #endif
-#if (uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1)
+#if uECC_ARM_NEED_6
 #if (uECC_MIN_WORDS < 6)
     if (num_words == 6)
 #endif
@@ -686,7 +686,7 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
         return;
     }
 #endif
-#if uECC_SUPPORTS_secp160r1
+#if uECC_ARM_NEED_5
 #if (uECC_MIN_WORDS < 5)
     if (num_words == 5)
 #endif
@@ -743,7 +743,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
-#if uECC_SUPPORTS_secp384r1
+#if uECC_ARM_NEED_12
     if (num_words == 12) {
         arm_vli_modSub_12(result, left, right, mod);
         return;
@@ -753,7 +753,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
     register const uECC_word_t *r1 __asm__("r1") = left;
     register const uECC_word_t *r2 __asm__("r2") = right;
     register const uECC_word_t *r3 __asm__("r3") = mod;
-#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+#if uECC_ARM_NEED_8
 #if (uECC_MIN_WORDS < 8)
     if (num_words == 8)
 #endif
@@ -796,7 +796,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
         return;
     }
 #endif
-#if uECC_SUPPORTS_secp224r1
+#if uECC_ARM_NEED_7
 #if (uECC_MIN_WORDS < 7)
     if (num_words == 7)
 #endif
@@ -837,7 +837,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
         return;
     }
 #endif
-#if (uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1)
+#if uECC_ARM_NEED_6
 #if (uECC_MIN_WORDS < 6)
     if (num_words == 6)
 #endif
@@ -875,7 +875,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
         return;
     }
 #endif
-#if uECC_SUPPORTS_secp160r1
+#if uECC_ARM_NEED_5
 #if (uECC_MIN_WORDS < 5)
     if (num_words == 5)
 #endif

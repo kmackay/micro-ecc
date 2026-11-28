@@ -288,11 +288,11 @@ uECC_VLI_API uECC_word_t uECC_vli_isZero(const uECC_word_t *vli, wordcount_t num
    and at level 3 and up as the fallback for sizes without unrolled code (which only the
    uECC_ENABLE_VLI_API functions use, e.g. 11 words for the secp160r1 order). */
 
-#define uECC_MSP430_DO_MULT_UNROLL (uECC_ASM_MULT_UNROLL && !uECC_ONLY_SECP384R1)
+#define uECC_MSP430_DO_MULT_UNROLL (uECC_ASM_MULT_UNROLL && !uECC_ONLY_384)
 
 #if uECC_MSP430_DO_MULT_UNROLL
     #define uECC_MSP430_LOOPED(name) static void vli_##name##_loop
-    #define uECC_MSP430_LOOPED_SQUARE (uECC_ENABLE_VLI_API || uECC_SUPPORTS_secp384r1)
+    #define uECC_MSP430_LOOPED_SQUARE (uECC_ENABLE_VLI_API || uECC_SUPPORTS_384)
 #else
     #define uECC_MSP430_LOOPED(name) uECC_VLI_API void uECC_vli_##name
     #define uECC_MSP430_LOOPED_SQUARE 1
@@ -303,7 +303,7 @@ uECC_VLI_API uECC_word_t uECC_vli_isZero(const uECC_word_t *vli, wordcount_t num
     (uECC_SUPPORTS_secp160r1 && (uECC_MODN_MULT != 0) && (uECC_OPTIMIZATION_LEVEL > 0))
 #if uECC_MSP430_DO_MULT_UNROLL
     #define uECC_MSP430_LOOPED_MULT \
-        (uECC_ENABLE_VLI_API || uECC_SUPPORTS_secp384r1 || \
+        (uECC_ENABLE_VLI_API || uECC_SUPPORTS_384 || \
          (uECC_MSP430_MODN_ODD && (uECC_MSP430_HWMULT != 32)))
     #define uECC_MSP430_LOOPED_MULT_NAME static void vli_mult_loop
 #else
@@ -805,22 +805,22 @@ uECC_MSP430_LOOPED(square)(uECC_word_t *result,
 
 #if uECC_MSP430_UNROLLED_ASR
 
-#if uECC_SUPPORTS_secp384r1
+#if uECC_SUPPORTS_384
     #define uECC_MIN_WORDS 24
 #endif
-#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+#if uECC_SUPPORTS_256
     #undef uECC_MIN_WORDS
     #define uECC_MIN_WORDS 16
 #endif
-#if uECC_SUPPORTS_secp224r1
+#if uECC_SUPPORTS_224
     #undef uECC_MIN_WORDS
     #define uECC_MIN_WORDS 14
 #endif
-#if uECC_SUPPORTS_secp192r1
+#if uECC_SUPPORTS_192
     #undef uECC_MIN_WORDS
     #define uECC_MIN_WORDS 12
 #endif
-#if uECC_SUPPORTS_secp160r1
+#if uECC_SUPPORTS_160
     #undef uECC_MIN_WORDS
     #define uECC_MIN_WORDS 10
 #endif
@@ -1486,16 +1486,16 @@ static void vli_square_##N(uECC_word_t *result, const uECC_word_t *left) { \
     ); \
 }
 
-#if uECC_SUPPORTS_secp160r1
+#if uECC_SUPPORTS_160
 uECC_MSP430_MULT_FN(10)
 #endif
-#if uECC_SUPPORTS_secp192r1
+#if uECC_SUPPORTS_192
 uECC_MSP430_MULT_FN(12)
 #endif
-#if uECC_SUPPORTS_secp224r1
+#if uECC_SUPPORTS_224
 uECC_MSP430_MULT_FN(14)
 #endif
-#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+#if uECC_SUPPORTS_256
 uECC_MSP430_MULT_FN(16)
 #endif
 
@@ -1504,25 +1504,25 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
                                 const uECC_word_t *left,
                                 const uECC_word_t *right,
                                 wordcount_t num_words) {
-#if uECC_SUPPORTS_secp160r1
+#if uECC_SUPPORTS_160
     if (num_words == 10) {
         vli_mult_10(result, left, right);
         return;
     }
 #endif
-#if uECC_SUPPORTS_secp192r1
+#if uECC_SUPPORTS_192
     if (num_words == 12) {
         vli_mult_12(result, left, right);
         return;
     }
 #endif
-#if uECC_SUPPORTS_secp224r1
+#if uECC_SUPPORTS_224
     if (num_words == 14) {
         vli_mult_14(result, left, right);
         return;
     }
 #endif
-#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+#if uECC_SUPPORTS_256
     if (num_words == 16) {
         vli_mult_16(result, left, right);
         return;
@@ -1537,16 +1537,16 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 #define asm_mult 1
 
 #if uECC_SQUARE_FUNC
-#if uECC_SUPPORTS_secp160r1
+#if uECC_SUPPORTS_160
 uECC_MSP430_SQUARE_FN(10)
 #endif
-#if uECC_SUPPORTS_secp192r1
+#if uECC_SUPPORTS_192
 uECC_MSP430_SQUARE_FN(12)
 #endif
-#if uECC_SUPPORTS_secp224r1
+#if uECC_SUPPORTS_224
 uECC_MSP430_SQUARE_FN(14)
 #endif
-#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+#if uECC_SUPPORTS_256
 uECC_MSP430_SQUARE_FN(16)
 #endif
 
@@ -1554,25 +1554,25 @@ uECC_MSP430_SQUARE_FN(16)
 uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
-#if uECC_SUPPORTS_secp160r1
+#if uECC_SUPPORTS_160
     if (num_words == 10) {
         vli_square_10(result, left);
         return;
     }
 #endif
-#if uECC_SUPPORTS_secp192r1
+#if uECC_SUPPORTS_192
     if (num_words == 12) {
         vli_square_12(result, left);
         return;
     }
 #endif
-#if uECC_SUPPORTS_secp224r1
+#if uECC_SUPPORTS_224
     if (num_words == 14) {
         vli_square_14(result, left);
         return;
     }
 #endif
-#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+#if uECC_SUPPORTS_256
     if (num_words == 16) {
         vli_square_16(result, left);
         return;

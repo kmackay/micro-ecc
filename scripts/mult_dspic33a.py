@@ -9,8 +9,8 @@ def emit(s=""):
     out.append(s)
 
 SIZES = (5, 6, 7, 8)
-COND = {5: "uECC_SUPPORTS_secp160r1", 6: "uECC_SUPPORTS_secp192r1", 7: "uECC_SUPPORTS_secp224r1",
-        8: "(uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)"}
+COND = {5: "uECC_SUPPORTS_160", 6: "uECC_SUPPORTS_192", 7: "uECC_SUPPORTS_224",
+        8: "uECC_SUPPORTS_256"}
 
 
 def func(kind, n, args, regs, comment, body, max_reg=13):

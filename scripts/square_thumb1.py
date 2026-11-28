@@ -699,19 +699,19 @@ def generate():
  * ============================================================================ */
 """)
 
-    parts.append("#if (uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1 || uECC_SUPPORTS_secp224r1)")
+    parts.append("#if (uECC_ARM_NEED_6 || uECC_ARM_NEED_7)")
     parts.append(format_macro("FAST_SQUARE_THUMB1_SQR3_BODY", emit_eo_square_leaf(3)))
     parts.append("#endif\n")
 
-    parts.append("#if (uECC_SUPPORTS_secp224r1 || uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)")
+    parts.append("#if (uECC_ARM_NEED_7 || uECC_ARM_NEED_8)")
     parts.append(format_macro("FAST_SQUARE_THUMB1_SQR4_BODY", emit_eo_square_leaf(4)))
     parts.append("#endif\n")
 
     guards = [
-        (5, "uECC_SUPPORTS_secp160r1"),
-        (6, "(uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1)"),
-        (7, "uECC_SUPPORTS_secp224r1"),
-        (8, "(uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)"),
+        (5, "uECC_ARM_NEED_5"),
+        (6, "uECC_ARM_NEED_6"),
+        (7, "uECC_ARM_NEED_7"),
+        (8, "uECC_ARM_NEED_8"),
     ]
     for n, cond in guards:
         parts.append(f"#if {cond}")

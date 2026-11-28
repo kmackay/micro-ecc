@@ -138,10 +138,10 @@ def asm_block(lines, indent="        "):
             f"{indent});"]
     return res
 
-SIZES = [(8, "(uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)"),
-         (7, "uECC_SUPPORTS_secp224r1"),
-         (6, "(uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1)"),
-         (5, "uECC_SUPPORTS_secp160r1")]
+SIZES = [(8, "uECC_ARM_NEED_8"),
+         (7, "uECC_ARM_NEED_7"),
+         (6, "uECC_ARM_NEED_6"),
+         (5, "uECC_ARM_NEED_5")]
 
 def func(name, gen, comment):
     emit(comment)

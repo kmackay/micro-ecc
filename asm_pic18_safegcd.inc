@@ -13,7 +13,7 @@
 #ifndef _UECC_ASM_PIC18_SAFEGCD_H_
 #define _UECC_ASM_PIC18_SAFEGCD_H_
 
-#if uECC_SUPPORTS_secp384r1
+#if uECC_SUPPORTS_384
     #define PIC18_S14_E0 "56"   /* 2 * 28 */
     #define PIC18_S14_M0 "112"  /* 4 * 28 */
 #else

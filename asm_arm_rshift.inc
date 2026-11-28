@@ -10,7 +10,7 @@
 #if (uECC_PLATFORM == uECC_arm_thumb)
 
 uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
-#if uECC_SUPPORTS_secp384r1
+#if uECC_ARM_NEED_12
 #if (uECC_MIN_WORDS < 12)
     if (num_words == 12)
 #endif
@@ -85,7 +85,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
         return;
     }
 #endif
-#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+#if uECC_ARM_NEED_8
 #if (uECC_MIN_WORDS < 8)
     if (num_words == 8)
 #endif
@@ -140,7 +140,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
         return;
     }
 #endif
-#if uECC_SUPPORTS_secp224r1
+#if uECC_ARM_NEED_7
 #if (uECC_MIN_WORDS < 7)
     if (num_words == 7)
 #endif
@@ -190,7 +190,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
         return;
     }
 #endif
-#if (uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1)
+#if uECC_ARM_NEED_6
 #if (uECC_MIN_WORDS < 6)
     if (num_words == 6)
 #endif
@@ -235,7 +235,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
         return;
     }
 #endif
-#if uECC_SUPPORTS_secp160r1
+#if uECC_ARM_NEED_5
 #if (uECC_MIN_WORDS < 5)
     if (num_words == 5)
 #endif
@@ -281,7 +281,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
 #else /* Thumb-2 or 32-bit ARM */
 
 uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
-#if uECC_SUPPORTS_secp384r1
+#if uECC_ARM_NEED_12
 #if (uECC_MIN_WORDS < 12)
     if (num_words == 12)
 #endif
@@ -313,7 +313,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
         return;
     }
 #endif
-#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+#if uECC_ARM_NEED_8
 #if (uECC_MIN_WORDS < 8)
     if (num_words == 8)
 #endif
@@ -339,7 +339,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
         return;
     }
 #endif
-#if uECC_SUPPORTS_secp224r1
+#if uECC_ARM_NEED_7
 #if (uECC_MIN_WORDS < 7)
     if (num_words == 7)
 #endif
@@ -364,7 +364,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
         return;
     }
 #endif
-#if (uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1)
+#if uECC_ARM_NEED_6
 #if (uECC_MIN_WORDS < 6)
     if (num_words == 6)
 #endif
@@ -388,7 +388,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
         return;
     }
 #endif
-#if uECC_SUPPORTS_secp160r1
+#if uECC_ARM_NEED_5
 #if (uECC_MIN_WORDS < 5)
     if (num_words == 5)
 #endif

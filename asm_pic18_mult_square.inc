@@ -146,7 +146,7 @@
     label "_nodiag: \n" \
     uECC_PIC18_COLUMN_END
 
-#if uECC_ASM_MULT_UNROLL && !uECC_ONLY_SECP384R1
+#if uECC_ASM_MULT_UNROLL && !uECC_ONLY_384
 /* Karatsuba workspace (fixed offsets, used by the generated code): X (0) and Y (16), the
    leaf operands (16 bytes each); Z (32), the leaf result (32); RL (64) and RH (96), L and
    H (32 each); DA (128) and DB (144), A_l - A_h and B_l - B_h (16 each), later reused for T
@@ -171,33 +171,33 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
         uECC_PIC18_SAVE_FSR(1)
         uECC_PIC18_SAVE_FSR(2)
         uECC_PIC18_LOAD_FSR(2, uECC_PIC18_RES, uECC_PIC18_RES1)
-#if uECC_ASM_MULT_UNROLL && !uECC_ONLY_SECP384R1
-    #if uECC_SUPPORTS_secp160r1
+#if uECC_ASM_MULT_UNROLL && !uECC_ONLY_384
+    #if uECC_SUPPORTS_160
         "movf " uECC_PIC18_NUM ",w,b \n"
         "xorlw 20 \n"
         "btfsc status,2,c \n"
         "goto uecc_pic18_kmult20 \n"
     #endif
-    #if uECC_SUPPORTS_secp192r1
+    #if uECC_SUPPORTS_192
         "movf " uECC_PIC18_NUM ",w,b \n"
         "xorlw 24 \n"
         "btfsc status,2,c \n"
         "goto uecc_pic18_kmult24 \n"
     #endif
-    #if uECC_SUPPORTS_secp224r1
+    #if uECC_SUPPORTS_224
         "movf " uECC_PIC18_NUM ",w,b \n"
         "xorlw 28 \n"
         "btfsc status,2,c \n"
         "goto uecc_pic18_kmult28 \n"
     #endif
-    #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+    #if uECC_SUPPORTS_256
         "movf " uECC_PIC18_NUM ",w,b \n"
         "xorlw 32 \n"
         "btfsc status,2,c \n"
         "goto uecc_pic18_kmult32 \n"
     #endif
         "goto uecc_pic18_mult_l3 \n"
-    #if uECC_SUPPORTS_secp160r1
+    #if uECC_SUPPORTS_160
         /* Karatsuba, 20 bytes (FSR2 = result). */
         "uecc_pic18_kmult20: \n"
         uECC_PIC18_LOAD_FSR(0, uECC_PIC18_LEFT, uECC_PIC18_LEFT1)
@@ -1542,7 +1542,7 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
         "addwfc " uECC_PIC18_K(51) ",f,b \n"
         uECC_PIC18_RETURN
     #endif
-    #if uECC_SUPPORTS_secp192r1
+    #if uECC_SUPPORTS_192
         /* Karatsuba, 24 bytes (FSR2 = result). */
         "uecc_pic18_kmult24: \n"
         uECC_PIC18_LOAD_FSR(0, uECC_PIC18_LEFT, uECC_PIC18_LEFT1)
@@ -3232,7 +3232,7 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
         "addwfc " uECC_PIC18_K(55) ",f,b \n"
         uECC_PIC18_RETURN
     #endif
-    #if uECC_SUPPORTS_secp224r1
+    #if uECC_SUPPORTS_224
         /* Karatsuba, 28 bytes (FSR2 = result). */
         "uecc_pic18_kmult28: \n"
         uECC_PIC18_LOAD_FSR(0, uECC_PIC18_LEFT, uECC_PIC18_LEFT1)
@@ -5364,7 +5364,7 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
         "addwfc " uECC_PIC18_K(59) ",f,b \n"
         uECC_PIC18_RETURN
     #endif
-    #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+    #if uECC_SUPPORTS_256
         /* Karatsuba, 32 bytes (FSR2 = result). */
         "uecc_pic18_kmult32: \n"
         uECC_PIC18_LOAD_FSR(0, uECC_PIC18_LEFT, uECC_PIC18_LEFT1)
@@ -8051,33 +8051,33 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         uECC_PIC18_SAVE_FSR(1)
         uECC_PIC18_SAVE_FSR(2)
         uECC_PIC18_LOAD_FSR(2, uECC_PIC18_RES, uECC_PIC18_RES1)
-#if uECC_ASM_MULT_UNROLL && !uECC_ONLY_SECP384R1
-    #if uECC_SUPPORTS_secp160r1
+#if uECC_ASM_MULT_UNROLL && !uECC_ONLY_384
+    #if uECC_SUPPORTS_160
         "movf " uECC_PIC18_NUM ",w,b \n"
         "xorlw 20 \n"
         "btfsc status,2,c \n"
         "goto uecc_pic18_ksquare20 \n"
     #endif
-    #if uECC_SUPPORTS_secp192r1
+    #if uECC_SUPPORTS_192
         "movf " uECC_PIC18_NUM ",w,b \n"
         "xorlw 24 \n"
         "btfsc status,2,c \n"
         "goto uecc_pic18_ksquare24 \n"
     #endif
-    #if uECC_SUPPORTS_secp224r1
+    #if uECC_SUPPORTS_224
         "movf " uECC_PIC18_NUM ",w,b \n"
         "xorlw 28 \n"
         "btfsc status,2,c \n"
         "goto uecc_pic18_ksquare28 \n"
     #endif
-    #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+    #if uECC_SUPPORTS_256
         "movf " uECC_PIC18_NUM ",w,b \n"
         "xorlw 32 \n"
         "btfsc status,2,c \n"
         "goto uecc_pic18_ksquare32 \n"
     #endif
         "goto uecc_pic18_square_l3 \n"
-    #if uECC_SUPPORTS_secp160r1
+    #if uECC_SUPPORTS_160
         /* Karatsuba, 20 bytes (FSR2 = result). */
         "uecc_pic18_ksquare20: \n"
         uECC_PIC18_LOAD_FSR(0, uECC_PIC18_LEFT, uECC_PIC18_LEFT1)
@@ -8925,7 +8925,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         "addwfc " uECC_PIC18_K(51) ",f,b \n"
         uECC_PIC18_RETURN
     #endif
-    #if uECC_SUPPORTS_secp192r1
+    #if uECC_SUPPORTS_192
         /* Karatsuba, 24 bytes (FSR2 = result). */
         "uecc_pic18_ksquare24: \n"
         uECC_PIC18_LOAD_FSR(0, uECC_PIC18_LEFT, uECC_PIC18_LEFT1)
@@ -10033,7 +10033,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         "addwfc " uECC_PIC18_K(55) ",f,b \n"
         uECC_PIC18_RETURN
     #endif
-    #if uECC_SUPPORTS_secp224r1
+    #if uECC_SUPPORTS_224
         /* Karatsuba, 28 bytes (FSR2 = result). */
         "uecc_pic18_ksquare28: \n"
         uECC_PIC18_LOAD_FSR(0, uECC_PIC18_LEFT, uECC_PIC18_LEFT1)
@@ -11433,7 +11433,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         "addwfc " uECC_PIC18_K(59) ",f,b \n"
         uECC_PIC18_RETURN
     #endif
-    #if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+    #if uECC_SUPPORTS_256
         /* Karatsuba, 32 bytes (FSR2 = result). */
         "uecc_pic18_ksquare32: \n"
         uECC_PIC18_LOAD_FSR(0, uECC_PIC18_LEFT, uECC_PIC18_LEFT1)

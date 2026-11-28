@@ -12,7 +12,7 @@
 #ifndef _UECC_ASM_AVR_SAFEGCD_H_
 #define _UECC_ASM_AVR_SAFEGCD_H_
 
-#if uECC_SUPPORTS_secp384r1
+#if uECC_SUPPORTS_384
     #define AVR_S14_E0    "56"   /* 2 * 28 */
     #define AVR_S14_E1    "57"   /* 2 * 28 + 1 */
     #define AVR_S14_E2    "58"   /* 2 * 28 + 2 */

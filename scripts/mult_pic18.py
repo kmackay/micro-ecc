@@ -220,8 +220,8 @@ KX, KY, KZ, KRL, KRH, KDA, KDB, KT, KMA, KMB, KMS = 0, 16, 32, 64, 96, 128, 144,
 # Level-2 Karatsuba scratch (k2 <= 8): X2 (8), Y2 (8), T2 (17, overlays X2..Y2+1), Z2 (16), MA2, MS2.
 KX2, KY2, KT2, KZ2, KMA2, KMS2 = 164, 172, 164, 181, 197, 198
 KSIZE = 199
-SIZES = [(20, "uECC_SUPPORTS_secp160r1"), (24, "uECC_SUPPORTS_secp192r1"),
-         (28, "uECC_SUPPORTS_secp224r1"), (32, "(uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)")]
+SIZES = [(20, "uECC_SUPPORTS_160"), (24, "uECC_SUPPORTS_192"),
+         (28, "uECC_SUPPORTS_224"), (32, "uECC_SUPPORTS_256")]
 
 def K(o):
     return f'" uECC_PIC18_K({o}) "'

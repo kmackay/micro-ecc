@@ -102,22 +102,22 @@ static inline __attribute__((always_inline)) uint8_t uECC_avr_lt(uint8_t a, uint
 }
 #define uECC_WORD_LT(a, b) uECC_avr_lt((a), (b))
 
-#if uECC_SUPPORTS_secp384r1
+#if uECC_SUPPORTS_384
     #define uECC_MIN_WORDS 48
 #endif
-#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+#if uECC_SUPPORTS_256
     #undef uECC_MIN_WORDS
     #define uECC_MIN_WORDS 32
 #endif
-#if uECC_SUPPORTS_secp224r1
+#if uECC_SUPPORTS_224
     #undef uECC_MIN_WORDS
     #define uECC_MIN_WORDS 28
 #endif
-#if uECC_SUPPORTS_secp192r1
+#if uECC_SUPPORTS_192
     #undef uECC_MIN_WORDS
     #define uECC_MIN_WORDS 24
 #endif
-#if uECC_SUPPORTS_secp160r1
+#if uECC_SUPPORTS_160
     #undef uECC_MIN_WORDS
     #define uECC_MIN_WORDS 20
 #endif
@@ -803,20 +803,20 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
 #endif /* uECC_CONSTANT_TIME */
 #endif /* uECC_ASM_MODADDSUB && uECC_ASM_ADDSUB_UNROLL */
 
-#if uECC_ASM_MULT_UNROLL && !uECC_ONLY_SECP384R1 && \
+#if uECC_ASM_MULT_UNROLL && !uECC_ONLY_384 && \
     defined(__AVR_HAVE_MUL__) && defined(__AVR_HAVE_MOVW__)
 
-#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+#if uECC_SUPPORTS_256
     #define uECC_AVR_MAX_UNROLL_WORDS 32
-#elif uECC_SUPPORTS_secp224r1
+#elif uECC_SUPPORTS_224
     #define uECC_AVR_MAX_UNROLL_WORDS 28
-#elif uECC_SUPPORTS_secp192r1
+#elif uECC_SUPPORTS_192
     #define uECC_AVR_MAX_UNROLL_WORDS 24
 #else
     #define uECC_AVR_MAX_UNROLL_WORDS 21
 #endif
 
-#if uECC_SUPPORTS_secp384r1
+#if uECC_SUPPORTS_384
 static void avr_vli_mult_loop(uECC_word_t *result, const uECC_word_t *left,
                               const uECC_word_t *right, wordcount_t num_words);
 #if uECC_SQUARE_FUNC
@@ -843,7 +843,7 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
                                 const uECC_word_t *left,
                                 const uECC_word_t *right,
                                 wordcount_t num_words) {
-#if uECC_SUPPORTS_secp384r1
+#if uECC_SUPPORTS_384
     if (num_words == 48) {
         avr_vli_mult_loop(result, left, right, num_words);
         return;
@@ -854,11 +854,11 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 
     __asm__ volatile (
         /* Dispatch on num_words for <= 256-bit unrolled curves. */
-#if uECC_SUPPORTS_secp160r1 && (uECC_AVR_MAX_UNROLL_WORDS > 21)
+#if uECC_SUPPORTS_160 && (uECC_AVR_MAX_UNROLL_WORDS > 21)
         "cpi r18, 22 \n\t"
         "brlo 20f \n\t"
 #endif
-#if uECC_SUPPORTS_secp192r1 && ((uECC_MIN_WORDS < 24) || (uECC_AVR_MAX_UNROLL_WORDS > 24))
+#if uECC_SUPPORTS_192 && ((uECC_MIN_WORDS < 24) || (uECC_AVR_MAX_UNROLL_WORDS > 24))
     #if (uECC_MIN_WORDS == 24)
         "cpi r18, 24 \n\t"
         "breq 24f \n\t"
@@ -871,7 +871,7 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
         "19: \n\t"
     #endif
 #endif
-#if uECC_SUPPORTS_secp224r1 && ((uECC_MIN_WORDS < 28) || (uECC_AVR_MAX_UNROLL_WORDS > 28))
+#if uECC_SUPPORTS_224 && ((uECC_MIN_WORDS < 28) || (uECC_AVR_MAX_UNROLL_WORDS > 28))
     #if (uECC_MIN_WORDS == 28)
         "cpi r18, 28 \n\t"
         "breq 28f \n\t"
@@ -884,11 +884,11 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
         "27: \n\t"
     #endif
 #endif
-#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1) && (uECC_MIN_WORDS < 32)
+#if uECC_SUPPORTS_256 && (uECC_MIN_WORDS < 32)
         uECC_JMP "32f \n\t"
 #endif
 
-#if uECC_SUPPORTS_secp160r1
+#if uECC_SUPPORTS_160
         "20: \n\t"
         /* num_words is 20 for field ops, 21 for ECDSA ops mod n (161 bits).
            For 21, save X/Y/Z (restored by _EXT_21), do the 20x20 product,
@@ -916,19 +916,19 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 #endif
         /* Each 1-level block's leaf subroutine sits right after its exit jump,
            keeping its rcalls in range. */
-#if uECC_SUPPORTS_secp192r1
+#if uECC_SUPPORTS_192
         "24: \n\t"
         FAST_MULT_ASM_24
         uECC_JMP "99f \n\t"
         FAST_MULT_LEAF_24
 #endif
-#if uECC_SUPPORTS_secp224r1
+#if uECC_SUPPORTS_224
         "28: \n\t"
         FAST_MULT_ASM_28
         uECC_JMP "99f \n\t"
         FAST_MULT_LEAF_28
 #endif
-#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+#if uECC_SUPPORTS_256
         "32: \n\t"
         FAST_MULT_ASM_32
         uECC_JMP "99f \n\t"
@@ -951,7 +951,7 @@ __attribute((noinline))
 uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
-#if uECC_SUPPORTS_secp384r1
+#if uECC_SUPPORTS_384
     if (num_words == 48) {
         avr_vli_square_loop(result, left, num_words);
         return;
@@ -962,11 +962,11 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 
     __asm__ volatile (
         /* Multi-curve size dispatch (same structure as uECC_vli_mult). */
-#if uECC_SUPPORTS_secp160r1 && (uECC_AVR_MAX_UNROLL_WORDS > 21)
+#if uECC_SUPPORTS_160 && (uECC_AVR_MAX_UNROLL_WORDS > 21)
         "cpi r20, 22 \n\t"
         "brlo 20f \n\t"
 #endif
-#if uECC_SUPPORTS_secp192r1 && ((uECC_MIN_WORDS < 24) || (uECC_AVR_MAX_UNROLL_WORDS > 24))
+#if uECC_SUPPORTS_192 && ((uECC_MIN_WORDS < 24) || (uECC_AVR_MAX_UNROLL_WORDS > 24))
     #if (uECC_MIN_WORDS == 24)
         "cpi r20, 24 \n\t"
         "breq 24f \n\t"
@@ -979,7 +979,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         "19: \n\t"
     #endif
 #endif
-#if uECC_SUPPORTS_secp224r1 && ((uECC_MIN_WORDS < 28) || (uECC_AVR_MAX_UNROLL_WORDS > 28))
+#if uECC_SUPPORTS_224 && ((uECC_MIN_WORDS < 28) || (uECC_AVR_MAX_UNROLL_WORDS > 28))
     #if (uECC_MIN_WORDS == 28)
         "cpi r20, 28 \n\t"
         "breq 28f \n\t"
@@ -992,11 +992,11 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         "27: \n\t"
     #endif
 #endif
-#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1) && (uECC_MIN_WORDS < 32)
+#if uECC_SUPPORTS_256 && (uECC_MIN_WORDS < 32)
         uECC_JMP "32f \n\t"
 #endif
 
-#if uECC_SUPPORTS_secp160r1
+#if uECC_SUPPORTS_160
         "20: \n\t"
         /* Same as mult: for 21 words, save X/Z, square 20 bytes, then add the
            21st border via FAST_SQUARE_ASM_20_EXT_21. */
@@ -1019,7 +1019,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         uECC_JMP "99f \n\t"
     #endif
 #endif
-#if uECC_SUPPORTS_secp192r1
+#if uECC_SUPPORTS_192
         "24: \n\t"
         FAST_SQUARE_ASM_24
     #if (uECC_AVR_MAX_UNROLL_WORDS > 24)
@@ -1027,13 +1027,13 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
     #endif
 #endif
         /* Leaf squarers sit right after their block's exit jump. */
-#if uECC_SUPPORTS_secp224r1
+#if uECC_SUPPORTS_224
         "28: \n\t"
         FAST_SQUARE_ASM_28
         uECC_JMP "99f \n\t"
         FAST_SQUARE_LEAF_28
 #endif
-#if (uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+#if uECC_SUPPORTS_256
         "32: \n\t"
         FAST_SQUARE_ASM_32
         uECC_JMP "99f \n\t"
@@ -1045,8 +1045,8 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         :
         : "r0", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10",
           "r11", "r12", "r13", "r14", "r15",
-    #if (uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1 || \
-         uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1)
+    #if (uECC_SUPPORTS_160 || uECC_SUPPORTS_192 || \
+         uECC_SUPPORTS_256)
           "r16", "r17", /* Not used by the secp224r1 squarer. */
     #endif
           "r18", "r19", "r21", "r22", "r23", "r24", "r25", "r28", "r29", "cc", "memory"
@@ -1168,7 +1168,7 @@ static cmpresult_t uECC_vli_cmp_unsafe(const uECC_word_t *left,
 #define asm_cmp_unsafe 1
 #endif
 
-#if (!asm_mult || uECC_SUPPORTS_secp384r1) && defined(__AVR_HAVE_MUL__)
+#if (!asm_mult || uECC_SUPPORTS_384) && defined(__AVR_HAVE_MUL__)
 __attribute((noinline))
 #if !asm_mult
 uECC_VLI_API void uECC_vli_mult(
@@ -1272,7 +1272,7 @@ static void avr_vli_mult_loop(
 #endif
 #endif
 
-#if (uECC_SQUARE_FUNC && (!asm_square || uECC_SUPPORTS_secp384r1) && defined(__AVR_HAVE_MUL__) && defined(__AVR_HAVE_MOVW__))
+#if (uECC_SQUARE_FUNC && (!asm_square || uECC_SUPPORTS_384) && defined(__AVR_HAVE_MUL__) && defined(__AVR_HAVE_MOVW__))
 #if !asm_square
 uECC_VLI_API void uECC_vli_square(
 #else
