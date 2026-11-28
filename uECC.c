@@ -7,25 +7,31 @@
     #define uECC_RNG_MAX_TRIES 64
 #endif
 
+#if defined(__GNUC__) && !defined(__CC_ARM) && !defined(__IAR_SYSTEMS_ICC__)
+    #define uECC_HAVE_GNU_ASM 1
+#else
+    #define uECC_HAVE_GNU_ASM 0
+#endif
+
 #if uECC_ENABLE_VLI_API
     #define uECC_VLI_API
     #define uECC_VLI_MAYBE_UNUSED
 #else
     #define uECC_VLI_API static
-    #if defined(__GNUC__) || defined(__clang__)
+    #if uECC_HAVE_GNU_ASM || defined(__clang__)
         #define uECC_VLI_MAYBE_UNUSED __attribute__((unused))
     #else
         #define uECC_VLI_MAYBE_UNUSED
     #endif
 #endif
 
-#if defined(__GNUC__) || defined(__clang__)
+#if uECC_HAVE_GNU_ASM || defined(__clang__)
     #define uECC_MAYBE_UNUSED __attribute__((unused))
 #else
     #define uECC_MAYBE_UNUSED
 #endif
 
-#if defined(__GNUC__)
+#if uECC_HAVE_GNU_ASM
     #define uECC_NOINLINE __attribute__((noinline))
     #define uECC_INLINE static __inline__ __attribute__((always_inline))
     #define uECC_BARRIER_R(x) __asm__ volatile ("" : "+r" (x))
@@ -127,8 +133,9 @@ uECC_MAYBE_UNUSED static uECC_word_t ct_eq_mask(uint8_t a, uint8_t b) {
 }
 #endif /* uECC_FIXED_BASE_COMB || uECC_MULT_WINDOW */
 
+#if (uECC_OPTIMIZATION_LEVEL >= 1)
 #if (uECC_PLATFORM == uECC_arm || uECC_PLATFORM == uECC_arm_thumb || \
-        uECC_PLATFORM == uECC_arm_thumb2)
+        uECC_PLATFORM == uECC_arm_thumb2) && uECC_HAVE_GNU_ASM
     #include "asm_arm.inc"
 #endif
 
@@ -155,6 +162,7 @@ uECC_MAYBE_UNUSED static uECC_word_t ct_eq_mask(uint8_t a, uint8_t b) {
 #if (uECC_PLATFORM == uECC_dspic33a)
     #include "asm_dspic33a.inc"
 #endif
+#endif /* (uECC_OPTIMIZATION_LEVEL >= 1) */
 
 /* Word multiplication hooks (the platform asm may define them, e.g. as constant-time
    software multiplies on MSP430 without a hardware multiplier). */

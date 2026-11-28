@@ -246,6 +246,9 @@ def build_jobs(avail, quick=False):
             for ct in (0, 1):
                 add(f"plat_dsp33a_L{L}_ct{ct}", "dspic33a", cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_DSPIC33A_DSP=1", f"-DuECC_CONSTANT_TIME={ct}"])
                 add(f"plat_dsp33ck_L{L}_ct{ct}", "dspic33ck", cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_PIC24_DSP=1", f"-DuECC_CONSTANT_TIME={ct}"])
+        for a in ("arm_m4", "arm_m0"):
+            for ccdef in ("-D__IAR_SYSTEMS_ICC__=1", "-D__CC_ARM=1"):
+                add(f"nongnu_{a}_{ccdef.strip('-D=1')}", a, cdefs(ALL5) + [ccdef, "-DuECC_OPTIMIZATION_LEVEL=2"])
 
     # 6. Expected #error diagnostics
     host_err_target = "x64_gcc" if "x64_gcc" in avail_set else ("x64_clang" if "x64_clang" in avail_set else "gen_w4")

@@ -17,24 +17,26 @@
     !uECC_SUPPORTS_secp160r1 && !uECC_SUPPORTS_secp192r1 && \
     !uECC_SUPPORTS_secp224r1 && !uECC_SUPPORTS_secp256r1)
 #define uECC_IS_ARM32_OR_THUMB2 \
-    ((uECC_PLATFORM == uECC_arm) || (uECC_PLATFORM == uECC_arm_thumb2))
+    (uECC_HAVE_GNU_ASM && ((uECC_PLATFORM == uECC_arm) || (uECC_PLATFORM == uECC_arm_thumb2)))
+#define uECC_IS_ARM_THUMB \
+    (uECC_HAVE_GNU_ASM && (uECC_PLATFORM == uECC_arm_thumb))
+#define uECC_IS_ARM (uECC_IS_ARM32_OR_THUMB2 || uECC_IS_ARM_THUMB)
 #define uECC_IS_GENERIC_C \
     ((uECC_PLATFORM == uECC_arch_other) || (uECC_PLATFORM == uECC_x86) || \
-     (uECC_PLATFORM == uECC_x86_64) || (uECC_PLATFORM == uECC_arm64))
+     (uECC_PLATFORM == uECC_x86_64) || (uECC_PLATFORM == uECC_arm64) || \
+     (!uECC_HAVE_GNU_ASM && \
+      ((uECC_PLATFORM == uECC_arm) || (uECC_PLATFORM == uECC_arm_thumb) || \
+       (uECC_PLATFORM == uECC_arm_thumb2))))
 
 /* Level 1 on ARM favors code size: it uses the smaller (variable-time) C fast
    reductions, the generic mod-n multiplication (uECC_vli_modMult) and the binary
    extended Euclidean inversion. Levels >= 2 use the constant-time assembly
    reductions and Montgomery multiplication mod n. */
-#if (uECC_OPTIMIZATION_LEVEL == 1) && !uECC_CONSTANT_TIME && \
-    (uECC_PLATFORM == uECC_arm || uECC_PLATFORM == uECC_arm_thumb || uECC_PLATFORM == uECC_arm_thumb2)
+#if (uECC_OPTIMIZATION_LEVEL == 1) && !uECC_CONSTANT_TIME && uECC_IS_ARM
     #define uECC_ARM_COMPACT_L1 1
 #else
     #define uECC_ARM_COMPACT_L1 0
 #endif
-#define uECC_IS_ARM \
-    ((uECC_PLATFORM == uECC_arm) || (uECC_PLATFORM == uECC_arm_thumb) || \
-     (uECC_PLATFORM == uECC_arm_thumb2))
 
 /* Word sizes needed by the enabled curves on 32-bit targets (secp160r1 needs 5 words for p and
    6 words for its 161-bit order n). */
@@ -98,7 +100,7 @@
     #elif uECC_IS_ARM32_OR_THUMB2 || (uECC_PLATFORM == uECC_mips) || \
           (uECC_PLATFORM == uECC_dspic33a)
         #define uECC_ASM_MULT_UNROLL (uECC_OPTIMIZATION_LEVEL >= 2)
-    #elif (uECC_PLATFORM == uECC_arm_thumb) || (uECC_PLATFORM == uECC_avr)
+    #elif uECC_IS_ARM_THUMB || (uECC_PLATFORM == uECC_avr)
         #define uECC_ASM_MULT_UNROLL (uECC_OPTIMIZATION_LEVEL >= 4)
     #elif (uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_pic18) || \
           (uECC_PLATFORM == uECC_pic24)
@@ -200,7 +202,7 @@
         #else
             #define uECC_SQUARE_FUNC 0
         #endif
-    #elif (uECC_PLATFORM == uECC_arm_thumb) || uECC_IS_GENERIC_C
+    #elif uECC_IS_ARM_THUMB || uECC_IS_GENERIC_C
         #define uECC_SQUARE_FUNC (uECC_OPTIMIZATION_LEVEL >= 2)
     #elif (uECC_PLATFORM == uECC_avr)
         #define uECC_SQUARE_FUNC \
@@ -238,7 +240,7 @@
     #elif uECC_IS_ARM32_OR_THUMB2 || (uECC_PLATFORM == uECC_dspic33a) || \
           (uECC_PLATFORM == uECC_mips) || (uECC_IS_GENERIC_C && (uECC_WORD_SIZE >= 4))
         #define uECC_SAFEGCD_VT (uECC_OPTIMIZATION_LEVEL >= 4)
-    #elif (uECC_PLATFORM == uECC_arm_thumb)
+    #elif uECC_IS_ARM_THUMB
         #define uECC_SAFEGCD_VT (uECC_OPTIMIZATION_LEVEL >= 5)
     #elif (uECC_PLATFORM == uECC_avr)
         #define uECC_SAFEGCD_VT (uECC_OPTIMIZATION_LEVEL >= (uECC_MULTI_CURVE ? 5 : 6))
@@ -262,7 +264,7 @@
     #if (uECC_OPTIMIZATION_LEVEL == 0)
         #define uECC_SAFEGCD 0
     #elif uECC_CONSTANT_TIME
-        #if (uECC_WORD_SIZE <= 2) || (uECC_PLATFORM == uECC_arm_thumb)
+        #if (uECC_WORD_SIZE <= 2) || uECC_IS_ARM_THUMB
             #define uECC_SAFEGCD 2
         #else
             #define uECC_SAFEGCD 1
@@ -274,7 +276,7 @@
             #define uECC_SAFEGCD ((uECC_OPTIMIZATION_LEVEL >= 3) ? 1 : 0)
         #elif uECC_IS_GENERIC_C && (uECC_WORD_SIZE >= 4)
             #define uECC_SAFEGCD ((uECC_OPTIMIZATION_LEVEL >= 2) ? 1 : 0)
-        #elif uECC_SAFEGCD_VT && (uECC_PLATFORM == uECC_arm_thumb) && \
+        #elif uECC_SAFEGCD_VT && uECC_IS_ARM_THUMB && \
               (uECC_OPTIMIZATION_LEVEL >= 5)
             #define uECC_SAFEGCD 2
         #elif uECC_SAFEGCD_VT && (uECC_PLATFORM == uECC_avr) && \
@@ -321,7 +323,7 @@
         #define uECC_FIXED_BASE_COMB 1
     #elif (uECC_OPTIMIZATION_LEVEL == 4)
         #if uECC_MULTI_CURVE && \
-            ((uECC_PLATFORM == uECC_arm_thumb) || (uECC_PLATFORM == uECC_avr))
+            (uECC_IS_ARM_THUMB || (uECC_PLATFORM == uECC_avr))
             #define uECC_FIXED_BASE_COMB 1
         #else
             #define uECC_FIXED_BASE_COMB 2
@@ -356,7 +358,7 @@
         #define uECC_COMB_TEETH 5
     #elif (uECC_FIXED_BASE_COMB >= 2) && (uECC_OPTIMIZATION_LEVEL == 5) && !uECC_MULTI_CURVE && \
           ((uECC_IS_ARM32_OR_THUMB2 && !uECC_ARM_USE_UMAAL) || \
-           (uECC_PLATFORM == uECC_arm_thumb) || (uECC_PLATFORM == uECC_avr) || \
+           uECC_IS_ARM_THUMB || (uECC_PLATFORM == uECC_avr) || \
            ((uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT == 0)) || \
            (uECC_PLATFORM == uECC_pic18) || uECC_IS_GENERIC_C)
         #define uECC_COMB_TEETH 5
@@ -390,7 +392,7 @@
     #elif uECC_IS_ARM32_OR_THUMB2 || (uECC_PLATFORM == uECC_msp430) || \
           (uECC_PLATFORM == uECC_dspic33a)
         #define uECC_COMB_SELECT_FAST 2
-    #elif (uECC_PLATFORM == uECC_arm_thumb) || (uECC_PLATFORM == uECC_mips)
+    #elif uECC_IS_ARM_THUMB || (uECC_PLATFORM == uECC_mips)
         #define uECC_COMB_SELECT_FAST ((uECC_OPTIMIZATION_LEVEL >= 5) ? 2 : 1)
     #elif (uECC_PLATFORM == uECC_pic24)
         #define uECC_COMB_SELECT_FAST ((uECC_OPTIMIZATION_LEVEL >= 6) ? 2 : 1)
@@ -417,7 +419,7 @@
           ((uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT == 0))
         #define uECC_DBL_3M5S 1
     #elif !uECC_CONSTANT_TIME && \
-          ((uECC_PLATFORM == uECC_arm_thumb) || (uECC_PLATFORM == uECC_avr) || \
+          (uECC_IS_ARM_THUMB || (uECC_PLATFORM == uECC_avr) || \
            (uECC_PLATFORM == uECC_pic24))
         #define uECC_DBL_3M5S 1
     #else
@@ -439,7 +441,7 @@
    0 - madd-2007-bl (7M + 4S, 5 modAdd + 9 modSub, 5 temporaries; best when S << M).
    1 - madd-2004-hmv (8M + 3S, 1 modAdd + 6 modSub, 4 temporaries). */
 #ifndef uECC_MADD_HMV
-    #if (uECC_PLATFORM == uECC_arm_thumb) || (uECC_PLATFORM == uECC_pic18) || \
+    #if uECC_IS_ARM_THUMB || (uECC_PLATFORM == uECC_pic18) || \
         ((uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT == 0))
         #define uECC_MADD_HMV 0
     #else
@@ -582,7 +584,7 @@
         #else
             #define uECC_VERIFY_NO_FINAL_INV (uECC_OPTIMIZATION_LEVEL >= (uECC_MULTI_CURVE ? 4 : 6))
         #endif
-    #elif uECC_IS_ARM32_OR_THUMB2 || (uECC_PLATFORM == uECC_arm_thumb) || \
+    #elif uECC_IS_ARM32_OR_THUMB2 || uECC_IS_ARM_THUMB || \
           (uECC_PLATFORM == uECC_avr) || uECC_IS_GENERIC_C
         #define uECC_VERIFY_NO_FINAL_INV (uECC_OPTIMIZATION_LEVEL >= 5)
     #elif (uECC_PLATFORM == uECC_pic18)
@@ -716,11 +718,11 @@
         #warning "uECC_SAFEGCD=2 (14-bit limbs) is slower and uses more RAM than uECC_SAFEGCD=1 on 32/64-bit targets"
     #endif
     #if (uECC_SAFEGCD == 1) && \
-        ((uECC_PLATFORM == uECC_arm_thumb) || (uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_pic24))
+        (uECC_IS_ARM_THUMB || (uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_pic24))
         #warning "uECC_SAFEGCD=1 (30-bit limbs) is larger and slower than uECC_SAFEGCD=2 (or 0) on this target"
     #endif
     #if (uECC_SAFEGCD == 2) && !uECC_CONSTANT_TIME && !uECC_SAFEGCD_VT && \
-        ((uECC_PLATFORM == uECC_arm_thumb) || (uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_pic18))
+        (uECC_IS_ARM_THUMB || (uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_pic18))
         #warning "uECC_SAFEGCD=2 is larger and slower than uECC_SAFEGCD=0 on this target when uECC_CONSTANT_TIME=0"
     #endif
     #if uECC_USE_P256_MONT && !uECC_ASM_MMOD && \
