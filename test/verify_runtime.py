@@ -36,6 +36,7 @@ UPSTREAM_C_TESTS = [
     "test_rfc6979.c",
     "test_compute.c",
     "test_compress.c",
+    "test_recovery.c",
 ]
 
 # Compact, word-aligned functional test body that fits even 8 KB RAM targets (AVR/PIC18).
@@ -161,11 +162,36 @@ static int test_one_curve(uECC_Curve c, int curve_id) {
     }
 #endif
 
-    if (!uECC_sign(priv1, hash, sec_sz, sig, c)) return 0;
-    if (!uECC_verify(pub1, hash, sec_sz, sig, c)) return 0;
-    hash[0] ^= 0x01;
-    if (uECC_verify(pub1, hash, sec_sz, sig, c)) return 0;
-    hash[0] ^= 0x01;
+    {
+#if uECC_SUPPORT_RECOVER_PUBKEY
+        uint8_t recid = 0xFF;
+        if (!uECC_sign_recoverable(priv1, hash, sec_sz, sig, &recid, c)) return 0;
+        if (recid > 3) return 0;
+#else
+        if (!uECC_sign(priv1, hash, sec_sz, sig, c)) return 0;
+#endif
+        if (!uECC_verify(pub1, hash, sec_sz, sig, c)) return 0;
+        hash[0] ^= 0x01;
+        if (uECC_verify(pub1, hash, sec_sz, sig, c)) return 0;
+        hash[0] ^= 0x01;
+#if uECC_SUPPORT_RECOVER_PUBKEY
+        if (!uECC_recover_public_key(hash, sec_sz, sig, recid, pubc, c)) return 0;
+        if (!mem_eq(pub1, pubc, pub_sz)) return 0;
+        if (uECC_recover_public_key(hash, sec_sz, sig, 4, pubc, c)) return 0;
+#endif
+#if uECC_SUPPORT_NORMALIZE_SIGNATURE
+#if uECC_SUPPORT_RECOVER_PUBKEY
+        if (!uECC_normalize_signature(sig, &recid, c)) return 0;
+#else
+        if (!uECC_normalize_signature(sig, 0, c)) return 0;
+#endif
+        if (!uECC_verify(pub1, hash, sec_sz, sig, c)) return 0;
+#if uECC_SUPPORT_RECOVER_PUBKEY
+        if (!uECC_recover_public_key(hash, sec_sz, sig, recid, pubc, c)) return 0;
+        if (!mem_eq(pub1, pubc, pub_sz)) return 0;
+#endif
+#endif
+    }
 
     /* Degenerate verify regression test: private key d = 1 (Q = G). */
     {
@@ -623,6 +649,7 @@ def build_jobs(avail, quick=False):
             add(f"rt_{a}_ct1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"], ("secp256r1",))
             add(f"rt_{a}_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp256r1",))
             add(f"rt_{a}_glv_vm2", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2"], ("secp256k1",))
+            add(f"rt_{a}_rec_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ("secp256r1", "secp256k1"))
         return jobs
 
     # Part A: Host & generic C runtime matrix
@@ -647,6 +674,10 @@ def build_jobs(avail, quick=False):
         add(f"rt_{a}_bp384_ct1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1", "-DuECC_ENABLE_VLI_API=1"], ("brainpoolP384r1",))
         add(f"rt_{a}_bp384_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("brainpoolP384r1",))
         add(f"rt_{a}_mc8_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6"], ALL8)
+        add(f"rt_{a}_rec_mc8_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ALL8)
+        add(f"rt_{a}_rec_mc8_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ALL8)
+        add(f"rt_{a}_rec_le1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ALL8)
+        add(f"rt_{a}_rec_comp0_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_COMPRESSED_POINT=0", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ALL5)
         add(f"rt_{a}_comp0_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_COMPRESSED_POINT=0"], ALL5)
         add(f"rt_{a}_glv_vm1_k1", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=1"], ("secp256k1",))
         add(f"rt_{a}_glv_vm2_mc5", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2"], ALL5)
@@ -673,6 +704,11 @@ def build_jobs(avail, quick=False):
         for L in range(7):
             add(f"rt_host_bp_L{L}", pair_host, [f"-DuECC_OPTIMIZATION_LEVEL={L}"], ("brainpoolP256r1", "brainpoolP384r1"))
         add("rt_host_bp_noint128_L6", pair_host, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DSUPPORTS_INT128=0"], ALL8)
+        add("rt_host_reconly_L2", pair_host, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_RECOVER_PUBKEY=1"], ALL8)
+        add("rt_host_normonly_L2", pair_host, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ALL8)
+        for vm in (0, 1, 2, 3):
+            for glv in (0, 1):
+                add(f"rt_host_rec_vm{vm}_glv{glv}", pair_host, ["-DuECC_OPTIMIZATION_LEVEL=2", f"-DuECC_VERIFY_METHOD={vm}", f"-DuECC_SECP256K1_GLV={glv}", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ALL8)
 
     for g in (0, 1, 2):
         add(f"rt_w1_gcd{g}", "gen_w1", ["-DuECC_OPTIMIZATION_LEVEL=2", f"-DuECC_SAFEGCD={g}"], ("secp256r1",))
@@ -704,6 +740,10 @@ def build_jobs(avail, quick=False):
         add(f"rt_{a}_p256bp256_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6"], ("secp256r1", "brainpoolP256r1"))
         add(f"rt_{a}_bp256bp384_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ("brainpoolP256r1", "brainpoolP384r1"))
         add(f"rt_{a}_mc8_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ALL8)
+        add(f"rt_{a}_rec_mc5_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ALL5)
+        add(f"rt_{a}_rec_p256k1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ("secp256r1", "secp256k1"))
+        add(f"rt_{a}_rec_bp_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ("brainpoolP256r1", "brainpoolP384r1"))
+        add(f"rt_{a}_rec_le1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ("secp256r1", "secp256k1"))
         add(f"rt_{a}_ct1_L1", a, ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1"], ("secp256r1",))
         add(f"rt_{a}_ct1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"], ("secp256r1",))
         add(f"rt_{a}_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp256r1",))
@@ -783,9 +823,17 @@ def main():
     upstream_jobs = [(tf, L, (), "") for tf in UPSTREAM_C_TESTS for L in upstream_levels] if run_upstream else []
     if run_upstream:
         all8_flags = tuple(cdefs(ALL8))
+        rec_all8_flags = tuple(cdefs(ALL8) + ["-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"])
+        reconly_all8_flags = tuple(cdefs(ALL8) + ["-DuECC_SUPPORT_RECOVER_PUBKEY=1"])
+        normonly_all8_flags = tuple(cdefs(ALL8) + ["-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"])
+        rec_rfc0_flags = tuple(cdefs(ALL8) + ["-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_RFC6979_CONFORMANT=0"])
         for L in (2, 6):
             for tf in UPSTREAM_C_TESTS:
                 upstream_jobs.append((tf, L, all8_flags, "_all8"))
+            upstream_jobs.append(("test_recovery.c", L, rec_all8_flags, "_rec_all8"))
+            upstream_jobs.append(("test_recovery.c", L, reconly_all8_flags, "_reconly_all8"))
+            upstream_jobs.append(("test_recovery.c", L, normonly_all8_flags, "_normonly_all8"))
+        upstream_jobs.append(("test_recovery.c", 2, rec_rfc0_flags, "_rec_rfc0"))
 
     total = len(jobs) + len(upstream_jobs)
     print(f"Running {len(jobs)} cross-arch runtime tests"

@@ -17,6 +17,8 @@ endif()
 option(UECC_CONSTANT_TIME             "Enable full constant-time primitives (uECC_CONSTANT_TIME)" OFF)
 option(UECC_VLI_NATIVE_LITTLE_ENDIAN  "Use native little-endian API buffers (uECC_VLI_NATIVE_LITTLE_ENDIAN)" OFF)
 option(UECC_SUPPORT_COMPRESSED_POINT  "Enable point compression/decompression (uECC_SUPPORT_COMPRESSED_POINT)" ON)
+option(UECC_SUPPORT_RECOVER_PUBKEY    "Enable ECDSA recoverable signing and public key recovery (uECC_SUPPORT_RECOVER_PUBKEY)" OFF)
+option(UECC_SUPPORT_NORMALIZE_SIGNATURE "Enable ECDSA low-S signature normalization (uECC_SUPPORT_NORMALIZE_SIGNATURE)" OFF)
 option(UECC_RFC6979_CONFORMANT        "Use RFC 6979-conformant deterministic signing (uECC_RFC6979_CONFORMANT)" ON)
 option(UECC_ENABLE_VLI_API            "Expose internal VLI API in uECC_vli.h (uECC_ENABLE_VLI_API)" OFF)
 option(UECC_SECP256K1_GLV             "Enable secp256k1 GLV endomorphism in verify (uECC_SECP256K1_GLV)" OFF)
@@ -62,6 +64,8 @@ target_compile_definitions(micro-ecc PUBLIC
     uECC_CONSTANT_TIME=$<BOOL:${UECC_CONSTANT_TIME}>
     uECC_VLI_NATIVE_LITTLE_ENDIAN=$<BOOL:${UECC_VLI_NATIVE_LITTLE_ENDIAN}>
     uECC_SUPPORT_COMPRESSED_POINT=$<BOOL:${UECC_SUPPORT_COMPRESSED_POINT}>
+    uECC_SUPPORT_RECOVER_PUBKEY=$<BOOL:${UECC_SUPPORT_RECOVER_PUBKEY}>
+    uECC_SUPPORT_NORMALIZE_SIGNATURE=$<BOOL:${UECC_SUPPORT_NORMALIZE_SIGNATURE}>
     uECC_RFC6979_CONFORMANT=$<BOOL:${UECC_RFC6979_CONFORMANT}>
     uECC_ENABLE_VLI_API=$<BOOL:${UECC_ENABLE_VLI_API}>
     uECC_SUPPORTS_secp160r1=$<BOOL:${UECC_SUPPORTS_SECP160R1}>
@@ -106,6 +110,9 @@ if(UECC_BUILD_TESTS)
     )
     if(UECC_SUPPORT_COMPRESSED_POINT)
         list(APPEND _uecc_tests test_compress)
+    endif()
+    if(UECC_SUPPORT_RECOVER_PUBKEY OR UECC_SUPPORT_NORMALIZE_SIGNATURE)
+        list(APPEND _uecc_tests test_recovery)
     endif()
     foreach(_t IN LISTS _uecc_tests)
         add_executable(uecc_${_t} "test/${_t}.c")

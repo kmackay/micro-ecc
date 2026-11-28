@@ -162,6 +162,10 @@ def build_jobs(avail, quick=False):
             add(f"ct1_{a}_bp256_L6", a, cdefs(("brainpoolP256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"])
             add(f"ct1_{a}_bp384_L6", a, cdefs(("brainpoolP384r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"])
             add(f"def_{a}_p256bp256_L6", a, cdefs(("secp256r1", "brainpoolP256r1")) + ["-DuECC_OPTIMIZATION_LEVEL=6"])
+            add(f"rec_{a}_mc5_L6", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"])
+            add(f"reconly_{a}_p256_L2", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_RECOVER_PUBKEY=1"])
+            add(f"normonly_{a}_p256_L2", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"])
+            add(f"rec_comp0_{a}_p256_L2", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_COMPRESSED_POINT=0", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"])
             add(f"ct1_{a}_mc5_L6", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"])
             add(f"le1_{a}_mc5_L2", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
             add(f"sink_{a}_L6", a, cdefs(ALL5) + [
@@ -224,6 +228,13 @@ def build_jobs(avail, quick=False):
             add(f"vli_{a}_bp256_L6", a, cdefs(("brainpoolP256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ENABLE_VLI_API=1"])
             add(f"vli_{a}_bp384_L6", a, cdefs(("brainpoolP384r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ENABLE_VLI_API=1"])
             add(f"comp0_{a}_bp_L2", a, cdefs(("brainpoolP256r1", "brainpoolP384r1")) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_COMPRESSED_POINT=0"])
+            add(f"rec_{a}_mc8_L2", a, cdefs(ALL8) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"])
+            add(f"rec_{a}_mc8_L6", a, cdefs(ALL8) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"])
+            add(f"rec_comp0_{a}_p256_L2", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_COMPRESSED_POINT=0", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"])
+            add(f"rec_glv_{a}_k1_L6", a, cdefs(("secp256k1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"])
+            add(f"reconly_{a}_mc5_L2", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_RECOVER_PUBKEY=1"])
+            add(f"normonly_{a}_mc5_L2", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"])
+            add(f"rec_le1_{a}_mc5_L6", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"])
             for L in (0, 1, 2, 6):
                 add(f"le1_{a}_p256_L{L}", a, cdefs(("secp256r1",)) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
                 add(f"le1_{a}_mc5_L{L}", a, cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
@@ -291,6 +302,7 @@ def build_jobs(avail, quick=False):
             add(f"pedantic_{a}_mc8_noint128", a, cdefs(ALL8) + ["-std=c99", "-Wpedantic", "-DSUPPORTS_INT128=0", "-DuECC_OPTIMIZATION_LEVEL=6"])
             add(f"rfc6979_leg_{a}_le0", a, cdefs(ALL5) + ["-DuECC_RFC6979_CONFORMANT=0", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=0"])
             add(f"rfc6979_leg_{a}_le1", a, cdefs(ALL5) + ["-DuECC_RFC6979_CONFORMANT=0", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
+            add(f"rfc6979_leg_rec_{a}", a, cdefs(ALL5) + ["-DuECC_RFC6979_CONFORMANT=0", "-DuECC_SUPPORT_RECOVER_PUBKEY=1"])
         for a in ("arm_m4", "arm_m0"):
             for ccdef in ("-D__IAR_SYSTEMS_ICC__=1", "-D__CC_ARM=1"):
                 add(f"nongnu_{a}_{ccdef.strip('-D=1')}", a, cdefs(ALL5) + [ccdef, "-DuECC_OPTIMIZATION_LEVEL=2"])

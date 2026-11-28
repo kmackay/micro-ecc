@@ -81,7 +81,7 @@ struct uECC_Curve_t {
                             uECC_word_t * Y1,
                             uECC_word_t * Z1,
                             uECC_Curve curve);
-#if uECC_SUPPORT_COMPRESSED_POINT
+#if uECC_NEED_MOD_SQRT
     void (*mod_sqrt)(uECC_word_t *a, uECC_Curve curve);
 #endif
     void (*x_side)(uECC_word_t *result, const uECC_word_t *x, uECC_Curve curve);
@@ -3108,26 +3108,56 @@ uECC_INLINE void ecdsa_sign_compute_s(uECC_word_t *s,
 }
 #endif
 
+#if uECC_SUPPORT_RECOVER_PUBKEY
+#define uECC_RECID_PARAM uint8_t *recovery_id,
+#define uECC_RECID_ARG(x) (x),
+#else
+#define uECC_RECID_PARAM
+#define uECC_RECID_ARG(x)
+#endif
+
 static int uECC_sign_with_k_internal(const uint8_t *private_key,
                                      const uint8_t *message_hash,
                                      unsigned hash_size,
                                      uECC_word_t *k,
                                      uint8_t *signature,
+                                     uECC_RECID_PARAM
                                      uECC_Curve curve) {
     uECC_word_t tmp[uECC_MAX_WORDS];
     uECC_word_t s[uECC_MAX_WORDS];
     uECC_DECL_POINT_BUF(p, signature);
     wordcount_t num_words = curve->num_words;
     wordcount_t num_n_words = (wordcount_t)BITS_TO_WORDS(curve->num_n_bits);
+#if uECC_SUPPORT_RECOVER_PUBKEY
+    uint8_t recid;
+#endif
 
     /* Make sure 0 < k < curve_n */
     if (uECC_vli_isZero(k, num_n_words) || uECC_vli_cmp(curve->n, k, num_n_words) != 1) {
         return 0;
     }
 
+#if uECC_SUPPORT_RECOVER_PUBKEY
+    if (!EccPoint_mult_G(p, k, tmp, s, curve)) {
+        return 0;
+    }
+
+    /* Compute r = x_R mod n and capture recovery_id = (y_R & 1) | ((x_R >= n) << 1).
+       Read y_R before s overwrites signature + num_bytes in uECC_LE_DIRECT mode. */
+    recid = (uint8_t)(p[num_words] & 1);
+    if (curve->num_n_bits <= (bitcount_t)curve->num_bytes * 8 &&
+        uECC_vli_cmp(curve->n, p, num_words) != 1) {
+        uECC_vli_sub(p, p, curve->n, num_words);
+        recid |= 2;
+    }
+    if (uECC_vli_isZero(p, num_words)) {
+        return 0;
+    }
+#else
     if (!EccPoint_mult_G(p, k, tmp, s, curve) || uECC_vli_isZero(p, num_words)) {
         return 0;
     }
+#endif
 
     /* If an RNG function was specified, get a random number
        to prevent side channel analysis of uECC_vli_modInv() on k. */
@@ -3160,6 +3190,11 @@ static int uECC_sign_with_k_internal(const uint8_t *private_key,
         }
     }
     vli_toBytes(signature + curve->num_bytes, curve->num_bytes, s);
+#if uECC_SUPPORT_RECOVER_PUBKEY
+    if (recovery_id) {
+        *recovery_id = recid;
+    }
+#endif
     return 1;
 }
 
@@ -3174,14 +3209,24 @@ int uECC_sign_with_k(const uint8_t *private_key,
     uECC_word_t k2[uECC_MAX_WORDS];
     uECC_vli_clear(k2, (wordcount_t)BITS_TO_WORDS(curve->num_n_bits));
     vli_fromBytes(k2, k, BITS_TO_BYTES(curve->num_n_bits));
-    return uECC_sign_with_k_internal(private_key, message_hash, hash_size, k2, signature, curve);
+    return uECC_sign_with_k_internal(private_key, message_hash, hash_size, k2, signature,
+                                     uECC_RECID_ARG(0) curve);
 }
 
+#if uECC_SUPPORT_RECOVER_PUBKEY
+int uECC_sign_recoverable(const uint8_t *private_key,
+                          const uint8_t *message_hash,
+                          unsigned hash_size,
+                          uint8_t *signature,
+                          uint8_t *recovery_id,
+                          uECC_Curve curve_in) {
+#else
 int uECC_sign(const uint8_t *private_key,
               const uint8_t *message_hash,
               unsigned hash_size,
               uint8_t *signature,
               uECC_Curve curve_in) {
+#endif
     uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
     uECC_word_t k[uECC_MAX_WORDS];
     uECC_word_t tries;
@@ -3191,12 +3236,23 @@ int uECC_sign(const uint8_t *private_key,
             return 0;
         }
 
-        if (uECC_sign_with_k_internal(private_key, message_hash, hash_size, k, signature, curve)) {
+        if (uECC_sign_with_k_internal(private_key, message_hash, hash_size, k,
+                                      signature, uECC_RECID_ARG(recovery_id) curve)) {
             return 1;
         }
     }
     return 0;
 }
+
+#if uECC_SUPPORT_RECOVER_PUBKEY
+int uECC_sign(const uint8_t *private_key,
+              const uint8_t *message_hash,
+              unsigned hash_size,
+              uint8_t *signature,
+              uECC_Curve curve_in) {
+    return uECC_sign_recoverable(private_key, message_hash, hash_size, signature, 0, curve_in);
+}
+#endif
 
 /* Compute an HMAC using K as a key (as in RFC 6979). Note that K is always
    the same size as the hash result size. */
@@ -3298,12 +3354,22 @@ static void rfc6979_bits2octets(uint8_t *octets,
 
 /* Deterministic signing per RFC 6979 Section 3.2.
    Layout of hash_context->tmp: <K> | <V> | (1 byte overlapped 0x00 or 0x01) / <HMAC pad> */
+#if uECC_SUPPORT_RECOVER_PUBKEY
+int uECC_sign_deterministic_recoverable(const uint8_t *private_key,
+                                        const uint8_t *message_hash,
+                                        unsigned hash_size,
+                                        const uECC_HashContext *hash_context,
+                                        uint8_t *signature,
+                                        uint8_t *recovery_id,
+                                        uECC_Curve curve_in) {
+#else
 int uECC_sign_deterministic(const uint8_t *private_key,
                             const uint8_t *message_hash,
                             unsigned hash_size,
                             const uECC_HashContext *hash_context,
                             uint8_t *signature,
                             uECC_Curve curve_in) {
+#endif
     uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
     uint8_t *K = hash_context->tmp;
     uint8_t *V = K + hash_context->result_size;
@@ -3350,7 +3416,8 @@ int uECC_sign_deterministic(const uint8_t *private_key,
         }
         rfc6979_bits2int_be(T, octets, num_n_bytes, curve);
 
-        if (uECC_sign_with_k_internal(private_key, message_hash, hash_size, T, signature, curve)) {
+        if (uECC_sign_with_k_internal(private_key, message_hash, hash_size, T,
+                                      signature, uECC_RECID_ARG(recovery_id) curve)) {
             return 1;
         }
 
@@ -3373,12 +3440,22 @@ int uECC_sign_deterministic(const uint8_t *private_key,
     * Generates k (aka T) in native endianness directly rather than big-endian bits2int(T).
 
    Layout of hash_context->tmp: <K> | <V> | (1 byte overlapped 0x00 or 0x01) / <HMAC pad> */
+#if uECC_SUPPORT_RECOVER_PUBKEY
+int uECC_sign_deterministic_recoverable(const uint8_t *private_key,
+                                        const uint8_t *message_hash,
+                                        unsigned hash_size,
+                                        const uECC_HashContext *hash_context,
+                                        uint8_t *signature,
+                                        uint8_t *recovery_id,
+                                        uECC_Curve curve_in) {
+#else
 int uECC_sign_deterministic(const uint8_t *private_key,
                             const uint8_t *message_hash,
                             unsigned hash_size,
                             const uECC_HashContext *hash_context,
                             uint8_t *signature,
                             uECC_Curve curve_in) {
+#endif
     uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
     uint8_t *K = hash_context->tmp;
     uint8_t *V = K + hash_context->result_size;
@@ -3432,7 +3509,8 @@ int uECC_sign_deterministic(const uint8_t *private_key,
                 mask >> ((bitcount_t)(num_n_words * uECC_WORD_SIZE * 8 - num_n_bits));
         }
 
-        if (uECC_sign_with_k_internal(private_key, message_hash, hash_size, T, signature, curve)) {
+        if (uECC_sign_with_k_internal(private_key, message_hash, hash_size, T,
+                                      signature, uECC_RECID_ARG(recovery_id) curve)) {
             return 1;
         }
 
@@ -3448,6 +3526,55 @@ int uECC_sign_deterministic(const uint8_t *private_key,
 }
 
 #endif /* uECC_RFC6979_CONFORMANT */
+
+#if uECC_SUPPORT_RECOVER_PUBKEY
+int uECC_sign_deterministic(const uint8_t *private_key,
+                            const uint8_t *message_hash,
+                            unsigned hash_size,
+                            const uECC_HashContext *hash_context,
+                            uint8_t *signature,
+                            uECC_Curve curve_in) {
+    return uECC_sign_deterministic_recoverable(private_key, message_hash, hash_size,
+                                               hash_context, signature, 0, curve_in);
+}
+#endif
+
+#if uECC_SUPPORT_NORMALIZE_SIGNATURE
+int uECC_normalize_signature(uint8_t *signature,
+                             uint8_t *recovery_id,
+                             uECC_Curve curve_in) {
+    uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
+    uECC_word_t r[uECC_MAX_WORDS];
+    uECC_word_t s[uECC_MAX_WORDS];
+    uECC_word_t half_n[uECC_MAX_WORDS];
+    wordcount_t num_words = curve->num_words;
+    wordcount_t num_n_words = (wordcount_t)BITS_TO_WORDS(curve->num_n_bits);
+
+    r[num_n_words - 1] = 0;
+    s[num_n_words - 1] = 0;
+    vli_fromBytes(r, signature, curve->num_bytes);
+    vli_fromBytes(s, signature + curve->num_bytes, curve->num_bytes);
+
+    if (uECC_vli_isZero(r, num_words) || uECC_vli_isZero(s, num_n_words) ||
+            uECC_vli_cmp_unsafe(curve->n, r, num_n_words) != 1 ||
+            uECC_vli_cmp_unsafe(curve->n, s, num_n_words) != 1) {
+        return 0;
+    }
+
+    /* half_n = floor(n / 2). All supported curves have odd prime order n. */
+    uECC_vli_set(half_n, curve->n, num_n_words);
+    uECC_vli_rshift1(half_n, num_n_words);
+
+    if (uECC_vli_cmp_unsafe(s, half_n, num_n_words) == 1) {
+        uECC_vli_sub(s, curve->n, s, num_n_words);
+        vli_toBytes(signature + curve->num_bytes, curve->num_bytes, s);
+        if (recovery_id) {
+            *recovery_id ^= 1;
+        }
+    }
+    return 1;
+}
+#endif /* uECC_SUPPORT_NORMALIZE_SIGNATURE */
 
 /* Verification loops start at the point at infinity (z == 0, rx/ry uninitialized);
    skip doubling while z == 0 (public data) so double_jacobian need not check Z1 == 0. */
@@ -3573,12 +3700,25 @@ static bitcount_t jsf_encode(uint8_t *jsf,
 }
 #endif
 
+#if uECC_SUPPORT_RECOVER_PUBKEY
+#define uECC_RY_PARAM       uECC_word_t *ry,
+#define uECC_RY_ARG(x)      (x),
+#define uECC_RY_LOCAL
+#define uECC_VERIFY_FN_ATTR uECC_NOINLINE static
+#else
+#define uECC_RY_PARAM
+#define uECC_RY_ARG(x)
+#define uECC_RY_LOCAL       uECC_word_t ry[uECC_MAX_WORDS];
+#define uECC_VERIFY_FN_ATTR uECC_INLINE
+#endif
+
 #if (uECC_VERIFY_METHOD == 1) && uECC_NEED_NON_GLV_VERIFY
 /* Computes (rx, *, z) = u1*G + u2*Q in Jacobian coordinates using JSF.
    Kept separate from uECC_verify() so its stack frame (including jsf[]) does not
    overlap with uECC_vli_modInv(). Sets z = 0 if the result is the point at infinity. */
 uECC_NOINLINE
 static void EccPoint_double_mult_jsf(uECC_word_t *rx,
+                                     uECC_RY_PARAM
                                      uECC_word_t *z,
                                      const uECC_word_t *u1,
                                      const uECC_word_t *u2,
@@ -3587,7 +3727,7 @@ static void EccPoint_double_mult_jsf(uECC_word_t *rx,
                                      const uECC_word_t *sum,
                                      const uECC_word_t *diff,
                                      uECC_Curve curve) {
-    uECC_word_t ry[uECC_MAX_WORDS];
+    uECC_RY_LOCAL
     uint8_t jsf[(uECC_MAX_WORDS * uECC_WORD_BITS) / 2 + 1];
     const uECC_word_t *points[5];
     wordcount_t num_words = curve->num_words;
@@ -3752,6 +3892,7 @@ static int precomp_wnaf4_tables(uECC_word_t *tabG,
 #if uECC_NEED_NON_GLV_VERIFY
 uECC_NOINLINE
 static void EccPoint_double_mult_wnaf4_loop(uECC_word_t *rx,
+                                            uECC_RY_PARAM
                                             uECC_word_t *z,
                                             const uECC_word_t *u1,
                                             const uECC_word_t *u2,
@@ -3760,7 +3901,7 @@ static void EccPoint_double_mult_wnaf4_loop(uECC_word_t *rx,
                                             const uECC_word_t *tabG,
                                             const uECC_word_t *tabQ,
                                             uECC_Curve curve) {
-    uECC_word_t ry[uECC_MAX_WORDS];
+    uECC_RY_LOCAL
     uint8_t naf1[(uECC_MAX_WORDS * uECC_WORD_BITS) / 2 + 1];
     uint8_t naf2[(uECC_MAX_WORDS * uECC_WORD_BITS) / 2 + 1];
     wordcount_t nw = curve->num_words;
@@ -3792,6 +3933,7 @@ static void EccPoint_double_mult_wnaf4_loop(uECC_word_t *rx,
 
 uECC_NOINLINE
 static int EccPoint_double_mult_wnaf4(uECC_word_t *rx,
+                                      uECC_RY_PARAM
                                       uECC_word_t *z,
                                       const uECC_word_t *u1,
                                       const uECC_word_t *u2,
@@ -3804,7 +3946,7 @@ static int EccPoint_double_mult_wnaf4(uECC_word_t *rx,
     if (!precomp_wnaf4_tables(tabG, tabQ, G, Q, curve)) {
         return 0;
     }
-    EccPoint_double_mult_wnaf4_loop(rx, z, u1, u2, G, Q, tabG, tabQ, curve);
+    EccPoint_double_mult_wnaf4_loop(rx, uECC_RY_ARG(ry) z, u1, u2, G, Q, tabG, tabQ, curve);
     return 1;
 }
 #endif /* uECC_NEED_NON_GLV_VERIFY */
@@ -3994,13 +4136,14 @@ static int precomp_wmof_q_table(uECC_word_t *tab, const uECC_word_t *Q, uECC_Cur
 #if uECC_NEED_NON_GLV_VERIFY
 uECC_NOINLINE
 static void EccPoint_double_mult_wmof_loop(uECC_word_t *rx,
+                                           uECC_RY_PARAM
                                            uECC_word_t *z,
                                            const uECC_word_t *u1,
                                            const uECC_word_t *u2,
                                            const uECC_word_t *Q,
                                            const uECC_word_t *tabQ,
                                            uECC_Curve curve) {
-    uECC_word_t ry[uECC_MAX_WORDS];
+    uECC_RY_LOCAL
     uECC_word_t tx[uECC_MAX_WORDS];
     uECC_word_t ty[uECC_MAX_WORDS];
     const uECC_word_t *tabG = curve->verify_G;
@@ -4046,6 +4189,7 @@ static void EccPoint_double_mult_wmof_loop(uECC_word_t *rx,
    Returns 0 if Q is degenerate. */
 uECC_NOINLINE
 static int EccPoint_double_mult_wmof(uECC_word_t *rx,
+                                     uECC_RY_PARAM
                                      uECC_word_t *z,
                                      const uECC_word_t *u1,
                                      const uECC_word_t *u2,
@@ -4056,7 +4200,7 @@ static int EccPoint_double_mult_wmof(uECC_word_t *rx,
     if (!precomp_wmof_q_table(tabQ, Q, curve)) {
         return 0;
     }
-    EccPoint_double_mult_wmof_loop(rx, z, u1, u2, Q, tabQ, curve);
+    EccPoint_double_mult_wmof_loop(rx, uECC_RY_ARG(ry) z, u1, u2, Q, tabQ, curve);
     return 1;
 }
 #endif /* uECC_NEED_NON_GLV_VERIFY */
@@ -4412,13 +4556,14 @@ static void glv_split_secp256k1(uECC_word_t *k1, int *neg1,
    uECC_VERIFY_Q_WINDOW), with phi(x, y) = (beta * x, y) applied on the fly (1 M per add). */
 uECC_NOINLINE
 static void EccPoint_double_mult_glv_wmof_loop(uECC_word_t *rx,
+                                               uECC_RY_PARAM
                                                uECC_word_t *z,
                                                const uECC_word_t *k,
                                                const int *neg,
                                                const uECC_word_t *Q,
                                                const uECC_word_t *tabQ,
                                                uECC_Curve curve) {
-    uECC_word_t ry[uECC_MAX_WORDS];
+    uECC_RY_LOCAL
     uECC_word_t tx[uECC_MAX_WORDS];
     uECC_word_t ty[uECC_MAX_WORDS];
     uECC_word_t beta[num_words_secp256k1];
@@ -4474,6 +4619,7 @@ static void EccPoint_double_mult_glv_wmof_loop(uECC_word_t *rx,
 
 uECC_NOINLINE
 static int EccPoint_double_mult_glv(uECC_word_t *rx,
+                                    uECC_RY_PARAM
                                     uECC_word_t *z,
                                     const uECC_word_t *u1,
                                     const uECC_word_t *u2,
@@ -4488,12 +4634,13 @@ static int EccPoint_double_mult_glv(uECC_word_t *rx,
     if (!precomp_wmof_q_table(tabQ, Q, curve)) {
         return 0;
     }
-    EccPoint_double_mult_glv_wmof_loop(rx, z, k, neg, Q, tabQ, curve);
+    EccPoint_double_mult_glv_wmof_loop(rx, uECC_RY_ARG(ry) z, k, neg, Q, tabQ, curve);
     return 1;
 }
 #elif (uECC_VERIFY_METHOD == 2)
 uECC_NOINLINE
 static void EccPoint_double_mult_glv_wnaf4_loop(uECC_word_t *rx,
+                                                uECC_RY_PARAM
                                                 uECC_word_t *z,
                                                 const uECC_word_t *k1a, int n1a,
                                                 const uECC_word_t *k1b, int n1b,
@@ -4503,7 +4650,8 @@ static void EccPoint_double_mult_glv_wnaf4_loop(uECC_word_t *rx,
                                                 const uECC_word_t *tabG,
                                                 const uECC_word_t *tabQ,
                                                 uECC_Curve curve) {
-    uECC_word_t ry[uECC_MAX_WORDS], phi_x[uECC_MAX_WORDS], beta[num_words_secp256k1];
+    uECC_RY_LOCAL
+    uECC_word_t phi_x[uECC_MAX_WORDS], beta[num_words_secp256k1];
     uint8_t nG1[65], nG2[65], nQ1[65], nQ2[65];
     wordcount_t nw = curve->num_words;
     bitcount_t l1a = wnaf4_encode(nG1, k1a, 128);
@@ -4556,6 +4704,7 @@ static void EccPoint_double_mult_glv_wnaf4_loop(uECC_word_t *rx,
 
 uECC_NOINLINE
 static int EccPoint_double_mult_glv(uECC_word_t *rx,
+                                    uECC_RY_PARAM
                                     uECC_word_t *z,
                                     const uECC_word_t *u1,
                                     const uECC_word_t *u2,
@@ -4573,13 +4722,14 @@ static int EccPoint_double_mult_glv(uECC_word_t *rx,
         return 0;
     }
 
-    EccPoint_double_mult_glv_wnaf4_loop(rx, z, k1a, n1a, k1b, n1b, k2a, n2a, k2b, n2b,
+    EccPoint_double_mult_glv_wnaf4_loop(rx, uECC_RY_ARG(ry) z, k1a, n1a, k1b, n1b, k2a, n2a, k2b, n2b,
                                         Q, tabG, tabQ, curve);
     return 1;
 }
 #else /* GLV + 2x JSF (when uECC_VERIFY_METHOD == 0 or 1) */
 uECC_NOINLINE
 static void EccPoint_double_mult_glv_jsf_loop(uECC_word_t *rx,
+                                              uECC_RY_PARAM
                                               uECC_word_t *z,
                                               const uECC_word_t *k1a,
                                               const uECC_word_t *k1b,
@@ -4594,7 +4744,7 @@ static void EccPoint_double_mult_glv_jsf_loop(uECC_word_t *rx,
                                               const uECC_word_t *Qsum,
                                               const uECC_word_t *Qdiff,
                                               uECC_Curve curve) {
-    uECC_word_t ry[uECC_MAX_WORDS];
+    uECC_RY_LOCAL
     uint8_t jsfG[65], jsfQ[65];
     const uECC_word_t *ptsG[5], *ptsQ[5];
     wordcount_t nw = curve->num_words;
@@ -4627,6 +4777,7 @@ static void EccPoint_double_mult_glv_jsf_loop(uECC_word_t *rx,
 
 uECC_NOINLINE
 static int EccPoint_double_mult_glv(uECC_word_t *rx,
+                                    uECC_RY_PARAM
                                     uECC_word_t *z,
                                     const uECC_word_t *u1,
                                     const uECC_word_t *u2,
@@ -4699,7 +4850,7 @@ static int EccPoint_double_mult_glv(uECC_word_t *rx,
     apply_z(Qsum, Qsum + nw, z, curve);
     apply_z(Qdiff, Qdiff + nw, z, curve);
 
-    EccPoint_double_mult_glv_jsf_loop(rx, z, k1a, k1b, k2a, k2b,
+    EccPoint_double_mult_glv_jsf_loop(rx, uECC_RY_ARG(ry) z, k1a, k1b, k2a, k2b,
                                       Ga, Gb, Gsum, Gdiff, Qa, Qb, Qsum, Qdiff, curve);
     return 1;
 }
@@ -4709,7 +4860,7 @@ static int EccPoint_double_mult_glv(uECC_word_t *rx,
 
 /* Computes u1 = e / s mod n and u2 = r / s mod n, using z as scratch. */
 #if !uECC_MODN_GENERIC
-uECC_INLINE void ecdsa_verify_u1_u2(uECC_word_t *u1,
+uECC_VERIFY_FN_ATTR void ecdsa_verify_u1_u2(uECC_word_t *u1,
                                     uECC_word_t *u2,
                                     uECC_word_t *z,
                                     const uECC_word_t *r,
@@ -4727,7 +4878,7 @@ uECC_INLINE void ecdsa_verify_u1_u2(uECC_word_t *u1,
     vli_montMultN(u2, r, z, curve, num_n_words);    /* u2 = r / s */
 }
 #else
-uECC_INLINE void ecdsa_verify_u1_u2(uECC_word_t *u1,
+uECC_VERIFY_FN_ATTR void ecdsa_verify_u1_u2(uECC_word_t *u1,
                                     uECC_word_t *u2,
                                     uECC_word_t *z,
                                     const uECC_word_t *r,
@@ -4745,17 +4896,19 @@ uECC_INLINE void ecdsa_verify_u1_u2(uECC_word_t *u1,
 
 #if uECC_NEED_NON_GLV_VERIFY
 #if (uECC_VERIFY_METHOD == 3)
-uECC_INLINE int EccPoint_verify_non_glv(uECC_word_t *rx,
+uECC_VERIFY_FN_ATTR int EccPoint_verify_non_glv(uECC_word_t *rx,
+                                        uECC_RY_PARAM
                                         uECC_word_t *z,
                                         uECC_word_t *u1,
                                         uECC_word_t *u2,
                                         uECC_word_t *Q,
                                         uECC_Curve curve) {
     vli_field_point_to_mont(Q, curve);
-    return EccPoint_double_mult_wmof(rx, z, u1, u2, Q, curve);
+    return EccPoint_double_mult_wmof(rx, uECC_RY_ARG(ry) z, u1, u2, Q, curve);
 }
 #elif (uECC_VERIFY_METHOD == 2)
-uECC_INLINE int EccPoint_verify_non_glv(uECC_word_t *rx,
+uECC_VERIFY_FN_ATTR int EccPoint_verify_non_glv(uECC_word_t *rx,
+                                        uECC_RY_PARAM
                                         uECC_word_t *z,
                                         uECC_word_t *u1,
                                         uECC_word_t *u2,
@@ -4763,10 +4916,11 @@ uECC_INLINE int EccPoint_verify_non_glv(uECC_word_t *rx,
                                         uECC_Curve curve) {
     uECC_DECL_FIELD_G(G_pt, curve);
     vli_field_point_to_mont(Q, curve);
-    return EccPoint_double_mult_wnaf4(rx, z, u1, u2, G_pt, Q, curve);
+    return EccPoint_double_mult_wnaf4(rx, uECC_RY_ARG(ry) z, u1, u2, G_pt, Q, curve);
 }
 #elif (uECC_VERIFY_METHOD == 1)
-uECC_INLINE int EccPoint_verify_non_glv(uECC_word_t *rx,
+uECC_VERIFY_FN_ATTR int EccPoint_verify_non_glv(uECC_word_t *rx,
+                                        uECC_RY_PARAM
                                         uECC_word_t *z,
                                         uECC_word_t *u1,
                                         uECC_word_t *u2,
@@ -4806,18 +4960,19 @@ uECC_INLINE int EccPoint_verify_non_glv(uECC_word_t *rx,
         apply_z(sum, sum + num_words, z, curve);   /* sum = G + Q */
         apply_z(diff, diff + num_words, z, curve); /* diff = G - Q */
     }
-    EccPoint_double_mult_jsf(rx, z, u1, u2, G_pt, Q, sum, diff, curve);
+    EccPoint_double_mult_jsf(rx, uECC_RY_ARG(ry) z, u1, u2, G_pt, Q, sum, diff, curve);
     return 1;
 }
 #else /* uECC_VERIFY_METHOD == 0 */
-uECC_INLINE int EccPoint_verify_non_glv(uECC_word_t *rx,
+uECC_VERIFY_FN_ATTR int EccPoint_verify_non_glv(uECC_word_t *rx,
+                                        uECC_RY_PARAM
                                         uECC_word_t *z,
                                         uECC_word_t *u1,
                                         uECC_word_t *u2,
                                         uECC_word_t *Q,
                                         uECC_Curve curve) {
     uECC_word_t sum[uECC_MAX_WORDS * 2];
-    uECC_word_t ry[uECC_MAX_WORDS];
+    uECC_RY_LOCAL
     uECC_word_t tx[uECC_MAX_WORDS];
     uECC_word_t ty[uECC_MAX_WORDS];
     uECC_word_t tz[uECC_MAX_WORDS];
@@ -4909,10 +5064,11 @@ uECC_INLINE int EccPoint_verify_non_glv(uECC_word_t *rx,
 
 /* Computes Jacobian (rx, *, z) = u1*G + u2*Q using GLV when enabled for secp256k1. */
 #if uECC_USE_SECP256K1_GLV && uECC_ONLY_SECP256K1
-#define EccPoint_verify_mult(rx, z, u1, u2, Q, curve, curve_in) \
-    EccPoint_double_mult_glv((rx), (z), (u1), (u2), (Q), (curve))
+#define EccPoint_verify_mult(rx, ry, z, u1, u2, Q, curve, curve_in) \
+    EccPoint_double_mult_glv((rx), uECC_RY_ARG(ry) (z), (u1), (u2), (Q), (curve))
 #elif uECC_USE_SECP256K1_GLV
 static int EccPoint_verify_mult(uECC_word_t *rx,
+                                uECC_RY_PARAM
                                 uECC_word_t *z,
                                 uECC_word_t *u1,
                                 uECC_word_t *u2,
@@ -4920,13 +5076,15 @@ static int EccPoint_verify_mult(uECC_word_t *rx,
                                 uECC_Curve curve,
                                 uECC_Curve curve_in) {
     if (curve_in == &curve_secp256k1) {
-        return EccPoint_double_mult_glv(rx, z, u1, u2, Q, curve);
+        return EccPoint_double_mult_glv(rx, uECC_RY_ARG(ry) z, u1, u2, Q, curve);
     }
-    return EccPoint_verify_non_glv(rx, z, u1, u2, Q, curve);
+    return EccPoint_verify_non_glv(rx, uECC_RY_ARG(ry) z, u1, u2, Q, curve);
 }
+#define EccPoint_verify_mult(rx, ry, z, u1, u2, Q, curve, curve_in) \
+    (EccPoint_verify_mult)((rx), uECC_RY_ARG(ry) (z), (u1), (u2), (Q), (curve), (curve_in))
 #else
-#define EccPoint_verify_mult(rx, z, u1, u2, Q, curve, curve_in) \
-    EccPoint_verify_non_glv((rx), (z), (u1), (u2), (Q), (curve))
+#define EccPoint_verify_mult(rx, ry, z, u1, u2, Q, curve, curve_in) \
+    EccPoint_verify_non_glv((rx), uECC_RY_ARG(ry) (z), (u1), (u2), (Q), (curve))
 #endif
 
 #if uECC_VERIFY_NO_FINAL_INV
@@ -5013,6 +5171,9 @@ int uECC_verify(const uint8_t *public_key,
     uECC_word_t u1[uECC_MAX_WORDS], u2[uECC_MAX_WORDS];
     uECC_word_t z[uECC_MAX_WORDS];
     uECC_word_t rx[uECC_MAX_WORDS];
+#if uECC_SUPPORT_RECOVER_PUBKEY
+    uECC_word_t ry[uECC_MAX_WORDS];
+#endif
     uECC_word_t r[uECC_MAX_WORDS], s[uECC_MAX_WORDS];
     wordcount_t num_words = curve->num_words;
     wordcount_t num_n_words = (wordcount_t)BITS_TO_WORDS(curve->num_n_bits);
@@ -5039,12 +5200,91 @@ int uECC_verify(const uint8_t *public_key,
 
     ecdsa_verify_u1_u2(u1, u2, z, r, s, message_hash, hash_size, num_n_words, curve);
 
-    if (!EccPoint_verify_mult(rx, z, u1, u2, _public, curve, curve_in)) {
+    if (!EccPoint_verify_mult(rx, ry, z, u1, u2, _public, curve, curve_in)) {
         return 0;
     }
 
     return verify_finish(rx, z, r, u1, curve);
 }
+
+#if uECC_SUPPORT_RECOVER_PUBKEY
+int uECC_recover_public_key(const uint8_t *message_hash,
+                            unsigned hash_size,
+                            const uint8_t *signature,
+                            uint8_t recovery_id,
+                            uint8_t *public_key,
+                            uECC_Curve curve_in) {
+    uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
+    uECC_word_t u1[uECC_MAX_WORDS], u2[uECC_MAX_WORDS];
+    uECC_word_t z[uECC_MAX_WORDS];
+    uECC_word_t rx[uECC_MAX_WORDS], ry[uECC_MAX_WORDS];
+    uECC_word_t r[uECC_MAX_WORDS], s[uECC_MAX_WORDS];
+    uECC_word_t R[uECC_MAX_WORDS * 2];
+    wordcount_t num_words = curve->num_words;
+    wordcount_t num_n_words = (wordcount_t)BITS_TO_WORDS(curve->num_n_bits);
+
+    if (recovery_id > 3) {
+        return 0;
+    }
+
+    r[num_n_words - 1] = 0;
+    s[num_n_words - 1] = 0;
+    vli_fromBytes(r, signature, curve->num_bytes);
+    vli_fromBytes(s, signature + curve->num_bytes, curve->num_bytes);
+
+    /* r, s must be in [1, n - 1]. */
+    if (uECC_vli_isZero(r, num_words) || uECC_vli_isZero(s, num_words) ||
+            uECC_vli_cmp_unsafe(curve->n, r, num_n_words) != 1 ||
+            uECC_vli_cmp_unsafe(curve->n, s, num_n_words) != 1) {
+        return 0;
+    }
+
+    /* Reconstruct x_R = r + (recovery_id >= 2 ? n : 0) and check x_R < p. */
+    if (recovery_id & 2) {
+        if (curve->num_n_bits > (bitcount_t)curve->num_bytes * 8 ||
+                uECC_vli_add(R, r, curve->n, num_words)) {
+            return 0;
+        }
+    } else {
+        uECC_vli_set(R, r, num_words);
+    }
+    if (uECC_vli_cmp_unsafe(curve->p, R, num_words) != 1) {
+        return 0;
+    }
+
+    /* Compute y_R = sqrt(x_R^3 + a*x_R + b) mod p and verify quadratic residuosity. */
+    curve->x_side(rx, R, curve);
+    uECC_vli_set(R + num_words, rx, num_words);
+    curve->mod_sqrt(R + num_words, curve);
+    vli_field_square(z, R + num_words, curve);
+    vli_field_to_mont(z, curve);
+    if (!uECC_vli_equal(z, rx, num_words) || uECC_vli_isZero(R + num_words, num_words)) {
+        return 0;
+    }
+    if ((R[num_words] & 1) != (recovery_id & 1)) {
+        uECC_vli_sub(R + num_words, curve->p, R + num_words, num_words);
+    }
+
+    /* Compute Q = (-e * r^-1 mod n) * G + (s * r^-1 mod n) * R. */
+    ecdsa_verify_u1_u2(u1, u2, z, s, r, message_hash, hash_size, num_n_words, curve);
+    if (!uECC_vli_isZero(u1, num_n_words)) {
+        uECC_vli_sub(u1, curve->n, u1, num_n_words);
+    }
+
+    if (!EccPoint_verify_mult(rx, ry, z, u1, u2, R, curve, curve_in) ||
+            uECC_vli_isZero(z, num_words)) {
+        return 0;
+    }
+
+    vli_field_inv_pub(z, curve);
+    apply_z(rx, ry, z, curve);
+    vli_field_from_mont(rx, curve);
+    vli_field_from_mont(ry, curve);
+    vli_toBytes(public_key, curve->num_bytes, rx);
+    vli_toBytes(public_key + curve->num_bytes, curve->num_bytes, ry);
+    return 1;
+}
+#endif /* uECC_SUPPORT_RECOVER_PUBKEY */
 
 #if uECC_ENABLE_VLI_API
 

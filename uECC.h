@@ -114,6 +114,20 @@ the same endianness. */
     #define uECC_SUPPORT_COMPRESSED_POINT 1
 #endif
 
+/* Specifies whether ECDSA recoverable signing and public key recovery
+   (uECC_sign_recoverable, uECC_sign_deterministic_recoverable, and
+   uECC_recover_public_key) are compiled in.
+   Disabled by default to avoid code-size overhead when unused. Set to 1 to enable. */
+#ifndef uECC_SUPPORT_RECOVER_PUBKEY
+    #define uECC_SUPPORT_RECOVER_PUBKEY 0
+#endif
+
+/* Specifies whether ECDSA low-S signature normalization (uECC_normalize_signature) is compiled in.
+   Disabled by default to avoid code-size overhead when unused. Set to 1 to enable. */
+#ifndef uECC_SUPPORT_NORMALIZE_SIGNATURE
+    #define uECC_SUPPORT_NORMALIZE_SIGNATURE 0
+#endif
+
 /* uECC_RFC6979_CONFORMANT - If enabled (defined as nonzero, the default),
    uECC_sign_deterministic() follows RFC 6979 strictly (using int2octets(x),
    bits2octets(H(m)), and big-endian bits2int(T)). Define as 0 to restore the
@@ -339,6 +353,27 @@ int uECC_sign(const uint8_t *private_key,
               uint8_t *signature,
               uECC_Curve curve);
 
+#if uECC_SUPPORT_RECOVER_PUBKEY
+/* uECC_sign_recoverable() function.
+Same as uECC_sign(), but also outputs the 2-bit ECDSA recovery ID (0..3) needed to recover
+the signer's public key from (message_hash, signature, recovery_id):
+    bit 0 (0x01) - parity of R.y (0 = even, 1 = odd)
+    bit 1 (0x02) - 1 if R.x >= n (so r = R.x - n), 0 otherwise (always 0 for secp160r1)
+
+Outputs:
+    signature   - Will be filled in with the signature value (same format as uECC_sign()).
+    recovery_id - If non-NULL, will be set to the recovery ID (0..3) on success.
+
+Returns 1 if the signature generated successfully, 0 if an error occurred.
+*/
+int uECC_sign_recoverable(const uint8_t *private_key,
+                          const uint8_t *message_hash,
+                          unsigned hash_size,
+                          uint8_t *signature,
+                          uint8_t *recovery_id,
+                          uECC_Curve curve);
+#endif /* uECC_SUPPORT_RECOVER_PUBKEY */
+
 /* uECC_HashContext structure.
 This is used to pass in an arbitrary hash function to uECC_sign_deterministic().
 The structure will be used for multiple hash computations; each time a new hash
@@ -417,6 +452,44 @@ int uECC_sign_deterministic(const uint8_t *private_key,
                             uint8_t *signature,
                             uECC_Curve curve);
 
+#if uECC_SUPPORT_RECOVER_PUBKEY
+/* uECC_sign_deterministic_recoverable() function.
+Same as uECC_sign_deterministic(), but also outputs the 2-bit ECDSA recovery ID (0..3)
+(see uECC_sign_recoverable() for bit definitions).
+
+Outputs:
+    signature   - Will be filled in with the signature value.
+    recovery_id - If non-NULL, will be set to the recovery ID (0..3) on success.
+
+Returns 1 if the signature generated successfully, 0 if an error occurred.
+*/
+int uECC_sign_deterministic_recoverable(const uint8_t *private_key,
+                                        const uint8_t *message_hash,
+                                        unsigned hash_size,
+                                        const uECC_HashContext *hash_context,
+                                        uint8_t *signature,
+                                        uint8_t *recovery_id,
+                                        uECC_Curve curve);
+#endif /* uECC_SUPPORT_RECOVER_PUBKEY */
+
+#if uECC_SUPPORT_NORMALIZE_SIGNATURE
+/* uECC_normalize_signature() function.
+Normalize an ECDSA signature to canonical low-S form (1 <= s <= floor(n / 2), as required
+by BIP 62 / BIP 146 and Ethereum EIP-2). If s > floor(n / 2), s is replaced with (n - s)
+and, if recovery_id is non-NULL, bit 0 of *recovery_id is flipped (*recovery_id ^= 1).
+Pass the raw recovery_id (0..3) before adding any protocol offset (such as +27 or +31).
+
+Inputs/Outputs:
+    signature   - The signature to validate and normalize in place.
+    recovery_id - Optional pointer to raw recovery ID (0..3); may be NULL.
+
+Returns 1 if signature has valid r and s in [1, n - 1], 0 if invalid.
+*/
+int uECC_normalize_signature(uint8_t *signature,
+                             uint8_t *recovery_id,
+                             uECC_Curve curve);
+#endif /* uECC_SUPPORT_NORMALIZE_SIGNATURE */
+
 /* uECC_verify() function.
 Verify an ECDSA signature.
 
@@ -436,6 +509,33 @@ int uECC_verify(const uint8_t *public_key,
                 unsigned hash_size,
                 const uint8_t *signature,
                 uECC_Curve curve);
+
+#if uECC_SUPPORT_RECOVER_PUBKEY
+/* uECC_recover_public_key() function.
+Recover the signer's uncompressed public key from a message hash, ECDSA signature (r, s),
+and 2-bit recovery ID (0..3) produced by uECC_sign_recoverable() or
+uECC_sign_deterministic_recoverable() (and optionally normalized with
+uECC_normalize_signature()).
+
+Inputs:
+    message_hash - The hash of the signed data.
+    hash_size    - The size of message_hash in bytes.
+    signature    - The signature value (r || s).
+    recovery_id  - Raw recovery ID in the range 0..3.
+
+Outputs:
+    public_key   - Will be filled in with the recovered uncompressed public key
+                   (2 * curve size bytes) on success.
+
+Returns 1 if a valid public key was recovered, 0 if the inputs are invalid.
+*/
+int uECC_recover_public_key(const uint8_t *message_hash,
+                            unsigned hash_size,
+                            const uint8_t *signature,
+                            uint8_t recovery_id,
+                            uint8_t *public_key,
+                            uECC_Curve curve);
+#endif /* uECC_SUPPORT_RECOVER_PUBKEY */
 
 #ifdef __cplusplus
 } /* end of extern "C" */

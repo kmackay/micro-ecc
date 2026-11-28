@@ -702,7 +702,7 @@ DOUBLE_JACOBIAN_WRAPPER(double_jacobian_generic_a)
 X_SIDE_WRAPPER(x_side_generic_a)
 #endif /* uECC_SUPPORTS_BRAINPOOL */
 
-#if uECC_SUPPORT_COMPRESSED_POINT
+#if uECC_NEED_MOD_SQRT
 #if uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1 || \
     uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1 || uECC_SUPPORTS_secp384r1 || \
     uECC_SUPPORTS_BRAINPOOL
@@ -728,7 +728,7 @@ static void mod_sqrt_default(uECC_word_t *a, uECC_Curve curve) {
 }
 MOD_SQRT_WRAPPER(mod_sqrt_default)
 #endif /* uECC_SUPPORTS_secp... */
-#endif /* uECC_SUPPORT_COMPRESSED_POINT */
+#endif /* uECC_NEED_MOD_SQRT */
 
 #if (uECC_OPTIMIZATION_LEVEL > 0) && \
     ((uECC_WORD_SIZE == 4) || ((uECC_WORD_SIZE == 8) && uECC_SUPPORTS_secp384r1))
@@ -1014,7 +1014,7 @@ static const struct uECC_Curve_t curve_secp160r1 = {
     verify_G_secp160r1,
 #endif
     CURVE_FN(double_jacobian_default),
-#if uECC_SUPPORT_COMPRESSED_POINT
+#if uECC_NEED_MOD_SQRT
     CURVE_FN(mod_sqrt_default),
 #endif
     CURVE_FN(x_side_default)
@@ -1318,7 +1318,7 @@ static const struct uECC_Curve_t curve_secp192r1 = {
     verify_G_secp192r1,
 #endif
     CURVE_FN(double_jacobian_default),
-#if uECC_SUPPORT_COMPRESSED_POINT
+#if uECC_NEED_MOD_SQRT
     CURVE_FN(mod_sqrt_default),
 #endif
     CURVE_FN(x_side_default)
@@ -1451,7 +1451,7 @@ static void vli_mmod_fast_secp192r1(uint64_t *result, uint64_t *product) {
 
 #if uECC_SUPPORTS_secp224r1
 
-#if uECC_SUPPORT_COMPRESSED_POINT
+#if uECC_NEED_MOD_SQRT
 static void mod_sqrt_secp224r1(uECC_word_t *a, uECC_Curve curve);
 #endif
 #if (uECC_OPTIMIZATION_LEVEL > 0)
@@ -1461,7 +1461,7 @@ static void vli_mmod_fast_secp224r1(uECC_word_t *result, uECC_word_t *product);
 #if (uECC_OPTIMIZATION_LEVEL > 0)
 MMOD_FAST_WRAPPER(vli_mmod_fast_secp224r1)
 #endif
-#if uECC_SUPPORT_COMPRESSED_POINT
+#if uECC_NEED_MOD_SQRT
 MOD_SQRT_WRAPPER(mod_sqrt_secp224r1)
 #endif
 
@@ -1512,7 +1512,7 @@ static const struct uECC_Curve_t curve_secp224r1 = {
     verify_G_secp224r1,
 #endif
     CURVE_FN(double_jacobian_default),
-#if uECC_SUPPORT_COMPRESSED_POINT
+#if uECC_NEED_MOD_SQRT
     CURVE_FN(mod_sqrt_secp224r1),
 #endif
     CURVE_FN(x_side_default)
@@ -1533,7 +1533,7 @@ static const struct uECC_Curve_t curve_secp224r1 = {
 uECC_Curve uECC_secp224r1(void) { return &curve_secp224r1; }
 
 
-#if uECC_SUPPORT_COMPRESSED_POINT
+#if uECC_NEED_MOD_SQRT
 /* Routine 3.2.4 RS;  from http://www.nsa.gov/ia/_files/nist-routines.pdf */
 static void mod_sqrt_secp224r1_rs(uECC_word_t *d1,
                                   uECC_word_t *e1,
@@ -1650,7 +1650,7 @@ static void mod_sqrt_secp224r1(uECC_word_t *a, uECC_Curve curve) {
     uECC_vli_modInv(f1, e0, CURVE_P(secp224r1), num_words_secp224r1); /* f1 <-- 1 / e0 */
     vli_field_mult(a, d0, f1, CURVE_PTR(secp224r1));              /* a  <-- d0 / e0 */
 }
-#endif /* uECC_SUPPORT_COMPRESSED_POINT */
+#endif /* uECC_NEED_MOD_SQRT */
 
 #if uECC_MMOD_COMPACT && !uECC_ASM_MMOD && (uECC_WORD_SIZE == 4)
 /* Smaller, variable-time reduction (uECC_MMOD_COMPACT; level 1 on ARM). */
@@ -1866,7 +1866,7 @@ static const struct uECC_Curve_t curve_secp256r1 = {
     verify_G_secp256r1,
 #endif
     CURVE_FN(double_jacobian_default),
-#if uECC_SUPPORT_COMPRESSED_POINT
+#if uECC_NEED_MOD_SQRT
     CURVE_FN(mod_sqrt_default),
 #endif
     CURVE_FN(x_side_default)
@@ -2367,7 +2367,7 @@ static const struct uECC_Curve_t curve_secp256k1 = {
     verify_G_secp256k1,
 #endif
     CURVE_FN(double_jacobian_secp256k1),
-#if uECC_SUPPORT_COMPRESSED_POINT
+#if uECC_NEED_MOD_SQRT
     CURVE_FN(mod_sqrt_default),
 #endif
     CURVE_FN(x_side_secp256k1)
@@ -2708,7 +2708,7 @@ static const struct uECC_Curve_t curve_secp384r1 = {
     verify_G_secp384r1,
 #endif
     CURVE_FN(double_jacobian_default),
-#if uECC_SUPPORT_COMPRESSED_POINT
+#if uECC_NEED_MOD_SQRT
     CURVE_FN(mod_sqrt_default),
 #endif
     CURVE_FN(x_side_default)
@@ -2932,7 +2932,7 @@ static const struct uECC_Curve_t curve_brainpoolP256r1 = {
     verify_G_brainpoolP256r1,
 #endif
     CURVE_FN(double_jacobian_generic_a),
-#if uECC_SUPPORT_COMPRESSED_POINT
+#if uECC_NEED_MOD_SQRT
     CURVE_FN(mod_sqrt_default),
 #endif
     CURVE_FN(x_side_generic_a)
@@ -3084,7 +3084,7 @@ static const struct uECC_Curve_t curve_brainpoolP384r1 = {
     verify_G_brainpoolP384r1,
 #endif
     CURVE_FN(double_jacobian_generic_a),
-#if uECC_SUPPORT_COMPRESSED_POINT
+#if uECC_NEED_MOD_SQRT
     CURVE_FN(mod_sqrt_default),
 #endif
     CURVE_FN(x_side_generic_a)
