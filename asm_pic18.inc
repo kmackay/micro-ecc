@@ -673,6 +673,122 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
     #include "asm_pic18_safegcd.inc"
 #endif
 
+#if uECC_FIXED_BASE_COMB
+/* Constant-time comb table selection: read sequentially with TBLRD*+ (XC8 places const tables in
+   __mediumconst with 16-bit pointers). out[0..2*nw-1] holds contiguous x then y. */
+#define asm_ct_select_comb_point 1
+#define uECC_COMB_SELECT_CONTIG 1
+#define uECC_PIC18_SC_MASK  uECC_PIC18_G(14)
+#define uECC_PIC18_SC_M     uECC_PIC18_G(15)
+#define uECC_PIC18_SC_NEG   uECC_PIC18_G(16)
+#define uECC_PIC18_SC_NMASK uECC_PIC18_G(17)
+#define uECC_PIC18_SC_N4    uECC_PIC18_G(18)
+#define uECC_PIC18_SC_IDX   uECC_PIC18_G(19)
+#if (uECC_COMB_PTS == 16)
+    #define uECC_PIC18_SC_PTS "16"
+#else
+    #define uECC_PIC18_SC_PTS "8"
+#endif
+#define uECC_PIC18_SC_BYTE \
+    "tblrd*+ \n" \
+    "movf tablat,w,c \n" \
+    "andwf " uECC_PIC18_SC_MASK ",w,b \n" \
+    "iorwf postinc0,f,c \n"
+static void ct_select_comb_point(uECC_word_t *out,
+                                 const uECC_word_t *tbl,
+                                 uint8_t idx,
+                                 uint8_t neg,
+                                 uECC_Curve curve) {
+    typedef char uECC_pic18_constptr_check[(sizeof(tbl) == 2) ? 1 : -1];
+    (void)sizeof(uECC_pic18_constptr_check);
+    __asm(uECC_PIC18_ENTER);
+    uECC_pic18_g.result = (uint16_t)out;
+    uECC_pic18_g.left = (uint16_t)tbl;
+    uECC_pic18_g.right = (uint16_t)curve->p;
+    uECC_pic18_g.num = (uint8_t)curve->num_words;
+    uECC_pic18_g.scratch[8] = neg;
+    uECC_pic18_g.scratch[11] = idx;
+    uECC_pic18_g.scratch[13] = tbl[0]; /* inform XC8 of TBLPTR/TABLAT use */
+    uECC_PIC18_USES_REGS();
+    __asm(
+        uECC_PIC18_BANKSEL
+        uECC_PIC18_SAVE_FSR(0)
+        uECC_PIC18_SAVE_FSR(1)
+        "global __mediumconst \n"
+        "movf " uECC_PIC18_LEFT ",w,b \n"
+        "movwf tblptrl,c \n"
+        "movf " uECC_PIC18_LEFT1 ",w,b \n"
+        "movwf tblptrh,c \n"
+        "movlw low highword(__mediumconst) \n"
+        "movwf tblptru,c \n"
+        "movf " uECC_PIC18_NUM ",w,b \n"        /* N4 = 2 * num / 4 = num / 2 */
+        "movwf " uECC_PIC18_SC_N4 ",b \n"
+        "bcf status,0,c \n"
+        "rrcf " uECC_PIC18_SC_N4 ",f,b \n"
+        uECC_PIC18_LOAD_FSR(0, uECC_PIC18_RES, uECC_PIC18_RES1)
+        "movf " uECC_PIC18_NUM ",w,b \n"
+        "addwf " uECC_PIC18_NUM ",w,b \n"
+        "movwf " uECC_PIC18_CNT ",b \n"
+        "uecc_pic18_sc_clr: \n"
+        "clrf postinc0,c \n"
+        "decfsz " uECC_PIC18_CNT ",f,b \n"
+        "bra uecc_pic18_sc_clr \n"
+        "clrf " uECC_PIC18_SC_M ",b \n"
+        "uecc_pic18_sc_entry: \n"
+        "movf " uECC_PIC18_SC_M ",w,b \n"       /* MASK = 0xFF if M == IDX else 0 */
+        "xorwf " uECC_PIC18_SC_IDX ",w,b \n"
+        "addlw 0FFh \n"                          /* C = (M != IDX) */
+        "clrf " uECC_PIC18_SC_MASK ",b \n"
+        "rlcf " uECC_PIC18_SC_MASK ",f,b \n"
+        "decf " uECC_PIC18_SC_MASK ",f,b \n"
+        uECC_PIC18_LOAD_FSR(0, uECC_PIC18_RES, uECC_PIC18_RES1)
+        "movf " uECC_PIC18_SC_N4 ",w,b \n"
+        "movwf " uECC_PIC18_CNT ",b \n"
+        "uecc_pic18_sc_grp: \n"
+        uECC_PIC18_SC_BYTE uECC_PIC18_SC_BYTE uECC_PIC18_SC_BYTE uECC_PIC18_SC_BYTE
+        "decfsz " uECC_PIC18_CNT ",f,b \n"
+        "bra uecc_pic18_sc_grp \n"
+        "incf " uECC_PIC18_SC_M ",f,b \n"
+        "movlw " uECC_PIC18_SC_PTS " \n"
+        "cpfseq " uECC_PIC18_SC_M ",b \n"
+        "bra uecc_pic18_sc_entry \n"
+        /* y = (y ^ nmask) + (p & nmask) + neg */
+        "movf " uECC_PIC18_NUM ",w,b \n"
+        "addwf " uECC_PIC18_RES ",w,b \n"
+        "movwf fsr0l,c \n"
+        "movlw 0 \n"
+        "addwfc " uECC_PIC18_RES1 ",w,b \n"
+        "movwf fsr0h,c \n"
+        uECC_PIC18_LOAD_FSR(1, uECC_PIC18_RIGHT, uECC_PIC18_RIGHT1)
+        "movf " uECC_PIC18_SC_NEG ",w,b \n"
+        "sublw 0 \n"
+        "movwf " uECC_PIC18_SC_NMASK ",b \n"
+        "movf " uECC_PIC18_NUM ",w,b \n"
+        "movwf " uECC_PIC18_CNT ",b \n"
+        "rrcf " uECC_PIC18_SC_NEG ",w,b \n"     /* C = neg */
+        "uecc_pic18_sc_neg: \n"
+        "movf " uECC_PIC18_SC_NMASK ",w,b \n"
+        "xorwf indf0,f,c \n"
+        "movf postinc1,w,c \n"
+        "andwf " uECC_PIC18_SC_NMASK ",w,b \n"
+        "addwfc postinc0,f,c \n"
+        "decfsz " uECC_PIC18_CNT ",f,b \n"
+        "bra uecc_pic18_sc_neg \n"
+        uECC_PIC18_RESTORE_FSR(0)
+        uECC_PIC18_RESTORE_FSR(1)
+        uECC_PIC18_LEAVE
+    );
+}
+#undef uECC_PIC18_SC_BYTE
+#undef uECC_PIC18_SC_PTS
+#undef uECC_PIC18_SC_MASK
+#undef uECC_PIC18_SC_M
+#undef uECC_PIC18_SC_NEG
+#undef uECC_PIC18_SC_NMASK
+#undef uECC_PIC18_SC_N4
+#undef uECC_PIC18_SC_IDX
+#endif /* uECC_FIXED_BASE_COMB */
+
 #endif /* (uECC_OPTIMIZATION_LEVEL >= 1) */
 
 #endif /* _UECC_ASM_PIC18_H_ */

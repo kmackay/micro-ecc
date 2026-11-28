@@ -603,6 +603,90 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
 #include "asm_mips_mmod.inc"
 #endif
 
+#if uECC_FIXED_BASE_COMB && (uECC_COMB_SELECT_FAST >= 2) && defined(__GNUC__)
+/* Constant-time comb table selection: 4-word chunks of every entry loaded and kept with
+   branchless movn. */
+#define asm_ct_select_comb_point 1
+#define uECC_COMB_SELECT_CONTIG 1
+#define uECC_MIPS_SC_ENT(off) \
+    "lw %[bt], " #off "(%[mp]) \n\t" \
+    "lw %[t0], 0(%[p]) \n\t" \
+    "lw %[t1], 4(%[p]) \n\t" \
+    "lw %[t2], 8(%[p]) \n\t" \
+    "lw %[t3], 12(%[p]) \n\t" \
+    "addu %[p], %[p], %[st] \n\t" \
+    "movn %[a0], %[t0], %[bt] \n\t" \
+    "movn %[a1], %[t1], %[bt] \n\t" \
+    "movn %[a2], %[t2], %[bt] \n\t" \
+    "movn %[a3], %[t3], %[bt] \n\t"
+#if (uECC_COMB_PTS == 16)
+#define uECC_MIPS_SC_ALL \
+    uECC_MIPS_SC_ENT(0) uECC_MIPS_SC_ENT(4) uECC_MIPS_SC_ENT(8) uECC_MIPS_SC_ENT(12) \
+    uECC_MIPS_SC_ENT(16) uECC_MIPS_SC_ENT(20) uECC_MIPS_SC_ENT(24) uECC_MIPS_SC_ENT(28) \
+    uECC_MIPS_SC_ENT(32) uECC_MIPS_SC_ENT(36) uECC_MIPS_SC_ENT(40) uECC_MIPS_SC_ENT(44) \
+    uECC_MIPS_SC_ENT(48) uECC_MIPS_SC_ENT(52) uECC_MIPS_SC_ENT(56) uECC_MIPS_SC_ENT(60)
+#else
+#define uECC_MIPS_SC_ALL \
+    uECC_MIPS_SC_ENT(0) uECC_MIPS_SC_ENT(4) uECC_MIPS_SC_ENT(8) uECC_MIPS_SC_ENT(12) \
+    uECC_MIPS_SC_ENT(16) uECC_MIPS_SC_ENT(20) uECC_MIPS_SC_ENT(24) uECC_MIPS_SC_ENT(28)
+#endif
+uECC_NOINLINE
+static void ct_select_comb_point(uECC_word_t *out,
+                                 const uECC_word_t *tbl,
+                                 uint8_t idx,
+                                 uint8_t neg,
+                                 uECC_Curve curve) {
+    uECC_word_t ny[uECC_MAX_WORDS];
+    uECC_word_t masks[uECC_COMB_PTS];
+    uECC_word_t nmask = (uECC_word_t)0 - (uECC_word_t)neg;
+    wordcount_t nw = curve->num_words;
+    unsigned nw_u = (unsigned)nw, n2 = 2u * nw_u, j;
+    uint32_t st = (uint32_t)n2 * 4u;
+    uECC_word_t *oy = out + nw_u;
+    uint8_t m;
+
+    for (m = 0; m < (uint8_t)uECC_COMB_PTS; ++m) {
+        masks[m] = ct_eq_mask(m, idx);
+    }
+    for (j = 0; j + 4u <= n2; j += 4u) {
+        const uECC_word_t *p = tbl + j;
+        uint32_t a0 = 0, a1 = 0, a2 = 0, a3 = 0, t0, t1, t2, t3, bt;
+        __asm__ volatile (
+            ".set push \n\t"
+            ".set noreorder \n\t"
+            uECC_MIPS_SC_ALL
+            ".set pop \n\t"
+            : [a0] "+r" (a0), [a1] "+r" (a1), [a2] "+r" (a2), [a3] "+r" (a3),
+              [t0] "=&r" (t0), [t1] "=&r" (t1), [t2] "=&r" (t2), [t3] "=&r" (t3),
+              [bt] "=&r" (bt), [p] "+r" (p)
+            : [st] "r" (st), [mp] "r" (masks)
+            : "memory"
+        );
+        out[j] = a0;
+        out[j + 1] = a1;
+        out[j + 2] = a2;
+        out[j + 3] = a3;
+    }
+    if (j < n2) { /* 2 * num_words = 10 or 14: last 2 words */
+        const uECC_word_t *p = tbl + j;
+        uECC_word_t a0 = 0, a1 = 0;
+        for (m = 0; m < (uint8_t)uECC_COMB_PTS; ++m, p += n2) {
+            a0 |= p[0] & masks[m];
+            a1 |= p[1] & masks[m];
+        }
+        out[j] = a0;
+        out[j + 1] = a1;
+    }
+    uECC_vli_sub(ny, curve->p, oy, nw);
+    uECC_BARRIER_G(nmask);
+    for (j = 0; j < nw_u; ++j) {
+        oy[j] ^= (oy[j] ^ ny[j]) & nmask;
+    }
+}
+#undef uECC_MIPS_SC_ENT
+#undef uECC_MIPS_SC_ALL
+#endif /* ct_select_comb_point */
+
 #endif /* (uECC_OPTIMIZATION_LEVEL >= 1) */
 
 #endif /* _UECC_ASM_MIPS_H_ */

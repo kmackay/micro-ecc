@@ -1280,4 +1280,80 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 #include "asm_avr_safegcd.inc"
 #endif /* uECC_SAFEGCD == 2 */
 
+#if uECC_FIXED_BASE_COMB && defined(__GNUC__) && (uECC_OPTIMIZATION_LEVEL >= 1)
+/* Constant-time comb table selection: chunks of 8 bytes are accumulated in r18-r25 over all
+   entries (lpm Z+, 5 cycles/byte), then y = (y ^ nmask) + (p & nmask) + neg. Table must be in
+   the low 64 KB of flash (same as pgm_read_byte()). */
+#define asm_ct_select_comb_point 1
+#define uECC_COMB_SELECT_CONTIG 1
+#if (uECC_COMB_PTS == 16)
+    #define uECC_AVR_SC_PTS "16"
+#else
+    #define uECC_AVR_SC_PTS "8"
+#endif
+#define uECC_AVR_SC_BYTE(r) "lpm %[t], Z+ \n\t" "and %[t], %[mask] \n\t" "or " #r ", %[t] \n\t"
+uECC_NOINLINE
+static void ct_select_comb_point(uECC_word_t *out,
+                                 const uECC_word_t *tbl,
+                                 uint8_t idx,
+                                 uint8_t neg,
+                                 uECC_Curve curve) {
+    uint8_t nw = (uint8_t)curve->num_words;
+    uint8_t stride = (uint8_t)(2u * nw - 8u);
+    const uECC_word_t *pp = curve->p;
+    uint8_t m, mask, t, cnt;
+    __asm__ volatile (
+        "mov %[cnt], %[nw] \n\t"
+        "lsr %[cnt] \n\t"
+        "lsr %[cnt] \n\t"                    /* chunks = 2 * nw / 8 */
+        "1: \n\t"
+        "clr r18 \n\t" "clr r19 \n\t" "clr r20 \n\t" "clr r21 \n\t"
+        "clr r22 \n\t" "clr r23 \n\t" "clr r24 \n\t" "clr r25 \n\t"
+        "push r30 \n\t"
+        "push r31 \n\t"
+        "clr %[m] \n\t"
+        "2: \n\t"
+        "mov %[t], %[m] \n\t"                /* mask = 0xFF if m == idx else 0 */
+        "eor %[t], %[idx] \n\t"
+        "neg %[t] \n\t"                      /* C = (m != idx) */
+        "sbc %[mask], %[mask] \n\t"
+        "com %[mask] \n\t"
+        uECC_AVR_SC_BYTE(r18) uECC_AVR_SC_BYTE(r19) uECC_AVR_SC_BYTE(r20) uECC_AVR_SC_BYTE(r21)
+        uECC_AVR_SC_BYTE(r22) uECC_AVR_SC_BYTE(r23) uECC_AVR_SC_BYTE(r24) uECC_AVR_SC_BYTE(r25)
+        "add r30, %[stride] \n\t"
+        "adc r31, __zero_reg__ \n\t"
+        "inc %[m] \n\t"
+        "cpi %[m], " uECC_AVR_SC_PTS " \n\t"
+        "brne 2b \n\t"
+        "st X+, r18 \n\t" "st X+, r19 \n\t" "st X+, r20 \n\t" "st X+, r21 \n\t"
+        "st X+, r22 \n\t" "st X+, r23 \n\t" "st X+, r24 \n\t" "st X+, r25 \n\t"
+        "pop r31 \n\t"
+        "pop r30 \n\t"
+        "adiw r30, 8 \n\t"
+        "dec %[cnt] \n\t"
+        "brne 1b \n\t"
+        /* X = out + 2 * nw: point it at y = out + nw, Z at p. */
+        "sub r26, %[nw] \n\t"
+        "sbc r27, __zero_reg__ \n\t"
+        "movw r30, %[pp] \n\t"
+        "mov %[mask], %[neg] \n\t"
+        "neg %[mask] \n\t"                   /* nmask */
+        "mov %[cnt], %[nw] \n\t"
+        "lsr %[cnt] \n\t"                    /* nw / 2 */
+        "lsr %[neg] \n\t"                    /* C = neg */
+        "3: \n\t"
+        "ld %[t], Z+ \n\t" "and %[t], %[mask] \n\t" "ld r0, X \n\t" "eor r0, %[mask] \n\t" "adc r0, %[t] \n\t" "st X+, r0 \n\t"
+        "ld %[t], Z+ \n\t" "and %[t], %[mask] \n\t" "ld r0, X \n\t" "eor r0, %[mask] \n\t" "adc r0, %[t] \n\t" "st X+, r0 \n\t"
+        "dec %[cnt] \n\t"
+        "brne 3b \n\t"
+        : "+x" (out), "+z" (tbl), [neg] "+r" (neg),
+          [m] "=&d" (m), [mask] "=&r" (mask), [t] "=&r" (t), [cnt] "=&r" (cnt)
+        : [nw] "r" (nw), [stride] "r" (stride), [idx] "r" (idx), [pp] "r" (pp)
+        : "r0", "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "cc", "memory"
+    );
+}
+#undef uECC_AVR_SC_BYTE
+#undef uECC_AVR_SC_PTS
+#endif /* uECC_FIXED_BASE_COMB */
+
 #endif /* _UECC_ASM_AVR_H_ */

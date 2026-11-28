@@ -617,6 +617,93 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
     #include "asm_pic24_mmod.inc"
 #endif
 
+#if uECC_FIXED_BASE_COMB && (uECC_COMB_SELECT_FAST >= 2) && defined(__GNUC__)
+/* Constant-time comb table selection: 4-word chunks of every entry accumulated in W registers. */
+#define asm_ct_select_comb_point 1
+#define uECC_COMB_SELECT_CONTIG 1
+#define uECC_PIC24_SC_FIRST \
+    "mov [%[mp]++], %[mk] \n\t" \
+    "and %[mk], [%[p]++], %[a0] \n\t" \
+    "and %[mk], [%[p]++], %[a1] \n\t" \
+    "and %[mk], [%[p]++], %[a2] \n\t" \
+    "and %[mk], [%[p]++], %[a3] \n\t" \
+    "add %[p], %[st], %[p] \n\t"
+#define uECC_PIC24_SC_NEXT \
+    "mov [%[mp]++], %[mk] \n\t" \
+    "and %[mk], [%[p]++], %[t] \n\t" \
+    "ior %[t], %[a0], %[a0] \n\t" \
+    "and %[mk], [%[p]++], %[t] \n\t" \
+    "ior %[t], %[a1], %[a1] \n\t" \
+    "and %[mk], [%[p]++], %[t] \n\t" \
+    "ior %[t], %[a2], %[a2] \n\t" \
+    "and %[mk], [%[p]++], %[t] \n\t" \
+    "ior %[t], %[a3], %[a3] \n\t" \
+    "add %[p], %[st], %[p] \n\t"
+#if (uECC_COMB_PTS == 16)
+#define uECC_PIC24_SC_ALL uECC_PIC24_SC_FIRST \
+    uECC_PIC24_SC_NEXT uECC_PIC24_SC_NEXT uECC_PIC24_SC_NEXT uECC_PIC24_SC_NEXT uECC_PIC24_SC_NEXT \
+    uECC_PIC24_SC_NEXT uECC_PIC24_SC_NEXT uECC_PIC24_SC_NEXT uECC_PIC24_SC_NEXT uECC_PIC24_SC_NEXT \
+    uECC_PIC24_SC_NEXT uECC_PIC24_SC_NEXT uECC_PIC24_SC_NEXT uECC_PIC24_SC_NEXT uECC_PIC24_SC_NEXT
+#else
+#define uECC_PIC24_SC_ALL uECC_PIC24_SC_FIRST \
+    uECC_PIC24_SC_NEXT uECC_PIC24_SC_NEXT uECC_PIC24_SC_NEXT uECC_PIC24_SC_NEXT uECC_PIC24_SC_NEXT \
+    uECC_PIC24_SC_NEXT uECC_PIC24_SC_NEXT
+#endif
+uECC_NOINLINE
+static void ct_select_comb_point(uECC_word_t *out,
+                                 const uECC_word_t *tbl,
+                                 uint8_t idx,
+                                 uint8_t neg,
+                                 uECC_Curve curve) {
+    uECC_word_t ny[uECC_MAX_WORDS];
+    uECC_word_t masks[uECC_COMB_PTS];
+    uECC_word_t nmask = (uECC_word_t)0 - (uECC_word_t)neg;
+    wordcount_t nw = curve->num_words;
+    unsigned nw_u = (unsigned)nw, n2 = 2u * nw_u, j;
+    uECC_word_t st = (uECC_word_t)((n2 - 4u) * uECC_WORD_SIZE);
+    uECC_word_t *oy = out + nw_u;
+    uint8_t m;
+
+    for (m = 0; m < (uint8_t)uECC_COMB_PTS; ++m) {
+        masks[m] = ct_eq_mask(m, idx);
+    }
+    for (j = 0; j + 4u <= n2; j += 4u) {
+        const uECC_word_t *p = tbl + j;
+        const uECC_word_t *mp = masks;
+        uECC_word_t a0, a1, a2, a3, mk, t;
+        __asm__ volatile (
+            uECC_PIC24_SC_ALL
+            : [a0] "=&r" (a0), [a1] "=&r" (a1), [a2] "=&r" (a2), [a3] "=&r" (a3),
+              [mk] "=&r" (mk), [t] "=&r" (t), [p] "+r" (p), [mp] "+r" (mp)
+            : [st] "r" (st)
+            : "cc", "memory"
+        );
+        out[j] = a0;
+        out[j + 1] = a1;
+        out[j + 2] = a2;
+        out[j + 3] = a3;
+    }
+    if (j < n2) {
+        const uECC_word_t *p = tbl + j;
+        uECC_word_t a0 = 0, a1 = 0;
+        for (m = 0; m < (uint8_t)uECC_COMB_PTS; ++m, p += n2) {
+            a0 |= p[0] & masks[m];
+            a1 |= p[1] & masks[m];
+        }
+        out[j] = a0;
+        out[j + 1] = a1;
+    }
+    uECC_vli_sub(ny, curve->p, oy, nw);
+    uECC_BARRIER_G(nmask);
+    for (j = 0; j < nw_u; ++j) {
+        oy[j] ^= (oy[j] ^ ny[j]) & nmask;
+    }
+}
+#undef uECC_PIC24_SC_FIRST
+#undef uECC_PIC24_SC_NEXT
+#undef uECC_PIC24_SC_ALL
+#endif /* ct_select_comb_point */
+
 #endif /* (uECC_OPTIMIZATION_LEVEL >= 1) */
 
 #endif /* _UECC_ASM_PIC24_H_ */
