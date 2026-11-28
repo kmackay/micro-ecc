@@ -2,7 +2,8 @@
 
 /* Self-contained RFC 6979 deterministic ECDSA test vectors (SHA-256).
    Covers RFC 6979 Appendix A.2.3 (secp192r1), A.2.4 (secp224r1), A.2.5 (secp256r1),
-   A.2.6 (secp384r1), plus secp256k1, secp160r1 (161-bit private key), and an h1 >= n case. */
+   A.2.6 (secp384r1), plus secp256k1, secp160r1 (161-bit private key),
+   brainpoolP256r1, brainpoolP384r1, and h1 >= n cases. */
 
 #include "uECC.h"
 
@@ -327,6 +328,58 @@ int main(void) {
         };
         ok &= run_vector(&v1, uECC_secp384r1(), &hctx.uECC);
         ok &= run_vector(&v2, uECC_secp384r1(), &hctx.uECC);
+    }
+#endif
+
+#if uECC_SUPPORTS_brainpoolP256r1
+    {
+        /* brainpoolP256r1, SHA-256, RFC 7027 A.1 dA, "sample", "test", and h1 >= n */
+        const RFC6979Vector v1 = {
+            "brainpoolP256r1 SHA-256 sample",
+            "81db1ee100150ff2ea338d708271be38300cb54241d79950f77b063039804f1d",
+            H_SAMPLE, 32,
+            "8a6b3a1a10a8ce1459cdeed0cb1884597642e6bc47b9c552ea6114a0d03c40dd",
+            "466c80b901174c93369e5736a6993c081087040f5c7039f314e02a2853d6f87f"
+        };
+        const RFC6979Vector v2 = {
+            "brainpoolP256r1 SHA-256 test",
+            "81db1ee100150ff2ea338d708271be38300cb54241d79950f77b063039804f1d",
+            H_TEST, 32,
+            "0de1d68858c26865160b58ed0f7f99036f5e8050d190fd50c136cb5c6d097e86",
+            "58731440546ce6b60664bc9540cab916a75874bd013bde4f2a1d684bc7a54f51"
+        };
+        const RFC6979Vector v3 = {
+            "brainpoolP256r1 SHA-256 h>=n",
+            "81db1ee100150ff2ea338d708271be38300cb54241d79950f77b063039804f1d",
+            H_ALLFF, 32,
+            "334b91f8ce111d30700432f022d0eb2d5ba4bd014a1cfafd221e105fcbb0f4c0",
+            "3b34ad99e24930b9e6ce81da1a0b5c630a6fd5188aa09dcae51f3f3b1770748f"
+        };
+        ok &= run_vector(&v1, uECC_brainpoolP256r1(), &hctx.uECC);
+        ok &= run_vector(&v2, uECC_brainpoolP256r1(), &hctx.uECC);
+        ok &= run_vector(&v3, uECC_brainpoolP256r1(), &hctx.uECC);
+    }
+#endif
+
+#if uECC_SUPPORTS_brainpoolP384r1
+    {
+        /* brainpoolP384r1, SHA-256, RFC 7027 A.2 dA, "sample" and "test" */
+        const RFC6979Vector v1 = {
+            "brainpoolP384r1 SHA-256 sample",
+            "1e20f5e048a5886f1f157c74e91bde2b98c8b52d58e5003d57053fc4b0bd65d6f15eb5d1ee1610df870795143627d042",
+            H_SAMPLE, 32,
+            "5637d4eb3825df7c7eec18f4a86ad6d147679b09517752b84ae78596fb3307018776efba68443b742898dabcdee12a46",
+            "6034a6858ef0544a0a34cb40a1975fe95d56f7e2ca57eb0913cbaaf3c37892b0728bb00fca7aa4ed44e91a546017e435"
+        };
+        const RFC6979Vector v2 = {
+            "brainpoolP384r1 SHA-256 test",
+            "1e20f5e048a5886f1f157c74e91bde2b98c8b52d58e5003d57053fc4b0bd65d6f15eb5d1ee1610df870795143627d042",
+            H_TEST, 32,
+            "520fe24cc44d21283de18dd3a1b1834e8a2a31fa5d7ebce114999546437f297b30abd2d69a351d15c5c542ddae13bf4a",
+            "412cd4cb73605dd757ac6ab5b3f8d33341ac02c8205e0436c80538b19f1b91b51b846191b108f5ec6d6aa1265e6e3851"
+        };
+        ok &= run_vector(&v1, uECC_brainpoolP384r1(), &hctx.uECC);
+        ok &= run_vector(&v2, uECC_brainpoolP384r1(), &hctx.uECC);
     }
 #endif
 

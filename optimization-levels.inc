@@ -1,31 +1,35 @@
+#define uECC_SUPPORTS_BRAINPOOL \
+    ((uECC_SUPPORTS_brainpoolP256r1 != 0) || (uECC_SUPPORTS_brainpoolP384r1 != 0))
 #define uECC_NUM_CURVES ( \
     (uECC_SUPPORTS_secp160r1 != 0) + (uECC_SUPPORTS_secp192r1 != 0) + \
     (uECC_SUPPORTS_secp224r1 != 0) + (uECC_SUPPORTS_secp256r1 != 0) + \
-    (uECC_SUPPORTS_secp256k1 != 0) + (uECC_SUPPORTS_secp384r1 != 0))
+    (uECC_SUPPORTS_secp256k1 != 0) + (uECC_SUPPORTS_secp384r1 != 0) + \
+    (uECC_SUPPORTS_brainpoolP256r1 != 0) + (uECC_SUPPORTS_brainpoolP384r1 != 0))
 #define uECC_MULTI_CURVE (uECC_NUM_CURVES > 1)
 
 #define uECC_ONLY_SECP160R1 (uECC_SUPPORTS_secp160r1 && \
     !uECC_SUPPORTS_secp192r1 && !uECC_SUPPORTS_secp224r1 && \
     !uECC_SUPPORTS_secp256r1 && !uECC_SUPPORTS_secp256k1 && \
-    !uECC_SUPPORTS_secp384r1)
+    !uECC_SUPPORTS_secp384r1 && !uECC_SUPPORTS_BRAINPOOL)
 #define uECC_ONLY_SECP192R1 (uECC_SUPPORTS_secp192r1 && \
     !uECC_SUPPORTS_secp160r1 && !uECC_SUPPORTS_secp224r1 && \
     !uECC_SUPPORTS_secp256r1 && !uECC_SUPPORTS_secp256k1 && \
-    !uECC_SUPPORTS_secp384r1)
+    !uECC_SUPPORTS_secp384r1 && !uECC_SUPPORTS_BRAINPOOL)
 #define uECC_ONLY_SECP256R1 (uECC_SUPPORTS_secp256r1 && \
     !uECC_SUPPORTS_secp160r1 && !uECC_SUPPORTS_secp192r1 && \
     !uECC_SUPPORTS_secp224r1 && !uECC_SUPPORTS_secp256k1 && \
-    !uECC_SUPPORTS_secp384r1)
+    !uECC_SUPPORTS_secp384r1 && !uECC_SUPPORTS_BRAINPOOL)
 #define uECC_ONLY_SECP256K1 (uECC_SUPPORTS_secp256k1 && \
     !uECC_SUPPORTS_secp160r1 && !uECC_SUPPORTS_secp192r1 && \
     !uECC_SUPPORTS_secp224r1 && !uECC_SUPPORTS_secp256r1 && \
-    !uECC_SUPPORTS_secp384r1)
+    !uECC_SUPPORTS_secp384r1 && !uECC_SUPPORTS_BRAINPOOL)
 /* Bit-size predicates (true if any enabled curve has that field bit length). */
 #define uECC_SUPPORTS_160 (uECC_SUPPORTS_secp160r1 != 0)
 #define uECC_SUPPORTS_192 (uECC_SUPPORTS_secp192r1 != 0)
 #define uECC_SUPPORTS_224 (uECC_SUPPORTS_secp224r1 != 0)
-#define uECC_SUPPORTS_256 ((uECC_SUPPORTS_secp256r1 != 0) || (uECC_SUPPORTS_secp256k1 != 0))
-#define uECC_SUPPORTS_384 (uECC_SUPPORTS_secp384r1 != 0)
+#define uECC_SUPPORTS_256 ((uECC_SUPPORTS_secp256r1 != 0) || \
+    (uECC_SUPPORTS_secp256k1 != 0) || (uECC_SUPPORTS_brainpoolP256r1 != 0))
+#define uECC_SUPPORTS_384 ((uECC_SUPPORTS_secp384r1 != 0) || (uECC_SUPPORTS_brainpoolP384r1 != 0))
 #define uECC_ONLY_384 (uECC_SUPPORTS_384 && \
     !uECC_SUPPORTS_160 && !uECC_SUPPORTS_192 && \
     !uECC_SUPPORTS_224 && !uECC_SUPPORTS_256)
@@ -660,12 +664,19 @@
 
 #define uECC_USE_P256_MONT \
     (uECC_SUPPORTS_secp256r1 && (uECC_OPTIMIZATION_LEVEL > 0) && uECC_P256_MONTGOMERY)
+#define uECC_USE_BRAINPOOL_MONT \
+    (uECC_SUPPORTS_BRAINPOOL && (uECC_OPTIMIZATION_LEVEL > 0))
+#define uECC_USE_MONT (uECC_USE_P256_MONT || uECC_USE_BRAINPOOL_MONT)
+#define uECC_ALL_MONT_CURVES (uECC_USE_MONT && \
+    !uECC_SUPPORTS_secp160r1 && !uECC_SUPPORTS_secp192r1 && !uECC_SUPPORTS_secp224r1 && \
+    !uECC_SUPPORTS_secp256k1 && !uECC_SUPPORTS_secp384r1 && \
+    (!uECC_SUPPORTS_secp256r1 || uECC_USE_P256_MONT))
 
 /* uECC_USE_MONT_REDC - If nonzero, enables generic Montgomery reduction
    (uECC_vli_mont_redc) and optional fused Montgomery multiplication
-   (uECC_vli_mont_mult). */
+   (uECC_vli_mont_mult). Enabled automatically for Brainpool curves at L >= 1. */
 #ifndef uECC_USE_MONT_REDC
-    #define uECC_USE_MONT_REDC 0
+    #define uECC_USE_MONT_REDC uECC_USE_BRAINPOOL_MONT
 #endif
 
 #define uECC_USE_SECP256K1_GLV (uECC_SECP256K1_GLV && uECC_SUPPORTS_secp256k1)
@@ -787,7 +798,7 @@
     #endif
 #endif
 
-#if uECC_FIXED_BASE_COMB || uECC_USE_SECP256K1_GLV || uECC_USE_SECP256K1_GLV_ECDH || uECC_USE_P256_MONT || uECC_MODN_MULT_TABLE || (uECC_VERIFY_METHOD == 3)
+#if uECC_FIXED_BASE_COMB || uECC_USE_SECP256K1_GLV || uECC_USE_SECP256K1_GLV_ECDH || uECC_USE_MONT || uECC_SUPPORTS_BRAINPOOL || uECC_MODN_MULT_TABLE || (uECC_VERIFY_METHOD == 3)
     #if (uECC_PLATFORM == uECC_avr)
         #include <avr/pgmspace.h>
         #define uECC_COMB_PROGMEM PROGMEM

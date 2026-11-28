@@ -38,6 +38,28 @@ Test secp384r1_tests[] = {
     },
 };
 
+Test brainpoolP256r1_tests[] = {
+    {
+        "81db1ee100150ff2ea338d708271be38300cb54241d79950f77b063039804f1d",
+        "44106e913f92bc02a1705d9953a8414db95e1aaa49e81d9e85f929a8e3100be58ab4846f11caccb73ce49cbdd120f5a900a69fd32c272223f789ef10eb089bdc",
+        "55e40bc41e37e3e2ad25c3c6654511ffa8474a91a0032087593852d3e7d76bd3",
+        "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+        "8d2d688c6cf93e1160ad04cc4429117dc2c41825e1e9fca0addd34e6f1b39f7b",
+        "105a3adf2c18e29422f24db9ee0890e228f6141f05c8efed4f69d8642764a761"
+    },
+};
+
+Test brainpoolP384r1_tests[] = {
+    {
+        "1e20f5e048a5886f1f157c74e91bde2b98c8b52d58e5003d57053fc4b0bd65d6f15eb5d1ee1610df870795143627d042",
+        "68b665dd91c195800650cdd363c625f4e742e8134667b767b1b476793588f885ab698c852d4a6e77a252d6380fcaf06855bc91a39c9ec01dee36017b7d673a931236d2f1f5c83942d049e3fa20607493e0d038ff2fd30c2ab67d15c85f7faa59",
+        "032640bc6003c59260f7250c3db58ce647f98e1260acce4acda3dd869f74e01f8ba5e0324309db6a9831497abac96670",
+        "9a9083505bc92276aec4be312696ef7bf3bf603f4bbd381196a029f340585312313bca4a9b5b890efee42c77b1ee25fe",
+        "4d44326f269a597a5b58bba565da5556ed7fd9a8a9eb76c25f46db69d19dc8ce6ad18e404b15738b2086df37e71d1eb4",
+        "004488bc1071ca369d722afb955fbcd5ac6fb139d814fda244e56885e51c37615392c086700814c8ec6595e61c639c05"
+    },
+};
+
 extern int uECC_sign_with_k(const uint8_t *private_key,
                             const uint8_t *message_hash,
                             unsigned hash_size,
@@ -115,6 +137,7 @@ int run(Test* tests, int num_tests, uECC_Curve curve) {
 
             result = uECC_verify(public, hash, private_key_size, signature, curve);
             if (!result) {
+                all_success = 0;
                 printf("  Verify failed for test %d\n", i);
             }
         }
@@ -129,15 +152,23 @@ int run(Test* tests, int num_tests, uECC_Curve curve) {
         printf("  All passed\n"); \
     } else { \
         printf("  Failed\n"); \
+        all_passed = 0; \
     }
 
 int main() {
+    int all_passed = 1;
 #if uECC_SUPPORTS_secp256k1
     RUN_TESTS(secp256k1)
 #endif
 #if uECC_SUPPORTS_secp384r1
     RUN_TESTS(secp384r1)
 #endif
+#if uECC_SUPPORTS_brainpoolP256r1
+    RUN_TESTS(brainpoolP256r1)
+#endif
+#if uECC_SUPPORTS_brainpoolP384r1
+    RUN_TESTS(brainpoolP384r1)
+#endif
 
-    return 0;
+    return all_passed ? 0 : 1;
 }

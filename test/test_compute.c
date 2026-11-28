@@ -22,7 +22,7 @@ int main() {
 
     int c;
 
-    const struct uECC_Curve_t * curves[6];
+    const struct uECC_Curve_t * curves[8];
     int num_curves = 0;
 #if uECC_SUPPORTS_secp160r1
     curves[num_curves++] = uECC_secp160r1();
@@ -41,6 +41,12 @@ int main() {
 #endif
 #if uECC_SUPPORTS_secp384r1
     curves[num_curves++] = uECC_secp384r1();
+#endif
+#if uECC_SUPPORTS_brainpoolP256r1
+    curves[num_curves++] = uECC_brainpoolP256r1();
+#endif
+#if uECC_SUPPORTS_brainpoolP384r1
+    curves[num_curves++] = uECC_brainpoolP384r1();
 #endif
 
     printf("Testing 256 random private key pairs\n");

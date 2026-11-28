@@ -54,6 +54,14 @@
 #define BITS_TO_WORDS(num_bits) ((num_bits + ((uECC_WORD_SIZE * 8) - 1)) / (uECC_WORD_SIZE * 8))
 #define BITS_TO_BYTES(num_bits) ((num_bits + 7) / 8)
 
+#if uECC_USE_MONT_REDC
+#if (uECC_WORD_SIZE == 8)
+    typedef uint64_t uECC_mont_inv_t;
+#else
+    typedef uint32_t uECC_mont_inv_t;
+#endif
+#endif
+
 struct uECC_Curve_t {
     wordcount_t num_words;
     wordcount_t num_bytes;
@@ -82,6 +90,15 @@ struct uECC_Curve_t {
 #endif
 #if uECC_MODN_MULT_TABLE
     const uECC_word_t *n_inv; /* 1 / n mod 2^(uECC_WORD_BITS * num_n_words) */
+#endif
+#if uECC_SUPPORTS_BRAINPOOL
+    const uECC_word_t *a_coeff; /* Curve parameter a (Montgomery form when uECC_USE_BRAINPOOL_MONT). */
+#endif
+#if uECC_USE_BRAINPOOL_MONT
+    const uECC_word_t *mont_one; /* R mod p */
+    const uECC_word_t *mont_r2;  /* R^2 mod p */
+    const uECC_word_t *mont_G;   /* (G_x * R, G_y * R) mod p */
+    uECC_mont_inv_t mont_m0inv;  /* -p^-1 mod 2^W (0 if non-Montgomery or specialized p256) */
 #endif
 };
 
@@ -136,14 +153,6 @@ uECC_MAYBE_UNUSED static uECC_word_t ct_eq_mask(uint8_t a, uint8_t b) {
 #if uECC_SUPPORTS_384 && (uECC_OPTIMIZATION_LEVEL >= 2)
 #define uECC_HALF_384_WORDS (24 / uECC_WORD_SIZE)
 #define uECC_FULL_384_WORDS (48 / uECC_WORD_SIZE)
-#endif
-
-#if uECC_USE_MONT_REDC
-#if (uECC_WORD_SIZE == 8)
-    typedef uint64_t uECC_mont_inv_t;
-#else
-    typedef uint32_t uECC_mont_inv_t;
-#endif
 #endif
 
 #if (uECC_OPTIMIZATION_LEVEL >= 1)
@@ -1241,6 +1250,22 @@ static void vli_field_mult(uECC_word_t *result,
         return;
     }
 #endif
+#if asm_mont_mult && uECC_USE_BRAINPOOL_MONT
+#if !uECC_SUPPORTS_secp160r1 && !uECC_SUPPORTS_secp192r1 && !uECC_SUPPORTS_secp224r1 && \
+    !uECC_SUPPORTS_secp256r1 && !uECC_SUPPORTS_secp256k1 && !uECC_SUPPORTS_secp384r1 && \
+    (!asm_mont_mult_8_only || !uECC_SUPPORTS_brainpoolP384r1)
+    if (1) {
+#else
+    if (curve->mont_m0inv
+#if asm_mont_mult_8_only
+        && (curve->num_words == 8)
+#endif
+    ) {
+#endif
+        uECC_vli_mont_mult(result, left, right, curve->p, curve->mont_m0inv, curve->num_words);
+        return;
+    }
+#endif
     {
         uECC_word_t product[2 * uECC_MAX_WORDS];
         uECC_vli_mult(product, left, right, curve->num_words);
@@ -1497,10 +1522,10 @@ static void EccPoint_mult(uECC_word_t * result,
     uECC_vli_modInv(z, z, curve->p, num_words);     /* 1 / (xP * Yb * (X1 - X0)) */
     vli_field_mult(z, z, point + num_words, curve); /* yP / (xP * Yb * (X1 - X0)) */
     vli_field_mult(z, z, x0, curve);                /* Xb * yP / (xP * Yb * (X1 - X0)) */
-#if uECC_USE_P256_MONT
+#if uECC_USE_MONT
     if (uECC_IS_MONT_CURVE(curve)) {
-        p256_to_mont(z, z, curve);
-        p256_to_mont(z, z, curve);
+        mont_to_domain(z, z, curve);
+        mont_to_domain(z, z, curve);
     }
 #endif
     /* End 1/Z calculation */
@@ -4968,7 +4993,7 @@ uECC_INLINE int verify_finish(uECC_word_t *rx,
 
 /* When uECC_USE_P256_MONT is active, EccPoint_verify_mult() converts Q into Montgomery
    form in place, so Q must be copied into a writable stack buffer even when uECC_LE_DIRECT. */
-#if uECC_LE_DIRECT && !uECC_USE_P256_MONT
+#if uECC_LE_DIRECT && !uECC_USE_MONT
 #define uECC_DECL_VERIFY_PUB(name, bytes_ptr) uECC_word_t *name = (uECC_word_t *)(bytes_ptr)
 #define uECC_LOAD_VERIFY_PUB(pt, bytes_ptr, num_words, curve) ((void)0)
 #else
@@ -5103,10 +5128,10 @@ void uECC_point_mult(uECC_word_t *result,
                      const uECC_word_t *scalar,
                      uECC_Curve curve_in) {
     uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
-#if uECC_USE_P256_MONT
+#if uECC_USE_MONT
     if (uECC_IS_MONT_CURVE(curve)) {
-        p256_to_mont(result, point, curve);
-        p256_to_mont(result + num_words_secp256r1, point + num_words_secp256r1, curve);
+        mont_to_domain(result, point, curve);
+        mont_to_domain(result + curve->num_words, point + curve->num_words, curve);
         EccPoint_mult_windowed(result, result, scalar, 0, curve);
         return;
     }

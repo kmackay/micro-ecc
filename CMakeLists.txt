@@ -28,6 +28,8 @@ option(UECC_SUPPORTS_SECP224R1        "Enable secp224r1 curve" ON)
 option(UECC_SUPPORTS_SECP256R1        "Enable secp256r1 curve" ON)
 option(UECC_SUPPORTS_SECP256K1        "Enable secp256k1 curve" ON)
 option(UECC_SUPPORTS_SECP384R1        "Enable secp384r1 curve" OFF)
+option(UECC_SUPPORTS_BRAINPOOLP256R1  "Enable brainpoolP256r1 curve" OFF)
+option(UECC_SUPPORTS_BRAINPOOLP384R1  "Enable brainpoolP384r1 curve" OFF)
 
 # Optional architecture/algorithm overrides (leave empty for uECC auto-detection)
 set(UECC_PLATFORM      "" CACHE STRING "Override uECC_PLATFORM (empty = auto-detect)")
@@ -68,6 +70,8 @@ target_compile_definitions(micro-ecc PUBLIC
     uECC_SUPPORTS_secp256r1=$<BOOL:${UECC_SUPPORTS_SECP256R1}>
     uECC_SUPPORTS_secp256k1=$<BOOL:${UECC_SUPPORTS_SECP256K1}>
     uECC_SUPPORTS_secp384r1=$<BOOL:${UECC_SUPPORTS_SECP384R1}>
+    uECC_SUPPORTS_brainpoolP256r1=$<BOOL:${UECC_SUPPORTS_BRAINPOOLP256R1}>
+    uECC_SUPPORTS_brainpoolP384r1=$<BOOL:${UECC_SUPPORTS_BRAINPOOLP384R1}>
 )
 
 if(UECC_SECP256K1_GLV)

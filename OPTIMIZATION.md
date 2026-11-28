@@ -50,6 +50,7 @@ All `asm_*.inc`, `curve-specific.inc`, `modinv.inc`, and `uECC.c` checks are dec
 | Macro | Values | Meaning & Default Policy |
 | --- | --- | --- |
 | `uECC_P256_MONTGOMERY` | `0`, `1` | Constant-time 96-bit block Montgomery reduction (zero multiplies) for `secp256r1`. Public APIs stay in standard representation. Default `1` at `L >= 1` on dsPIC33A/generic C, `L >= 5` (`1c`) / `L >= 6` (`mc`) on MSP430 SW, `L >= 2` elsewhere. |
+| `uECC_USE_MONT_REDC` | `0`, `1` | Constant-time generic Montgomery reduction (`uECC_vli_mont_redc`, plus fused CIOS `uECC_vli_mont_mult` on ARM UMAAL 256-bit and 64-bit `__int128`). Auto `1` at `L >= 1` whenever `brainpoolP256r1` or `brainpoolP384r1` is enabled (0 bytes when disabled). |
 | `uECC_SQUARE_FUNC` | `0`, `1` | Dedicated squaring routine. On AVR, MSP430 SW, PIC18, and PIC24, looped squaring is enabled at `L2+`, temporarily disabled when unrolled multiplication first enters, and re-enabled (unrolled) one level higher. Kept `0` on ARM UMAAL `secp160r1`-only builds. |
 | `uECC_SAFEGCD` | `0`, `1`, `2` | Modular inversion: `0` = binary extended Euclidean (VT), `1` = 30-bit-limb safegcd (32/64-bit; `#error` on AVR/PIC18), `2` = 14-bit-limb safegcd (8/16-bit & Thumb-1). Forced to `1` or `2` when `uECC_CONSTANT_TIME=1` at `L >= 1`. |
 | `uECC_SAFEGCD_VT` | `0`, `1` | Variable-time early-exit `divsteps_var` for public-data inversions (Verify, window normalization) and all inversions when `CT=0`. Secret-data inversions remain strictly constant-time when `CT=1`. |

@@ -14,7 +14,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import toolchains as tc_mod
-from toolchains import ALL5, ALL6, REPO_ROOT, cdefs, print_target_status, select_targets
+from toolchains import ALL5, ALL6, ALL8, REPO_ROOT, cdefs, print_target_status, select_targets
 
 ALL_TARGETS = [
     "arm_m4", "arm_m3", "arm_m0", "arm32_umaal", "arm32_noumaal",
@@ -154,8 +154,14 @@ def build_jobs(avail, quick=False):
             add(f"def_{a}_k1_L6", a, cdefs(("secp256k1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6"])
             for L in (0, 2, 6):
                 add(f"def_{a}_p384_L{L}", a, cdefs(("secp384r1",)) + [f"-DuECC_OPTIMIZATION_LEVEL={L}"])
+                add(f"def_{a}_bp256_L{L}", a, cdefs(("brainpoolP256r1",)) + [f"-DuECC_OPTIMIZATION_LEVEL={L}"])
+                add(f"def_{a}_bp384_L{L}", a, cdefs(("brainpoolP384r1",)) + [f"-DuECC_OPTIMIZATION_LEVEL={L}"])
             add(f"def_{a}_mc6_L6", a, cdefs(ALL6) + ["-DuECC_OPTIMIZATION_LEVEL=6"])
+            add(f"def_{a}_mc8_L6", a, cdefs(ALL8) + ["-DuECC_OPTIMIZATION_LEVEL=6"])
             add(f"ct1_{a}_p384_L6", a, cdefs(("secp384r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"])
+            add(f"ct1_{a}_bp256_L6", a, cdefs(("brainpoolP256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"])
+            add(f"ct1_{a}_bp384_L6", a, cdefs(("brainpoolP384r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"])
+            add(f"def_{a}_p256bp256_L6", a, cdefs(("secp256r1", "brainpoolP256r1")) + ["-DuECC_OPTIMIZATION_LEVEL=6"])
             add(f"ct1_{a}_mc5_L6", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"])
             add(f"le1_{a}_mc5_L2", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
             add(f"sink_{a}_L6", a, cdefs(ALL5) + [
@@ -186,6 +192,12 @@ def build_jobs(avail, quick=False):
             ("p192p256", ("secp192r1", "secp256r1")),
             ("p256p384", ("secp256r1", "secp384r1")),
             ("mc6", ALL6),
+            ("bp256", ("brainpoolP256r1",)),
+            ("bp384", ("brainpoolP384r1",)),
+            ("p256bp256", ("secp256r1", "brainpoolP256r1")),
+            ("bp256bp384", ("brainpoolP256r1", "brainpoolP384r1")),
+            ("p384bp384", ("secp384r1", "brainpoolP384r1")),
+            ("mc8", ALL8),
         ]
         for a in [t for t in PRIMARY_TARGETS if t in avail_set]:
             for cname, cs in curve_sets:
@@ -202,6 +214,16 @@ def build_jobs(avail, quick=False):
             add(f"ct1_{a}_mc6_L6", a, cdefs(ALL6) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"])
             add(f"le1_{a}_p384_L2", a, cdefs(("secp384r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
             add(f"vli_{a}_p384_L6", a, cdefs(("secp384r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ENABLE_VLI_API=1"])
+            add(f"ct1_{a}_bp256_L2", a, cdefs(("brainpoolP256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1"])
+            add(f"ct1_{a}_bp256_L6", a, cdefs(("brainpoolP256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"])
+            add(f"ct1_{a}_bp384_L2", a, cdefs(("brainpoolP384r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1"])
+            add(f"ct1_{a}_bp384_L6", a, cdefs(("brainpoolP384r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"])
+            add(f"ct1_{a}_mc8_L6", a, cdefs(ALL8) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"])
+            add(f"le1_{a}_bp256_L2", a, cdefs(("brainpoolP256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
+            add(f"le1_{a}_bp384_L2", a, cdefs(("brainpoolP384r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
+            add(f"vli_{a}_bp256_L6", a, cdefs(("brainpoolP256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ENABLE_VLI_API=1"])
+            add(f"vli_{a}_bp384_L6", a, cdefs(("brainpoolP384r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ENABLE_VLI_API=1"])
+            add(f"comp0_{a}_bp_L2", a, cdefs(("brainpoolP256r1", "brainpoolP384r1")) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_COMPRESSED_POINT=0"])
             for L in (0, 1, 2, 6):
                 add(f"le1_{a}_p256_L{L}", a, cdefs(("secp256r1",)) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
                 add(f"le1_{a}_mc5_L{L}", a, cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
@@ -266,6 +288,7 @@ def build_jobs(avail, quick=False):
                 add(f"pedantic_{a}_L{L}", a, cdefs(ALL5) + ["-std=c99", "-Wpedantic", f"-DuECC_OPTIMIZATION_LEVEL={L}"])
             add(f"pedantic_{a}_noint128", a, cdefs(ALL5) + ["-std=c99", "-Wpedantic", "-DSUPPORTS_INT128=0", "-DuECC_OPTIMIZATION_LEVEL=6"])
             add(f"pedantic_{a}_p384_noint128", a, cdefs(ALL6) + ["-std=c99", "-Wpedantic", "-DSUPPORTS_INT128=0", "-DuECC_OPTIMIZATION_LEVEL=6"])
+            add(f"pedantic_{a}_mc8_noint128", a, cdefs(ALL8) + ["-std=c99", "-Wpedantic", "-DSUPPORTS_INT128=0", "-DuECC_OPTIMIZATION_LEVEL=6"])
             add(f"rfc6979_leg_{a}_le0", a, cdefs(ALL5) + ["-DuECC_RFC6979_CONFORMANT=0", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=0"])
             add(f"rfc6979_leg_{a}_le1", a, cdefs(ALL5) + ["-DuECC_RFC6979_CONFORMANT=0", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
         for a in ("arm_m4", "arm_m0"):

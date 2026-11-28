@@ -98,6 +98,15 @@ the same endianness. */
 #ifndef uECC_SUPPORTS_secp384r1
     #define uECC_SUPPORTS_secp384r1 0
 #endif
+/* Brainpool curves (RFC 5639) are disabled by default to avoid code-size overhead
+   and (for brainpoolP384r1) larger uECC_MAX_WORDS / stack usage when unused.
+   Set to 1 to enable. */
+#ifndef uECC_SUPPORTS_brainpoolP256r1
+    #define uECC_SUPPORTS_brainpoolP256r1 0
+#endif
+#ifndef uECC_SUPPORTS_brainpoolP384r1
+    #define uECC_SUPPORTS_brainpoolP384r1 0
+#endif
 
 /* Specifies whether compressed point format is supported.
    Set to 0 to disable point compression/decompression functions. */
@@ -138,6 +147,12 @@ uECC_Curve uECC_secp256k1(void);
 #endif
 #if uECC_SUPPORTS_secp384r1
 uECC_Curve uECC_secp384r1(void);
+#endif
+#if uECC_SUPPORTS_brainpoolP256r1
+uECC_Curve uECC_brainpoolP256r1(void);
+#endif
+#if uECC_SUPPORTS_brainpoolP384r1
+uECC_Curve uECC_brainpoolP384r1(void);
 #endif
 
 /* uECC_RNG_Function type

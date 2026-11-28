@@ -56,9 +56,9 @@ Also builds and runs the 7 standalone C test programs (`public_key_test_vectors.
 Common flags: `--list`, `--arches a,b,...`, `--quick`, `--skip-upstream-tests`, `-j N`.
 
 ### `test/verify_ct.py` — Constant-Time 0-Spread Verification
-Compiles `uECC.c` with `-DuECC_CONSTANT_TIME=1` on `secp256r1` and measures cycle or instruction counts across 4 contrasting secret keys/nonces on **ECDH**, **KeyGen**, and **ECDSA Sign** across up to **10 cycle/instruction-accurate targets** (`arm_m4`, `arm_m3`, `arm_m0`, `avr`, `msp430_mpy32`, `msp430_sw`, `pic18`, `pic24`, `dspic33a`, `mips`). Fails if any target/level has a non-zero timing spread across the secret inputs.
+Compiles `uECC.c` with `-DuECC_CONSTANT_TIME=1` on `secp256r1`, `secp384r1`, `brainpoolP256r1`, or `brainpoolP384r1` (`--curve`) and measures cycle or instruction counts across 4 contrasting secret keys/nonces on **ECDH**, **KeyGen**, and **ECDSA Sign** across up to **10 cycle/instruction-accurate targets** (`arm_m4`, `arm_m3`, `arm_m0`, `avr`, `msp430_mpy32`, `msp430_sw`, `pic18`, `pic24`, `dspic33a`, `mips`). Fails if any target/level has a non-zero timing spread across the secret inputs.
 
-Common flags: `--list`, `--arches a,b,...`, `--levels 1,2,3,4,5,6`, `-j N`.
+Common flags: `--list`, `--arches a,b,...`, `--curve secp256r1|secp384r1|brainpoolP256r1|brainpoolP384r1`, `--levels 1,2,3,4,5,6`, `-j N`.
 
 ### `test/bench.py` — Code Size, RAM/Stack & Speed Benchmarker
 Benchmarks the **currently checked-out code** across up to **11 targets** (`arm_m4`, `arm_m3`, `arm_m0`, `avr`, `msp430_mpy32`, `msp430_sw`, `pic18`, `pic24`, `dspic33a`, `mips`, `x64`), measuring:

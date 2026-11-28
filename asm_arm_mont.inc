@@ -909,22 +909,11 @@ uECC_MAYBE_UNUSED static void uECC_vli_mont_mult(uECC_word_t *result,
                                                  const uECC_word_t *mod,
                                                  uECC_mont_inv_t m0inv,
                                                  wordcount_t num_words) {
-#if uECC_ARM_NEED_12
-    if (num_words == 8) {
-        arm_mont_mult_8(result, left, right, mod, m0inv);
-        return;
-    }
-    {
-        uECC_word_t product[24];
-        uECC_vli_mult(product, left, right, 12);
-        arm_mont_redc_12(result, product, mod, m0inv);
-    }
-#else
     (void)num_words;
     arm_mont_mult_8(result, left, right, mod, m0inv);
-#endif
 }
 #define asm_mont_mult 1
+#define asm_mont_mult_8_only 1
 #endif /* uECC_ARM_NEED_8 */
 #endif /* uECC_ARM_NEED_8 || uECC_ARM_NEED_12 */
 

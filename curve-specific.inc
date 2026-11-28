@@ -9,6 +9,8 @@
 #define num_bytes_secp256r1 32
 #define num_bytes_secp256k1 32
 #define num_bytes_secp384r1 48
+#define num_bytes_brainpoolP256r1 32
+#define num_bytes_brainpoolP384r1 48
 
 /* A curve and its prime p, for use in curve-specific code. On PIC18 these refer to the RAM copy of
    the curve parameters (see load_curve() in uECC.c), which holds this curve whenever its
@@ -59,6 +61,8 @@
 #define num_words_secp256r1 32
 #define num_words_secp256k1 32
 #define num_words_secp384r1 48
+#define num_words_brainpoolP256r1 32
+#define num_words_brainpoolP384r1 48
 
 #define BYTES_TO_WORDS_8(a, b, c, d, e, f, g, h) \
     0x##a, 0x##b, 0x##c, 0x##d, 0x##e, 0x##f, 0x##g, 0x##h
@@ -72,6 +76,8 @@
 #define num_words_secp256r1 16
 #define num_words_secp256k1 16
 #define num_words_secp384r1 24
+#define num_words_brainpoolP256r1 16
+#define num_words_brainpoolP384r1 24
 
 #define BYTES_TO_WORDS_8(a, b, c, d, e, f, g, h) 0x##b##a, 0x##d##c, 0x##f##e, 0x##h##g
 #define BYTES_TO_WORDS_4(a, b, c, d) 0x##b##a, 0x##d##c
@@ -84,6 +90,8 @@
 #define num_words_secp256r1 8
 #define num_words_secp256k1 8
 #define num_words_secp384r1 12
+#define num_words_brainpoolP256r1 8
+#define num_words_brainpoolP384r1 12
 
 #define BYTES_TO_WORDS_8(a, b, c, d, e, f, g, h) 0x##d##c##b##a, 0x##h##g##f##e
 #define BYTES_TO_WORDS_4(a, b, c, d) 0x##d##c##b##a
@@ -96,6 +104,8 @@
 #define num_words_secp256r1 4
 #define num_words_secp256k1 4
 #define num_words_secp384r1 6
+#define num_words_brainpoolP256r1 4
+#define num_words_brainpoolP384r1 6
 
 #define BYTES_TO_WORDS_8(a, b, c, d, e, f, g, h) 0x##h##g##f##e##d##c##b##a##ull
 #define BYTES_TO_WORDS_4(a, b, c, d) 0x##d##c##b##a##ull
@@ -106,15 +116,9 @@
 #include "verify_tables.inc"
 
 #if uECC_USE_P256_MONT
-/* Montgomery domain helpers for secp256r1 (R = 2^256 mod p). */
+/* Montgomery domain constants for secp256r1 (R = 2^256 mod p). */
 static void vli_mmod_fast_secp256r1(uECC_word_t *result, uECC_word_t *product);
 MMOD_FAST_WRAPPER(vli_mmod_fast_secp256r1)
-
-#if uECC_ONLY_SECP256R1
-    #define uECC_IS_MONT_CURVE(curve) 1
-#else
-    #define uECC_IS_MONT_CURVE(curve) ((curve)->mmod_fast == CURVE_FN(vli_mmod_fast_secp256r1))
-#endif
 
 static const uECC_word_t p256_mont_one[num_words_secp256r1] uECC_COMB_PROGMEM = {
     BYTES_TO_WORDS_8(01, 00, 00, 00, 00, 00, 00, 00),
@@ -139,16 +143,28 @@ static const uECC_word_t p256_mont_G[num_words_secp256r1 * 2] uECC_COMB_PROGMEM 
     BYTES_TO_WORDS_8(25, F3, 21, DD, 88, 86, E8, D2),
     BYTES_TO_WORDS_8(85, 5D, 88, 25, 18, FF, 71, 85)
 };
+#endif /* uECC_USE_P256_MONT */
 
-static void p256_load_const(uECC_word_t *dst, const uECC_word_t *src, wordcount_t nw) {
+#if uECC_USE_MONT || uECC_SUPPORTS_BRAINPOOL
+static void mont_load_const(uECC_word_t *dst, const uECC_word_t *src, wordcount_t nw) {
     wordcount_t i;
     for (i = 0; i < nw; ++i) {
         dst[i] = uECC_COMB_READ_WORD(src + i);
     }
 }
+#endif
 
-/* dst = src * R mod p (dst may alias src). Kept noinline to avoid code/stack bloat
-   at the cold Montgomery entry/exit boundaries. */
+#if uECC_USE_P256_MONT && !uECC_USE_BRAINPOOL_MONT
+/* Dedicated zero-overhead secp256r1 Montgomery domain helpers when Brainpool is disabled. */
+#if uECC_ONLY_SECP256R1
+    #define uECC_IS_MONT_CURVE(curve) 1
+#else
+    #define uECC_IS_MONT_CURVE(curve) ((curve)->mmod_fast == CURVE_FN(vli_mmod_fast_secp256r1))
+#endif
+
+#define p256_load_const mont_load_const
+#define mont_to_domain p256_to_mont
+
 #if (uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18)
 uECC_NOINLINE
 static void p256_to_mont(uECC_word_t *dst, const uECC_word_t *src, uECC_Curve curve) {
@@ -163,7 +179,6 @@ static void p256_to_mont(uECC_word_t *dst, const uECC_word_t *src, uECC_Curve cu
 }
 #endif
 
-/* dst = src * R^-1 mod p (dst may alias src). */
 uECC_NOINLINE
 static void p256_from_mont(uECC_word_t *dst, const uECC_word_t *src) {
     uECC_word_t product[2 * num_words_secp256r1];
@@ -172,7 +187,6 @@ static void p256_from_mont(uECC_word_t *dst, const uECC_word_t *src) {
     vli_mmod_fast_secp256r1(dst, product);
 }
 
-/* Domain-conversion helpers (zero-overhead macros for both GCC and non-inlining compilers). */
 #define vli_field_to_mont(vli, curve) do { \
     if (uECC_IS_MONT_CURVE(curve)) { \
         p256_to_mont((vli), (vli), (curve)); \
@@ -247,7 +261,117 @@ uECC_INLINE const uECC_word_t *vli_field_load_G(uECC_word_t *buf, uECC_Curve cur
 #define uECC_DECL_FIELD_G(var, curve) \
     const uECC_word_t *var = (uECC_IS_MONT_CURVE(curve) ? p256_mont_G : (curve)->G)
 #endif
-#else /* !uECC_USE_P256_MONT */
+
+#elif uECC_USE_BRAINPOOL_MONT
+/* Generalized curve-parameterized Montgomery domain helpers (supports Brainpool P256r1,
+   Brainpool P384r1, and secp256r1 in any combination). */
+#if uECC_ALL_MONT_CURVES
+    #define uECC_IS_MONT_CURVE(curve) 1
+#else
+    #define uECC_IS_MONT_CURVE(curve) ((curve)->mont_one != 0)
+#endif
+
+#if (uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18)
+uECC_NOINLINE
+static void mont_to_domain(uECC_word_t *dst, const uECC_word_t *src, uECC_Curve curve) {
+    uECC_word_t r2[uECC_MAX_WORDS];
+    mont_load_const(r2, curve->mont_r2, curve->num_words);
+    vli_field_mult(dst, src, r2, curve);
+}
+#else
+uECC_NOINLINE
+static void mont_to_domain(uECC_word_t *dst, const uECC_word_t *src, uECC_Curve curve) {
+    vli_field_mult(dst, src, curve->mont_r2, curve);
+}
+#endif
+
+uECC_NOINLINE
+static void mont_from_domain(uECC_word_t *dst, const uECC_word_t *src, uECC_Curve curve) {
+    uECC_word_t product[2 * uECC_MAX_WORDS];
+    wordcount_t nw = curve->num_words;
+    uECC_vli_set(product, src, nw);
+    uECC_vli_clear(product + nw, nw);
+    curve->mmod_fast(dst, product);
+}
+
+#define vli_field_to_mont(vli, curve) do { \
+    if (uECC_IS_MONT_CURVE(curve)) { \
+        mont_to_domain((vli), (vli), (curve)); \
+    } \
+} while (0)
+
+#define vli_field_from_mont(vli, curve) do { \
+    if (uECC_IS_MONT_CURVE(curve)) { \
+        mont_from_domain((vli), (vli), (curve)); \
+    } \
+} while (0)
+
+#define vli_field_from_internal(dst, src, curve) do { \
+    if (uECC_IS_MONT_CURVE(curve)) { \
+        mont_from_domain((dst), (src), (curve)); \
+    } else { \
+        uECC_vli_set((dst), (src), (curve)->num_words); \
+    } \
+} while (0)
+
+#define vli_field_point_to_internal(dx, dy, src, curve) do { \
+    wordcount_t fm_nw_ = (curve)->num_words; \
+    if (uECC_IS_MONT_CURVE(curve)) { \
+        mont_to_domain((dx), (src), (curve)); \
+        mont_to_domain((dy), (src) + fm_nw_, (curve)); \
+    } else { \
+        uECC_vli_set((dx), (src), fm_nw_); \
+        uECC_vli_set((dy), (src) + fm_nw_, fm_nw_); \
+    } \
+} while (0)
+
+#define vli_field_point_from_internal(dst, sx, sy, curve) do { \
+    wordcount_t fm_nw_ = (curve)->num_words; \
+    if (uECC_IS_MONT_CURVE(curve)) { \
+        mont_from_domain((dst), (sx), (curve)); \
+        mont_from_domain((dst) + fm_nw_, (sy), (curve)); \
+    } else { \
+        uECC_vli_set((dst), (sx), fm_nw_); \
+        uECC_vli_set((dst) + fm_nw_, (sy), fm_nw_); \
+    } \
+} while (0)
+
+#define vli_field_point_to_mont(pt, curve) do { \
+    if (uECC_IS_MONT_CURVE(curve)) { \
+        wordcount_t fm_nw_ = (curve)->num_words; \
+        mont_to_domain((pt), (pt), (curve)); \
+        mont_to_domain((pt) + fm_nw_, (pt) + fm_nw_, (curve)); \
+    } \
+} while (0)
+
+#define vli_field_point_from_mont(pt, curve) do { \
+    if (uECC_IS_MONT_CURVE(curve)) { \
+        wordcount_t fm_nw_ = (curve)->num_words; \
+        mont_from_domain((pt), (pt), (curve)); \
+        mont_from_domain((pt) + fm_nw_, (pt) + fm_nw_, (curve)); \
+    } \
+} while (0)
+
+#if (uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18)
+uECC_INLINE const uECC_word_t *vli_field_load_G(uECC_word_t *buf, uECC_Curve curve) {
+    if (uECC_IS_MONT_CURVE(curve)) {
+        mont_load_const(buf, curve->mont_G, (wordcount_t)(2 * curve->num_words));
+        return buf;
+    }
+    return curve->G;
+}
+#define uECC_DECL_FIELD_G(var, curve) \
+    uECC_word_t var##_ram[2 * uECC_MAX_WORDS]; \
+    const uECC_word_t *var = (uECC_IS_MONT_CURVE(curve) \
+        ? (mont_load_const(var##_ram, (curve)->mont_G, (wordcount_t)(2 * (curve)->num_words)), (const uECC_word_t *)var##_ram) \
+        : (curve)->G)
+#else
+#define vli_field_load_G(buf, curve) (uECC_IS_MONT_CURVE(curve) ? (curve)->mont_G : (curve)->G)
+#define uECC_DECL_FIELD_G(var, curve) \
+    const uECC_word_t *var = (uECC_IS_MONT_CURVE(curve) ? (curve)->mont_G : (curve)->G)
+#endif
+
+#else /* !uECC_USE_MONT */
 #define vli_field_to_mont(vli, curve) ((void)0)
 #define vli_field_from_mont(vli, curve) ((void)0)
 #define vli_field_from_internal(dst, src, curve) uECC_vli_set((dst), (src), (curve)->num_words)
@@ -263,9 +387,9 @@ uECC_INLINE const uECC_word_t *vli_field_load_G(uECC_word_t *buf, uECC_Curve cur
 #define vli_field_point_from_mont(pt, curve) ((void)0)
 #define vli_field_load_G(buf, curve) ((curve)->G)
 #define uECC_DECL_FIELD_G(var, curve) const uECC_word_t *var = (curve)->G
-#endif /* uECC_USE_P256_MONT */
+#endif /* uECC_USE_MONT */
 
-#if uECC_USE_P256_MONT
+#if uECC_USE_MONT
     #define uECC_MONT_NOINLINE uECC_NOINLINE
 #else
     #define uECC_MONT_NOINLINE
@@ -273,7 +397,12 @@ uECC_INLINE const uECC_word_t *vli_field_load_G(uECC_word_t *buf, uECC_Curve cur
 
 uECC_MONT_NOINLINE
 static void vli_field_set_one(uECC_word_t *z, uECC_Curve curve) {
-#if uECC_USE_P256_MONT
+#if uECC_USE_BRAINPOOL_MONT
+    if (uECC_IS_MONT_CURVE(curve)) {
+        mont_load_const(z, curve->mont_one, curve->num_words);
+        return;
+    }
+#elif uECC_USE_P256_MONT
     if (uECC_IS_MONT_CURVE(curve)) {
         p256_load_const(z, p256_mont_one, num_words_secp256r1);
         return;
@@ -288,7 +417,14 @@ static void vli_field_set_one(uECC_word_t *z, uECC_Curve curve) {
 #if uECC_MULT_WINDOW || uECC_FIXED_BASE_COMB || (uECC_NEED_FIELD_INV_PUB && !uECC_PUB_INV_DISTINCT)
 uECC_MONT_NOINLINE
 uECC_MAYBE_UNUSED static void vli_field_inv(uECC_word_t *z, uECC_Curve curve) {
-#if uECC_USE_P256_MONT
+#if uECC_USE_BRAINPOOL_MONT
+    if (uECC_IS_MONT_CURVE(curve)) {
+        mont_from_domain(z, z, curve);
+        uECC_vli_modInv(z, z, curve->p, curve->num_words);
+        mont_to_domain(z, z, curve);
+        return;
+    }
+#elif uECC_USE_P256_MONT
     if (uECC_IS_MONT_CURVE(curve)) {
         p256_from_mont(z, z);
         uECC_vli_modInv(z, z, curve->p, num_words_secp256r1);
@@ -304,7 +440,14 @@ uECC_MAYBE_UNUSED static void vli_field_inv(uECC_word_t *z, uECC_Curve curve) {
 #if uECC_NEED_FIELD_INV_PUB
 uECC_MONT_NOINLINE
 uECC_MAYBE_UNUSED static void vli_field_inv_pub(uECC_word_t *z, uECC_Curve curve) {
-#if uECC_USE_P256_MONT
+#if uECC_USE_BRAINPOOL_MONT
+    if (uECC_IS_MONT_CURVE(curve)) {
+        mont_from_domain(z, z, curve);
+        vli_modInv_pub(z, z, curve->p, curve->num_words);
+        mont_to_domain(z, z, curve);
+        return;
+    }
+#elif uECC_USE_P256_MONT
     if (uECC_IS_MONT_CURVE(curve)) {
         p256_from_mont(z, z);
         vli_modInv_pub(z, z, curve->p, num_words_secp256r1);
@@ -320,7 +463,9 @@ uECC_MAYBE_UNUSED static void vli_field_inv_pub(uECC_word_t *z, uECC_Curve curve
 #endif
 #undef uECC_MONT_NOINLINE
 
-#if !uECC_DBL_3M5S || uECC_SUPPORTS_secp256k1
+#if ((!uECC_DBL_3M5S) && (uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1 || \
+    uECC_SUPPORTS_secp224r1 || uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp384r1)) || \
+    uECC_SUPPORTS_secp256k1
 /* a = a / 2 mod p (a < p, p odd), constant time. */
 #if uECC_MODHALF_SINGLE_PASS && ((uECC_WORD_SIZE < 8) || SUPPORTS_INT128)
 static void vli_modHalf(uECC_word_t *a,
@@ -445,16 +590,27 @@ static void x_side_default(uECC_word_t *result, const uECC_word_t *x, uECC_Curve
     if (uECC_IS_MONT_CURVE(curve)) {
         uECC_word_t mx[num_words_secp256r1];
         uECC_word_t tmp[num_words_secp256r1];
+#if uECC_USE_BRAINPOOL_MONT
+        mont_to_domain(mx, x, curve);
+        mont_load_const(tmp, curve->mont_one, num_words_secp256r1);
+#else
         p256_to_mont(mx, x, curve);
         p256_load_const(tmp, p256_mont_one, num_words_secp256r1);
+#endif
         uECC_vli_modAdd(_3, tmp, tmp, curve->p, num_words_secp256r1);
         uECC_vli_modAdd(_3, _3, tmp, curve->p, num_words_secp256r1); /* 3 * R */
         vli_field_square(result, mx, curve);
         uECC_vli_modSub(result, result, _3, curve->p, num_words_secp256r1);
         vli_field_mult(result, result, mx, curve);
+#if uECC_USE_BRAINPOOL_MONT
+        mont_to_domain(tmp, curve->b, curve);
+        uECC_vli_modAdd(result, result, tmp, curve->p, num_words_secp256r1);
+        mont_from_domain(result, result, curve);
+#else
         p256_to_mont(tmp, curve->b, curve);
         uECC_vli_modAdd(result, result, tmp, curve->p, num_words_secp256r1);
         p256_from_mont(result, result);
+#endif
         return;
     }
 #endif
@@ -467,9 +623,89 @@ DOUBLE_JACOBIAN_WRAPPER(double_jacobian_default)
 X_SIDE_WRAPPER(x_side_default)
 #endif /* uECC_SUPPORTS_secp... */
 
+#if uECC_SUPPORTS_BRAINPOOL
+/* General-a Jacobian doubling (dbl-2007-bl: 2M + 8S, 3 temporaries, constant-time, no halvings).
+   Works identically in standard form (L0) and Montgomery domain (L1+, with a_coeff = a * R mod p).
+   Z1 == 0 maps to Z3 == 0. */
+static void double_jacobian_generic_a(uECC_word_t * X1,
+                                      uECC_word_t * Y1,
+                                      uECC_word_t * Z1,
+                                      uECC_Curve curve) {
+    uECC_word_t t1[uECC_MAX_WORDS];
+    uECC_word_t t2[uECC_MAX_WORDS];
+    uECC_word_t t3[uECC_MAX_WORDS];
+    wordcount_t num_words = curve->num_words;
+    const uECC_word_t *p = curve->p;
+
+    vli_field_square(t1, Z1, curve);           /* t1 = ZZ = Z1^2 */
+    vli_field_square(t2, Y1, curve);           /* t2 = YY = Y1^2 */
+    uECC_vli_modAdd(Z1, Y1, Z1, p, num_words); /* Z1 = Y1 + Z1 */
+    vli_field_square(Z1, Z1, curve);           /* Z1 = (Y1 + Z1)^2 */
+    uECC_vli_modSub(Z1, Z1, t2, p, num_words);
+    uECC_vli_modSub(Z1, Z1, t1, p, num_words); /* Z3 = 2*Y1*Z1 */
+
+    vli_field_square(t1, t1, curve);           /* t1 = Z1^4 */
+#if (uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18)
+    mont_load_const(t3, curve->a_coeff, num_words);
+    vli_field_mult(t1, t1, t3, curve);         /* t1 = a * Z1^4 */
+#else
+    vli_field_mult(t1, t1, curve->a_coeff, curve); /* t1 = a * Z1^4 */
+#endif
+    vli_field_square(t3, X1, curve);           /* t3 = XX = X1^2 */
+    uECC_vli_modAdd(Y1, t3, t3, p, num_words); /* Y1 = 2*XX */
+    uECC_vli_modAdd(Y1, Y1, t3, p, num_words); /* Y1 = 3*XX */
+    uECC_vli_modAdd(Y1, Y1, t1, p, num_words); /* Y1 = M = 3*XX + a*Z1^4 */
+
+    uECC_vli_modAdd(t1, X1, t2, p, num_words); /* t1 = X1 + YY */
+    vli_field_square(t1, t1, curve);           /* t1 = (X1 + YY)^2 */
+    uECC_vli_modSub(t1, t1, t3, p, num_words); /* t1 = (X1 + YY)^2 - XX */
+    vli_field_square(t2, t2, curve);           /* t2 = YYYY = YY^2 */
+    uECC_vli_modSub(t1, t1, t2, p, num_words); /* t1 = 2*X1*YY */
+    uECC_vli_modAdd(t1, t1, t1, p, num_words); /* t1 = S = 4*X1*YY */
+
+    vli_field_square(X1, Y1, curve);           /* X1 = M^2 */
+    uECC_vli_modSub(X1, X1, t1, p, num_words);
+    uECC_vli_modSub(X1, X1, t1, p, num_words); /* X3 = M^2 - 2*S */
+
+    uECC_vli_modSub(t1, t1, X1, p, num_words); /* t1 = S - X3 */
+    vli_field_mult(Y1, Y1, t1, curve);         /* Y1 = M * (S - X3) */
+    uECC_vli_modAdd(t2, t2, t2, p, num_words); /* t2 = 2*YYYY */
+    uECC_vli_modAdd(t2, t2, t2, p, num_words); /* t2 = 4*YYYY */
+    uECC_vli_modAdd(t2, t2, t2, p, num_words); /* t2 = 8*YYYY */
+    uECC_vli_modSub(Y1, Y1, t2, p, num_words); /* Y3 = M * (S - X3) - 8*YYYY */
+}
+
+/* Computes result = x^3 + a*x + b (standard form in/out) for curves with general a.
+   result must not overlap x. */
+static void x_side_generic_a(uECC_word_t *result, const uECC_word_t *x, uECC_Curve curve) {
+    uECC_word_t a_val[uECC_MAX_WORDS];
+    wordcount_t num_words = curve->num_words;
+    mont_load_const(a_val, curve->a_coeff, num_words);
+#if uECC_USE_BRAINPOOL_MONT
+    {
+        uECC_word_t mx[uECC_MAX_WORDS];
+        mont_to_domain(mx, x, curve);
+        vli_field_square(result, mx, curve);
+        uECC_vli_modAdd(result, result, a_val, curve->p, num_words);
+        vli_field_mult(result, result, mx, curve);
+        mont_from_domain(result, result, curve);
+        uECC_vli_modAdd(result, result, curve->b, curve->p, num_words);
+    }
+#else
+    vli_field_square(result, x, curve);
+    uECC_vli_modAdd(result, result, a_val, curve->p, num_words);
+    vli_field_mult(result, result, x, curve);
+    uECC_vli_modAdd(result, result, curve->b, curve->p, num_words);
+#endif
+}
+DOUBLE_JACOBIAN_WRAPPER(double_jacobian_generic_a)
+X_SIDE_WRAPPER(x_side_generic_a)
+#endif /* uECC_SUPPORTS_BRAINPOOL */
+
 #if uECC_SUPPORT_COMPRESSED_POINT
 #if uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1 || \
-    uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1 || uECC_SUPPORTS_secp384r1
+    uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1 || uECC_SUPPORTS_secp384r1 || \
+    uECC_SUPPORTS_BRAINPOOL
 /* Compute a = sqrt(a) (mod curve_p). */
 static void mod_sqrt_default(uECC_word_t *a, uECC_Curve curve) {
     bitcount_t i;
@@ -781,12 +1017,18 @@ static const struct uECC_Curve_t curve_secp160r1 = {
 #if uECC_SUPPORT_COMPRESSED_POINT
     CURVE_FN(mod_sqrt_default),
 #endif
-    CURVE_FN(x_side_default),
+    CURVE_FN(x_side_default)
 #if (uECC_OPTIMIZATION_LEVEL > 0)
-    CURVE_FN(vli_mmod_fast_secp160r1)
+    , CURVE_FN(vli_mmod_fast_secp160r1)
 #endif
 #if uECC_MODN_MULT_TABLE
     , modn_inv_secp160r1
+#endif
+#if uECC_SUPPORTS_BRAINPOOL
+    , 0
+#endif
+#if uECC_USE_BRAINPOOL_MONT
+    , 0, 0, 0, 0
 #endif
 };
 
@@ -1079,12 +1321,18 @@ static const struct uECC_Curve_t curve_secp192r1 = {
 #if uECC_SUPPORT_COMPRESSED_POINT
     CURVE_FN(mod_sqrt_default),
 #endif
-    CURVE_FN(x_side_default),
+    CURVE_FN(x_side_default)
 #if (uECC_OPTIMIZATION_LEVEL > 0)
-    CURVE_FN(vli_mmod_fast_secp192r1)
+    , CURVE_FN(vli_mmod_fast_secp192r1)
 #endif
 #if uECC_MODN_MULT_TABLE
     , modn_inv_secp192r1
+#endif
+#if uECC_SUPPORTS_BRAINPOOL
+    , 0
+#endif
+#if uECC_USE_BRAINPOOL_MONT
+    , 0, 0, 0, 0
 #endif
 };
 
@@ -1267,12 +1515,18 @@ static const struct uECC_Curve_t curve_secp224r1 = {
 #if uECC_SUPPORT_COMPRESSED_POINT
     CURVE_FN(mod_sqrt_secp224r1),
 #endif
-    CURVE_FN(x_side_default),
+    CURVE_FN(x_side_default)
 #if (uECC_OPTIMIZATION_LEVEL > 0)
-    CURVE_FN(vli_mmod_fast_secp224r1)
+    , CURVE_FN(vli_mmod_fast_secp224r1)
 #endif
 #if uECC_MODN_MULT_TABLE
     , modn_inv_secp224r1
+#endif
+#if uECC_SUPPORTS_BRAINPOOL
+    , 0
+#endif
+#if uECC_USE_BRAINPOOL_MONT
+    , 0, 0, 0, 0
 #endif
 };
 
@@ -1615,12 +1869,22 @@ static const struct uECC_Curve_t curve_secp256r1 = {
 #if uECC_SUPPORT_COMPRESSED_POINT
     CURVE_FN(mod_sqrt_default),
 #endif
-    CURVE_FN(x_side_default),
+    CURVE_FN(x_side_default)
 #if (uECC_OPTIMIZATION_LEVEL > 0)
-    CURVE_FN(vli_mmod_fast_secp256r1)
+    , CURVE_FN(vli_mmod_fast_secp256r1)
 #endif
 #if uECC_MODN_MULT_TABLE
     , modn_inv_secp256r1
+#endif
+#if uECC_SUPPORTS_BRAINPOOL
+    , 0
+#endif
+#if uECC_USE_BRAINPOOL_MONT
+#if uECC_USE_P256_MONT
+    , p256_mont_one, p256_mont_r2, p256_mont_G, 0
+#else
+    , 0, 0, 0, 0
+#endif
 #endif
 };
 
@@ -2106,12 +2370,18 @@ static const struct uECC_Curve_t curve_secp256k1 = {
 #if uECC_SUPPORT_COMPRESSED_POINT
     CURVE_FN(mod_sqrt_default),
 #endif
-    CURVE_FN(x_side_secp256k1),
+    CURVE_FN(x_side_secp256k1)
 #if (uECC_OPTIMIZATION_LEVEL > 0)
-    CURVE_FN(vli_mmod_fast_secp256k1)
+    , CURVE_FN(vli_mmod_fast_secp256k1)
 #endif
 #if uECC_MODN_MULT_TABLE
     , modn_inv_secp256k1
+#endif
+#if uECC_SUPPORTS_BRAINPOOL
+    , 0
+#endif
+#if uECC_USE_BRAINPOOL_MONT
+    , 0, 0, 0, 0
 #endif
 };
 
@@ -2441,12 +2711,18 @@ static const struct uECC_Curve_t curve_secp384r1 = {
 #if uECC_SUPPORT_COMPRESSED_POINT
     CURVE_FN(mod_sqrt_default),
 #endif
-    CURVE_FN(x_side_default),
+    CURVE_FN(x_side_default)
 #if (uECC_OPTIMIZATION_LEVEL > 0)
-    CURVE_FN(vli_mmod_fast_secp384r1)
+    , CURVE_FN(vli_mmod_fast_secp384r1)
 #endif
 #if uECC_MODN_MULT_TABLE
     , modn_inv_secp384r1
+#endif
+#if uECC_SUPPORTS_BRAINPOOL
+    , 0
+#endif
+#if uECC_USE_BRAINPOOL_MONT
+    , 0, 0, 0, 0
 #endif
 };
 
@@ -2554,5 +2830,286 @@ static void vli_mmod_fast_secp384r1(uint64_t *result, uint64_t *product) {
 #endif /* (uECC_OPTIMIZATION_LEVEL > 0 && !asm_mmod_fast_secp384r1) */
 
 #endif /* uECC_SUPPORTS_secp384r1 */
+
+
+#if uECC_SUPPORTS_brainpoolP256r1
+
+#if uECC_USE_BRAINPOOL_MONT
+#if (uECC_WORD_SIZE == 8)
+    #define BRAINPOOL_P256_M0INV 0xC6A75590CEFD89B9ull
+#else
+    #define BRAINPOOL_P256_M0INV 0xCEFD89B9u
+#endif
+
+static void vli_mmod_fast_brainpoolP256r1(uECC_word_t *result, uECC_word_t *product);
+MMOD_FAST_WRAPPER(vli_mmod_fast_brainpoolP256r1)
+
+static const uECC_word_t brainpool_p256_mont_one[num_words_brainpoolP256r1] uECC_COMB_PROGMEM = {
+    BYTES_TO_WORDS_8(89, AC, 91, E0, E2, B7, EC, DF),
+    BYTES_TO_WORDS_8(D7, DF, D9, 2A, DC, 09, C4, 91),
+    BYTES_TO_WORDS_8(8D, 72, 7C, 62, 6F, F5, 99, C1),
+    BYTES_TO_WORDS_8(43, 56, 11, 5E, 24, A8, 04, 56)
+};
+static const uECC_word_t brainpool_p256_mont_r2[num_words_brainpoolP256r1] uECC_COMB_PROGMEM = {
+    BYTES_TO_WORDS_8(6C, 5B, 46, A6, 7B, DF, FE, 8C),
+    BYTES_TO_WORDS_8(4D, 4F, 4D, 61, 26, 4C, CE, 5C),
+    BYTES_TO_WORDS_8(07, C8, 1A, 6B, CD, DA, EC, A1),
+    BYTES_TO_WORDS_8(A8, 7F, 95, E5, 21, AA, 17, 47)
+};
+static const uECC_word_t brainpool_p256_mont_G[num_words_brainpoolP256r1 * 2] uECC_COMB_PROGMEM = {
+    BYTES_TO_WORDS_8(0C, D1, 1F, 35, 2D, D9, C0, 27),
+    BYTES_TO_WORDS_8(0A, F3, 7C, B9, 9A, 4D, DE, 80),
+    BYTES_TO_WORDS_8(D3, 2A, 89, 6B, 1D, 31, 4C, 70),
+    BYTES_TO_WORDS_8(DF, 9B, 11, 9E, 7A, 76, 1F, 8E),
+
+    BYTES_TO_WORDS_8(17, 7A, 91, A0, 48, E9, 4F, 9A),
+    BYTES_TO_WORDS_8(62, 01, 95, CD, 59, F2, 18, A6),
+    BYTES_TO_WORDS_8(03, 8B, BD, DF, E8, F6, FD, 16),
+    BYTES_TO_WORDS_8(A2, B0, 6E, 02, C6, 78, EB, 14)
+};
+static const uECC_word_t a_brainpoolP256r1[num_words_brainpoolP256r1] uECC_COMB_PROGMEM = {
+    BYTES_TO_WORDS_8(61, 62, 69, 69, DF, 8E, D1, D5),
+    BYTES_TO_WORDS_8(64, 0C, D2, C1, F1, 23, 81, A6),
+    BYTES_TO_WORDS_8(6E, 55, 98, 63, 5E, 1E, EC, 95),
+    BYTES_TO_WORDS_8(17, BC, 66, D6, AB, 76, 46, 1E)
+};
+#else /* !uECC_USE_BRAINPOOL_MONT (standard domain at L0) */
+static const uECC_word_t a_brainpoolP256r1[num_words_brainpoolP256r1] uECC_COMB_PROGMEM = {
+    BYTES_TO_WORDS_8(D9, B5, 30, F3, 44, 4B, 4A, E9),
+    BYTES_TO_WORDS_8(6C, 5C, DC, 26, C1, 55, 80, FB),
+    BYTES_TO_WORDS_8(E7, FF, 7A, 41, 30, 75, F6, EE),
+    BYTES_TO_WORDS_8(57, 30, 2C, FC, 75, 09, 5A, 7D)
+};
+#endif /* uECC_USE_BRAINPOOL_MONT */
+
+#if uECC_MODN_MULT_TABLE
+static const uECC_word_t modn_inv_brainpoolP256r1[] uECC_COMB_PROGMEM = {
+    BYTES_TO_WORDS_8(17, F1, 4B, 34, 42, 41, 00, 04),
+    BYTES_TO_WORDS_8(AA, FD, B3, AC, D1, FE, C8, 6F),
+    BYTES_TO_WORDS_8(E1, D4, 82, 96, 0F, E2, E5, 5F),
+    BYTES_TO_WORDS_8(F4, C6, 3A, E0, 2B, 81, 61, C7)
+};
+#endif
+
+static const struct uECC_Curve_t curve_brainpoolP256r1 = {
+    num_words_brainpoolP256r1,
+    num_bytes_brainpoolP256r1,
+    256, /* num_n_bits */
+    {
+        BYTES_TO_WORDS_8(77, 53, 6E, 1F, 1D, 48, 13, 20),
+        BYTES_TO_WORDS_8(28, 20, 26, D5, 23, F6, 3B, 6E),
+        BYTES_TO_WORDS_8(72, 8D, 83, 9D, 90, 0A, 66, 3E),
+        BYTES_TO_WORDS_8(BC, A9, EE, A1, DB, 57, FB, A9)
+    },
+    {
+        BYTES_TO_WORDS_8(A7, 56, 48, 97, 82, 0E, 1E, 90),
+        BYTES_TO_WORDS_8(F7, A6, 61, B5, A3, 7A, 39, 8C),
+        BYTES_TO_WORDS_8(71, 8D, 83, 9D, 90, 0A, 66, 3E),
+        BYTES_TO_WORDS_8(BC, A9, EE, A1, DB, 57, FB, A9)
+    },
+    {
+        BYTES_TO_WORDS_8(62, 32, CE, 9A, BD, 53, 44, 3A),
+        BYTES_TO_WORDS_8(C2, 23, BD, E3, E1, 27, DE, B9),
+        BYTES_TO_WORDS_8(AF, B7, 81, FC, 2F, 48, 4B, 2C),
+        BYTES_TO_WORDS_8(CB, 57, 7E, CB, B9, AE, D2, 8B),
+
+        BYTES_TO_WORDS_8(97, 69, 04, 2F, C7, 54, 1D, 5C),
+        BYTES_TO_WORDS_8(54, 8E, ED, 2D, 13, 45, 77, C2),
+        BYTES_TO_WORDS_8(C9, 1D, 61, 14, 1A, 46, F8, 97),
+        BYTES_TO_WORDS_8(FD, C4, DA, C3, 35, F8, 7E, 54)
+    },
+    {
+        BYTES_TO_WORDS_8(B6, 07, 8C, FF, 18, DC, CC, 6B),
+        BYTES_TO_WORDS_8(CE, E1, F7, 5C, 29, 16, 84, 95),
+        BYTES_TO_WORDS_8(BF, 7C, D7, BB, D9, B5, 30, F3),
+        BYTES_TO_WORDS_8(44, 4B, 4A, E9, 6C, 5C, DC, 26)
+    },
+#if uECC_FIXED_BASE_COMB
+    comb_G_brainpoolP256r1,
+    uECC_COMB_D_brainpoolP256r1,
+#endif
+#if (uECC_VERIFY_METHOD == 3)
+    verify_G_brainpoolP256r1,
+#endif
+    CURVE_FN(double_jacobian_generic_a),
+#if uECC_SUPPORT_COMPRESSED_POINT
+    CURVE_FN(mod_sqrt_default),
+#endif
+    CURVE_FN(x_side_generic_a)
+#if (uECC_OPTIMIZATION_LEVEL > 0)
+    , CURVE_FN(vli_mmod_fast_brainpoolP256r1)
+#endif
+#if uECC_MODN_MULT_TABLE
+    , modn_inv_brainpoolP256r1
+#endif
+#if uECC_SUPPORTS_BRAINPOOL
+    , a_brainpoolP256r1
+#endif
+#if uECC_USE_BRAINPOOL_MONT
+    , brainpool_p256_mont_one, brainpool_p256_mont_r2, brainpool_p256_mont_G, BRAINPOOL_P256_M0INV
+#endif
+};
+
+uECC_Curve uECC_brainpoolP256r1(void) { return &curve_brainpoolP256r1; }
+
+#if uECC_USE_BRAINPOOL_MONT
+static void vli_mmod_fast_brainpoolP256r1(uECC_word_t *result, uECC_word_t *product) {
+    uECC_vli_mont_redc(result, product, CURVE_P(brainpoolP256r1), BRAINPOOL_P256_M0INV, num_words_brainpoolP256r1);
+}
+#endif
+
+#endif /* uECC_SUPPORTS_brainpoolP256r1 */
+
+#if uECC_SUPPORTS_brainpoolP384r1
+
+#if uECC_USE_BRAINPOOL_MONT
+#if (uECC_WORD_SIZE == 8)
+    #define BRAINPOOL_P384_M0INV 0x9A6EA96CEA9EC825ull
+#else
+    #define BRAINPOOL_P384_M0INV 0xEA9EC825u
+#endif
+
+static void vli_mmod_fast_brainpoolP384r1(uECC_word_t *result, uECC_word_t *product);
+MMOD_FAST_WRAPPER(vli_mmod_fast_brainpoolP384r1)
+
+static const uECC_word_t brainpool_p384_mont_one[num_words_brainpoolP384r1] uECC_COMB_PROGMEM = {
+    BYTES_TO_WORDS_8(AD, 13, F8, CE, EC, FF, B8, 78),
+    BYTES_TO_WORDS_8(8E, E5, E2, 6F, D6, 58, 2C, 53),
+    BYTES_TO_WORDS_8(DC, EE, 48, 80, E6, 25, 4E, ED),
+    BYTES_TO_WORDS_8(4B, A9, AB, 12, F6, 8E, D0, EA),
+    BYTES_TO_WORDS_8(20, BE, 19, AF, 81, 90, A2, F0),
+    BYTES_TO_WORDS_8(D7, 92, C7, 5C, 7D, E1, 46, 73)
+};
+static const uECC_word_t brainpool_p384_mont_r2[num_words_brainpoolP384r1] uECC_COMB_PROGMEM = {
+    BYTES_TO_WORDS_8(DE, 4B, B6, 40, FF, EF, 7C, 08),
+    BYTES_TO_WORDS_8(65, D9, 7F, 3D, 34, 83, 52, 53),
+    BYTES_TO_WORDS_8(99, 08, 94, C9, 9C, F9, 28, 8E),
+    BYTES_TO_WORDS_8(AF, D5, 18, 99, 91, 01, 14, 62),
+    BYTES_TO_WORDS_8(2C, 05, 7E, A5, 3B, EF, C6, D5),
+    BYTES_TO_WORDS_8(42, F8, 8D, 17, 83, 68, BF, 36)
+};
+static const uECC_word_t brainpool_p384_mont_G[num_words_brainpoolP384r1 * 2] uECC_COMB_PROGMEM = {
+    BYTES_TO_WORDS_8(C1, FB, 38, D4, EB, DE, 89, A1),
+    BYTES_TO_WORDS_8(BF, 86, A8, D5, E8, 80, FC, 66),
+    BYTES_TO_WORDS_8(23, 2F, 20, 9D, E9, 78, C3, 94),
+    BYTES_TO_WORDS_8(64, 21, 5C, F9, 4E, 26, 8B, 06),
+    BYTES_TO_WORDS_8(99, 00, CD, BA, CF, 0D, DD, 9C),
+    BYTES_TO_WORDS_8(C1, 3F, F5, 88, 33, 75, 00, 85),
+
+    BYTES_TO_WORDS_8(A5, 40, E1, 0D, 31, B3, 38, E7),
+    BYTES_TO_WORDS_8(55, 6F, 99, C7, 46, D2, E0, F5),
+    BYTES_TO_WORDS_8(FC, 37, 07, 8F, A3, 09, 83, F8),
+    BYTES_TO_WORDS_8(17, 92, 71, D5, D4, AC, 80, A1),
+    BYTES_TO_WORDS_8(B6, DD, 21, 4F, 66, 25, 16, C6),
+    BYTES_TO_WORDS_8(B5, 68, 89, 45, 62, A0, F4, 2C)
+};
+static const uECC_word_t a_brainpoolP384r1[num_words_brainpoolP384r1] uECC_COMB_PROGMEM = {
+    BYTES_TO_WORDS_8(99, 3C, 6C, 46, 95, B8, 26, DB),
+    BYTES_TO_WORDS_8(7B, B0, 57, F1, FE, F3, D7, 75),
+    BYTES_TO_WORDS_8(B4, 0D, F1, D7, B9, 71, 67, 93),
+    BYTES_TO_WORDS_8(74, 93, 52, 35, E5, E9, FF, E7),
+    BYTES_TO_WORDS_8(60, 0C, B0, 42, DF, 8F, 0A, 40),
+    BYTES_TO_WORDS_8(D1, C0, E8, A2, 21, 80, 33, 7C)
+};
+#else /* !uECC_USE_BRAINPOOL_MONT (standard domain at L0) */
+static const uECC_word_t a_brainpoolP384r1[num_words_brainpoolP384r1] uECC_COMB_PROGMEM = {
+    BYTES_TO_WORDS_8(26, 28, CE, 22, DD, C7, A8, 04),
+    BYTES_TO_WORDS_8(EB, D4, 3A, 50, 4A, 81, A5, 8A),
+    BYTES_TO_WORDS_8(0F, F9, 91, BA, EF, 65, 91, 13),
+    BYTES_TO_WORDS_8(87, 27, B2, 4F, 8E, A2, BE, C2),
+    BYTES_TO_WORDS_8(A0, AF, 05, CE, 0A, 08, 72, 3C),
+    BYTES_TO_WORDS_8(0C, 15, 8C, 3D, C6, 82, C3, 7B)
+};
+#endif /* uECC_USE_BRAINPOOL_MONT */
+
+#if uECC_MODN_MULT_TABLE
+static const uECC_word_t modn_inv_brainpoolP384r1[] uECC_COMB_PROGMEM = {
+    BYTES_TO_WORDS_8(6D, 44, 4A, A3, D5, 22, 01, A3),
+    BYTES_TO_WORDS_8(C6, 04, 86, 55, 72, CC, E0, 3F),
+    BYTES_TO_WORDS_8(33, 4E, 66, B9, FC, 0D, 9A, B3),
+    BYTES_TO_WORDS_8(22, D8, C9, D4, A5, 3A, C7, CF),
+    BYTES_TO_WORDS_8(22, 30, C6, 2E, CC, 54, A6, 00),
+    BYTES_TO_WORDS_8(DE, 0F, F3, 45, 08, EE, 4E, 9F)
+};
+#endif
+
+static const struct uECC_Curve_t curve_brainpoolP384r1 = {
+    num_words_brainpoolP384r1,
+    num_bytes_brainpoolP384r1,
+    384, /* num_n_bits */
+    {
+        BYTES_TO_WORDS_8(53, EC, 07, 31, 13, 00, 47, 87),
+        BYTES_TO_WORDS_8(71, 1A, 1D, 90, 29, A7, D3, AC),
+        BYTES_TO_WORDS_8(23, 11, B7, 7F, 19, DA, B1, 12),
+        BYTES_TO_WORDS_8(B4, 56, 54, ED, 09, 71, 2F, 15),
+        BYTES_TO_WORDS_8(DF, 41, E6, 50, 7E, 6F, 5D, 0F),
+        BYTES_TO_WORDS_8(28, 6D, 38, A3, 82, 1E, B9, 8C)
+    },
+    {
+        BYTES_TO_WORDS_8(65, 65, 04, E9, 02, 32, 88, 3B),
+        BYTES_TO_WORDS_8(10, C3, 7F, 6B, AF, B6, 3A, CF),
+        BYTES_TO_WORDS_8(A7, 25, 04, AC, 6C, 6E, 16, 1F),
+        BYTES_TO_WORDS_8(B3, 56, 54, ED, 09, 71, 2F, 15),
+        BYTES_TO_WORDS_8(DF, 41, E6, 50, 7E, 6F, 5D, 0F),
+        BYTES_TO_WORDS_8(28, 6D, 38, A3, 82, 1E, B9, 8C)
+    },
+    {
+        BYTES_TO_WORDS_8(1E, AF, D4, 47, E2, B2, 87, EF),
+        BYTES_TO_WORDS_8(AA, 46, D6, 36, 34, E0, 26, E8),
+        BYTES_TO_WORDS_8(E8, 10, BD, 0C, FE, CA, 7F, DB),
+        BYTES_TO_WORDS_8(E3, 4F, F1, 7E, E7, A3, 47, 88),
+        BYTES_TO_WORDS_8(6B, 3F, C1, B7, 81, 3A, A6, A2),
+        BYTES_TO_WORDS_8(FF, 45, CF, 68, F0, 64, 1C, 1D),
+
+        BYTES_TO_WORDS_8(15, 53, 3C, 26, 41, 03, 82, 42),
+        BYTES_TO_WORDS_8(11, 81, 91, 77, 21, 46, 46, 0E),
+        BYTES_TO_WORDS_8(28, 29, 91, F9, 4F, 05, 9C, E1),
+        BYTES_TO_WORDS_8(64, 58, EC, FE, 29, 0B, B7, 62),
+        BYTES_TO_WORDS_8(52, D5, CF, 95, 8E, EB, B1, 5C),
+        BYTES_TO_WORDS_8(A4, C2, F9, 20, 75, 1D, BE, 8A)
+    },
+    {
+        BYTES_TO_WORDS_8(11, 4C, 50, FA, 96, 86, B7, 3A),
+        BYTES_TO_WORDS_8(94, C9, DB, 95, 02, 39, B4, 7C),
+        BYTES_TO_WORDS_8(D5, 62, EB, 3E, A5, 0E, 88, 2E),
+        BYTES_TO_WORDS_8(A6, D2, DC, 07, E1, 7D, B7, 2F),
+        BYTES_TO_WORDS_8(7C, 44, F0, 16, 54, B5, 39, 8B),
+        BYTES_TO_WORDS_8(26, 28, CE, 22, DD, C7, A8, 04)
+    },
+#if uECC_FIXED_BASE_COMB
+    comb_G_brainpoolP384r1,
+    uECC_COMB_D_brainpoolP384r1,
+#endif
+#if (uECC_VERIFY_METHOD == 3)
+    verify_G_brainpoolP384r1,
+#endif
+    CURVE_FN(double_jacobian_generic_a),
+#if uECC_SUPPORT_COMPRESSED_POINT
+    CURVE_FN(mod_sqrt_default),
+#endif
+    CURVE_FN(x_side_generic_a)
+#if (uECC_OPTIMIZATION_LEVEL > 0)
+    , CURVE_FN(vli_mmod_fast_brainpoolP384r1)
+#endif
+#if uECC_MODN_MULT_TABLE
+    , modn_inv_brainpoolP384r1
+#endif
+#if uECC_SUPPORTS_BRAINPOOL
+    , a_brainpoolP384r1
+#endif
+#if uECC_USE_BRAINPOOL_MONT
+    , brainpool_p384_mont_one, brainpool_p384_mont_r2, brainpool_p384_mont_G, BRAINPOOL_P384_M0INV
+#endif
+};
+
+uECC_Curve uECC_brainpoolP384r1(void) { return &curve_brainpoolP384r1; }
+
+#if uECC_USE_BRAINPOOL_MONT
+static void vli_mmod_fast_brainpoolP384r1(uECC_word_t *result, uECC_word_t *product) {
+    uECC_vli_mont_redc(result, product, CURVE_P(brainpoolP384r1), BRAINPOOL_P384_M0INV, num_words_brainpoolP384r1);
+}
+#endif
+
+#endif /* uECC_SUPPORTS_brainpoolP384r1 */
 
 #endif /* _UECC_CURVE_SPECIFIC_H_ */

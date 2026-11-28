@@ -13,7 +13,7 @@ Features
  * Supports 8, 16, 32, and 64-bit architectures.
  * Small code size.
  * No dynamic memory allocation.
- * Support for 6 standard curves: secp160r1, secp192r1, secp224r1, secp256r1, secp256k1, and optional secp384r1 (disabled by default; enable with `-DuECC_SUPPORTS_secp384r1=1` or CMake `-DUECC_SUPPORTS_SECP384R1=ON`).
+ * Support for 8 standard curves: secp160r1, secp192r1, secp224r1, secp256r1, secp256k1, plus opt-in secp384r1, brainpoolP256r1, and brainpoolP384r1 (RFC 5639) (disabled by default; enable with `-DuECC_SUPPORTS_<curve>=1` or CMake `-DUECC_SUPPORTS_SECP384R1=ON` / `-DUECC_SUPPORTS_BRAINPOOLP256R1=ON` / `-DUECC_SUPPORTS_BRAINPOOLP384R1=ON`).
  * BSD 2-clause license.
 
 Usage Notes

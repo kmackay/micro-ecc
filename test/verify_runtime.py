@@ -16,7 +16,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import toolchains as tc_mod
 from toolchains import (
-    ALL5, ALL6, HARNESS_DIR, REPO_ROOT, TEST_DIR, XC16_LOCK, XCDSC_LOCK,
+    ALL5, ALL6, ALL8, HARNESS_DIR, REPO_ROOT, TEST_DIR, XC16_LOCK, XCDSC_LOCK,
     cdefs, print_target_status, select_targets,
 )
 
@@ -79,6 +79,16 @@ static const uint8_t P384_PRIV1[48] = {0x6b,0x9d,0x3d,0xad,0x2e,0x1b,0x8c,0x1c,0
 static const uint8_t P384_PUB2[96]  = {0xcf,0xb6,0xbd,0x53,0xde,0x2c,0x21,0x87,0x16,0x67,0x31,0x79,0xe3,0xab,0x55,0x96,0x01,0x63,0x87,0x3e,0x2a,0x40,0xbf,0xdc,0x2a,0x90,0x73,0x87,0xc7,0x79,0xb5,0xee,0xdd,0xab,0x36,0xb8,0xb8,0x68,0x1e,0x90,0x25,0xf7,0x54,0xc9,0x56,0x71,0xc0,0xb8,0x1b,0xc8,0x59,0x57,0x0e,0xe8,0x9c,0x4a,0x6e,0xfa,0x71,0x0e,0x71,0x31,0x7b,0xac,0x8d,0xe7,0xa2,0x16,0xdd,0x9d,0x23,0xc7,0x3b,0xe7,0xc2,0xd2,0xa6,0x4a,0xda,0x22,0x6c,0xad,0xaa,0x09,0x11,0x43,0x4c,0x33,0xac,0x36,0x9b,0x01,0x2a,0x22,0x3f,0x65};
 static const uint8_t P384_SEXP[48]  = {0x4a,0xd5,0x2f,0x04,0xc0,0x5d,0xeb,0xd7,0x7f,0xf8,0x1c,0xf8,0xe3,0x11,0x89,0xc3,0x70,0xf2,0xd9,0x63,0x0f,0x9e,0xc4,0x69,0xec,0x61,0x47,0xdb,0x8a,0x41,0x41,0x75,0xc9,0x68,0x84,0xce,0x97,0x60,0xf6,0xa8,0x70,0xfb,0xb3,0x39,0x83,0x9d,0x22,0x45};
 #endif
+#if uECC_SUPPORTS_brainpoolP256r1 && !uECC_VLI_NATIVE_LITTLE_ENDIAN
+static const uint8_t BP256_PRIV1[32] = {0x81,0xdb,0x1e,0xe1,0x00,0x15,0x0f,0xf2,0xea,0x33,0x8d,0x70,0x82,0x71,0xbe,0x38,0x30,0x0c,0xb5,0x42,0x41,0xd7,0x99,0x50,0xf7,0x7b,0x06,0x30,0x39,0x80,0x4f,0x1d};
+static const uint8_t BP256_PUB2[64]  = {0x8d,0x2d,0x68,0x8c,0x6c,0xf9,0x3e,0x11,0x60,0xad,0x04,0xcc,0x44,0x29,0x11,0x7d,0xc2,0xc4,0x18,0x25,0xe1,0xe9,0xfc,0xa0,0xad,0xdd,0x34,0xe6,0xf1,0xb3,0x9f,0x7b,0x99,0x0c,0x57,0x52,0x08,0x12,0xbe,0x51,0x26,0x41,0xe4,0x70,0x34,0x83,0x21,0x06,0xbc,0x7d,0x3e,0x8d,0xd0,0xe4,0xc7,0xf1,0x13,0x6d,0x70,0x06,0x54,0x7c,0xec,0x6a};
+static const uint8_t BP256_SEXP[32]  = {0x89,0xaf,0xc3,0x9d,0x41,0xd3,0xb3,0x27,0x81,0x4b,0x80,0x94,0x0b,0x04,0x25,0x90,0xf9,0x65,0x56,0xec,0x91,0xe6,0xae,0x79,0x39,0xbc,0xe3,0x1f,0x3a,0x18,0xbf,0x2b};
+#endif
+#if uECC_SUPPORTS_brainpoolP384r1 && !uECC_VLI_NATIVE_LITTLE_ENDIAN
+static const uint8_t BP384_PRIV1[48] = {0x1e,0x20,0xf5,0xe0,0x48,0xa5,0x88,0x6f,0x1f,0x15,0x7c,0x74,0xe9,0x1b,0xde,0x2b,0x98,0xc8,0xb5,0x2d,0x58,0xe5,0x00,0x3d,0x57,0x05,0x3f,0xc4,0xb0,0xbd,0x65,0xd6,0xf1,0x5e,0xb5,0xd1,0xee,0x16,0x10,0xdf,0x87,0x07,0x95,0x14,0x36,0x27,0xd0,0x42};
+static const uint8_t BP384_PUB2[96]  = {0x4d,0x44,0x32,0x6f,0x26,0x9a,0x59,0x7a,0x5b,0x58,0xbb,0xa5,0x65,0xda,0x55,0x56,0xed,0x7f,0xd9,0xa8,0xa9,0xeb,0x76,0xc2,0x5f,0x46,0xdb,0x69,0xd1,0x9d,0xc8,0xce,0x6a,0xd1,0x8e,0x40,0x4b,0x15,0x73,0x8b,0x20,0x86,0xdf,0x37,0xe7,0x1d,0x1e,0xb4,0x62,0xd6,0x92,0x13,0x6d,0xe5,0x6c,0xbe,0x93,0xbf,0x5f,0xa3,0x18,0x8e,0xf5,0x8b,0xc8,0xa3,0xa0,0xec,0x6c,0x1e,0x15,0x1a,0x21,0x03,0x8a,0x42,0xe9,0x18,0x53,0x29,0xb5,0xb2,0x75,0x90,0x3d,0x19,0x2f,0x8d,0x4e,0x1f,0x32,0xfe,0x9c,0xc7,0x8c,0x48};
+static const uint8_t BP384_SEXP[48]  = {0x0b,0xd9,0xd3,0xa7,0xea,0x0b,0x3d,0x51,0x9d,0x09,0xd8,0xe4,0x8d,0x07,0x85,0xfb,0x74,0x4a,0x6b,0x35,0x5e,0x63,0x04,0xbc,0x51,0xc2,0x29,0xfb,0xbc,0xe2,0x39,0xbb,0xad,0xf6,0x40,0x37,0x15,0xc3,0x5d,0x4f,0xb2,0xa5,0x44,0x4f,0x57,0x5d,0x4f,0x42};
+#endif
 
 static int test_one_curve(uECC_Curve c, int curve_id) {
     uint8_t *priv1 = (uint8_t *)b_priv1;
@@ -100,6 +110,17 @@ static int test_one_curve(uECC_Curve c, int curve_id) {
     if (!uECC_make_key(pub1, priv1, c)) return 0;
     if (!uECC_make_key(pub2, priv2, c)) return 0;
     if (!uECC_valid_public_key(pub1, c)) return 0;
+    /* Flipping bit 1 of y's LSB byte guarantees y' != y and y' != p - y (odd p). */
+    {
+#if uECC_VLI_NATIVE_LITTLE_ENDIAN
+        unsigned y_lsb_idx = sec_sz;
+#else
+        unsigned y_lsb_idx = pub_sz - 1;
+#endif
+        pub1[y_lsb_idx] ^= 0x02;
+        if (uECC_valid_public_key(pub1, c)) return 0;
+        pub1[y_lsb_idx] ^= 0x02;
+    }
     if (!uECC_compute_public_key(priv1, pubc, c)) return 0;
     if (!mem_eq(pub1, pubc, pub_sz)) return 0;
 
@@ -121,6 +142,22 @@ static int test_one_curve(uECC_Curve c, int curve_id) {
         for (i = 0; i < 96; ++i) pub2[i] = P384_PUB2[i];
         if (!uECC_shared_secret(pub2, priv2, sec1, c)) return 0;
         if (!mem_eq(sec1, P384_SEXP, 48)) return 0;
+    }
+#endif
+#if uECC_SUPPORTS_brainpoolP256r1 && !uECC_VLI_NATIVE_LITTLE_ENDIAN
+    if (curve_id == 3) {
+        for (i = 0; i < 32; ++i) priv2[i] = BP256_PRIV1[i];
+        for (i = 0; i < 64; ++i) pub2[i] = BP256_PUB2[i];
+        if (!uECC_shared_secret(pub2, priv2, sec1, c)) return 0;
+        if (!mem_eq(sec1, BP256_SEXP, 32)) return 0;
+    }
+#endif
+#if uECC_SUPPORTS_brainpoolP384r1 && !uECC_VLI_NATIVE_LITTLE_ENDIAN
+    if (curve_id == 4) {
+        for (i = 0; i < 48; ++i) priv2[i] = BP384_PRIV1[i];
+        for (i = 0; i < 96; ++i) pub2[i] = BP384_PUB2[i];
+        if (!uECC_shared_secret(pub2, priv2, sec1, c)) return 0;
+        if (!mem_eq(sec1, BP384_SEXP, 48)) return 0;
     }
 #endif
 
@@ -191,6 +228,12 @@ static int run_all_tests(void) {
 #endif
 #if uECC_SUPPORTS_secp384r1
     if (!test_one_curve(uECC_secp384r1(), 2)) ok = 0;
+#endif
+#if uECC_SUPPORTS_brainpoolP256r1
+    if (!test_one_curve(uECC_brainpoolP256r1(), 3)) ok = 0;
+#endif
+#if uECC_SUPPORTS_brainpoolP384r1
+    if (!test_one_curve(uECC_brainpoolP384r1(), 4)) ok = 0;
 #endif
     return ok;
 }
@@ -537,12 +580,12 @@ def run_job(tc, tools, tag, arch, extra, curves, td):
         return tag, f"EXCEPTION: {e}"
 
 
-def run_upstream_test(tc, test_file, level, td):
-    tag = f"upstream_{os.path.splitext(test_file)[0]}_L{level}"
+def run_upstream_test(tc, test_file, level, td, extra=(), suffix=""):
+    tag = f"upstream_{os.path.splitext(test_file)[0]}_L{level}{suffix}"
     exe = os.path.join(td, tag)
     cmd = [
         tc.host_cc, "-O2", "-std=gnu99", "-I", REPO_ROOT,
-        f"-DuECC_OPTIMIZATION_LEVEL={level}",
+        f"-DuECC_OPTIMIZATION_LEVEL={level}", *extra,
         os.path.join(REPO_ROOT, "uECC.c"),
         os.path.join(TEST_DIR, test_file),
         "-o", exe,
@@ -573,6 +616,10 @@ def build_jobs(avail, quick=False):
             add(f"rt_{a}_k1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6"], ("secp256k1",))
             add(f"rt_{a}_p384_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ("secp384r1",))
             add(f"rt_{a}_p384_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"], ("secp384r1",))
+            add(f"rt_{a}_bp256_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ("brainpoolP256r1",))
+            add(f"rt_{a}_bp256_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"], ("brainpoolP256r1",))
+            add(f"rt_{a}_bp384_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ("brainpoolP384r1",))
+            add(f"rt_{a}_bp384_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"], ("brainpoolP384r1",))
             add(f"rt_{a}_ct1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"], ("secp256r1",))
             add(f"rt_{a}_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp256r1",))
             add(f"rt_{a}_glv_vm2", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2"], ("secp256k1",))
@@ -593,6 +640,13 @@ def build_jobs(avail, quick=False):
         add(f"rt_{a}_p384_ct1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1", "-DuECC_ENABLE_VLI_API=1"], ("secp384r1",))
         add(f"rt_{a}_p384_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp384r1",))
         add(f"rt_{a}_mc6_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6"], ALL6)
+        add(f"rt_{a}_bp256_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ("brainpoolP256r1",))
+        add(f"rt_{a}_bp256_ct1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1", "-DuECC_ENABLE_VLI_API=1"], ("brainpoolP256r1",))
+        add(f"rt_{a}_bp256_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("brainpoolP256r1",))
+        add(f"rt_{a}_bp384_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ("brainpoolP384r1",))
+        add(f"rt_{a}_bp384_ct1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1", "-DuECC_ENABLE_VLI_API=1"], ("brainpoolP384r1",))
+        add(f"rt_{a}_bp384_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("brainpoolP384r1",))
+        add(f"rt_{a}_mc8_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6"], ALL8)
         add(f"rt_{a}_comp0_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_COMPRESSED_POINT=0"], ALL5)
         add(f"rt_{a}_glv_vm1_k1", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=1"], ("secp256k1",))
         add(f"rt_{a}_glv_vm2_mc5", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2"], ALL5)
@@ -616,6 +670,9 @@ def build_jobs(avail, quick=False):
             "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1",
             "-DuECC_SUPPORT_COMPRESSED_POINT=0", "-DuECC_ENABLE_VLI_API=1", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2",
         ], ALL5)
+        for L in range(7):
+            add(f"rt_host_bp_L{L}", pair_host, [f"-DuECC_OPTIMIZATION_LEVEL={L}"], ("brainpoolP256r1", "brainpoolP384r1"))
+        add("rt_host_bp_noint128_L6", pair_host, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DSUPPORTS_INT128=0"], ALL8)
 
     for g in (0, 1, 2):
         add(f"rt_w1_gcd{g}", "gen_w1", ["-DuECC_OPTIMIZATION_LEVEL=2", f"-DuECC_SAFEGCD={g}"], ("secp256r1",))
@@ -635,6 +692,18 @@ def build_jobs(avail, quick=False):
         add(f"rt_{a}_p384_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp384r1",))
         add(f"rt_{a}_p256p384_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6"], ("secp256r1", "secp384r1"))
         add(f"rt_{a}_mc6_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ALL6)
+        add(f"rt_{a}_bp256_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ("brainpoolP256r1",))
+        add(f"rt_{a}_bp256_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6"], ("brainpoolP256r1",))
+        add(f"rt_{a}_bp256_ct1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1"], ("brainpoolP256r1",))
+        add(f"rt_{a}_bp256_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("brainpoolP256r1",))
+        add(f"rt_{a}_bp256_vli_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ENABLE_VLI_API=1"], ("brainpoolP256r1",))
+        add(f"rt_{a}_bp384_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ("brainpoolP384r1",))
+        add(f"rt_{a}_bp384_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6"], ("brainpoolP384r1",))
+        add(f"rt_{a}_bp384_ct1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1"], ("brainpoolP384r1",))
+        add(f"rt_{a}_bp384_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("brainpoolP384r1",))
+        add(f"rt_{a}_p256bp256_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6"], ("secp256r1", "brainpoolP256r1"))
+        add(f"rt_{a}_bp256bp384_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ("brainpoolP256r1", "brainpoolP384r1"))
+        add(f"rt_{a}_mc8_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ALL8)
         add(f"rt_{a}_ct1_L1", a, ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1"], ("secp256r1",))
         add(f"rt_{a}_ct1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"], ("secp256r1",))
         add(f"rt_{a}_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp256r1",))
@@ -657,6 +726,8 @@ def build_jobs(avail, quick=False):
     add("rt_msp_large_L2", "msp430_mpy32_large", ["-DuECC_OPTIMIZATION_LEVEL=2"], ALL5)
     add("rt_msp_large_L6", "msp430_mpy32_large", ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_MSP430_DISABLE_INTERRUPTS=0"], ("secp256r1",))
     add("rt_m4_noumaal_L6", "arm_m4", ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ARM_USE_UMAAL=0"], ALL5)
+    add("rt_m4_noumaal_bp_L6", "arm_m4", ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ARM_USE_UMAAL=0"], ("brainpoolP256r1", "brainpoolP384r1"))
+    add("rt_msp_large_bp_L2", "msp430_mpy32_large", ["-DuECC_OPTIMIZATION_LEVEL=2"], ("brainpoolP256r1", "brainpoolP384r1"))
     add("rt_p18_loop2_0_L2", "pic18", ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_PIC18_LOOP2=0"], ("secp256r1",))
     return jobs
 
@@ -709,7 +780,12 @@ def main():
         and (req is None or any(a in ("x64_gcc", "x64_clang") for a in avail))
     )
     upstream_levels = (2, 6) if args.quick else (0, 1, 2, 3, 4, 5, 6)
-    upstream_jobs = [(tf, L) for tf in UPSTREAM_C_TESTS for L in upstream_levels] if run_upstream else []
+    upstream_jobs = [(tf, L, (), "") for tf in UPSTREAM_C_TESTS for L in upstream_levels] if run_upstream else []
+    if run_upstream:
+        all8_flags = tuple(cdefs(ALL8))
+        for L in (2, 6):
+            for tf in UPSTREAM_C_TESTS:
+                upstream_jobs.append((tf, L, all8_flags, "_all8"))
 
     total = len(jobs) + len(upstream_jobs)
     print(f"Running {len(jobs)} cross-arch runtime tests"
@@ -721,7 +797,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="uecc_rt_") as td:
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as ex:
             futs = [ex.submit(run_job, tc, tools, tag, a, extra, cs, td) for tag, a, extra, cs in jobs]
-            futs.extend(ex.submit(run_upstream_test, tc, tf, L, td) for tf, L in upstream_jobs)
+            futs.extend(ex.submit(run_upstream_test, tc, tf, L, td, ex_f, suf) for tf, L, ex_f, suf in upstream_jobs)
             for f in concurrent.futures.as_completed(futs):
                 tag, err = f.result()
                 done += 1
