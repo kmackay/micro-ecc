@@ -2741,7 +2741,7 @@ static void vli_mmod_fast_secp256r1(uint8_t *result, uint8_t *product) {
 #define asm_mmod_fast_secp256r1 1
 #endif /* uECC_SUPPORTS_secp256r1 && uECC_USE_P256_MONT */
 
-#if uECC_SUPPORTS_secp256k1
+#if uECC_SUPPORTS_secp256k1 && defined(__AVR_HAVE_MUL__) && defined(__AVR_HAVE_MOVW__)
 /* Computes result = product % p (secp256k1), constant time.
    Column sums of lo + hi * 977 + hi * 2^32 (2^256 = 2^32 + 977 (mod p)); the
    top carry is folded back the same way, then p is subtracted once if

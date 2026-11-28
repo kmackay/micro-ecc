@@ -421,7 +421,7 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 
 #endif /* uECC_ASM_ADDSUB_UNROLL */
 
-#if uECC_ASM_MODADDSUB && uECC_ASM_ADDSUB_UNROLL
+#if uECC_ASM_MODADDSUB && uECC_ASM_ADDSUB_UNROLL && defined(__AVR_HAVE_MOVW__)
 
 /* Unrolled byte-chain size dispatch (preserves the carry flag across branches).
    Matches uECC_vli_add / uECC_vli_sub, using a read-only extra = num_words - MIN_WORDS
@@ -756,7 +756,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
 #endif /* uECC_CONSTANT_TIME */
 #endif /* uECC_ASM_MODADDSUB && uECC_ASM_ADDSUB_UNROLL */
 
-#if uECC_ASM_MULT_UNROLL
+#if uECC_ASM_MULT_UNROLL && defined(__AVR_HAVE_MUL__) && defined(__AVR_HAVE_MOVW__)
 
 /* Constant-time multiply and square (asm_avr_mult_square.inc):
  *   mult 20:     2-level subtractive Karatsuba, fully unrolled; num_words == 21
@@ -1091,7 +1091,7 @@ static cmpresult_t uECC_vli_cmp_unsafe(const uECC_word_t *left,
 #define asm_cmp_unsafe 1
 #endif
 
-#if !asm_mult
+#if !asm_mult && defined(__AVR_HAVE_MUL__)
 __attribute((noinline))
 uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
                                 const uECC_word_t *left,
@@ -1188,7 +1188,7 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 #define asm_mult 1
 #endif
 
-#if (uECC_SQUARE_FUNC && !asm_square)
+#if (uECC_SQUARE_FUNC && !asm_square && defined(__AVR_HAVE_MUL__) && defined(__AVR_HAVE_MOVW__))
 uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
@@ -1276,11 +1276,11 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 #endif /* uECC_SQUARE_FUNC && !asm_square */
 
 
-#if (uECC_SAFEGCD == 2)
+#if (uECC_SAFEGCD == 2) && defined(__AVR_HAVE_MUL__) && defined(__AVR_HAVE_MOVW__)
 #include "asm_avr_safegcd.inc"
-#endif /* uECC_SAFEGCD == 2 */
+#endif /* (uECC_SAFEGCD == 2) && __AVR_HAVE_MUL__ && __AVR_HAVE_MOVW__ */
 
-#if uECC_FIXED_BASE_COMB && defined(__GNUC__) && (uECC_OPTIMIZATION_LEVEL >= 1)
+#if uECC_FIXED_BASE_COMB && defined(__GNUC__) && defined(__AVR_HAVE_LPMX__) && defined(__AVR_HAVE_MOVW__)
 /* Constant-time comb table selection: chunks of 8 bytes are accumulated in r18-r25 over all
    entries (lpm Z+, 5 cycles/byte), then y = (y ^ nmask) + (p & nmask) + neg. Table must be in
    the low 64 KB of flash (same as pgm_read_byte()). */

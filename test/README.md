@@ -37,7 +37,7 @@ Every Python script automatically detects which compilers, Microchip Device Fami
 ## Script Reference
 
 ### `test/verify_compile.py` — Compile & Preprocessor-Diagnostic Matrix
-Compiles `uECC.c` with strict warnings (`-Wall`, plus `-Wextra` on host C compilers) across up to **23 targets** (`arm_m4`, `arm_m3`, `arm_m0`, `arm32_umaal`, `arm32_noumaal`, `avr_m2560`, `avr_m328p`, `msp430_mpy32`, `msp430_mpy32_large`, `msp430_mpy16`, `msp430_sw`, `pic18`, `pic24`, `dspic33ck`, `dspic33a`, `mips_mx`, `mips_mm`, `x64_gcc`, `x64_clang`, `x64_gxx`, `gen_w1`, `gen_w2`, `gen_w4`).
+Compiles `uECC.c` with strict warnings (`-Wall`, plus `-Wextra` on host C compilers) across up to **24 targets** (`arm_m4`, `arm_m3`, `arm_m0`, `arm32_umaal`, `arm32_noumaal`, `avr_m2560`, `avr_m328p`, `avr_attiny84`, `msp430_mpy32`, `msp430_mpy32_large`, `msp430_mpy16`, `msp430_sw`, `pic18`, `pic24`, `dspic33ck`, `dspic33a`, `mips_mx`, `mips_mm`, `x64_gcc`, `x64_clang`, `x64_gxx`, `gen_w1`, `gen_w2`, `gen_w4`).
 
 Checks:
 * Optimization levels `L0..L6` on single-curve (`secp256r1`) and all-5-curve (`mc5`) builds.

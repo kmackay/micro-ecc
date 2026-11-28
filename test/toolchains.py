@@ -317,7 +317,7 @@ class Toolchains:
         """Return (available: bool, reason_if_unavailable: str)."""
         if arch in ("arm_m4", "arm_m3", "arm_m0", "arm32_umaal", "arm32_noumaal"):
             return (True, "") if self.arm_gcc else (False, "arm-none-eabi-gcc not found (set PATH or UECC_ARM_BIN)")
-        if arch in ("avr_m2560", "avr_m328p", "avr"):
+        if arch in ("avr_m2560", "avr_m328p", "avr_attiny84", "avr"):
             return (True, "") if self.avr_gcc else (False, "avr-gcc not found (set PATH or UECC_AVR_BIN)")
         if arch in ("msp430_mpy32", "msp430_mpy32_large", "msp430_mpy16", "msp430_sw"):
             if not self.msp_gcc:

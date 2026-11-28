@@ -18,7 +18,7 @@ from toolchains import ALL5, REPO_ROOT, cdefs, print_target_status, select_targe
 
 ALL_TARGETS = [
     "arm_m4", "arm_m3", "arm_m0", "arm32_umaal", "arm32_noumaal",
-    "avr_m2560", "avr_m328p",
+    "avr_m2560", "avr_m328p", "avr_attiny84",
     "msp430_mpy32", "msp430_mpy32_large", "msp430_mpy16", "msp430_sw",
     "pic18", "pic24", "dspic33ck", "dspic33a",
     "mips_mx", "mips_mm",
@@ -54,6 +54,9 @@ def compile_cmd(tc, arch, extra, obj):
     elif arch == "avr_m328p":
         env = tc.avr_env()
         cmd = [tc.avr_gcc, "-c", "-mmcu=atmega328p", "-Os", "-std=gnu99", "-Wall", "-I", REPO_ROOT, *extra, src, "-o", obj]
+    elif arch == "avr_attiny84":
+        env = tc.avr_env()
+        cmd = [tc.avr_gcc, "-c", "-mmcu=attiny84", "-Os", "-std=gnu99", "-Wall", "-I", REPO_ROOT, *extra, src, "-o", obj]
     elif arch == "msp430_mpy32":
         cmd = [tc.msp_gcc, "-c", "-mmcu=msp430f5529", "-mhwmult=f5series", "-I", tc.msp_inc, "-Os", "-std=gnu99", "-Wall", "-I", REPO_ROOT, *extra, src, "-o", obj]
     elif arch == "msp430_mpy32_large":
