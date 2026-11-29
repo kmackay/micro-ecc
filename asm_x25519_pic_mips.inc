@@ -197,6 +197,7 @@ uECC_NOINLINE static void fe25519_sub(uECC_word_t *r,
 }
 #define asm_fe25519_sub 1
 
+#if uECC_SUPPORTS_x25519
 uECC_NOINLINE static void fe25519_mul121665(uECC_word_t *r, const uECC_word_t *a) {
     __asm(uECC_PIC18_ENTER);
     uECC_pic18_g.result = (uint16_t)r;
@@ -328,8 +329,9 @@ uECC_NOINLINE static void fe25519_mul9(uECC_word_t *r, const uECC_word_t *a) {
 }
 #define asm_fe25519_mul9 1
 #endif /* !uECC_X25519_COMB */
+#endif /* uECC_SUPPORTS_x25519 */
 
-#if !uECC_X25519_PTR_SWAP || uECC_X25519_COMB
+#if (uECC_SUPPORTS_x25519 && !uECC_X25519_PTR_SWAP) || uECC_X25519_COMB || uECC_SUPPORTS_ed25519
 uECC_NOINLINE static void fe25519_cswap(uECC_word_t *a,
                                         uECC_word_t *b,
                                         uECC_word_t swap) {
@@ -576,6 +578,7 @@ uECC_NOINLINE static void fe25519_sub(uint16_t *r, const uint16_t *a, const uint
     "add w4, w6, w4 \n\t" \
     "addc w8, #0, w5 \n\t"
 
+#if uECC_SUPPORTS_x25519
 uECC_NOINLINE static void fe25519_mul121665(uint16_t *r, const uint16_t *a) {
     register uint16_t *w0 __asm__("w0") = r;
     register const uint16_t *w1 __asm__("w1") = a;
@@ -665,8 +668,9 @@ uECC_NOINLINE static void fe25519_mul9(uint16_t *r, const uint16_t *a) {
 #define asm_fe25519_mul9 1
 #undef uECC_PIC24_X25519_M9_STEP
 #endif /* !uECC_X25519_COMB */
+#endif /* uECC_SUPPORTS_x25519 */
 
-#if !uECC_X25519_PTR_SWAP || uECC_X25519_COMB
+#if (uECC_SUPPORTS_x25519 && !uECC_X25519_PTR_SWAP) || uECC_X25519_COMB || uECC_SUPPORTS_ed25519
 #define uECC_PIC24_X25519_CSWAP_STEP \
     "mov [w0], w4 \n\t" \
     "xor w4, [w1], w5 \n\t" \
@@ -853,6 +857,7 @@ uECC_NOINLINE static void fe25519_sub(uint32_t *r, const uint32_t *a, const uint
     "add.l w4, w3, [w0++] \n\t" \
     "addc.l w5, #0, w3 \n\t"
 
+#if uECC_SUPPORTS_x25519
 uECC_NOINLINE static void fe25519_mul_small_33a(uint32_t *r, const uint32_t *a, uint32_t k) {
     register uint32_t *w0 __asm__("w0") = r;
     register const uint32_t *w1 __asm__("w1") = a;
@@ -892,9 +897,10 @@ uECC_NOINLINE static void fe25519_mul_small_33a(uint32_t *r, const uint32_t *a, 
 #define fe25519_mul9(r, a)      fe25519_mul_small_33a((r), (a), 9u)
 #define asm_fe25519_mul121665 1
 #define asm_fe25519_mul9 1
+#endif /* uECC_SUPPORTS_x25519 */
 #undef uECC_33A_X25519_MS_STEP
 
-#if !uECC_X25519_PTR_SWAP || uECC_X25519_COMB
+#if (uECC_SUPPORTS_x25519 && !uECC_X25519_PTR_SWAP) || uECC_X25519_COMB || uECC_SUPPORTS_ed25519
 #define uECC_33A_X25519_CSWAP_STEP \
     "mov.l [w0], w3 \n\t" \
     "xor.l w3, [w1], w5 \n\t" \
@@ -1102,6 +1108,7 @@ uECC_NOINLINE static void fe25519_sub(uint32_t *r, const uint32_t *a, const uint
 /* Constant-time r = (a * k) mod (2^256 - 38) for public k <= 121665.
    Schedules >= 2 non-MDU instructions after every multu before mflo/mfhi (0 nops) and puts
    public k (and 38) in rt so MDU timing never depends on secret operands. */
+#if uECC_SUPPORTS_x25519
 uECC_NOINLINE static void fe25519_mul_small_mips(uint32_t *r, const uint32_t *a, uint32_t k) {
     uint32_t r0, r1, r2, r3, r4, r5, r6, r7, u, c, h, t, c38;
     __asm__ volatile (
@@ -1211,8 +1218,9 @@ uECC_NOINLINE static void fe25519_mul_small_mips(uint32_t *r, const uint32_t *a,
 #define fe25519_mul9(r, a)      fe25519_mul_small_mips((r), (a), 9u)
 #define asm_fe25519_mul121665 1
 #define asm_fe25519_mul9 1
+#endif /* uECC_SUPPORTS_x25519 */
 
-#if !uECC_X25519_PTR_SWAP || uECC_X25519_COMB
+#if (uECC_SUPPORTS_x25519 && !uECC_X25519_PTR_SWAP) || uECC_X25519_COMB || uECC_SUPPORTS_ed25519
 #define uECC_MIPS_X25519_CSWAP_STEP(off) \
     "lw %[a0], " #off "(%[pa]) \n\t" \
     "lw %[b0], " #off "(%[pb]) \n\t" \

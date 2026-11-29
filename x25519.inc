@@ -138,7 +138,7 @@ uECC_NOINLINE static void fe25519_canonical(uECC_word_t *a) {
 
 /* ---- Constant-time conditional swap ---- */
 
-#if !uECC_X25519_PTR_SWAP || (uECC_X25519_COMB && !asm_fe25519_comb_select)
+#if (uECC_SUPPORTS_x25519 && !uECC_X25519_PTR_SWAP) || (uECC_X25519_COMB && !asm_fe25519_comb_select) || (uECC_SUPPORTS_ed25519 && !uECC_X25519_COMB)
 #if !asm_fe25519_cswap
 #if uECC_X25519_ASM_FE && uECC_IS_ARM32_OR_THUMB2
 uECC_NOINLINE static void fe25519_cswap(uint32_t *a, uint32_t *b, uint32_t swap) {
@@ -543,6 +543,7 @@ uECC_NOINLINE static void fe25519_sq(uint64_t *r, const uint64_t *a) {
 #endif
 #endif /* !asm_fe25519_sq */
 
+#if uECC_SUPPORTS_x25519
 static void fe25519_mul_small(uint64_t *r, const uint64_t *a, uint64_t k) {
     uint64_t t0, t1, t2, t3;
     __asm__ volatile (
@@ -582,6 +583,7 @@ static void fe25519_mul_small(uint64_t *r, const uint64_t *a, uint64_t k) {
 
 #define fe25519_mul121665(r, a) fe25519_mul_small((r), (a), 121665ull)
 #define fe25519_mul9(r, a)      fe25519_mul_small((r), (a), 9ull)
+#endif /* uECC_SUPPORTS_x25519 */
 
 #elif (uECC_WORD_SIZE == 8) && SUPPORTS_INT128 && (uECC_OPTIMIZATION_LEVEL >= 1)
 
@@ -722,6 +724,7 @@ uECC_NOINLINE static void fe25519_sq(uint64_t *r, const uint64_t *a) {
 }
 #endif
 
+#if uECC_SUPPORTS_x25519
 uECC_NOINLINE static void fe25519_mul_small(uint64_t *r, const uint64_t *a, uint32_t k) {
     uECC_dword_t t;
     uint64_t r0, r1, r2, r3;
@@ -741,6 +744,7 @@ uECC_NOINLINE static void fe25519_mul_small(uint64_t *r, const uint64_t *a, uint
 
 #define fe25519_mul121665(r, a) fe25519_mul_small((r), (a), 121665u)
 #define fe25519_mul9(r, a)      fe25519_mul_small((r), (a), 9u)
+#endif /* uECC_SUPPORTS_x25519 */
 
 #else /* Non-64-bit-int128 path (all embedded architectures + L0 + no-int128) */
 
@@ -1690,6 +1694,7 @@ uECC_NOINLINE static void fe25519_sq(uECC_word_t *r, const uECC_word_t *a) {
 #endif /* uECC_X25519_ARM_FUSED */
 
 /* ---- fe25519_mul121665(r, a) and fe25519_mul9(r, a) ---- */
+#if uECC_SUPPORTS_x25519
 
 #if uECC_X25519_ASM_FE && uECC_IS_ARM32_OR_THUMB2
 
@@ -1949,6 +1954,7 @@ uECC_NOINLINE static void fe25519_mul9(uECC_word_t *r, const uECC_word_t *a) {
 #endif /* !uECC_X25519_COMB && !asm_fe25519_mul9 */
 
 #endif /* fe25519_mul121665 / fe25519_mul9 */
+#endif /* uECC_SUPPORTS_x25519 */
 
 #endif /* 64-bit int128 vs embedded/portable */
 
@@ -1960,6 +1966,52 @@ uECC_NOINLINE static void fe25519_mul9(uECC_word_t *r, const uECC_word_t *a) {
 #endif /* !asm_fe25519_addsub */
 
 /* ---- Field inversion modulo p = 2^255 - 19 (with inv(0) == 0 per RFC 7748) ---- */
+
+#if !uECC_X25519_USE_SAFEGCD || uECC_SUPPORTS_ed25519
+uECC_NOINLINE static void fe25519_sq_n(uECC_word_t *out, const uECC_word_t *in, unsigned count) {
+    fe25519_sq(out, in);
+    while (--count) {
+        fe25519_sq(out, out);
+    }
+}
+
+/* Shared addition chain: computes out250 = z^(2^250 - 1) and optionally out11 = z^11. */
+#if uECC_SUPPORTS_ed25519
+uECC_NOINLINE
+#endif
+static void fe25519_pow250m1(uECC_word_t *out250,
+                                           uECC_word_t *out11,
+                                           const uECC_word_t *z) {
+    uECC_word_t t0[uECC_X25519_WORDS];
+    uECC_word_t t1[uECC_X25519_WORDS];
+    uECC_word_t t2[uECC_X25519_WORDS];
+    uECC_word_t t3[uECC_X25519_WORDS];
+
+    fe25519_sq(t0, z);               /* z^2 */
+    fe25519_sq_n(t1, t0, 2);         /* z^8 */
+    fe25519_mul(t1, t1, z);          /* z^9 */
+    fe25519_mul(t0, t0, t1);         /* z^11 */
+    if (out11) {
+        uECC_vli_set(out11, t0, uECC_X25519_WORDS);
+    }
+    fe25519_sq(t2, t0);              /* z^22 */
+    fe25519_mul(t1, t1, t2);         /* z^(2^5 - 1) */
+    fe25519_sq_n(t2, t1, 5);
+    fe25519_mul(t1, t2, t1);         /* z^(2^10 - 1) */
+    fe25519_sq_n(t2, t1, 10);
+    fe25519_mul(t2, t2, t1);         /* z^(2^20 - 1) */
+    fe25519_sq_n(t3, t2, 20);
+    fe25519_mul(t2, t3, t2);         /* z^(2^40 - 1) */
+    fe25519_sq_n(t2, t2, 10);
+    fe25519_mul(t1, t2, t1);         /* z^(2^50 - 1) */
+    fe25519_sq_n(t2, t1, 50);
+    fe25519_mul(t2, t2, t1);         /* z^(2^100 - 1) */
+    fe25519_sq_n(t3, t2, 100);
+    fe25519_mul(t2, t3, t2);         /* z^(2^200 - 1) */
+    fe25519_sq_n(t2, t2, 50);
+    fe25519_mul(out250, t2, t1);     /* z^(2^250 - 1) */
+}
+#endif /* !uECC_X25519_USE_SAFEGCD || uECC_SUPPORTS_ed25519 */
 
 #if uECC_X25519_USE_SAFEGCD
 
@@ -1982,45 +2034,18 @@ uECC_NOINLINE static void fe25519_inv(uECC_word_t *out, const uECC_word_t *z) {
 
 #else /* Constant-time Fermat addition chain: z^(2^255 - 21) (254S + 11M) */
 
-uECC_NOINLINE static void fe25519_sq_n(uECC_word_t *out, const uECC_word_t *in, unsigned count) {
-    fe25519_sq(out, in);
-    while (--count) {
-        fe25519_sq(out, out);
-    }
-}
-
 uECC_NOINLINE static void fe25519_inv(uECC_word_t *out, const uECC_word_t *z) {
     uECC_word_t t0[uECC_X25519_WORDS];
-    uECC_word_t t1[uECC_X25519_WORDS];
     uECC_word_t t2[uECC_X25519_WORDS];
-    uECC_word_t t3[uECC_X25519_WORDS];
 
-    fe25519_sq(t0, z);               /* z^2 */
-    fe25519_sq_n(t1, t0, 2);         /* z^8 */
-    fe25519_mul(t1, t1, z);          /* z^9 */
-    fe25519_mul(t0, t0, t1);         /* z^11 (kept in t0 until final step) */
-    fe25519_sq(t2, t0);              /* z^22 */
-    fe25519_mul(t1, t1, t2);         /* z^(2^5 - 1) */
-    fe25519_sq_n(t2, t1, 5);
-    fe25519_mul(t1, t2, t1);         /* z^(2^10 - 1) */
-    fe25519_sq_n(t2, t1, 10);
-    fe25519_mul(t2, t2, t1);         /* z^(2^20 - 1) */
-    fe25519_sq_n(t3, t2, 20);
-    fe25519_mul(t2, t3, t2);         /* z^(2^40 - 1) */
-    fe25519_sq_n(t2, t2, 10);
-    fe25519_mul(t1, t2, t1);         /* z^(2^50 - 1) (kept in t1) */
-    fe25519_sq_n(t2, t1, 50);
-    fe25519_mul(t2, t2, t1);         /* z^(2^100 - 1) */
-    fe25519_sq_n(t3, t2, 100);
-    fe25519_mul(t2, t3, t2);         /* z^(2^200 - 1) */
-    fe25519_sq_n(t2, t2, 50);
-    fe25519_mul(t2, t2, t1);         /* z^(2^250 - 1) */
+    fe25519_pow250m1(t2, t0, z);
     fe25519_sq_n(t2, t2, 5);
     fe25519_mul(out, t2, t0);        /* z^(2^255 - 21) */
 }
 
 #endif /* uECC_X25519_USE_SAFEGCD */
 
+#if uECC_SUPPORTS_x25519
 /* ---- RFC 7748 Constant-Time Montgomery Ladder ---- */
 
 #if uECC_X25519_PTR_SWAP
@@ -2178,6 +2203,8 @@ uECC_NOINLINE static void x25519_scalarmult(uint8_t out[32],
     #undef Z3_PTR
 }
 
+#endif /* uECC_SUPPORTS_x25519 */
+
 /* ---- Fixed-base Ed25519 Signed Comb for X25519 KeyGen ---- */
 
 #if uECC_X25519_COMB
@@ -2246,6 +2273,9 @@ uECC_NOINLINE static void fe25519_comb_select(uECC_word_t *niels_out,
 }
 #endif /* !asm_fe25519_comb_select */
 
+#endif /* uECC_X25519_COMB */
+
+#if uECC_X25519_COMB || uECC_SUPPORTS_ed25519
 /* Extended twisted Edwards doubling (a = -1): 3M + 4S (4M + 4S when need_T). */
 uECC_NOINLINE static void ed25519_ge_dbl(uECC_word_t *X,
                                          uECC_word_t *Y,
@@ -2300,28 +2330,36 @@ uECC_NOINLINE static void ed25519_ge_add_niels(uECC_word_t *X,
     fe25519_mul(Z, t1, t0);            /* Z' = F * G */
 }
 
-uECC_NOINLINE static void x25519_scalarmult_base(uint8_t out[32], const uint8_t scalar[32]) {
+#endif /* uECC_X25519_COMB || uECC_SUPPORTS_ed25519 */
+
+#if uECC_X25519_COMB
+/* Constant-time fixed-base Ed25519 scalar multiplication: (X:Y:Z) = [scalar]B
+   for ANY 255-bit scalar 0 <= scalar < 2^255 (clamped or unclamped mod L). */
+#if uECC_SUPPORTS_ed25519
+uECC_NOINLINE
+#endif
+static void ed25519_scalarmult_base_comb(uECC_word_t *X,
+                                                       uECC_word_t *Y,
+                                                       uECC_word_t *Z,
+                                                       const uint8_t scalar[32],
+                                                       int need_X) {
     uint8_t m[33];
-    uECC_word_t X[uECC_X25519_WORDS], Y[uECC_X25519_WORDS];
-    uECC_word_t Z[uECC_X25519_WORDS], T[uECC_X25519_WORDS];
+    uECC_word_t T[uECC_X25519_WORDS];
     uECC_word_t niels[3 * uECC_X25519_WORDS];
     uECC_word_t t0[uECC_X25519_WORDS], t1[uECC_X25519_WORDS], t2[uECC_X25519_WORDS];
     int j, t, i;
     unsigned u;
     const int b = uECC_X25519_COMB_D / uECC_X25519_COMB_TABLES;
+#if uECC_SUPPORTS_ed25519
+    uECC_word_t is_even = (uECC_word_t)((scalar[0] & 1u) ^ 1u);
+#endif
 
-    /* Clamp scalar k (even, 255-bit) and form signed-binary encoding m = (k >> 1) | 2^(wd - 1)
-       for the odd scalar k' = k + 1. */
-    for (u = 0; u < 32; ++u) {
-        m[u] = scalar[u];
-    }
-    m[0] &= 248u;
-    m[31] &= 127u;
-    m[31] |= 64u;
+    /* Form signed-binary encoding m = (scalar >> 1) | 2^(wd - 1) representing the odd
+       scalar k' = 2*(scalar >> 1) + 1 = scalar + is_even. */
     for (u = 0; u < 31; ++u) {
-        m[u] = (uint8_t)((m[u] >> 1) | (m[u + 1] << 7));
+        m[u] = (uint8_t)((scalar[u] >> 1) | (scalar[u + 1] << 7));
     }
-    m[31] >>= 1;
+    m[31] = (uint8_t)((scalar[31] & 0x7Fu) >> 1);
     m[32] = 0;
 #if (uECC_X25519_COMB_TEETH == 4)
     m[31] |= 0x80u; /* bit 255 = 1 */
@@ -2360,11 +2398,40 @@ uECC_NOINLINE static void x25519_scalarmult_base(uint8_t out[32], const uint8_t 
         }
     }
 
-    /* Adjust [k+1]B -> [k]B by adding -B (only Y and Z are needed for Montgomery u). */
+    /* Adjust [scalar + is_even]B -> [scalar]B by adding (-B if is_even else O) in constant time. */
+#if uECC_SUPPORTS_ed25519
+    {
+        uECC_word_t mask = (uECC_word_t)0 - is_even;
+        uECC_BARRIER_G(mask);
+        for (u = 0; u < 3u * uECC_X25519_WORDS; ++u) {
+            uECC_word_t id_w = (u == 0 || u == (unsigned)uECC_X25519_WORDS) ? (uECC_word_t)1u : (uECC_word_t)0u;
+            uECC_word_t nb_w = uECC_COMB_READ_WORD(x25519_comb_neg_B + u);
+            niels[u] = (uECC_word_t)((nb_w & mask) | (id_w & (uECC_word_t)~mask));
+        }
+    }
+#else
     for (u = 0; u < 3u * uECC_X25519_WORDS; ++u) {
         niels[u] = uECC_COMB_READ_WORD(x25519_comb_neg_B + u);
     }
-    ed25519_ge_add_niels(X, Y, Z, T, niels, t0, t1, t2, 0, 0);
+#endif
+    ed25519_ge_add_niels(X, Y, Z, T, niels, t0, t1, t2, 0, need_X);
+}
+
+#if uECC_SUPPORTS_x25519
+uECC_NOINLINE static void x25519_scalarmult_base(uint8_t out[32], const uint8_t scalar[32]) {
+    uint8_t k[32];
+    uECC_word_t X[uECC_X25519_WORDS], Y[uECC_X25519_WORDS], Z[uECC_X25519_WORDS];
+    uECC_word_t t0[uECC_X25519_WORDS], t1[uECC_X25519_WORDS], t2[uECC_X25519_WORDS];
+    unsigned u;
+
+    for (u = 0; u < 32; ++u) {
+        k[u] = scalar[u];
+    }
+    k[0] &= 248u;
+    k[31] &= 127u;
+    k[31] |= 64u;
+
+    ed25519_scalarmult_base_comb(X, Y, Z, k, 0);
 
     /* Birational map Ed25519 (Y:Z) -> Curve25519 u = (Z + Y) / (Z - Y). */
     fe25519_addsub(t0, t1, Z, Y);
@@ -2373,9 +2440,10 @@ uECC_NOINLINE static void x25519_scalarmult_base(uint8_t out[32], const uint8_t 
     fe25519_canonical(t0);
     fe25519_to_bytes(out, t0);
 }
-
+#endif /* uECC_SUPPORTS_x25519 */
 #endif /* uECC_X25519_COMB */
 
+#if uECC_SUPPORTS_x25519
 /* ---- Public X25519 API ---- */
 
 void uECC_x25519_public_key(const uint8_t *private_key, uint8_t *public_key) {
@@ -2417,5 +2485,11 @@ int uECC_x25519_shared_secret(const uint8_t *public_key,
     diff |= (uint8_t)(diff >> 1);
     return (int)(diff & 1u);
 }
+
+#endif /* uECC_SUPPORTS_x25519 */
+
+#if uECC_SUPPORTS_ed25519
+#include "ed25519.inc"
+#endif /* uECC_SUPPORTS_ed25519 */
 
 #endif /* _UECC_X25519_H_ */

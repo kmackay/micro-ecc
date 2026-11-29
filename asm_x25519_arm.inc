@@ -1046,7 +1046,7 @@ uECC_NOINLINE static void fe25519_sub(uint32_t *r, const uint32_t *a, const uint
 }
 #define asm_fe25519_sub 1
 
-#if !uECC_X25519_PTR_SWAP || uECC_X25519_COMB
+#if (uECC_SUPPORTS_x25519 && !uECC_X25519_PTR_SWAP) || uECC_X25519_COMB || uECC_SUPPORTS_ed25519
 #define uECC_T1_CSWAP_PAIR \
     "ldmia r0!, {r3, r4} \n\t" \
     "ldmia r1!, {r5, r6} \n\t" \
@@ -1104,7 +1104,7 @@ uECC_NOINLINE static void fe25519_cswap(uint32_t *a, uint32_t *b, uint32_t swap)
     "stmia r0!, {r6} \n\t" \
     "movs  r2, r7 \n\t"
 
-uECC_NOINLINE static void fe25519_mul121665(uint32_t *r, const uint32_t *a) {
+uECC_MAYBE_UNUSED uECC_NOINLINE static void fe25519_mul121665(uint32_t *r, const uint32_t *a) {
     register uint32_t *r0 __asm__("r0") = r;
     register const uint32_t *r1 __asm__("r1") = a;
     __asm__ volatile (
@@ -1204,7 +1204,7 @@ uECC_NOINLINE static void fe25519_mul121665(uint32_t *r, const uint32_t *a) {
     "adcs  r2, r3 \n\t" \
     "stmia r0!, {r4, r7} \n\t"
 
-uECC_NOINLINE static void fe25519_mul9(uint32_t *r, const uint32_t *a) {
+uECC_MAYBE_UNUSED uECC_NOINLINE static void fe25519_mul9(uint32_t *r, const uint32_t *a) {
     register uint32_t *r0 __asm__("r0") = r;
     register const uint32_t *r1 __asm__("r1") = a;
     __asm__ volatile (

@@ -3,6 +3,7 @@
 #ifndef _UECC_H_
 #define _UECC_H_
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* Platform selection options.
@@ -111,6 +112,25 @@ the same endianness. */
    when unused. Set to 1 to enable uECC_x25519_*() functions. */
 #ifndef uECC_SUPPORTS_x25519
     #define uECC_SUPPORTS_x25519 0
+#endif
+/* Ed25519 (Curve25519 EdDSA signatures, RFC 8032) is disabled by default to avoid
+   code-size overhead when unused. Set to 1 to enable uECC_ed25519_*() functions. */
+#ifndef uECC_SUPPORTS_ed25519
+    #define uECC_SUPPORTS_ed25519 0
+#endif
+/* Built-in constant-time SHA-512 for Ed25519 (default 1). Define as 0 to supply external
+   uECC_sha512_init / uECC_sha512_update / uECC_sha512_final functions (and optional
+   uECC_SHA512_CTX_SIZE, default 216 bytes). */
+#ifndef uECC_ED25519_BUILTIN_SHA512
+    #define uECC_ED25519_BUILTIN_SHA512 1
+#endif
+#ifndef uECC_SHA512_CTX_SIZE
+    #define uECC_SHA512_CTX_SIZE 216
+#endif
+/* Optional RFC 8032 Ed25519ctx and Ed25519ph (prehashed) functions
+   (uECC_ed25519ctx_sign/verify and uECC_ed25519ph_sign/verify). Disabled by default. */
+#ifndef uECC_SUPPORT_ED25519_CONTEXT
+    #define uECC_SUPPORT_ED25519_CONTEXT 0
 #endif
 
 /* Specifies whether compressed point format is supported.
@@ -593,6 +613,157 @@ int uECC_x25519_shared_secret(const uint8_t *public_key,
                               const uint8_t *private_key,
                               uint8_t *secret);
 #endif /* uECC_SUPPORTS_x25519 */
+
+#if uECC_SUPPORTS_ed25519
+/* ---- Ed25519 (Curve25519 EdDSA Signatures, RFC 8032) ----
+All Ed25519 private keys (seeds) and public keys are 32 bytes and all signatures are 64 bytes
+in RFC 8032 little-endian format (independent of uECC_VLI_NATIVE_LITTLE_ENDIAN).
+*/
+
+#if !uECC_ED25519_BUILTIN_SHA512
+/* External SHA-512 hooks required when uECC_ED25519_BUILTIN_SHA512 is 0.
+   ctx points to an 8-byte-aligned buffer of uECC_SHA512_CTX_SIZE bytes. */
+void uECC_sha512_init(void *ctx);
+void uECC_sha512_update(void *ctx, const uint8_t *data, size_t data_size);
+void uECC_sha512_final(void *ctx, uint8_t digest[64]);
+#endif /* !uECC_ED25519_BUILTIN_SHA512 */
+
+/* uECC_ed25519_public_key() function.
+Compute the 32-byte Ed25519 public key corresponding to a 32-byte private key seed per
+RFC 8032 Section 5.1.5.
+
+Inputs:
+    private_key - 32-byte private key seed.
+
+Outputs:
+    public_key  - Will be filled in with the 32-byte Ed25519 public key.
+*/
+void uECC_ed25519_public_key(const uint8_t *private_key, uint8_t *public_key);
+
+/* uECC_ed25519_make_key() function.
+Generate a random 32-byte Ed25519 private key seed (using the RNG set via uECC_set_rng())
+and compute its corresponding 32-byte public key.
+
+Outputs:
+    public_key  - Will be filled in with the 32-byte public key.
+    private_key - Will be filled in with 32 random seed bytes.
+
+Returns 1 if the key pair was generated successfully, 0 if an error occurred.
+*/
+int uECC_ed25519_make_key(uint8_t *public_key, uint8_t *private_key);
+
+/* uECC_ed25519_valid_public_key() function.
+Validate that public_key is a canonical RFC 8032 Section 5.1.3 encoding of a point on
+Ed25519 (y < 2^255 - 19, valid x-coordinate on curve, non-canonical negative zero rejected).
+
+Inputs:
+    public_key - 32-byte encoded Ed25519 public key.
+
+Returns 1 if valid, 0 if invalid.
+*/
+int uECC_ed25519_valid_public_key(const uint8_t *public_key);
+
+/* uECC_ed25519_sign() function.
+Sign a message using PureEdDSA (Ed25519, RFC 8032 Section 5.1.6).
+Derives the public key internally from private_key (immune to key-mismatch attacks).
+
+Inputs:
+    private_key  - 32-byte private key seed.
+    message      - Message bytes to sign (may be NULL if message_size == 0).
+    message_size - Length of message in bytes.
+
+Outputs:
+    signature    - Will be filled in with the 64-byte signature (R || S).
+*/
+void uECC_ed25519_sign(const uint8_t *private_key,
+                       const uint8_t *message,
+                       size_t message_size,
+                       uint8_t *signature);
+
+/* uECC_ed25519_sign_with_public_key() function.
+Same as uECC_ed25519_sign(), but accepts the pre-derived 32-byte public_key to avoid
+recomputing [a]B (~2x faster signing).
+
+SECURITY WARNING: public_key MUST be the exact public key derived from private_key (e.g. via
+uECC_ed25519_make_key() or uECC_ed25519_public_key()). Signing with a mismatched or attacker-
+supplied public_key leaks the private scalar!
+*/
+void uECC_ed25519_sign_with_public_key(const uint8_t *private_key,
+                                       const uint8_t *public_key,
+                                       const uint8_t *message,
+                                       size_t message_size,
+                                       uint8_t *signature);
+
+/* uECC_ed25519_verify() function.
+Verify a PureEdDSA (Ed25519, RFC 8032 Section 5.1.7) 64-byte signature.
+Enforces S < L, canonical A encoding, and canonical R encoding via encode(S*B - k*A) == R.
+
+Inputs:
+    public_key   - Signer's 32-byte Ed25519 public key.
+    message      - Signed message bytes (may be NULL if message_size == 0).
+    message_size - Length of message in bytes.
+    signature    - 64-byte signature (R || S).
+
+Returns 1 if the signature is valid, 0 if invalid.
+*/
+int uECC_ed25519_verify(const uint8_t *public_key,
+                        const uint8_t *message,
+                        size_t message_size,
+                        const uint8_t *signature);
+
+#if uECC_SUPPORT_ED25519_CONTEXT
+/* RFC 8032 Section 5.1 Ed25519ctx (domain-separated context, up to 255 bytes).
+   public_key may be NULL in sign functions to derive it automatically from private_key. */
+void uECC_ed25519ctx_sign(const uint8_t *private_key,
+                          const uint8_t *public_key,
+                          const uint8_t *message,
+                          size_t message_size,
+                          const uint8_t *context,
+                          uint8_t context_size,
+                          uint8_t *signature);
+
+int uECC_ed25519ctx_verify(const uint8_t *public_key,
+                           const uint8_t *message,
+                           size_t message_size,
+                           const uint8_t *context,
+                           uint8_t context_size,
+                           const uint8_t *signature);
+
+/* RFC 8032 Section 5.1 Ed25519ph (prehashed: message_hash must be 64-byte SHA-512(message)).
+   Intended for streaming / large messages on RAM-constrained devices.
+   public_key may be NULL to derive it automatically; context may be NULL with context_size == 0. */
+void uECC_ed25519ph_sign(const uint8_t *private_key,
+                         const uint8_t *public_key,
+                         const uint8_t *message_hash,
+                         const uint8_t *context,
+                         uint8_t context_size,
+                         uint8_t *signature);
+
+int uECC_ed25519ph_verify(const uint8_t *public_key,
+                          const uint8_t *message_hash,
+                          const uint8_t *context,
+                          uint8_t context_size,
+                          const uint8_t *signature);
+#endif /* uECC_SUPPORT_ED25519_CONTEXT */
+
+#if uECC_SUPPORTS_x25519
+/* ---- Ed25519 -> X25519 Key Conversion (RFC 7748 Section 4.1) ---- */
+
+/* Convert a 32-byte Ed25519 private key seed to its corresponding clamped 32-byte X25519
+   private key (clamp(SHA-512(ed25519_private_key)[0..31])). */
+void uECC_ed25519_private_key_to_x25519(const uint8_t *ed25519_private_key,
+                                        uint8_t *x25519_private_key);
+
+/* Convert a 32-byte Ed25519 public key to its corresponding 32-byte X25519 public key
+   using u = (1 + y) / (1 - y) mod (2^255 - 19).
+   Validates canonical Ed25519 point encoding AND strictly checks prime-order subgroup
+   membership (rejects all small-order and mixed-order torsion points).
+
+Returns 1 on success, 0 if ed25519_public_key is invalid or has a torsion component. */
+int uECC_ed25519_public_key_to_x25519(const uint8_t *ed25519_public_key,
+                                      uint8_t *x25519_public_key);
+#endif /* uECC_SUPPORTS_x25519 */
+#endif /* uECC_SUPPORTS_ed25519 */
 
 #ifdef __cplusplus
 } /* end of extern "C" */

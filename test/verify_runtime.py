@@ -38,6 +38,7 @@ UPSTREAM_C_TESTS = [
     "test_compress.c",
     "test_recovery.c",
     "test_x25519.c",
+    "test_ed25519.c",
 ]
 
 # Compact, word-aligned functional test body that fits even 8 KB RAM targets (AVR/PIC18).
@@ -263,6 +264,56 @@ static int test_x25519(void) {
 }
 #endif
 
+
+#if uECC_SUPPORTS_ed25519
+static int test_ed25519(void) {
+    /* RFC 8032 Section 7.1 Test 3 (2-byte message 0xaf82) */
+    static const uint8_t ED_SK3[32] = {0xc5,0xaa,0x8d,0xf4,0x3f,0x9f,0x83,0x7b,0xed,0xb7,0x44,0x2f,0x31,0xdc,0xb7,0xb1,0x66,0xd3,0x85,0x35,0x07,0x6f,0x09,0x4b,0x85,0xce,0x3a,0x2e,0x0b,0x44,0x58,0xf7};
+    static const uint8_t ED_PK3[32] = {0xfc,0x51,0xcd,0x8e,0x62,0x18,0xa1,0xa3,0x8d,0xa4,0x7e,0xd0,0x02,0x30,0xf0,0x58,0x08,0x16,0xed,0x13,0xba,0x33,0x03,0xac,0x5d,0xeb,0x91,0x15,0x48,0x90,0x80,0x25};
+    static const uint8_t ED_MSG3[2] = {0xaf, 0x82};
+    static const uint8_t ED_SIG3[64] = {0x62,0x91,0xd6,0x57,0xde,0xec,0x24,0x02,0x48,0x27,0xe6,0x9c,0x3a,0xbe,0x01,0xa3,0x0c,0xe5,0x48,0xa2,0x84,0x74,0x3a,0x44,0x5e,0x36,0x80,0xd7,0xdb,0x5a,0xc3,0xac,0x18,0xff,0x9b,0x53,0x8d,0x16,0xf2,0x90,0xae,0x67,0xf7,0x60,0x98,0x4d,0xc6,0x59,0x4a,0x7c,0x15,0xe9,0x71,0x6e,0xd2,0x8d,0xc0,0x27,0xbe,0xce,0xea,0x1e,0xc4,0x0a};
+    static const uint8_t BAD_PK[32] = {0x01,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0x80};
+    uint8_t sk[32], pk[32], sig[64], sig2[64];
+    uECC_ed25519_public_key(ED_SK3, pk);
+    if (!mem_eq(pk, ED_PK3, 32)) return 0;
+    if (!uECC_ed25519_valid_public_key(pk) || uECC_ed25519_valid_public_key(BAD_PK)) return 0;
+    uECC_ed25519_sign(ED_SK3, ED_MSG3, 2, sig);
+    if (!mem_eq(sig, ED_SIG3, 64)) return 0;
+    uECC_ed25519_sign_with_public_key(ED_SK3, pk, ED_MSG3, 2, sig2);
+    if (!mem_eq(sig2, ED_SIG3, 64)) return 0;
+    if (!uECC_ed25519_verify(pk, ED_MSG3, 2, sig)) return 0;
+    sig[0] ^= 1u;
+    if (uECC_ed25519_verify(pk, ED_MSG3, 2, sig)) return 0;
+    if (!uECC_ed25519_make_key(pk, sk)) return 0;
+    uECC_ed25519_sign(sk, pk, 32, sig);
+    if (!uECC_ed25519_verify(pk, pk, 32, sig)) return 0;
+#if uECC_SUPPORT_ED25519_CONTEXT
+    {
+        static const uint8_t CTX[3] = {'f', 'o', 'o'};
+        uECC_ed25519ctx_sign(sk, pk, ED_MSG3, 2, CTX, 3, sig);
+        if (!uECC_ed25519ctx_verify(pk, ED_MSG3, 2, CTX, 3, sig)) return 0;
+        if (uECC_ed25519_verify(pk, ED_MSG3, 2, sig)) return 0;
+        uECC_ed25519ph_sign(sk, pk, ED_SIG3, CTX, 3, sig);
+        if (!uECC_ed25519ph_verify(pk, ED_SIG3, CTX, 3, sig)) return 0;
+    }
+#endif
+#if uECC_SUPPORTS_x25519
+    {
+        static const uint8_t ED_XED_PK3[32] = {0xcb,0xb2,0x2f,0xc9,0xf7,0x90,0xbd,0x3e,0xba,0x9b,0x84,0x68,0x0c,0x15,0x7c,0xa4,0x95,0x0a,0x98,0x94,0x36,0x26,0x01,0x70,0x1f,0x89,0xc3,0xc4,0xd9,0xfd,0xa2,0x3a};
+        static const uint8_t TORSION[32] = {0x01,0};
+        uint8_t xsk[32], xpk[32], xpk2[32];
+        if (!uECC_ed25519_public_key_to_x25519(ED_PK3, xpk) || !mem_eq(xpk, ED_XED_PK3, 32)) return 0;
+        if (uECC_ed25519_public_key_to_x25519(TORSION, xpk)) return 0;
+        uECC_ed25519_private_key_to_x25519(sk, xsk);
+        if (!uECC_ed25519_public_key_to_x25519(pk, xpk)) return 0;
+        uECC_x25519_public_key(xsk, xpk2);
+        if (!mem_eq(xpk, xpk2, 32)) return 0;
+    }
+#endif
+    return 1;
+}
+#endif
+
 static int run_all_tests(void) {
     int ok = 1;
     uECC_set_rng(det_rng);
@@ -292,6 +343,9 @@ static int run_all_tests(void) {
 #endif
 #if uECC_SUPPORTS_x25519
     if (!test_x25519()) ok = 0;
+#endif
+#if uECC_SUPPORTS_ed25519
+    if (!test_ed25519()) ok = 0;
 #endif
     return ok;
 }
@@ -685,6 +739,9 @@ def build_jobs(avail, quick=False):
             add(f"rt_{a}_x25519_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_x25519=1"], ())
             add(f"rt_{a}_x25519_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_x25519=1", "-DuECC_CONSTANT_TIME=1"], ())
             add(f"rt_{a}_p256x25519_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_x25519=1"], ("secp256r1",))
+            add(f"rt_{a}_ed25519_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_ed25519=1"], ())
+            add(f"rt_{a}_ed25519_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_CONSTANT_TIME=1"], ())
+            add(f"rt_{a}_ed_x25519_L4", a, ["-DuECC_OPTIMIZATION_LEVEL=4", "-DuECC_SUPPORTS_x25519=1", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_SUPPORT_ED25519_CONTEXT=1"], ())
         return jobs
 
     # Part A: Host & generic C runtime matrix
@@ -717,6 +774,11 @@ def build_jobs(avail, quick=False):
         add(f"rt_{a}_x25519_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_x25519=1"], ())
         add(f"rt_{a}_x25519_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_x25519=1", "-DuECC_CONSTANT_TIME=1"], ())
         add(f"rt_{a}_x25519_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_x25519=1", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ())
+        add(f"rt_{a}_ed25519_L0", a, ["-DuECC_OPTIMIZATION_LEVEL=0", "-DuECC_SUPPORTS_ed25519=1"], ())
+        add(f"rt_{a}_ed25519_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_ed25519=1"], ())
+        add(f"rt_{a}_ed25519_L4", a, ["-DuECC_OPTIMIZATION_LEVEL=4", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_SUPPORT_ED25519_CONTEXT=1"], ())
+        add(f"rt_{a}_ed25519_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_CONSTANT_TIME=1"], ())
+        add(f"rt_{a}_ed_x25519_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_x25519=1", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_SUPPORT_ED25519_CONTEXT=1"], ())
         add(f"rt_{a}_comp0_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_COMPRESSED_POINT=0"], ALL5)
         add(f"rt_{a}_glv_vm1_k1", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=1"], ("secp256k1",))
         add(f"rt_{a}_glv_vm2_mc5", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2"], ALL5)
@@ -786,6 +848,10 @@ def build_jobs(avail, quick=False):
         add(f"rt_{a}_x25519_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_x25519=1"], ())
         add(f"rt_{a}_x25519_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_x25519=1", "-DuECC_CONSTANT_TIME=1"], ())
         add(f"rt_{a}_p256x25519_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_x25519=1"], ("secp256r1",))
+        add(f"rt_{a}_ed25519_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_ed25519=1"], ())
+        add(f"rt_{a}_ed25519_L4", a, ["-DuECC_OPTIMIZATION_LEVEL=4", "-DuECC_SUPPORTS_ed25519=1"], ())
+        add(f"rt_{a}_ed25519_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_CONSTANT_TIME=1"], ())
+        add(f"rt_{a}_ed_x25519_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_x25519=1", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_SUPPORT_ED25519_CONTEXT=1"], ())
         add(f"rt_{a}_ct1_L1", a, ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1"], ("secp256r1",))
         add(f"rt_{a}_ct1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"], ("secp256r1",))
         add(f"rt_{a}_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp256r1",))
@@ -881,6 +947,11 @@ def main():
         for L in (2, 6):
             upstream_jobs.append(("test_x25519.c", L, x25519_only_flags, "_x25519_only"))
             upstream_jobs.append(("test_x25519.c", L, x25519_all8_flags, "_x25519_all8"))
+        ed_only_flags = tuple(cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1"])
+        ed_full_flags = tuple(cdefs(ALL8) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_SUPPORT_ED25519_CONTEXT=1"])
+        for L in (0, 2, 4, 6):
+            upstream_jobs.append(("test_ed25519.c", L, ed_only_flags, "_ed25519_only"))
+            upstream_jobs.append(("test_ed25519.c", L, ed_full_flags, "_ed25519_full"))
 
     total = len(jobs) + len(upstream_jobs)
     print(f"Running {len(jobs)} cross-arch runtime tests"

@@ -289,6 +289,7 @@ uECC_NOINLINE static void fe25519_sub(uint8_t *r, const uint8_t *a, const uint8_
 #undef FE25519_AVR_SUB_CHUNK7
 #define asm_fe25519_sub 1
 
+#if uECC_SUPPORTS_x25519
 /* fe25519_mul121665(r, a): r = (121665 * a) mod (2^256 - 38), constant time, aliasing-safe.
    Single-pass pre-fold of top 3 bytes a[29..31]: computes (a[29..31]*121665) = rem[29..31] +
    u * 2^23 (rem[31] <= 127, u <= 0x03B681), initializes bytes 0..28 with carry = 19*u <= 0x468B93,
@@ -466,8 +467,9 @@ uECC_NOINLINE static void fe25519_mul9(uint8_t *r, const uint8_t *a) {
 }
 #define asm_fe25519_mul9 1
 #endif /* !uECC_X25519_COMB */
+#endif /* uECC_SUPPORTS_x25519 */
 
-#if !uECC_X25519_PTR_SWAP || uECC_X25519_COMB
+#if (uECC_SUPPORTS_x25519 && !uECC_X25519_PTR_SWAP) || uECC_X25519_COMB || uECC_SUPPORTS_ed25519
 /* fe25519_cswap(a, b, swap): constant-time 32-byte conditional swap, zero callee-saved regs. */
 uECC_NOINLINE static void fe25519_cswap(uint8_t *a, uint8_t *b, uint8_t swap) {
     uint8_t *pa = a;
@@ -1050,7 +1052,7 @@ uECC_NOINLINE static void fe25519_sub(uint16_t *r, const uint16_t *a, const uint
 #undef FE25519_MSP_SUB_CHUNK5
 #define asm_fe25519_sub 1
 
-#if !uECC_X25519_PTR_SWAP || uECC_X25519_COMB
+#if (uECC_SUPPORTS_x25519 && !uECC_X25519_PTR_SWAP) || uECC_X25519_COMB || uECC_SUPPORTS_ed25519
 /* fe25519_cswap(a, b, swap): constant-time 16-word conditional swap, zero callee-saved regs. */
 uECC_NOINLINE static void fe25519_cswap(uint16_t *a, uint16_t *b, uint16_t swap) {
     register uint16_t *r12 __asm__("r12") = a;
@@ -1076,6 +1078,7 @@ uECC_NOINLINE static void fe25519_cswap(uint16_t *a, uint16_t *b, uint16_t swap)
 #define asm_fe25519_cswap 1
 #endif /* !uECC_X25519_PTR_SWAP || uECC_X25519_COMB */
 
+#if uECC_SUPPORTS_x25519
 /* fe25519_mul121665(r, a): r = (121665 * a) mod (2^256 - 38), constant time, aliasing-safe. */
 #if (uECC_MSP430_HWMULT == 32)
 /* MPY32: single-pass pre-fold of top 32-bit limb a_32[7] * 0x01DB41, then 7 x 32-bit MPY32
@@ -1536,6 +1539,7 @@ uECC_NOINLINE static void fe25519_mul9(uint16_t *r, const uint16_t *a) {
 #define asm_fe25519_mul9 1
 #endif /* fe25519_mul9 HWMULT */
 #endif /* !uECC_X25519_COMB */
+#endif /* uECC_SUPPORTS_x25519 */
 
 #endif /* uECC_X25519_ASM_HELPERS */
 

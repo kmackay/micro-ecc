@@ -50,7 +50,7 @@
 
 #include "platform-specific.inc"
 #include "optimization-levels.inc"
-#if uECC_ONLY_X25519 && !uECC_ENABLE_VLI_API
+#if uECC_ONLY_CURVE25519 && !uECC_ENABLE_VLI_API
     #undef uECC_VLI_API
     #define uECC_VLI_API uECC_VLI_MAYBE_UNUSED static
 #endif
@@ -5446,6 +5446,6 @@ void uECC_point_mult(uECC_word_t *result,
 
 #endif /* uECC_HAS_WEIERSTRASS */
 
-#if uECC_SUPPORTS_x25519
+#if uECC_SUPPORTS_CURVE25519
 #include "x25519.inc"
 #endif

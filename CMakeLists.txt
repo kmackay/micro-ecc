@@ -33,6 +33,9 @@ option(UECC_SUPPORTS_SECP384R1        "Enable secp384r1 curve" OFF)
 option(UECC_SUPPORTS_BRAINPOOLP256R1  "Enable brainpoolP256r1 curve" OFF)
 option(UECC_SUPPORTS_BRAINPOOLP384R1  "Enable brainpoolP384r1 curve" OFF)
 option(UECC_SUPPORTS_X25519           "Enable X25519 (Curve25519 ECDH, RFC 7748)" OFF)
+option(UECC_SUPPORTS_ED25519          "Enable Ed25519 (Curve25519 EdDSA signatures, RFC 8032)" OFF)
+option(UECC_SUPPORT_ED25519_CONTEXT   "Enable RFC 8032 Ed25519ctx and Ed25519ph" OFF)
+option(UECC_ED25519_BUILTIN_SHA512    "Use built-in constant-time SHA-512 for Ed25519" ON)
 
 # Optional architecture/algorithm overrides (leave empty for uECC auto-detection)
 set(UECC_PLATFORM      "" CACHE STRING "Override uECC_PLATFORM (empty = auto-detect)")
@@ -78,6 +81,9 @@ target_compile_definitions(micro-ecc PUBLIC
     uECC_SUPPORTS_brainpoolP256r1=$<BOOL:${UECC_SUPPORTS_BRAINPOOLP256R1}>
     uECC_SUPPORTS_brainpoolP384r1=$<BOOL:${UECC_SUPPORTS_BRAINPOOLP384R1}>
     uECC_SUPPORTS_x25519=$<BOOL:${UECC_SUPPORTS_X25519}>
+    uECC_SUPPORTS_ed25519=$<BOOL:${UECC_SUPPORTS_ED25519}>
+    uECC_SUPPORT_ED25519_CONTEXT=$<BOOL:${UECC_SUPPORT_ED25519_CONTEXT}>
+    uECC_ED25519_BUILTIN_SHA512=$<BOOL:${UECC_ED25519_BUILTIN_SHA512}>
 )
 
 if(UECC_SECP256K1_GLV)
@@ -127,6 +133,9 @@ if(UECC_BUILD_TESTS)
     endif()
     if(UECC_SUPPORTS_X25519)
         list(APPEND _uecc_tests test_x25519)
+    endif()
+    if(UECC_SUPPORTS_ED25519 AND UECC_ED25519_BUILTIN_SHA512)
+        list(APPEND _uecc_tests test_ed25519)
     endif()
     foreach(_t IN LISTS _uecc_tests)
         add_executable(uecc_${_t} "test/${_t}.c")

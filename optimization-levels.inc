@@ -7,9 +7,11 @@
     (uECC_SUPPORTS_secp256k1 != 0) + (uECC_SUPPORTS_secp384r1 != 0) + \
     (uECC_SUPPORTS_brainpoolP256r1 != 0) + (uECC_SUPPORTS_brainpoolP384r1 != 0))
 #define uECC_HAS_WEIERSTRASS (uECC_NUM_WEIERSTRASS_CURVES > 0)
-#define uECC_NUM_CURVES (uECC_NUM_WEIERSTRASS_CURVES + (uECC_SUPPORTS_x25519 != 0))
+#define uECC_SUPPORTS_CURVE25519 ((uECC_SUPPORTS_x25519 != 0) || (uECC_SUPPORTS_ed25519 != 0))
+#define uECC_NUM_CURVES (uECC_NUM_WEIERSTRASS_CURVES + (uECC_SUPPORTS_x25519 != 0) + (uECC_SUPPORTS_ed25519 != 0))
 #define uECC_MULTI_CURVE (uECC_NUM_WEIERSTRASS_CURVES > 1)
-#define uECC_ONLY_X25519 ((uECC_SUPPORTS_x25519 != 0) && !uECC_HAS_WEIERSTRASS)
+#define uECC_ONLY_CURVE25519 (uECC_SUPPORTS_CURVE25519 && !uECC_HAS_WEIERSTRASS)
+#define uECC_ONLY_X25519 ((uECC_SUPPORTS_x25519 != 0) && !uECC_HAS_WEIERSTRASS && !(uECC_SUPPORTS_ed25519 != 0))
 
 #define uECC_ONLY_SECP160R1 (uECC_SUPPORTS_secp160r1 && \
     !uECC_SUPPORTS_secp192r1 && !uECC_SUPPORTS_secp224r1 && \
@@ -33,7 +35,7 @@
 #define uECC_SUPPORTS_224 (uECC_SUPPORTS_secp224r1 != 0)
 #define uECC_SUPPORTS_256 ((uECC_SUPPORTS_secp256r1 != 0) || \
     (uECC_SUPPORTS_secp256k1 != 0) || (uECC_SUPPORTS_brainpoolP256r1 != 0) || \
-    (uECC_SUPPORTS_x25519 != 0))
+    uECC_SUPPORTS_CURVE25519)
 #define uECC_SUPPORTS_384 ((uECC_SUPPORTS_secp384r1 != 0) || (uECC_SUPPORTS_brainpoolP384r1 != 0))
 #define uECC_ONLY_384 (uECC_SUPPORTS_384 && \
     !uECC_SUPPORTS_160 && !uECC_SUPPORTS_192 && \
@@ -164,7 +166,7 @@
    assembly (ARM and Thumb-2, AVR and MSP430 with uECC_ASM_ADDSUB_UNROLL; MIPS; dsPIC33A with
    uECC_ASM_MULT_UNROLL and uECC_CONSTANT_TIME). */
 #ifndef uECC_ASM_MODADDSUB
-    #if (uECC_OPTIMIZATION_LEVEL == 0) || (uECC_ONLY_X25519 && !uECC_ENABLE_VLI_API)
+    #if (uECC_OPTIMIZATION_LEVEL == 0) || (uECC_ONLY_CURVE25519 && !uECC_ENABLE_VLI_API)
         #define uECC_ASM_MODADDSUB 0
     #elif uECC_IS_ARM32_OR_THUMB2 || (uECC_PLATFORM == uECC_dspic33a)
         #define uECC_ASM_MODADDSUB (uECC_OPTIMIZATION_LEVEL >= 2)
@@ -224,7 +226,7 @@
     #if (uECC_OPTIMIZATION_LEVEL == 0)
         #define uECC_SQUARE_FUNC 0
     #elif uECC_IS_ARM32_OR_THUMB2
-        #if (uECC_OPTIMIZATION_LEVEL >= 4) && !(uECC_ARM_USE_UMAAL && uECC_ONLY_SECP160R1 && !uECC_SUPPORTS_x25519)
+        #if (uECC_OPTIMIZATION_LEVEL >= 4) && !(uECC_ARM_USE_UMAAL && uECC_ONLY_SECP160R1 && !uECC_SUPPORTS_CURVE25519)
             #define uECC_SQUARE_FUNC 1
         #else
             #define uECC_SQUARE_FUNC 0
@@ -262,7 +264,7 @@
    for all inversions. Secret-data inversions remain strictly constant-time when
    uECC_CONSTANT_TIME is 1. */
 #ifndef uECC_SAFEGCD_VT
-    #if (uECC_OPTIMIZATION_LEVEL == 0) || (uECC_ONLY_X25519 && uECC_CONSTANT_TIME)
+    #if (uECC_OPTIMIZATION_LEVEL == 0) || (uECC_ONLY_CURVE25519 && uECC_CONSTANT_TIME)
         #define uECC_SAFEGCD_VT 0
     #elif uECC_IS_ARM32_OR_THUMB2 || (uECC_PLATFORM == uECC_dspic33a) || \
           (uECC_PLATFORM == uECC_mips) || (uECC_IS_GENERIC_C && (uECC_WORD_SIZE >= 4))
@@ -275,7 +277,7 @@
         #define uECC_SAFEGCD_VT (uECC_OPTIMIZATION_LEVEL >= 6)
     #elif (uECC_PLATFORM == uECC_pic24)
         #define uECC_SAFEGCD_VT (uECC_OPTIMIZATION_LEVEL >= (uECC_MULTI_CURVE ? 6 : 5))
-    #elif uECC_ONLY_X25519 && ((uECC_PLATFORM == uECC_pic18) || \
+    #elif uECC_ONLY_CURVE25519 && ((uECC_PLATFORM == uECC_pic18) || \
           ((uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT == 0)))
         #define uECC_SAFEGCD_VT (uECC_OPTIMIZATION_LEVEL >= 6)
     #else
@@ -293,7 +295,7 @@
 #ifndef uECC_SAFEGCD
     #if (uECC_OPTIMIZATION_LEVEL == 0)
         #define uECC_SAFEGCD 0
-    #elif uECC_ONLY_X25519 && !uECC_ENABLE_VLI_API
+    #elif uECC_ONLY_CURVE25519 && !uECC_ENABLE_VLI_API
         #if uECC_IS_ARM32_OR_THUMB2 || (uECC_PLATFORM == uECC_dspic33a) || \
             (uECC_PLATFORM == uECC_mips) || (uECC_IS_GENERIC_C && (uECC_WORD_SIZE >= 4))
             #define uECC_SAFEGCD ((uECC_OPTIMIZATION_LEVEL >= 4) ? 1 : 0)
@@ -802,7 +804,7 @@
 #ifndef uECC_X25519_ARM_FUSED
     #define uECC_X25519_ARM_FUSED \
         (uECC_X25519_ASM_FE && uECC_IS_ARM32_OR_THUMB2 && uECC_ASM_MULT_UNROLL && \
-         (uECC_ONLY_X25519 || (uECC_OPTIMIZATION_LEVEL >= 3)))
+         (uECC_ONLY_CURVE25519 || (uECC_OPTIMIZATION_LEVEL >= 3)))
 #endif
 
 /* uECC_X25519_X64_ADX - Enables BMI2+ADX (mulx/adcx/adox) x86-64 X25519 field kernels
@@ -867,11 +869,11 @@
     #if !uECC_X25519_ASM_FE
         #define uECC_X25519_FUSED_MUL 0
     #elif uECC_IS_ARM32_OR_THUMB2 && uECC_ASM_MULT_UNROLL
-        #define uECC_X25519_FUSED_MUL (uECC_ONLY_X25519 || (uECC_OPTIMIZATION_LEVEL >= 3))
+        #define uECC_X25519_FUSED_MUL (uECC_ONLY_CURVE25519 || (uECC_OPTIMIZATION_LEVEL >= 3))
     #elif uECC_IS_ARM_THUMB || (uECC_PLATFORM == uECC_avr)
         #define uECC_X25519_FUSED_MUL (uECC_OPTIMIZATION_LEVEL >= 4)
     #elif (uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT == 32)
-        #define uECC_X25519_FUSED_MUL (uECC_OPTIMIZATION_LEVEL >= (uECC_ONLY_X25519 ? 4 : 5))
+        #define uECC_X25519_FUSED_MUL (uECC_OPTIMIZATION_LEVEL >= (uECC_ONLY_CURVE25519 ? 4 : 5))
     #else
         #define uECC_X25519_FUSED_MUL 0
     #endif
@@ -917,7 +919,7 @@
         #define uECC_X25519_COMB 1
     #elif (uECC_OPTIMIZATION_LEVEL == 4)
         #define uECC_X25519_COMB 2
-    #elif (uECC_OPTIMIZATION_LEVEL == 5) || !uECC_ONLY_X25519
+    #elif (uECC_OPTIMIZATION_LEVEL == 5) || !uECC_ONLY_CURVE25519
         #define uECC_X25519_COMB 3
     #elif uECC_IS_ARM_THUMB || (uECC_IS_ARM32_OR_THUMB2 && !uECC_ARM_USE_UMAAL) || \
           ((uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT != 32)) || \
@@ -925,6 +927,61 @@
         #define uECC_X25519_COMB 6
     #else
         #define uECC_X25519_COMB 5
+    #endif
+#endif
+
+/* uECC_ED25519_VERIFY_WB - Width of the precomputed odd-multiple ROM table for B
+   used by Ed25519 signature verification (on-the-fly wMOF):
+   2 = single point B (96 B ROM, L0-L2), 4 = {1,3,5,7}B (384 B, L3-L4, +0 B RAM),
+   5 = {1..15}B (768 B, L5), 6 = {1..31}B (1,536 B, L6). */
+#ifndef uECC_ED25519_VERIFY_WB
+    #if (uECC_OPTIMIZATION_LEVEL <= 2)
+        #define uECC_ED25519_VERIFY_WB 2
+    #elif (uECC_OPTIMIZATION_LEVEL <= 4)
+        #define uECC_ED25519_VERIFY_WB 4
+    #elif (uECC_OPTIMIZATION_LEVEL == 5)
+        #define uECC_ED25519_VERIFY_WB 5
+    #else
+        #define uECC_ED25519_VERIFY_WB 6
+    #endif
+#endif
+#if (uECC_ED25519_VERIFY_WB != 2) && (uECC_ED25519_VERIFY_WB != 4) && \
+    (uECC_ED25519_VERIFY_WB != 5) && (uECC_ED25519_VERIFY_WB != 6)
+    #error "uECC_ED25519_VERIFY_WB must be 2, 4, 5, or 6"
+#endif
+
+/* uECC_ED25519_VERIFY_WA - Width of the on-stack odd-multiple cached table for -A
+   used by Ed25519 signature verification (on-the-fly wMOF):
+   2 = {-A} (128 B RAM, L0-L3), 3 = {-A, -3A} (256 B RAM, L4-L5),
+   4 = {-A, -3A, -5A, -7A} (512 B RAM, L6). */
+#ifndef uECC_ED25519_VERIFY_WA
+    #if (uECC_OPTIMIZATION_LEVEL <= 3)
+        #define uECC_ED25519_VERIFY_WA 2
+    #elif (uECC_OPTIMIZATION_LEVEL <= 5)
+        #define uECC_ED25519_VERIFY_WA 3
+    #else
+        #define uECC_ED25519_VERIFY_WA 4
+    #endif
+#endif
+#if (uECC_ED25519_VERIFY_WA < 2) || (uECC_ED25519_VERIFY_WA > 4)
+    #error "uECC_ED25519_VERIFY_WA must be 2, 3, or 4"
+#endif
+
+/* uECC_SHA512_COMPACT - Internal representation for the built-in Ed25519 SHA-512:
+   0 = native uint64_t (fastest on 32/64-bit, and at L4+ on PIC18/PIC24/MSP430)
+   1 = 8-bit byte-oriented (zero uint64_t: -11.2 KB & 31% faster on AVR at all levels;
+       -3.5 KB & -198 B RAM on PIC18 at L0-L3)
+   2 = 16-bit word-oriented (zero uint64_t: -2.6 to -3.1 KB on MSP430 & PIC24 at L0-L3). */
+#ifndef uECC_SHA512_COMPACT
+    #if (uECC_PLATFORM == uECC_avr)
+        #define uECC_SHA512_COMPACT 1
+    #elif (uECC_PLATFORM == uECC_pic18) && (uECC_OPTIMIZATION_LEVEL <= 3)
+        #define uECC_SHA512_COMPACT 1
+    #elif ((uECC_PLATFORM == uECC_msp430) && ((uECC_OPTIMIZATION_LEVEL <= 3) || uECC_CONSTANT_TIME)) || \
+          ((uECC_PLATFORM == uECC_pic24) && (uECC_OPTIMIZATION_LEVEL <= 3))
+        #define uECC_SHA512_COMPACT 2
+    #else
+        #define uECC_SHA512_COMPACT 0
     #endif
 #endif
 
@@ -972,7 +1029,7 @@
         (uECC_IS_ARM_THUMB || (uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_pic24))
         #warning "uECC_SAFEGCD=1 (30-bit limbs) is larger and slower than uECC_SAFEGCD=2 (or 0) on this target"
     #endif
-    #if (uECC_SAFEGCD == 2) && !uECC_CONSTANT_TIME && !uECC_SAFEGCD_VT && !uECC_ONLY_X25519 && \
+    #if (uECC_SAFEGCD == 2) && !uECC_CONSTANT_TIME && !uECC_SAFEGCD_VT && !uECC_ONLY_CURVE25519 && \
         (uECC_IS_ARM_THUMB || (uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_pic18))
         #warning "uECC_SAFEGCD=2 is larger and slower than uECC_SAFEGCD=0 on this target when uECC_CONSTANT_TIME=0"
     #endif
@@ -991,7 +1048,7 @@
         #if (uECC_MULT_WINDOW == 4) && uECC_ONLY_SECP160R1
             #warning "uECC_MULT_WINDOW=4 is larger and slower than uECC_MULT_WINDOW=0 on ARM UMAAL for secp160r1"
         #endif
-        #if uECC_SQUARE_FUNC && uECC_ONLY_SECP160R1 && !uECC_SUPPORTS_x25519
+        #if uECC_SQUARE_FUNC && uECC_ONLY_SECP160R1 && !uECC_SUPPORTS_CURVE25519
             #warning "uECC_SQUARE_FUNC=1 adds code with no speedup on ARM UMAAL for secp160r1"
         #endif
     #endif
@@ -1001,7 +1058,7 @@
     #endif
 #endif
 
-#if uECC_FIXED_BASE_COMB || uECC_USE_SECP256K1_GLV || uECC_USE_SECP256K1_GLV_ECDH || uECC_USE_MONT || uECC_SUPPORTS_BRAINPOOL || uECC_MODN_MULT_TABLE || (uECC_VERIFY_METHOD == 3) || (uECC_SUPPORTS_x25519 && uECC_X25519_COMB)
+#if uECC_FIXED_BASE_COMB || uECC_USE_SECP256K1_GLV || uECC_USE_SECP256K1_GLV_ECDH || uECC_USE_MONT || uECC_SUPPORTS_BRAINPOOL || uECC_MODN_MULT_TABLE || (uECC_VERIFY_METHOD == 3) || (uECC_SUPPORTS_CURVE25519 && uECC_X25519_COMB) || uECC_SUPPORTS_ed25519
     #if (uECC_PLATFORM == uECC_avr)
         #include <avr/pgmspace.h>
         #define uECC_COMB_PROGMEM PROGMEM

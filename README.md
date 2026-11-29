@@ -13,7 +13,7 @@ Features
  * Supports 8, 16, 32, and 64-bit architectures.
  * Small code size.
  * No dynamic memory allocation.
- * Support for 8 short Weierstrass curves: secp160r1, secp192r1, secp224r1, secp256r1, secp256k1, plus opt-in secp384r1, brainpoolP256r1, and brainpoolP384r1 (RFC 5639), plus opt-in **X25519** (Curve25519 ECDH, RFC 7748) — opt-in curves are disabled by default; enable with `-DuECC_SUPPORTS_<curve>=1` (e.g. `-DuECC_SUPPORTS_x25519=1`) or CMake (`-DUECC_SUPPORTS_SECP384R1=ON`, `-DUECC_SUPPORTS_BRAINPOOLP256R1=ON`, `-DUECC_SUPPORTS_BRAINPOOLP384R1=ON`, `-DUECC_SUPPORTS_X25519=ON`). X25519 can also be built standalone with all Weierstrass curves set to `0`.
+ * Support for 8 short Weierstrass curves: secp160r1, secp192r1, secp224r1, secp256r1, secp256k1, plus opt-in secp384r1, brainpoolP256r1, and brainpoolP384r1 (RFC 5639), plus opt-in **X25519** (Curve25519 ECDH, RFC 7748) and **Ed25519** (Edwards-curve signatures, RFC 8032, with built-in or pluggable SHA-512, optional `Ed25519ctx`/`Ed25519ph`, and RFC 7748 Ed25519→X25519 key conversion when both are enabled) — opt-in curves are disabled by default; enable with `-DuECC_SUPPORTS_<curve>=1` (e.g. `-DuECC_SUPPORTS_x25519=1`, `-DuECC_SUPPORTS_ed25519=1`) or CMake (`-DUECC_SUPPORTS_SECP384R1=ON`, `-DUECC_SUPPORTS_BRAINPOOLP256R1=ON`, `-DUECC_SUPPORTS_BRAINPOOLP384R1=ON`, `-DUECC_SUPPORTS_X25519=ON`, `-DUECC_SUPPORTS_ED25519=ON`). X25519 and Ed25519 can also be built standalone with all Weierstrass curves set to `0`.
  * BSD 2-clause license.
 
 Usage Notes
