@@ -79,7 +79,7 @@ struct uECC_Curve_t {
     const uECC_word_t *comb_G;
     bitcount_t comb_d;
 #endif
-#if (uECC_VERIFY_METHOD == 3)
+#if uECC_HAS_ECDSA && (uECC_VERIFY_METHOD == 3)
     const uECC_word_t *verify_G;
 #endif
     void (*double_jacobian)(uECC_word_t * X1,
@@ -1023,7 +1023,8 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
 
 /* The generic mod-n multiplication is only needed when Montgomery multiplication
    (below) is not used, or for the public VLI API. */
-#if uECC_ENABLE_VLI_API || uECC_MODN_GENERIC
+#if uECC_ENABLE_VLI_API || (uECC_HAS_WEIERSTRASS && (uECC_OPTIMIZATION_LEVEL == 0)) || \
+    (uECC_HAS_ECDSA && uECC_MODN_GENERIC)
 /* Computes result = product % mod, where product is 2N words long. */
 /* Currently only designed to work for curve_p or curve_n. */
 uECC_VLI_API void uECC_vli_mmod(uECC_word_t *result,
@@ -1067,9 +1068,9 @@ uECC_VLI_API void uECC_vli_mmod(uECC_word_t *result,
     }
     uECC_vli_set(result, v[index], num_words);
 }
-#endif /* uECC_ENABLE_VLI_API || uECC_MODN_GENERIC */
+#endif /* uECC_ENABLE_VLI_API || L0 || (uECC_HAS_ECDSA && uECC_MODN_GENERIC) */
 
-#if uECC_HAS_WEIERSTRASS && !uECC_MODN_GENERIC
+#if uECC_HAS_ECDSA && !uECC_MODN_GENERIC
 /* ---- Montgomery multiplication (used for the arithmetic mod n in ECDSA) ----
    M(a, b) = a * b / R mod n, with R = 2^(uECC_WORD_BITS * num_n_words).
    uECC_MODN_MULT selects the implementation (see optimization-levels.inc):
@@ -1347,7 +1348,7 @@ static void vli_montSetup(uECC_word_t *mod_inv, const uECC_word_t *mod, wordcoun
 #endif /* uECC_MODN_MULT == 0 */
 #endif /* !uECC_MODN_GENERIC */
 
-#if uECC_ENABLE_VLI_API || uECC_MODN_GENERIC
+#if uECC_ENABLE_VLI_API || (uECC_HAS_ECDSA && uECC_MODN_GENERIC)
 /* Computes result = (left * right) % mod. */
 uECC_VLI_API void uECC_vli_modMult(uECC_word_t *result,
                                    const uECC_word_t *left,
@@ -1560,8 +1561,8 @@ static void XYcZ_add(uECC_word_t * X1,
     uECC_vli_set(X2, t5, num_words);                   /* move x3 to output */
 }
 
-#if !uECC_MULT_WINDOW || ((uECC_VERIFY_METHOD == 1) && uECC_NEED_NON_GLV_VERIFY) || \
-    (uECC_USE_SECP256K1_GLV && (uECC_VERIFY_METHOD != 2) && (uECC_VERIFY_METHOD != 3))
+#if !uECC_MULT_WINDOW || (uECC_HAS_ECDSA && (((uECC_VERIFY_METHOD == 1) && uECC_NEED_NON_GLV_VERIFY) || \
+    (uECC_USE_SECP256K1_GLV && (uECC_VERIFY_METHOD != 2) && (uECC_VERIFY_METHOD != 3))))
 /* Input P = (x1, y1, Z), Q = (x2, y2, Z), sub = x1 - x2
    Output P - Q = (x3', y3', Z3), P + Q = (x3, y3, Z3)
    or P => P - Q, Q => P + Q
@@ -2853,7 +2854,7 @@ static uECC_word_t EccPoint_compute_public_key(uECC_word_t *result,
 }
 #endif
 
-#if !uECC_VLI_NATIVE_LITTLE_ENDIAN || uECC_ENABLE_VLI_API || uECC_RFC6979_CONFORMANT
+#if !uECC_VLI_NATIVE_LITTLE_ENDIAN || uECC_ENABLE_VLI_API || (uECC_HAS_ECDSA && uECC_RFC6979_CONFORMANT)
 #if uECC_WORD_SIZE == 1
 
 uECC_VLI_API void uECC_vli_nativeToBytes(uint8_t *bytes,
@@ -3181,6 +3182,8 @@ int uECC_compute_public_key(const uint8_t *private_key, uint8_t *public_key, uEC
     return 1;
 }
 
+
+#if uECC_SUPPORTS_ECDSA
 
 /* -------- ECDSA code -------- */
 
@@ -5484,6 +5487,8 @@ int uECC_recover_public_key(const uint8_t *message_hash,
     return 1;
 }
 #endif /* uECC_SUPPORT_RECOVER_PUBKEY */
+
+#endif /* uECC_SUPPORTS_ECDSA */
 
 #if uECC_ENABLE_VLI_API
 

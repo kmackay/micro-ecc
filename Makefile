@@ -79,6 +79,9 @@ endif
 ifdef UECC_ED25519_BUILTIN_SHA512
   UECC_DEFINES += -DuECC_ED25519_BUILTIN_SHA512=$(UECC_ED25519_BUILTIN_SHA512)
 endif
+ifdef UECC_SUPPORTS_ECDSA
+  UECC_DEFINES += -DuECC_SUPPORTS_ECDSA=$(UECC_SUPPORTS_ECDSA)
+endif
 ifdef UECC_PLATFORM
   UECC_DEFINES += -DuECC_PLATFORM=$(UECC_PLATFORM)
 endif
@@ -104,12 +107,15 @@ endif
 
 TESTS :=
 ifeq ($(_UECC_HAS_WEIERSTRASS),1)
-  TESTS += public_key_test_vectors ecdsa_test_vectors test_ecdh test_ecdsa test_rfc6979 test_compute
+  TESTS += public_key_test_vectors test_ecdh test_compute
+  ifneq ($(UECC_SUPPORTS_ECDSA),0)
+    TESTS += ecdsa_test_vectors test_ecdsa test_rfc6979
+    ifneq ($(filter-out 0,$(UECC_SUPPORT_RECOVER_PUBKEY) $(UECC_SUPPORT_NORMALIZE_SIGNATURE)),)
+      TESTS += test_recovery
+    endif
+  endif
   ifneq ($(UECC_SUPPORT_COMPRESSED_POINT),0)
     TESTS += test_compress
-  endif
-  ifneq ($(filter-out 0,$(UECC_SUPPORT_RECOVER_PUBKEY) $(UECC_SUPPORT_NORMALIZE_SIGNATURE)),)
-    TESTS += test_recovery
   endif
 endif
 ifneq ($(filter-out 0,$(UECC_SUPPORTS_X25519)),)

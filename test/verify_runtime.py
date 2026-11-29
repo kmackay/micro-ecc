@@ -165,6 +165,7 @@ static int test_one_curve(uECC_Curve c, int curve_id) {
     }
 #endif
 
+#if uECC_SUPPORTS_ECDSA
     {
 #if uECC_SUPPORT_RECOVER_PUBKEY
         uint8_t recid = 0xFF;
@@ -211,6 +212,9 @@ static int test_one_curve(uECC_Curve c, int curve_id) {
         if (!uECC_sign(priv2, hash, sec_sz, sig, c)) return 0;
         if (!uECC_verify(pub2, hash, sec_sz, sig, c)) return 0;
     }
+#else
+    (void)sig;
+#endif /* uECC_SUPPORTS_ECDSA */
 
 #if uECC_SUPPORT_COMPRESSED_POINT
     uECC_compress(pub1, b_comp, c);
@@ -742,6 +746,7 @@ def build_jobs(avail, quick=False):
             add(f"rt_{a}_ed25519_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_ed25519=1"], ())
             add(f"rt_{a}_ed25519_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_CONSTANT_TIME=1"], ())
             add(f"rt_{a}_ed_x25519_L4", a, ["-DuECC_OPTIMIZATION_LEVEL=4", "-DuECC_SUPPORTS_x25519=1", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_SUPPORT_ED25519_CONTEXT=1"], ())
+            add(f"rt_{a}_ecdsa0_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_ECDSA=0"], ("secp256r1",))
         return jobs
 
     # Part A: Host & generic C runtime matrix
@@ -780,6 +785,7 @@ def build_jobs(avail, quick=False):
         add(f"rt_{a}_ed25519_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_CONSTANT_TIME=1"], ())
         add(f"rt_{a}_ed_x25519_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_x25519=1", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_SUPPORT_ED25519_CONTEXT=1"], ())
         add(f"rt_{a}_comp0_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_COMPRESSED_POINT=0"], ALL5)
+        add(f"rt_{a}_ecdsa0_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_ECDSA=0"], ALL8)
         add(f"rt_{a}_glv_vm1_k1", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=1"], ("secp256k1",))
         add(f"rt_{a}_glv_vm2_mc5", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2"], ALL5)
         add(f"rt_{a}_glv_le1_k1", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp256k1",))
@@ -859,6 +865,7 @@ def build_jobs(avail, quick=False):
         add(f"rt_{a}_le1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ALL5)
         add(f"rt_{a}_comp0_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_COMPRESSED_POINT=0"], ("secp256r1",))
         add(f"rt_{a}_vli_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ENABLE_VLI_API=1"], ("secp256r1",))
+        add(f"rt_{a}_ecdsa0_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_ECDSA=0"], ("secp256r1",))
         add(f"rt_{a}_glv_vm1", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=1"], ("secp256k1",))
         add(f"rt_{a}_glv_vm2_le1", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp256k1",))
         add(f"rt_{a}_mont0_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_P256_MONTGOMERY=0"], ("secp256r1",))

@@ -413,7 +413,7 @@ static void vli_field_set_one(uECC_word_t *z, uECC_Curve curve) {
 }
 
 /* Inversions of public data (verification, ECDH window table) use vli_field_inv_pub(). */
-#define uECC_NEED_FIELD_INV_PUB (uECC_MULT_WINDOW || (uECC_VERIFY_METHOD == 2) || (uECC_VERIFY_METHOD == 3) || uECC_NEED_NON_GLV_VERIFY || !uECC_VERIFY_NO_FINAL_INV)
+#define uECC_NEED_FIELD_INV_PUB (uECC_MULT_WINDOW || (uECC_HAS_ECDSA && ((uECC_VERIFY_METHOD == 2) || (uECC_VERIFY_METHOD == 3) || uECC_NEED_NON_GLV_VERIFY || !uECC_VERIFY_NO_FINAL_INV)))
 #if uECC_MULT_WINDOW || uECC_FIXED_BASE_COMB || (uECC_NEED_FIELD_INV_PUB && !uECC_PUB_INV_DISTINCT)
 uECC_MONT_NOINLINE
 uECC_MAYBE_UNUSED static void vli_field_inv(uECC_word_t *z, uECC_Curve curve) {
@@ -1010,7 +1010,7 @@ static const struct uECC_Curve_t curve_secp160r1 = {
     comb_G_secp160r1,
     uECC_COMB_D_secp160r1,
 #endif
-#if (uECC_VERIFY_METHOD == 3)
+#if uECC_HAS_ECDSA && (uECC_VERIFY_METHOD == 3)
     verify_G_secp160r1,
 #endif
     CURVE_FN(double_jacobian_default),
@@ -1315,7 +1315,7 @@ static const struct uECC_Curve_t curve_secp192r1 = {
     comb_G_secp192r1,
     uECC_COMB_D_secp192r1,
 #endif
-#if (uECC_VERIFY_METHOD == 3)
+#if uECC_HAS_ECDSA && (uECC_VERIFY_METHOD == 3)
     verify_G_secp192r1,
 #endif
     CURVE_FN(double_jacobian_default),
@@ -1510,7 +1510,7 @@ static const struct uECC_Curve_t curve_secp224r1 = {
     comb_G_secp224r1,
     uECC_COMB_D_secp224r1,
 #endif
-#if (uECC_VERIFY_METHOD == 3)
+#if uECC_HAS_ECDSA && (uECC_VERIFY_METHOD == 3)
     verify_G_secp224r1,
 #endif
     CURVE_FN(double_jacobian_default),
@@ -1865,7 +1865,7 @@ static const struct uECC_Curve_t curve_secp256r1 = {
     comb_G_secp256r1,
     uECC_COMB_D_secp256r1,
 #endif
-#if (uECC_VERIFY_METHOD == 3)
+#if uECC_HAS_ECDSA && (uECC_VERIFY_METHOD == 3)
     verify_G_secp256r1,
 #endif
     CURVE_FN(double_jacobian_default),
@@ -2367,7 +2367,7 @@ static const struct uECC_Curve_t curve_secp256k1 = {
     comb_G_secp256k1,
     uECC_COMB_D_secp256k1,
 #endif
-#if (uECC_VERIFY_METHOD == 3)
+#if uECC_HAS_ECDSA && (uECC_VERIFY_METHOD == 3)
     verify_G_secp256k1,
 #endif
     CURVE_FN(double_jacobian_secp256k1),
@@ -2709,7 +2709,7 @@ static const struct uECC_Curve_t curve_secp384r1 = {
     comb_G_secp384r1,
     uECC_COMB_D_secp384r1,
 #endif
-#if (uECC_VERIFY_METHOD == 3)
+#if uECC_HAS_ECDSA && (uECC_VERIFY_METHOD == 3)
     verify_G_secp384r1,
 #endif
     CURVE_FN(double_jacobian_default),
@@ -2933,7 +2933,7 @@ static const struct uECC_Curve_t curve_brainpoolP256r1 = {
     comb_G_brainpoolP256r1,
     uECC_COMB_D_brainpoolP256r1,
 #endif
-#if (uECC_VERIFY_METHOD == 3)
+#if uECC_HAS_ECDSA && (uECC_VERIFY_METHOD == 3)
     verify_G_brainpoolP256r1,
 #endif
     CURVE_FN(double_jacobian_generic_a),
@@ -3085,7 +3085,7 @@ static const struct uECC_Curve_t curve_brainpoolP384r1 = {
     comb_G_brainpoolP384r1,
     uECC_COMB_D_brainpoolP384r1,
 #endif
-#if (uECC_VERIFY_METHOD == 3)
+#if uECC_HAS_ECDSA && (uECC_VERIFY_METHOD == 3)
     verify_G_brainpoolP384r1,
 #endif
     CURVE_FN(double_jacobian_generic_a),

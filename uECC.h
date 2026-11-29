@@ -133,6 +133,13 @@ the same endianness. */
     #define uECC_SUPPORT_ED25519_CONTEXT 0
 #endif
 
+/* Specifies whether ECDSA functions (uECC_sign, uECC_sign_deterministic, uECC_verify,
+   and optional recovery/normalization) are compiled in. Set to 0 to exclude ECDSA code
+   and curve-table ROM when only ECDH is needed. */
+#ifndef uECC_SUPPORTS_ECDSA
+    #define uECC_SUPPORTS_ECDSA 1
+#endif
+
 /* Specifies whether compressed point format is supported.
    Set to 0 to disable point compression/decompression functions. */
 #ifndef uECC_SUPPORT_COMPRESSED_POINT
@@ -351,6 +358,8 @@ Returns 1 if the key was computed successfully, 0 if an error occurred.
 */
 int uECC_compute_public_key(const uint8_t *private_key, uint8_t *public_key, uECC_Curve curve);
 
+#if uECC_SUPPORTS_ECDSA
+
 /* uECC_sign() function.
 Generate an ECDSA signature for a given hash value.
 
@@ -398,6 +407,8 @@ int uECC_sign_recoverable(const uint8_t *private_key,
                           uint8_t *recovery_id,
                           uECC_Curve curve);
 #endif /* uECC_SUPPORT_RECOVER_PUBKEY */
+
+#endif /* uECC_SUPPORTS_ECDSA */
 
 /* uECC_HashContext structure.
 This is used to pass in an arbitrary hash function to uECC_sign_deterministic().
@@ -448,6 +459,8 @@ typedef struct uECC_HashContext {
     unsigned result_size; /* Hash function result size in bytes, eg 32 for SHA-256. */
     uint8_t *tmp; /* Must point to a buffer of at least (2 * result_size + block_size) bytes. */
 } uECC_HashContext;
+
+#if uECC_SUPPORTS_ECDSA
 
 /* uECC_sign_deterministic() function.
 Generate an ECDSA signature for a given hash value, using a deterministic algorithm
@@ -561,6 +574,8 @@ int uECC_recover_public_key(const uint8_t *message_hash,
                             uint8_t *public_key,
                             uECC_Curve curve);
 #endif /* uECC_SUPPORT_RECOVER_PUBKEY */
+
+#endif /* uECC_SUPPORTS_ECDSA */
 
 #if uECC_SUPPORTS_x25519
 /* ---- X25519 (Curve25519 Diffie-Hellman, RFC 7748) ----

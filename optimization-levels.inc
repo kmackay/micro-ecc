@@ -7,6 +7,7 @@
     (uECC_SUPPORTS_secp256k1 != 0) + (uECC_SUPPORTS_secp384r1 != 0) + \
     (uECC_SUPPORTS_brainpoolP256r1 != 0) + (uECC_SUPPORTS_brainpoolP384r1 != 0))
 #define uECC_HAS_WEIERSTRASS (uECC_NUM_WEIERSTRASS_CURVES > 0)
+#define uECC_HAS_ECDSA (uECC_HAS_WEIERSTRASS && (uECC_SUPPORTS_ECDSA != 0))
 #define uECC_SUPPORTS_CURVE25519 ((uECC_SUPPORTS_x25519 != 0) || (uECC_SUPPORTS_ed25519 != 0))
 #define uECC_NUM_CURVES (uECC_NUM_WEIERSTRASS_CURVES + (uECC_SUPPORTS_x25519 != 0) + (uECC_SUPPORTS_ed25519 != 0))
 #define uECC_MULTI_CURVE (uECC_NUM_WEIERSTRASS_CURVES > 1)
@@ -25,6 +26,12 @@
 #if uECC_VLI_NATIVE_LITTLE_ENDIAN && defined(__BYTE_ORDER__) && \
     defined(__ORDER_BIG_ENDIAN__) && (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
     #error "uECC_VLI_NATIVE_LITTLE_ENDIAN=1 cannot be used on big-endian targets"
+#endif
+#if !uECC_SUPPORTS_ECDSA && uECC_SUPPORT_RECOVER_PUBKEY
+    #error "uECC_SUPPORT_RECOVER_PUBKEY=1 requires uECC_SUPPORTS_ECDSA=1"
+#endif
+#if !uECC_SUPPORTS_ECDSA && uECC_SUPPORT_NORMALIZE_SIGNATURE
+    #error "uECC_SUPPORT_NORMALIZE_SIGNATURE=1 requires uECC_SUPPORTS_ECDSA=1"
 #endif
 
 #define uECC_ONLY_SECP160R1 (uECC_SUPPORTS_secp160r1 && \
@@ -135,7 +142,7 @@
 #if (uECC_OPTIMIZATION_LEVEL == 0) && !uECC_MODN_GENERIC
     #error "uECC_MODN_GENERIC=0 is not supported at optimization level 0"
 #endif
-#if uECC_MODN_GENERIC && uECC_CONSTANT_TIME && uECC_HAS_WEIERSTRASS && \
+#if uECC_MODN_GENERIC && uECC_CONSTANT_TIME && uECC_HAS_ECDSA && \
     (uECC_OPTIMIZATION_LEVEL >= 1)
     #error "uECC_MODN_GENERIC=1 (variable-time mod-n) cannot be used with uECC_CONSTANT_TIME at optimization level >= 1"
 #endif
@@ -577,7 +584,7 @@
    Enabled automatically at level 6 when secp256k1 is the only enabled curve; opt-in (0) when
    multiple curves are enabled. */
 #ifndef uECC_SECP256K1_GLV
-    #define uECC_SECP256K1_GLV (uECC_ONLY_SECP256K1 && (uECC_OPTIMIZATION_LEVEL >= 6))
+    #define uECC_SECP256K1_GLV (uECC_HAS_ECDSA && uECC_ONLY_SECP256K1 && (uECC_OPTIMIZATION_LEVEL >= 6))
 #endif
 
 /* uECC_SECP256K1_GLV_ECDH - If enabled (nonzero) and uECC_SUPPORTS_secp256k1 and
@@ -600,7 +607,7 @@
        (uECC_VERIFY_Q_WINDOW) built with one batch inversion (~430-545 B less verify stack
        than method 2). */
 #ifndef uECC_VERIFY_METHOD
-    #if !uECC_HAS_WEIERSTRASS
+    #if !uECC_HAS_ECDSA
         #define uECC_VERIFY_METHOD 0
     #elif (uECC_OPTIMIZATION_LEVEL >= 6)
         #define uECC_VERIFY_METHOD 3
@@ -714,7 +721,7 @@
 #if (uECC_MODN_MULT < 0) || (uECC_MODN_MULT > 2)
     #error "uECC_MODN_MULT must be 0, 1, or 2"
 #endif
-#define uECC_MODN_MULT_TABLE ((uECC_MODN_MULT == 2) && !uECC_MODN_GENERIC)
+#define uECC_MODN_MULT_TABLE (uECC_HAS_ECDSA && (uECC_MODN_MULT == 2) && !uECC_MODN_GENERIC)
 
 #define uECC_USE_P256_MONT \
     (uECC_SUPPORTS_secp256r1 && (uECC_OPTIMIZATION_LEVEL > 0) && uECC_P256_MONTGOMERY)
@@ -733,7 +740,7 @@
     #define uECC_USE_MONT_REDC uECC_USE_BRAINPOOL_MONT
 #endif
 
-#define uECC_USE_SECP256K1_GLV (uECC_SECP256K1_GLV && uECC_SUPPORTS_secp256k1)
+#define uECC_USE_SECP256K1_GLV (uECC_HAS_ECDSA && uECC_SECP256K1_GLV && uECC_SUPPORTS_secp256k1)
 #define uECC_USE_SECP256K1_GLV_ECDH (uECC_SECP256K1_GLV_ECDH && uECC_SUPPORTS_secp256k1 && uECC_MULT_WINDOW)
 #define uECC_NEED_NON_GLV_VERIFY (!(uECC_USE_SECP256K1_GLV && uECC_ONLY_SECP256K1))
 
@@ -1116,10 +1123,10 @@
     #if (uECC_MULT_WINDOW == 4) && uECC_SUPPORTS_384
         #error "uECC_MULT_WINDOW=4 with 384-bit curves exceeds the PIC18 256-byte RAM bank limit; use 0 or 3"
     #endif
-    #if (uECC_VERIFY_METHOD == 2) && uECC_SUPPORTS_384
+    #if uECC_HAS_ECDSA && (uECC_VERIFY_METHOD == 2) && uECC_SUPPORTS_384
         #error "uECC_VERIFY_METHOD=2 with 384-bit curves exceeds the PIC18 256-byte RAM bank limit; use 0, 1, or 3"
     #endif
-    #if (uECC_VERIFY_METHOD == 3) && \
+    #if uECC_HAS_ECDSA && (uECC_VERIFY_METHOD == 3) && \
         ((uECC_VERIFY_Q_WINDOW == 5) || ((uECC_VERIFY_Q_WINDOW >= 4) && uECC_SUPPORTS_384))
         #error "uECC_VERIFY_Q_WINDOW exceeds the PIC18 256-byte RAM bank limit; use 3 (or 4 for <= 256-bit curves)"
     #endif
@@ -1171,7 +1178,7 @@
         (uECC_PLATFORM != uECC_avr)
         #warning "uECC_FIXED_BASE_COMB=1 with uECC_COMB_TEETH=5 (t5T1) is larger and slower than uECC_FIXED_BASE_COMB=2 with uECC_COMB_TEETH=4 (t4T2)"
     #endif
-    #if uECC_HAS_WEIERSTRASS && !uECC_MODN_GENERIC && (uECC_MODN_MULT == 1) && \
+    #if uECC_HAS_ECDSA && !uECC_MODN_GENERIC && (uECC_MODN_MULT == 1) && \
         !uECC_MULTI_CURVE && (uECC_PLATFORM != uECC_pic18)
         #warning "uECC_MODN_MULT=1 is larger, uses more RAM, and is slower than uECC_MODN_MULT=2 in single-curve builds"
     #endif
@@ -1218,7 +1225,7 @@
     #endif
 #endif
 
-#if uECC_FIXED_BASE_COMB || uECC_USE_SECP256K1_GLV || uECC_USE_SECP256K1_GLV_ECDH || uECC_USE_MONT || uECC_SUPPORTS_BRAINPOOL || uECC_MODN_MULT_TABLE || (uECC_VERIFY_METHOD == 3) || (uECC_SUPPORTS_CURVE25519 && uECC_X25519_COMB) || uECC_SUPPORTS_ed25519
+#if uECC_FIXED_BASE_COMB || uECC_USE_SECP256K1_GLV || uECC_USE_SECP256K1_GLV_ECDH || uECC_USE_MONT || uECC_SUPPORTS_BRAINPOOL || uECC_MODN_MULT_TABLE || (uECC_HAS_ECDSA && (uECC_VERIFY_METHOD == 3)) || (uECC_SUPPORTS_CURVE25519 && uECC_X25519_COMB) || uECC_SUPPORTS_ed25519
     #if (uECC_PLATFORM == uECC_avr)
         #include <avr/pgmspace.h>
         #define uECC_COMB_PROGMEM PROGMEM

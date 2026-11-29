@@ -937,7 +937,7 @@ static void vli_modInv_update(uECC_word_t *uv,
 #if !uECC_SAFEGCD
 uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
 #else
-static void vli_modInv_binary(uECC_word_t *result,
+uECC_MAYBE_UNUSED static void vli_modInv_binary(uECC_word_t *result,
 #endif
                               const uECC_word_t *input,
                               const uECC_word_t *mod,
