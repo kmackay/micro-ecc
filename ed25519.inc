@@ -163,7 +163,7 @@ static void sc25519_reduce256(uECC_word_t *a) {
         hc[i] = r0;
         carry = r1;
 #else
-        uECC_dword_t prod = (uECC_dword_t)ci * (uECC_dword_t)h + (uECC_dword_t)carry;
+        uECC_dword_t prod = (uECC_dword_t)((uECC_dword_t)ci * (uECC_dword_t)h + (uECC_dword_t)carry);
         hc[i] = (uECC_word_t)prod;
         carry = (uECC_word_t)(prod >> uECC_WORD_BITS);
 #endif

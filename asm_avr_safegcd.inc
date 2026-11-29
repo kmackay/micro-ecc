@@ -91,6 +91,7 @@
    de = { d[19], e[19], mod[19] } (stride 38 bytes), t = &t.u, len >= 1. */
 __attribute__((noinline))
 static void s14_update_de_asm(int16_t *de, const int16_t *t, uint16_t mod_inv14, uint16_t len) {
+    register const int16_t *y_ptr __asm__("r28") = t;
     register uint16_t inv_reg __asm__("r20") = mod_inv14;
     register uint8_t len_reg __asm__("r18") = (uint8_t)len;
     __asm__ volatile (
@@ -288,7 +289,7 @@ static void s14_update_de_asm(int16_t *de, const int16_t *t, uint16_t mod_inv14,
         "ret \n\t"
         "90: \n\t"
         "clr   __zero_reg__ \n\t"
-        : "+z" (de), "+y" (t), "+r" (inv_reg), "+r" (len_reg)
+        : "+z" (de), "+r" (y_ptr), "+r" (inv_reg), "+r" (len_reg)
         :
         : "r0", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10",
           "r11", "r12", "r13", "r14", "r15", "r16", "r17", "r19", "r22",
@@ -300,6 +301,7 @@ static void s14_update_de_asm(int16_t *de, const int16_t *t, uint16_t mod_inv14,
    fg = { f[19], g[19] } (stride 38 bytes), t = &t.u, len >= 1. */
 __attribute__((noinline))
 static void s14_update_fg_asm(int16_t *fg, const int16_t *t, uint16_t len) {
+    register const int16_t *y_ptr __asm__("r28") = t;
     register uint8_t len_reg __asm__("r18") = (uint8_t)len;
     __asm__ volatile (
         /* Keep u in r13:r12, v in r15:r14, q in r25:r24, r in r27:r26. */
@@ -401,7 +403,7 @@ static void s14_update_fg_asm(int16_t *fg, const int16_t *t, uint16_t len) {
         "ret \n\t"
         "90: \n\t"
         "clr   __zero_reg__ \n\t"
-        : "+z" (fg), "+y" (t), "+r" (len_reg)
+        : "+z" (fg), "+r" (y_ptr), "+r" (len_reg)
         :
         : "r0", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10",
           "r11", "r12", "r13", "r14", "r15", "r16", "r17", "r19", "r20",

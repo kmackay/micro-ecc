@@ -99,6 +99,10 @@ static uint64_t uECC_thumb1_mul_word(uint32_t a, uint32_t b) {
 
 #if uECC_ASM_ADDSUB_UNROLL
 
+/* Keep a single out-of-line copy of add/sub (inlining increases flash with no
+   speedup, especially under Clang -Oz on Thumb-1). */
+#define ARM_ADDSUB_ATTR __attribute__((noinline))
+
 /* Constant-time fully unrolled add/sub. Branches depend only on num_words (the
    public curve size). The smallest supported size (uECC_MIN_WORDS) is handled
    unconditionally as the last case, so every path returns a value. */
@@ -164,6 +168,7 @@ static uint64_t uECC_thumb1_mul_word(uint32_t a, uint32_t b) {
 #define ARM_T1_CARRY  "sbcs  r3, r3 \n\t" "adds  r3, #1 \n\t"
 #define ARM_T1_BORROW "sbcs  r3, r3 \n\t" "rsbs  r3, r3, #0 \n\t"
 
+ARM_ADDSUB_ATTR
 uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
@@ -223,6 +228,7 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
 }
 #define asm_add 1
 
+ARM_ADDSUB_ATTR
 uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
@@ -283,10 +289,6 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 #define asm_sub 1
 
 #else /* Thumb-2 or 32-bit ARM */
-
-/* Keep a single out-of-line copy of unrolled add/sub (inlining increases flash
-   with no speedup). */
-#define ARM_ADDSUB_ATTR __attribute__((noinline))
 
 /* First 4 words, starting the carry chain. */
 #define ARM_ADD_HEAD4 \
@@ -518,7 +520,7 @@ uECC_ARM_MULT_UNROLL_FN(uint32_t *result,
     register uint32_t *r0 __asm__("r0") = result;
     register const uint32_t *r1 __asm__("r1") = left;
     register const uint32_t *r2 __asm__("r2") = right;
-    register uint32_t r3 __asm__("r3") = num_words;
+    register uint32_t r3 __asm__("r3") = (uint32_t)num_words;
 
     __asm__ volatile (
         ".syntax unified \n\t"
@@ -615,7 +617,7 @@ uECC_ARM_SQUARE_UNROLL_FN(uECC_word_t *result,
                                   wordcount_t num_words) {
     register uint32_t *r0 __asm__("r0") = result;
     register const uint32_t *r1 __asm__("r1") = left;
-    register uint32_t r2 __asm__("r2") = num_words;
+    register uint32_t r2 __asm__("r2") = (uint32_t)num_words;
 
     __asm__ volatile (
         ".syntax unified \n\t"
@@ -967,7 +969,7 @@ uECC_VLI_API void uECC_vli_square(
        order (stmia stores the lowest-numbered register first). */
     register uECC_word_t *r0 __asm__("r0") = result;
     register const uECC_word_t *r1 __asm__("r1") = left;
-    register uint32_t r2 __asm__("r2") = num_words;
+    register uint32_t r2 __asm__("r2") = (uint32_t)num_words;
     register uint32_t r3 __asm__("r3");
     register uint32_t r4 __asm__("r4");
     register uint32_t r5 __asm__("r5");
@@ -1244,7 +1246,8 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 
 /* ---- "Small" implementations ---- */
 
-#if !asm_add
+#if !defined(asm_add)
+__attribute__((noinline))
 uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
@@ -1307,7 +1310,8 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
 #define asm_add 1
 #endif
 
-#if !asm_sub
+#if !defined(asm_sub)
+__attribute__((noinline))
 uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
@@ -1369,7 +1373,7 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 #define asm_sub 1
 #endif
 
-#if !asm_mult
+#if !defined(asm_mult)
 uECC_VLI_API void uECC_vli_mult(
                                 uECC_word_t *result,
                                 const uECC_word_t *left,
@@ -1539,7 +1543,7 @@ uECC_VLI_API void uECC_vli_mult(
 #endif
 
 #if uECC_SQUARE_FUNC
-#if !asm_square
+#if !defined(asm_square)
 uECC_VLI_API void uECC_vli_square(
                                   uECC_word_t *result,
                                   const uECC_word_t *left,

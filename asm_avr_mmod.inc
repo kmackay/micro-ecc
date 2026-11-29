@@ -17,6 +17,7 @@
    is folded back the same way, then p is subtracted once if needed. */
 __attribute__((noinline))
 static void vli_mmod_fast_secp160r1(uint8_t *result, uint8_t *product) {
+    register uint8_t *y_ptr __asm__("r28") = result;
     __asm__ volatile (
         /* Column 0: p[0] + a[0] + (a[0] << 31). */
         "ld r18, Z \n\t"
@@ -395,7 +396,7 @@ static void vli_mmod_fast_secp160r1(uint8_t *result, uint8_t *product) {
         "adc r24, r1 \n\t"
         "std Y+19, r24 \n\t"
         :
-        : "y" (result), "z" (product)
+        : "r" (y_ptr), "z" (product)
         : "r0", "r12", "r13", "r14", "r15", "r16", "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "r26", "r27", "cc", "memory"
     );
 }
@@ -408,6 +409,7 @@ static void vli_mmod_fast_secp160r1(uint8_t *result, uint8_t *product) {
    2^192 = 2^64 + 1 (mod p), and p is added or subtracted once. */
 __attribute__((noinline))
 static void vli_mmod_fast_secp192r1(uint8_t *result, uint8_t *product) {
+    register uint8_t *y_ptr __asm__("r28") = result;
     __asm__ volatile (
         /* Column 0: p[0] + a[0] + a[4]. */
         "ld r18, Z \n\t"
@@ -832,7 +834,7 @@ static void vli_mmod_fast_secp192r1(uint8_t *result, uint8_t *product) {
         "adc r24, r1 \n\t"
         "std Y+23, r24 \n\t"
         :
-        : "y" (result), "z" (product)
+        : "r" (y_ptr), "z" (product)
         : "r16", "r17", "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "r26", "r27", "cc", "memory"
     );
 }
@@ -845,6 +847,7 @@ static void vli_mmod_fast_secp192r1(uint8_t *result, uint8_t *product) {
    using 2^224 = 2^96 - 1 (mod p), and p is added or subtracted once. */
 __attribute__((noinline))
 static void vli_mmod_fast_secp224r1(uint8_t *result, uint8_t *product) {
+    register uint8_t *y_ptr __asm__("r28") = result;
     __asm__ volatile (
         /* Column 0: p[0] - a[0] - a[4]. */
         "ld r18, Z \n\t"
@@ -1366,7 +1369,7 @@ static void vli_mmod_fast_secp224r1(uint8_t *result, uint8_t *product) {
         "adc r24, r19 \n\t"
         "std Y+27, r24 \n\t"
         :
-        : "y" (result), "z" (product)
+        : "r" (y_ptr), "z" (product)
         : "r16", "r17", "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "r26", "r27", "cc", "memory"
     );
 }
@@ -1380,6 +1383,7 @@ static void vli_mmod_fast_secp224r1(uint8_t *result, uint8_t *product) {
    p is added or subtracted once. */
 __attribute__((noinline))
 static void vli_mmod_fast_secp256r1(uint8_t *result, uint8_t *product) {
+    register uint8_t *y_ptr __asm__("r28") = result;
     __asm__ volatile (
         /* Preload a[5]. */
         "ldd r2, Z+52 \n\t"
@@ -2178,7 +2182,7 @@ static void vli_mmod_fast_secp256r1(uint8_t *result, uint8_t *product) {
         "adc r24, r19 \n\t"
         "std Y+31, r24 \n\t"
         :
-        : "y" (result), "z" (product)
+        : "r" (y_ptr), "z" (product)
         : "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", "r16", "r17", "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "r26", "r27", "cc", "memory"
     );
 }
@@ -2192,6 +2196,7 @@ static void vli_mmod_fast_secp256r1(uint8_t *result, uint8_t *product) {
    constant-time subtraction of p. */
 __attribute__((noinline))
 static void vli_mmod_fast_secp256r1(uint8_t *result, uint8_t *product) {
+    register uint8_t *y_ptr __asm__("r28") = result;
     __asm__ volatile (
         "clc \n\t"
         "ldd r18, Z+0 \n\t"
@@ -2733,7 +2738,7 @@ static void vli_mmod_fast_secp256r1(uint8_t *result, uint8_t *product) {
         "std Y+30, r16 \n\t"
         "std Y+31, r17 \n\t"
         :
-        : "y" (result), "z" (product)
+        : "r" (y_ptr), "z" (product)
         : "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r13",
           "r14", "r15", "r16", "r17", "r18", "r19", "r20", "r21", "r22", "cc", "memory"
     );
@@ -2748,6 +2753,7 @@ static void vli_mmod_fast_secp256r1(uint8_t *result, uint8_t *product) {
    needed. */
 __attribute__((noinline))
 static void vli_mmod_fast_secp256k1(uint8_t *result, uint8_t *product) {
+    register uint8_t *y_ptr __asm__("r28") = result;
     __asm__ volatile (
         /* K = 977; Zr = 0 (mul clobbers r1). */
         "ldi r24, 0xD1 \n\t"
@@ -3565,7 +3571,7 @@ static void vli_mmod_fast_secp256k1(uint8_t *result, uint8_t *product) {
         "adc r24, r1 \n\t"
         "std Y+31, r24 \n\t"
         :
-        : "y" (result), "z" (product)
+        : "r" (y_ptr), "z" (product)
         : "r0", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", "r16", "r17", "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "r26", "r27", "cc", "memory"
     );
 }

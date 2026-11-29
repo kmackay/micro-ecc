@@ -55,7 +55,7 @@ static int test_x_zero_vectors(void) {
 }
 #endif
 
-int main() {
+int main(void) {
     int i, c;
     uint8_t private1[48] = {0};
     uint8_t private2[48] = {0};

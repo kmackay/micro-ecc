@@ -325,6 +325,13 @@ def build_jobs(avail, quick=False):
             add(f"pedantic_{a}_noint128", a, cdefs(ALL5) + ["-std=c99", "-Wpedantic", "-DSUPPORTS_INT128=0", "-DuECC_OPTIMIZATION_LEVEL=6"])
             add(f"pedantic_{a}_p384_noint128", a, cdefs(ALL6) + ["-std=c99", "-Wpedantic", "-DSUPPORTS_INT128=0", "-DuECC_OPTIMIZATION_LEVEL=6"])
             add(f"pedantic_{a}_mc8_noint128", a, cdefs(ALL8) + ["-std=c99", "-Wpedantic", "-DSUPPORTS_INT128=0", "-DuECC_OPTIMIZATION_LEVEL=6"])
+            add(f"strict_{a}_all", a, cdefs(ALL8) + [
+                "-std=c99", "-Wall", "-Wextra", "-Wundef", "-Wconversion", "-Wsign-conversion",
+                "-Wstrict-prototypes", "-Wshadow", "-Wpedantic",
+                "-DuECC_SUPPORTS_x25519=1", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_SUPPORT_ED25519_CONTEXT=1",
+                "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1",
+                "-DuECC_ENABLE_VLI_API=1", "-DuECC_OPTIMIZATION_LEVEL=6",
+            ])
             add(f"rfc6979_leg_{a}_le0", a, cdefs(ALL5) + ["-DuECC_RFC6979_CONFORMANT=0", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=0"])
             add(f"rfc6979_leg_{a}_le1", a, cdefs(ALL5) + ["-DuECC_RFC6979_CONFORMANT=0", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
             add(f"rfc6979_leg_rec_{a}", a, cdefs(ALL5) + ["-DuECC_RFC6979_CONFORMANT=0", "-DuECC_SUPPORT_RECOVER_PUBKEY=1"])

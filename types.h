@@ -4,7 +4,7 @@
 #define _UECC_TYPES_H_
 
 #ifndef uECC_PLATFORM
-    #if __AVR__
+    #if defined(__AVR__) && __AVR__
         #define uECC_PLATFORM uECC_avr
     #elif defined(__thumb2__) || defined(_M_ARMT) /* I think MSVC only supports Thumb-2 targets */
         #define uECC_PLATFORM uECC_arm_thumb2
@@ -42,9 +42,10 @@
 #endif
 
 #ifndef uECC_ARM_USE_UMAAL
-    #if (uECC_PLATFORM == uECC_arm) && (__ARM_ARCH >= 6)
+    #if (uECC_PLATFORM == uECC_arm) && defined(__ARM_ARCH) && (__ARM_ARCH >= 6)
         #define uECC_ARM_USE_UMAAL 1
-    #elif (uECC_PLATFORM == uECC_arm_thumb2) && (__ARM_ARCH >= 6) && !__ARM_ARCH_7M__ && \
+    #elif (uECC_PLATFORM == uECC_arm_thumb2) && defined(__ARM_ARCH) && (__ARM_ARCH >= 6) && \
+        (!defined(__ARM_ARCH_7M__) || !__ARM_ARCH_7M__) && \
         (!defined(__ARM_ARCH_PROFILE) || (__ARM_ARCH_PROFILE != 'M') || defined(__ARM_FEATURE_DSP))
         /* On M-profile cores, UMAAL is part of the DSP extension (Cortex-M4/M7, and Cortex-M33/M55
            with DSP; not Cortex-M3 or Cortex-M33 without DSP). */

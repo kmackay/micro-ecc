@@ -209,7 +209,7 @@ uECC_NOINLINE static void sha512_rotr_xor(sha512_cell_t acc[SHA512_CELLS],
     uint8_t i;
 
     for (i = 0; i < 4u; ++i) {
-        tmp[i] = in[(i + wd) & 3u];
+        tmp[i] = in[((unsigned)i + (unsigned)wd) & 3u];
     }
     if (bi) {
         uint8_t lsh = (uint8_t)(16u - bi);

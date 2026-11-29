@@ -495,7 +495,7 @@ int run(Test* tests, int num_tests, uECC_Curve curve) {
         all_passed = 0; \
     }
 
-int main() {
+int main(void) {
     int all_passed = 1;
 #if uECC_SUPPORTS_secp160r1
     RUN_TESTS(secp160r1)

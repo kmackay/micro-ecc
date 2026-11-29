@@ -59,6 +59,7 @@
 
 uECC_NOINLINE static void fe25519_add(uint8_t *r, const uint8_t *a, const uint8_t *b) {
     const uint8_t *pa = a;
+    register const uint8_t *y_ptr __asm__("r28") = b;
     __asm__ volatile (
         /* Pre-fold top byte: a[31] + b[31] = rem (<= 127) + 128*q (q <= 3). */
         "adiw r26, 31 \n\t"
@@ -142,7 +143,7 @@ uECC_NOINLINE static void fe25519_add(uint8_t *r, const uint8_t *a, const uint8_
         "adc r21, r1 \n\t"
         "std Z+31, r21 \n\t"
         : "+x" (pa)
-        : "y" (b), "z" (r)
+        : "r" (y_ptr), "z" (r)
         : "r0", "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "cc", "memory"
     );
 }
@@ -196,6 +197,7 @@ uECC_NOINLINE static void fe25519_add(uint8_t *r, const uint8_t *a, const uint8_
 
 uECC_NOINLINE static void fe25519_sub(uint8_t *r, const uint8_t *a, const uint8_t *b) {
     const uint8_t *pa = a;
+    register const uint8_t *y_ptr __asm__("r28") = b;
     __asm__ volatile (
         /* Pre-fold top byte: rem in [128, 255], q = 2*bw + !b7 in {0..3}. */
         "adiw r26, 31 \n\t"
@@ -282,7 +284,7 @@ uECC_NOINLINE static void fe25519_sub(uint8_t *r, const uint8_t *a, const uint8_
         "sbc r21, r1 \n\t"
         "std Z+31, r21 \n\t"
         : "+x" (pa)
-        : "y" (b), "z" (r)
+        : "r" (y_ptr), "z" (r)
         : "r0", "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "cc", "memory"
     );
 }
@@ -565,6 +567,7 @@ uECC_NOINLINE static void fe25519_addsub(uint8_t *sum,
                                          const uint8_t *b) {
     uint8_t *ps = sum;
     register uint8_t *pd __asm__("r8") = diff;
+    register const uint8_t *y_ptr __asm__("r28") = b;
     __asm__ volatile (
         /* Pre-fold top byte a[31] +/- b[31] -> rem_sum in r10, rem_diff in r11,
            fold_sum in r16, fold_diff in r17 (r1 stays 0). */
@@ -704,7 +707,7 @@ uECC_NOINLINE static void fe25519_addsub(uint8_t *sum,
         "st  X+, r20 \n\t"
         "st  X, r10 \n\t"
         : "+x" (ps), [dp] "+r" (pd)
-        : "z" (a), "y" (b)
+        : "z" (a), "r" (y_ptr)
         : "r0", "r10", "r11", "r12", "r13", "r14", "r15", "r16", "r17",
           "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "cc", "memory"
     );

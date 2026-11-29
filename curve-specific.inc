@@ -742,7 +742,7 @@ MOD_SQRT_WRAPPER(mod_sqrt_default)
    MMOD_FINISH folds s = (c2 | 1) (c2, or 1 if c2 == 0); if c2 was 0 and that
    fold did not carry (that is, r < p), it undoes it by folding -1. */
 #define MMOD_FINISH(fold, r, c) do { \
-    int32_t c2_ = fold((r), (c)); \
+    int32_t c2_ = fold((r), (int64_t)(c)); \
     int32_t k_ = fold((r), c2_ | 1); \
     int32_t t_ = c2_ | k_; \
     fold((r), (int32_t)(((uint32_t)(t_ | -t_) >> 31) - 1)); \
@@ -815,14 +815,14 @@ static void vli_mmod_select8(uint8_t *r, int8_t c2, int8_t cmp, const uint8_t *p
     uint16_t sum;
     uint8_t ge, neg, pos, m, s;
     wordcount_t b;
-    ge = ~(uint8_t)cmp;                      /* 0xFF if r >= p */
+    ge = (uint8_t)~(uint8_t)cmp;             /* 0xFF if r >= p */
     neg = 0 - ((uint8_t)c2 >> 7);            /* 0xFF if c2 < 0 */
     pos = 0 - ((uint8_t)(0 - (uint8_t)c2) >> 7); /* 0xFF if c2 > 0 */
     s = pos | (~(neg | pos) & ge);           /* subtract p */
     m = neg | s;                             /* add or subtract p */
     sum = s & 1;                             /* r + ~p + 1 = r - p */
     for (b = 0; b < num_bytes; ++b) {
-        sum += r[b] + (uint8_t)((p[b] & m) ^ s);
+        sum = (uint16_t)(sum + r[b] + (uint8_t)((p[b] & m) ^ s));
         r[b] = (uint8_t)sum;
         sum >>= 8;
     }
@@ -848,7 +848,7 @@ static void vli_mmod_fold_select8(uint8_t *r, int16_t c, const int8_t *digits,
         }
         r[b] = (uint8_t)acc;
         acc >>= 8;
-        cmp += (int16_t)r[b] - p[b];         /* Track the borrow of r - p. */
+        cmp = (int16_t)(cmp + (int16_t)r[b] - (int16_t)p[b]); /* Track the borrow of r - p. */
         cmp >>= 8;
     }
     vli_mmod_select8(r, (int8_t)acc, (int8_t)cmp, p, num_bytes);
@@ -1072,9 +1072,10 @@ static void omega_mult_secp160r1(uint32_t *result, const uint32_t *right) {
     for (i = num_words_secp160r1; carry; ++i) {
         uint64_t sum = (uint64_t)result[i] + carry;
         result[i] = (uint32_t)sum;
-        carry = sum >> 32;
+        carry = (uint32_t)(sum >> 32);
     }
 }
+#undef asm_mmod_fast_secp160r1
 #define asm_mmod_fast_secp160r1 1 /* skip the constant-time C version below */
 #endif
 
@@ -1117,7 +1118,7 @@ static void omega_mult_secp160r1(uint64_t *result, const uint64_t *right) {
     for (i = 0; i < num_words_secp160r1; ++i) {
         uint64_t tmp = (right[i] >> 32) | (right[i + 1] << 32);
         result[i] = (tmp << 31) + tmp + carry;
-        carry = (tmp >> 33) + (result[i] < tmp || (carry && result[i] == tmp));
+        carry = (uint32_t)((tmp >> 33) + (result[i] < tmp || (carry && result[i] == tmp)));
     }
     result[i] = carry;
 }
@@ -1220,13 +1221,13 @@ static void vli_mmod_fast_secp160r1(uint8_t *result, uint8_t *product) {
 
     /* result = lo + hi + hi * 2^31 (2^160 = 2^31 + 1 (mod p)); carry -> c. */
     for (b = 0; b < 3; ++b) {
-        acc += product[b] + hi[b];
+        acc = (uint16_t)(acc + product[b] + hi[b]);
         result[b] = (uint8_t)acc;
         acc >>= 8;
     }
     for (b = 3; b < 20; ++b) {
         x = hi[b - 3];
-        acc += product[b] + hi[b] + (uint8_t)((x << 7) | (prev >> 1));
+        acc = (uint16_t)(acc + product[b] + hi[b] + (uint8_t)((x << 7) | (prev >> 1)));
         prev = x;
         result[b] = (uint8_t)acc;
         acc >>= 8;
@@ -1256,11 +1257,11 @@ static void vli_mmod_fast_secp160r1(uint8_t *result, uint8_t *product) {
     for (b = 0; b < 20; ++b) {
         acc += result[b];
         if (b < 8) {
-            acc += c[b] + s[b];
+            acc = (uint16_t)(acc + c[b] + s[b]);
         }
         result[b] = (uint8_t)acc;
         acc >>= 8;
-        cmp += (int16_t)result[b] - p[b];
+        cmp = (int16_t)(cmp + (int16_t)result[b] - (int16_t)p[b]);
         cmp >>= 8;
     }
     vli_mmod_select8(result, (int8_t)acc, (int8_t)cmp, p, 20);
@@ -1347,24 +1348,25 @@ static void vli_mmod_fast_secp192r1(uint32_t *result, uint32_t *product) {
     uECC_vli_set(result, product, num_words_secp192r1);
 
     uECC_vli_set(tmp, &product[6], num_words_secp192r1);
-    carry = uECC_vli_add(result, result, tmp, num_words_secp192r1);
+    carry = (int)uECC_vli_add(result, result, tmp, num_words_secp192r1);
 
     tmp[0] = tmp[1] = 0;
     tmp[2] = product[6];
     tmp[3] = product[7];
     tmp[4] = product[8];
     tmp[5] = product[9];
-    carry += uECC_vli_add(result, result, tmp, num_words_secp192r1);
+    carry += (int)uECC_vli_add(result, result, tmp, num_words_secp192r1);
 
     tmp[0] = tmp[2] = product[10];
     tmp[1] = tmp[3] = product[11];
     tmp[4] = tmp[5] = 0;
-    carry += uECC_vli_add(result, result, tmp, num_words_secp192r1);
+    carry += (int)uECC_vli_add(result, result, tmp, num_words_secp192r1);
 
     while (carry || uECC_vli_cmp_unsafe(CURVE_P(secp192r1), result, num_words_secp192r1) != 1) {
-        carry -= uECC_vli_sub(result, result, CURVE_P(secp192r1), num_words_secp192r1);
+        carry -= (int)uECC_vli_sub(result, result, CURVE_P(secp192r1), num_words_secp192r1);
     }
 }
+#undef asm_mmod_fast_secp192r1
 #define asm_mmod_fast_secp192r1 1 /* skip the constant-time C version below */
 #endif
 
@@ -1434,14 +1436,14 @@ static void vli_mmod_fast_secp192r1(uint64_t *result, uint64_t *product) {
     tmp[0] = 0;
     tmp[1] = product[3];
     tmp[2] = product[4];
-    carry += uECC_vli_add(result, result, tmp, num_words_secp192r1);
+    carry += (int)uECC_vli_add(result, result, tmp, num_words_secp192r1);
 
     tmp[0] = tmp[1] = product[5];
     tmp[2] = 0;
-    carry += uECC_vli_add(result, result, tmp, num_words_secp192r1);
+    carry += (int)uECC_vli_add(result, result, tmp, num_words_secp192r1);
 
     while (carry || uECC_vli_cmp_unsafe(CURVE_P(secp192r1), result, num_words_secp192r1) != 1) {
-        carry -= uECC_vli_sub(result, result, CURVE_P(secp192r1), num_words_secp192r1);
+        carry -= (int)uECC_vli_sub(result, result, CURVE_P(secp192r1), num_words_secp192r1);
     }
 }
 #endif /* uECC_WORD_SIZE */
@@ -1619,7 +1621,7 @@ static void mod_sqrt_secp224r1_rp(uECC_word_t *d1,
         uECC_vli_set(d0, d1, num_words_secp224r1); /* d0 <-- d1 */
         uECC_vli_set(e0, e1, num_words_secp224r1); /* e0 <-- e1 */
         uECC_vli_set(f0, f1, num_words_secp224r1); /* f0 <-- f1 */
-        pow2i *= 2;
+        pow2i = (wordcount_t)(pow2i * 2);
     }
 }
 
@@ -1668,14 +1670,14 @@ static void vli_mmod_fast_secp224r1(uint32_t *result, uint32_t *product)
     tmp[4] = product[8];
     tmp[5] = product[9];
     tmp[6] = product[10];
-    carry = uECC_vli_add(result, result, tmp, num_words_secp224r1);
+    carry = (int)uECC_vli_add(result, result, tmp, num_words_secp224r1);
 
     /* s2 */
     tmp[3] = product[11];
     tmp[4] = product[12];
     tmp[5] = product[13];
     tmp[6] = 0;
-    carry += uECC_vli_add(result, result, tmp, num_words_secp224r1);
+    carry += (int)uECC_vli_add(result, result, tmp, num_words_secp224r1);
 
     /* d1 */
     tmp[0] = product[7];
@@ -1685,25 +1687,26 @@ static void vli_mmod_fast_secp224r1(uint32_t *result, uint32_t *product)
     tmp[4] = product[11];
     tmp[5] = product[12];
     tmp[6] = product[13];
-    carry -= uECC_vli_sub(result, result, tmp, num_words_secp224r1);
+    carry -= (int)uECC_vli_sub(result, result, tmp, num_words_secp224r1);
 
     /* d2 */
     tmp[0] = product[11];
     tmp[1] = product[12];
     tmp[2] = product[13];
     tmp[3] = tmp[4] = tmp[5] = tmp[6] = 0;
-    carry -= uECC_vli_sub(result, result, tmp, num_words_secp224r1);
+    carry -= (int)uECC_vli_sub(result, result, tmp, num_words_secp224r1);
 
     if (carry < 0) {
         do {
-            carry += uECC_vli_add(result, result, CURVE_P(secp224r1), num_words_secp224r1);
+            carry += (int)uECC_vli_add(result, result, CURVE_P(secp224r1), num_words_secp224r1);
         } while (carry < 0);
     } else {
         while (carry || uECC_vli_cmp_unsafe(CURVE_P(secp224r1), result, num_words_secp224r1) != 1) {
-            carry -= uECC_vli_sub(result, result, CURVE_P(secp224r1), num_words_secp224r1);
+            carry -= (int)uECC_vli_sub(result, result, CURVE_P(secp224r1), num_words_secp224r1);
         }
     }
 }
+#undef asm_mmod_fast_secp224r1
 #define asm_mmod_fast_secp224r1 1 /* skip the constant-time C version below */
 #endif
 
@@ -1793,17 +1796,17 @@ static void vli_mmod_fast_secp224r1(uint64_t *result, uint64_t *product)
     tmp[1] = (product[4] >> 32) | (product[5] << 32);
     tmp[2] = (product[5] >> 32) | (product[6] << 32);
     tmp[3] = product[6] >> 32;
-    carry -= uECC_vli_sub(result, result, tmp, num_words_secp224r1);
+    carry -= (int)uECC_vli_sub(result, result, tmp, num_words_secp224r1);
 
     /* d2 */
     tmp[0] = (product[5] >> 32) | (product[6] << 32);
     tmp[1] = product[6] >> 32;
     tmp[2] = tmp[3] = 0;
-    carry -= uECC_vli_sub(result, result, tmp, num_words_secp224r1);
+    carry -= (int)uECC_vli_sub(result, result, tmp, num_words_secp224r1);
 
     if (carry < 0) {
         do {
-            carry += uECC_vli_add(result, result, CURVE_P(secp224r1), num_words_secp224r1);
+            carry += (int)uECC_vli_add(result, result, CURVE_P(secp224r1), num_words_secp224r1);
         } while (carry < 0);
     } else {
         while (uECC_vli_cmp_unsafe(CURVE_P(secp224r1), result, num_words_secp224r1) != 1) {
@@ -1907,8 +1910,8 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
     tmp[5] = product[13];
     tmp[6] = product[14];
     tmp[7] = product[15];
-    carry = uECC_vli_add(tmp, tmp, tmp, num_words_secp256r1);
-    carry += uECC_vli_add(result, result, tmp, num_words_secp256r1);
+    carry = (int)uECC_vli_add(tmp, tmp, tmp, num_words_secp256r1);
+    carry += (int)uECC_vli_add(result, result, tmp, num_words_secp256r1);
 
     /* s2 */
     tmp[3] = product[12];
@@ -1916,8 +1919,8 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
     tmp[5] = product[14];
     tmp[6] = product[15];
     tmp[7] = 0;
-    carry += uECC_vli_add(tmp, tmp, tmp, num_words_secp256r1);
-    carry += uECC_vli_add(result, result, tmp, num_words_secp256r1);
+    carry += (int)uECC_vli_add(tmp, tmp, tmp, num_words_secp256r1);
+    carry += (int)uECC_vli_add(result, result, tmp, num_words_secp256r1);
 
     /* s3 */
     tmp[0] = product[8];
@@ -1926,7 +1929,7 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
     tmp[3] = tmp[4] = tmp[5] = 0;
     tmp[6] = product[14];
     tmp[7] = product[15];
-    carry += uECC_vli_add(result, result, tmp, num_words_secp256r1);
+    carry += (int)uECC_vli_add(result, result, tmp, num_words_secp256r1);
 
     /* s4 */
     tmp[0] = product[9];
@@ -1937,7 +1940,7 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
     tmp[5] = product[15];
     tmp[6] = product[13];
     tmp[7] = product[8];
-    carry += uECC_vli_add(result, result, tmp, num_words_secp256r1);
+    carry += (int)uECC_vli_add(result, result, tmp, num_words_secp256r1);
 
     /* d1 */
     tmp[0] = product[11];
@@ -1946,7 +1949,7 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
     tmp[3] = tmp[4] = tmp[5] = 0;
     tmp[6] = product[8];
     tmp[7] = product[10];
-    carry -= uECC_vli_sub(result, result, tmp, num_words_secp256r1);
+    carry -= (int)uECC_vli_sub(result, result, tmp, num_words_secp256r1);
 
     /* d2 */
     tmp[0] = product[12];
@@ -1956,7 +1959,7 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
     tmp[4] = tmp[5] = 0;
     tmp[6] = product[9];
     tmp[7] = product[11];
-    carry -= uECC_vli_sub(result, result, tmp, num_words_secp256r1);
+    carry -= (int)uECC_vli_sub(result, result, tmp, num_words_secp256r1);
 
     /* d3 */
     tmp[0] = product[13];
@@ -1967,7 +1970,7 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
     tmp[5] = product[10];
     tmp[6] = 0;
     tmp[7] = product[12];
-    carry -= uECC_vli_sub(result, result, tmp, num_words_secp256r1);
+    carry -= (int)uECC_vli_sub(result, result, tmp, num_words_secp256r1);
 
     /* d4 */
     tmp[0] = product[14];
@@ -1978,18 +1981,19 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
     tmp[5] = product[11];
     tmp[6] = 0;
     tmp[7] = product[13];
-    carry -= uECC_vli_sub(result, result, tmp, num_words_secp256r1);
+    carry -= (int)uECC_vli_sub(result, result, tmp, num_words_secp256r1);
 
     if (carry < 0) {
         do {
-            carry += uECC_vli_add(result, result, CURVE_P(secp256r1), num_words_secp256r1);
+            carry += (int)uECC_vli_add(result, result, CURVE_P(secp256r1), num_words_secp256r1);
         } while (carry < 0);
     } else {
         while (carry || uECC_vli_cmp_unsafe(CURVE_P(secp256r1), result, num_words_secp256r1) != 1) {
-            carry -= uECC_vli_sub(result, result, CURVE_P(secp256r1), num_words_secp256r1);
+            carry -= (int)uECC_vli_sub(result, result, CURVE_P(secp256r1), num_words_secp256r1);
         }
     }
 }
+#undef asm_mmod_fast_secp256r1
 #define asm_mmod_fast_secp256r1 1 /* skip the constant-time C version below */
 #endif
 
@@ -2240,64 +2244,64 @@ static void vli_mmod_fast_secp256r1(uint64_t *result, uint64_t *product) {
     tmp[2] = product[6];
     tmp[3] = product[7];
     carry = (int)uECC_vli_add(tmp, tmp, tmp, num_words_secp256r1);
-    carry += uECC_vli_add(result, result, tmp, num_words_secp256r1);
+    carry += (int)uECC_vli_add(result, result, tmp, num_words_secp256r1);
 
     /* s2 */
     tmp[1] = product[6] << 32;
     tmp[2] = (product[6] >> 32) | (product[7] << 32);
     tmp[3] = product[7] >> 32;
-    carry += uECC_vli_add(tmp, tmp, tmp, num_words_secp256r1);
-    carry += uECC_vli_add(result, result, tmp, num_words_secp256r1);
+    carry += (int)uECC_vli_add(tmp, tmp, tmp, num_words_secp256r1);
+    carry += (int)uECC_vli_add(result, result, tmp, num_words_secp256r1);
 
     /* s3 */
     tmp[0] = product[4];
     tmp[1] = product[5] & 0xffffffff;
     tmp[2] = 0;
     tmp[3] = product[7];
-    carry += uECC_vli_add(result, result, tmp, num_words_secp256r1);
+    carry += (int)uECC_vli_add(result, result, tmp, num_words_secp256r1);
 
     /* s4 */
     tmp[0] = (product[4] >> 32) | (product[5] << 32);
     tmp[1] = (product[5] >> 32) | (product[6] & 0xffffffff00000000ull);
     tmp[2] = product[7];
     tmp[3] = (product[6] >> 32) | (product[4] << 32);
-    carry += uECC_vli_add(result, result, tmp, num_words_secp256r1);
+    carry += (int)uECC_vli_add(result, result, tmp, num_words_secp256r1);
 
     /* d1 */
     tmp[0] = (product[5] >> 32) | (product[6] << 32);
     tmp[1] = (product[6] >> 32);
     tmp[2] = 0;
     tmp[3] = (product[4] & 0xffffffff) | (product[5] << 32);
-    carry -= uECC_vli_sub(result, result, tmp, num_words_secp256r1);
+    carry -= (int)uECC_vli_sub(result, result, tmp, num_words_secp256r1);
 
     /* d2 */
     tmp[0] = product[6];
     tmp[1] = product[7];
     tmp[2] = 0;
     tmp[3] = (product[4] >> 32) | (product[5] & 0xffffffff00000000ull);
-    carry -= uECC_vli_sub(result, result, tmp, num_words_secp256r1);
+    carry -= (int)uECC_vli_sub(result, result, tmp, num_words_secp256r1);
 
     /* d3 */
     tmp[0] = (product[6] >> 32) | (product[7] << 32);
     tmp[1] = (product[7] >> 32) | (product[4] << 32);
     tmp[2] = (product[4] >> 32) | (product[5] << 32);
     tmp[3] = (product[6] << 32);
-    carry -= uECC_vli_sub(result, result, tmp, num_words_secp256r1);
+    carry -= (int)uECC_vli_sub(result, result, tmp, num_words_secp256r1);
 
     /* d4 */
     tmp[0] = product[7];
     tmp[1] = product[4] & 0xffffffff00000000ull;
     tmp[2] = product[5];
     tmp[3] = product[6] & 0xffffffff00000000ull;
-    carry -= uECC_vli_sub(result, result, tmp, num_words_secp256r1);
+    carry -= (int)uECC_vli_sub(result, result, tmp, num_words_secp256r1);
 
     if (carry < 0) {
         do {
-            carry += uECC_vli_add(result, result, CURVE_P(secp256r1), num_words_secp256r1);
+            carry += (int)uECC_vli_add(result, result, CURVE_P(secp256r1), num_words_secp256r1);
         } while (carry < 0);
     } else {
         while (carry || uECC_vli_cmp_unsafe(CURVE_P(secp256r1), result, num_words_secp256r1) != 1) {
-            carry -= uECC_vli_sub(result, result, CURVE_P(secp256r1), num_words_secp256r1);
+            carry -= (int)uECC_vli_sub(result, result, CURVE_P(secp256r1), num_words_secp256r1);
         }
     }
 }
@@ -2458,13 +2462,14 @@ static void omega_mult_secp256k1(uint32_t * result, const uint32_t * right) {
     for (k = 0; k < num_words_secp256k1; ++k) {
         uint64_t p = (uint64_t)0x3D1 * right[k] + carry;
         result[k] = (uint32_t) p;
-        carry = p >> 32;
+        carry = (uint32_t)(p >> 32);
     }
     result[num_words_secp256k1] = carry;
     /* add the 2^32 multiple */
     result[1 + num_words_secp256k1] =
         uECC_vli_add(result + 1, result + 1, right, num_words_secp256k1);
 }
+#undef asm_mmod_fast_secp256k1
 #define asm_mmod_fast_secp256k1 1 /* skip the constant-time C version below */
 #endif
 
@@ -2516,9 +2521,9 @@ static void vli_mmod_fast_secp256k1(uint32_t *result, uint32_t *product) {
 /* Column i of x * (2^32 + 977) before carries (x has n bytes). 977 = 0x3D1, so
    column i gets x[i] * 0xD1 + x[i - 1] * 0x03 + x[i - 4]. */
 #define OMEGA_SECP256K1(x, i, n) \
-    (((i) < (n) ? (x)[i] * (uint16_t)0xD1 : 0) + \
-     ((i) >= 1 && (i) - 1 < (n) ? (x)[(i) - 1] * (uint16_t)0x03 : 0) + \
-     ((i) >= 4 && (i) - 4 < (n) ? (x)[(i) - 4] : 0))
+    ((uint16_t)(((i) < (n) ? (uint16_t)((x)[i] * (uint16_t)0xD1) : 0u) + \
+     ((i) >= 1 && (i) - 1 < (n) ? (uint16_t)((x)[(i) - 1] * (uint16_t)0x03) : 0u) + \
+     ((i) >= 4 && (i) - 4 < (n) ? (uint16_t)(x)[(i) - 4] : 0u)))
 
 static void vli_mmod_fast_secp256k1(uint8_t *result, uint8_t *product) {
     const uint8_t *hi = product + 32;
@@ -2530,12 +2535,12 @@ static void vli_mmod_fast_secp256k1(uint8_t *result, uint8_t *product) {
 
     /* result = lo + hi * 977 + hi * 2^32 (2^256 = 2^32 + 977 (mod p)); carry -> c. */
     for (b = 0; b < 4; ++b) {
-        acc += product[b] + OMEGA_SECP256K1(hi, b, 32);
+        acc = (uint16_t)(acc + product[b] + OMEGA_SECP256K1(hi, b, 32));
         result[b] = (uint8_t)acc;
         acc >>= 8;
     }
     for (b = 4; b < 32; ++b) {
-        acc += product[b] + hi[b] * (uint16_t)0xD1 + hi[b - 1] * (uint16_t)0x03 + hi[b - 4];
+        acc = (uint16_t)(acc + product[b] + hi[b] * (uint16_t)0xD1 + hi[b - 1] * (uint16_t)0x03 + hi[b - 4]);
         result[b] = (uint8_t)acc;
         acc >>= 8;
     }
@@ -2554,7 +2559,7 @@ static void vli_mmod_fast_secp256k1(uint8_t *result, uint8_t *product) {
         }
         result[b] = (uint8_t)acc;
         acc >>= 8;
-        cmp += (int16_t)result[b] - p[b];
+        cmp = (int16_t)(cmp + (int16_t)result[b] - (int16_t)p[b]);
         cmp >>= 8;
     }
     vli_mmod_select8(result, (int8_t)acc, (int8_t)cmp, p, 32);

@@ -559,7 +559,7 @@ static void vli_mmod_fast_secp224r1(uint32_t *result, uint32_t *product) {
 #if uECC_SUPPORTS_secp256r1 && !uECC_USE_P256_MONT
 /* Computes result = product % p (secp256r1), constant time (Thumb-1).
    Same algorithm as the Thumb-2 version. */
-static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
+static void vli_mmod_fast_secp256r1(uint32_t *result uECC_MAYBE_UNUSED, uint32_t *product uECC_MAYBE_UNUSED) {
     register uint32_t *r0 __asm__("r0") = result;
     register uint32_t *r1 __asm__("r1") = product;
     __asm__ volatile (
@@ -884,7 +884,7 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
 #if uECC_SUPPORTS_secp256r1 && uECC_USE_P256_MONT
 /* Computes result = product * 2^-256 % p (secp256r1), constant time (Thumb-1).
    96-bit block Montgomery reduction (zero multiplies); uses product[0..7] as scratch. */
-static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
+static void vli_mmod_fast_secp256r1(uint32_t *result uECC_MAYBE_UNUSED, uint32_t *product uECC_MAYBE_UNUSED) {
     register uint32_t *r0 __asm__("r0") = result;
     register uint32_t *r1 __asm__("r1") = product;
     __asm__ volatile (
@@ -1678,7 +1678,7 @@ static void vli_mmod_fast_secp224r1(uint32_t *result, uint32_t *product) {
    [c, s, s, s - c, m, m, m - c, c + m] (s = c >> 31, m = -c >> 31).
    This version accumulates positive terms with umlal (multipliers 1 and 2
    in registers) and uses product[] as scratch. */
-static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
+static void vli_mmod_fast_secp256r1(uint32_t *result uECC_MAYBE_UNUSED, uint32_t *product uECC_MAYBE_UNUSED) {
     register uint32_t *r0 __asm__("r0") = result;
     register uint32_t *r1 __asm__("r1") = product;
     __asm__ volatile (
@@ -1860,7 +1860,7 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
 }
 #else
 /* Same as above, accumulating with adds/adc. */
-static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
+static void vli_mmod_fast_secp256r1(uint32_t *result uECC_MAYBE_UNUSED, uint32_t *product uECC_MAYBE_UNUSED) {
     register uint32_t *r0 __asm__("r0") = result;
     register uint32_t *r1 __asm__("r1") = product;
     __asm__ volatile (
@@ -2587,7 +2587,7 @@ void uECC_mmod_p256_mont_tail(void) {
 }
 
 __attribute__((naked, noinline))
-static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
+static void vli_mmod_fast_secp256r1(uint32_t *result uECC_MAYBE_UNUSED, uint32_t *product uECC_MAYBE_UNUSED) {
     __asm__ volatile (
         ".syntax unified \n\t"
         "push  {r0, r4-r11, lr} \n\t"
@@ -2603,9 +2603,9 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
 
 /* Fused secp256r1 Montgomery multiply: result = left * right * 2^-256 % p. */
 __attribute__((naked, noinline))
-static void vli_field_mult_secp256r1(uint32_t *result,
-                                     const uint32_t *left,
-                                     const uint32_t *right) {
+static void vli_field_mult_secp256r1(uint32_t *result uECC_MAYBE_UNUSED,
+                                     const uint32_t *left uECC_MAYBE_UNUSED,
+                                     const uint32_t *right uECC_MAYBE_UNUSED) {
     __asm__ volatile (
         ".syntax unified \n\t"
         "push  {r0, r4-r11, lr} \n\t"
@@ -2701,8 +2701,8 @@ static void vli_field_mult_secp256r1(uint32_t *result,
         "strd  r8, lr, [sp, #56] \n\t"
 /* Fused secp256r1 Montgomery square: result = left^2 * 2^-256 % p. */
 __attribute__((naked, noinline))
-static void vli_field_square_secp256r1(uint32_t *result,
-                                       const uint32_t *left) {
+static void vli_field_square_secp256r1(uint32_t *result uECC_MAYBE_UNUSED,
+                                       const uint32_t *left uECC_MAYBE_UNUSED) {
     __asm__ volatile (
         ".syntax unified \n\t"
         "push  {r0, r4-r11, lr} \n\t"
@@ -2731,7 +2731,7 @@ void uECC_mmod_p256_mont_tail(void) {
 }
 
 __attribute__((naked, noinline))
-static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
+static void vli_mmod_fast_secp256r1(uint32_t *result uECC_MAYBE_UNUSED, uint32_t *product uECC_MAYBE_UNUSED) {
     __asm__ volatile (
         ".syntax unified \n\t"
         "push  {r4-r11, lr} \n\t"
@@ -2743,9 +2743,9 @@ static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
 
 /* Fused secp256r1 Montgomery multiply: result = left * right * 2^-256 % p. */
 __attribute__((naked, noinline))
-static void vli_field_mult_secp256r1(uint32_t *result,
-                                     const uint32_t *left,
-                                     const uint32_t *right) {
+static void vli_field_mult_secp256r1(uint32_t *result uECC_MAYBE_UNUSED,
+                                     const uint32_t *left uECC_MAYBE_UNUSED,
+                                     const uint32_t *right uECC_MAYBE_UNUSED) {
     __asm__ volatile (
         ".syntax unified \n\t"
         "push  {r0, r4-r11, lr} \n\t"
@@ -2763,8 +2763,8 @@ static void vli_field_mult_secp256r1(uint32_t *result,
 #if uECC_SQUARE_FUNC
 /* Fused secp256r1 Montgomery square: result = left^2 * 2^-256 % p. */
 __attribute__((naked, noinline))
-static void vli_field_square_secp256r1(uint32_t *result,
-                                       const uint32_t *left) {
+static void vli_field_square_secp256r1(uint32_t *result uECC_MAYBE_UNUSED,
+                                       const uint32_t *left uECC_MAYBE_UNUSED) {
     __asm__ volatile (
         ".syntax unified \n\t"
         "push  {r0, r4-r11, lr} \n\t"
@@ -2782,7 +2782,7 @@ static void vli_field_square_secp256r1(uint32_t *result,
 
 #endif /* uECC_ARM_USE_UMAAL && Thumb-2 */
 #else /* !uECC_ARM_P256_FUSED */
-static void vli_mmod_fast_secp256r1(uint32_t *result, uint32_t *product) {
+static void vli_mmod_fast_secp256r1(uint32_t *result uECC_MAYBE_UNUSED, uint32_t *product uECC_MAYBE_UNUSED) {
     register uint32_t *r0 __asm__("r0") = result;
     register uint32_t *r1 __asm__("r1") = product;
     __asm__ volatile (

@@ -125,6 +125,10 @@ uECC_NOINLINE static void fe25519_canonical(uECC_word_t *a) {
 #endif
 
 /* ---- Optional per-architecture X25519 assembly overrides ---- */
+#if (defined(__GNUC__) && ((__GNUC__ > 4) || (__GNUC__ == 4 && __GNUC_MINOR__ >= 6))) || defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Woverlength-strings"
+#endif
 #if uECC_IS_ARM32_OR_THUMB2 || uECC_IS_ARM_THUMB
     #include "asm_x25519_arm.inc"
 #elif (uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_msp430)
@@ -134,6 +138,40 @@ uECC_NOINLINE static void fe25519_canonical(uECC_word_t *a) {
     #include "asm_x25519_pic_mips.inc"
 #elif uECC_X25519_X64_ASM
     #include "asm_x25519_x64.inc"
+#endif
+#if (defined(__GNUC__) && ((__GNUC__ > 4) || (__GNUC__ == 4 && __GNUC_MINOR__ >= 6))) || defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
+
+#ifndef asm_fe25519_cswap
+    #define asm_fe25519_cswap 0
+#endif
+#ifndef asm_fe25519_add
+    #define asm_fe25519_add 0
+#endif
+#ifndef asm_fe25519_sub
+    #define asm_fe25519_sub 0
+#endif
+#ifndef asm_fe25519_addsub
+    #define asm_fe25519_addsub 0
+#endif
+#ifndef asm_fe25519_reduce512
+    #define asm_fe25519_reduce512 0
+#endif
+#ifndef asm_fe25519_mul
+    #define asm_fe25519_mul 0
+#endif
+#ifndef asm_fe25519_sq
+    #define asm_fe25519_sq 0
+#endif
+#ifndef asm_fe25519_mul121665
+    #define asm_fe25519_mul121665 0
+#endif
+#ifndef asm_fe25519_mul9
+    #define asm_fe25519_mul9 0
+#endif
+#ifndef asm_fe25519_comb_select
+    #define asm_fe25519_comb_select 0
 #endif
 
 /* ---- Constant-time conditional swap ---- */
@@ -1476,7 +1514,7 @@ uECC_NOINLINE static void fe25519_reduce512(uECC_word_t *result, uECC_word_t *pr
 #else
         uECC_dword_t prod = hi * 38u;
 #endif
-        uECC_dword_t acc = (uECC_dword_t)product[i] + prod + carry;
+        uECC_dword_t acc = (uECC_dword_t)((uECC_dword_t)product[i] + prod + carry);
         result[i] = (uECC_word_t)acc;
         carry = (uECC_word_t)(acc >> uECC_WORD_BITS);
     }
@@ -1814,9 +1852,9 @@ uECC_NOINLINE static void fe25519_mul121665(uECC_word_t *r, const uECC_word_t *a
         uint8_t b2 = (uint8_t)((uint16_t)c2 * 38u + (f1 >> 8));
         uint16_t acc = (uint16_t)r[0] + b0;
         r[0] = (uint8_t)acc;
-        acc = (uint16_t)r[1] + b1 + (acc >> 8);
+        acc = (uint16_t)((uint16_t)r[1] + b1 + (acc >> 8));
         r[1] = (uint8_t)acc;
-        acc = (uint16_t)r[2] + b2 + (acc >> 8);
+        acc = (uint16_t)((uint16_t)r[2] + b2 + (acc >> 8));
         r[2] = (uint8_t)acc;
         c0 = (uint8_t)(acc >> 8);
         for (i = 3; i < 32; ++i) {

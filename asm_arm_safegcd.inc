@@ -32,8 +32,8 @@
 
 /* (d, e) = t * (d, e) / 2^30 mod modulus (see s30_update_de). */
 __attribute__((naked, noinline))
-static void s30_update_de_asm(int32_t *de, const int32_t *t, uint32_t mod_inv30,
-                              uint32_t len) {
+static void s30_update_de_asm(int32_t *de uECC_MAYBE_UNUSED, const int32_t *t uECC_MAYBE_UNUSED,
+                              uint32_t mod_inv30 uECC_MAYBE_UNUSED, uint32_t len uECC_MAYBE_UNUSED) {
     __asm__ volatile (
         ".syntax unified \n\t"
         "push {r4-r11, lr} \n\t"
@@ -101,7 +101,8 @@ static void s30_update_de_asm(int32_t *de, const int32_t *t, uint32_t mod_inv30,
 
 /* (f, g) = t * (f, g) / 2^30 (see s30_update_fg). */
 __attribute__((naked, noinline))
-static void s30_update_fg_asm(int32_t *fg, const int32_t *t, uint32_t len) {
+static void s30_update_fg_asm(int32_t *fg uECC_MAYBE_UNUSED, const int32_t *t uECC_MAYBE_UNUSED,
+                              uint32_t len uECC_MAYBE_UNUSED) {
     __asm__ volatile (
         ".syntax unified \n\t"
         "push {r4-r9, lr} \n\t"

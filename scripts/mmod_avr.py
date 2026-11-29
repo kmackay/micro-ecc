@@ -227,11 +227,12 @@ def func(name, comment, body, clobbers, c2=None, signed=False):
     emit(comment)
     if c2 is not None:
         emit(f"static const struct uECC_Curve_t curve_{name};")
-    # noinline: the "y" operand needs Y (r28:r29), the frame pointer of any
-    # caller with a stack frame. If inlined, GCC fails to allocate it and
-    # clang silently clobbers the caller's frame pointer.
+    # noinline + explicit r28 binding: GCC 15+ LRA fails to reload a "y"
+    # constraint when upper LD_REGS (r16..r27) are clobbered; binding
+    # result to r28:r29 explicitly works on both old reload and LRA.
     emit("__attribute__((noinline))")
     emit(f"static void vli_mmod_fast_{name}(uint8_t *result, uint8_t *product) {{")
+    emit('    register uint8_t *y_ptr __asm__("r28") = result;')
     if c2 is not None:
         emit("    uint8_t c2;")
     emit("    __asm__ volatile (")
@@ -245,7 +246,7 @@ def func(name, comment, body, clobbers, c2=None, signed=False):
         emit('        : [c2] "=r" (c2)')
     else:
         emit("        :")
-    emit('        : "y" (result), "z" (product)')
+    emit('        : "r" (y_ptr), "z" (product)')
     emit("        : " + ", ".join(f'"{c}"' for c in clobbers) + ', "cc", "memory"')
     emit("    );")
     if c2 is not None:

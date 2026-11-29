@@ -162,6 +162,10 @@ uECC_MAYBE_UNUSED static uECC_word_t ct_eq_mask(uint8_t a, uint8_t b) {
 #endif
 
 #if (uECC_OPTIMIZATION_LEVEL >= 1)
+#if (defined(__GNUC__) && ((__GNUC__ > 4) || (__GNUC__ == 4 && __GNUC_MINOR__ >= 6))) || defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Woverlength-strings"
+#endif
 #if (uECC_PLATFORM == uECC_arm || uECC_PLATFORM == uECC_arm_thumb || \
         uECC_PLATFORM == uECC_arm_thumb2) && uECC_HAVE_GNU_ASM
     #include "asm_arm.inc"
@@ -194,12 +198,107 @@ uECC_MAYBE_UNUSED static uECC_word_t ct_eq_mask(uint8_t a, uint8_t b) {
 #if (uECC_PLATFORM == uECC_x86_64) && uECC_HAVE_GNU_ASM && (uECC_WORD_SIZE == 8) && uECC_X64_ASM
     #include "asm_x64.inc"
 #endif
+#if (defined(__GNUC__) && ((__GNUC__ > 4) || (__GNUC__ == 4 && __GNUC_MINOR__ >= 6))) || defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 #endif /* (uECC_OPTIMIZATION_LEVEL >= 1) */
+/* Default undefined assembly-override and feature-detection macros to 0 for -Wundef cleanliness. */
+#ifndef default_RNG_defined
+    #define default_RNG_defined 0
+#endif
+#ifndef asm_clear
+    #define asm_clear 0
+#endif
+#ifndef asm_isZero
+    #define asm_isZero 0
+#endif
+#ifndef asm_set
+    #define asm_set 0
+#endif
+#ifndef asm_cmp_unsafe
+    #define asm_cmp_unsafe 0
+#endif
+#ifndef asm_rshift1
+    #define asm_rshift1 0
+#endif
+#ifndef asm_add
+    #define asm_add 0
+#endif
+#ifndef asm_sub
+    #define asm_sub 0
+#endif
+#ifndef asm_mult
+    #define asm_mult 0
+#endif
+#ifndef asm_mult_192
+    #define asm_mult_192 0
+#endif
+#ifndef asm_square
+    #define asm_square 0
+#endif
+#ifndef asm_square_192
+    #define asm_square_192 0
+#endif
+#ifndef asm_modAdd
+    #define asm_modAdd 0
+#endif
+#ifndef asm_modSub
+    #define asm_modSub 0
+#endif
+#ifndef asm_mont_redc
+    #define asm_mont_redc 0
+#endif
+#ifndef asm_mont_mult
+    #define asm_mont_mult 0
+#endif
+#ifndef asm_mont_mult_8_only
+    #define asm_mont_mult_8_only 0
+#endif
+#ifndef asm_mmod_fast_secp160r1
+    #define asm_mmod_fast_secp160r1 0
+#endif
+#ifndef asm_mmod_fast_secp192r1
+    #define asm_mmod_fast_secp192r1 0
+#endif
+#ifndef asm_mmod_fast_secp224r1
+    #define asm_mmod_fast_secp224r1 0
+#endif
+#ifndef asm_mmod_fast_secp256r1
+    #define asm_mmod_fast_secp256r1 0
+#endif
+#ifndef asm_mmod_fast_secp256k1
+    #define asm_mmod_fast_secp256k1 0
+#endif
+#ifndef asm_mmod_fast_secp384r1
+    #define asm_mmod_fast_secp384r1 0
+#endif
+#ifndef asm_field_mult_secp256r1
+    #define asm_field_mult_secp256r1 0
+#endif
+#ifndef asm_field_square_secp256r1
+    #define asm_field_square_secp256r1 0
+#endif
+#ifndef asm_field_mult_secp256k1
+    #define asm_field_mult_secp256k1 0
+#endif
+#ifndef asm_field_square_secp256k1
+    #define asm_field_square_secp256k1 0
+#endif
+#ifndef asm_ct_select_comb_point
+    #define asm_ct_select_comb_point 0
+#endif
+#ifndef asm_s30_update
+    #define asm_s30_update 0
+#endif
+#ifndef asm_s14_update
+    #define asm_s14_update 0
+#endif
+
 
 /* Word multiplication hooks (the platform asm may define them, e.g. as constant-time
    software multiplies on MSP430 without a hardware multiplier). */
 #ifndef uECC_MUL_WORD
-    #define uECC_MUL_WORD(a, b) ((uECC_dword_t)(a) * (b))       /* full product */
+    #define uECC_MUL_WORD(a, b) ((uECC_dword_t)((uECC_dword_t)(a) * (uECC_dword_t)(b))) /* full product */
 #endif
 #ifndef uECC_MUL_WORD_LO
     #define uECC_MUL_WORD_LO(a, b) ((uECC_word_t)((0u + (a)) * (b))) /* low word */
@@ -268,10 +367,10 @@ static wordcount_t vli_numDigits(const uECC_word_t *vli, const wordcount_t max_w
     wordcount_t i;
     /* Search from the end until we find a non-zero digit.
        We do it in reverse because we expect that most digits will be nonzero. */
-    for (i = max_words - 1; i >= 0 && vli[i] == 0; --i) {
+    for (i = (wordcount_t)(max_words - 1); i >= 0 && vli[i] == 0; --i) {
     }
 
-    return (i + 1);
+    return (wordcount_t)(i + 1);
 }
 
 /* Counts the number of bits required to represent vli. */
@@ -289,7 +388,7 @@ uECC_VLI_API bitcount_t uECC_vli_numBits(const uECC_word_t *vli, const wordcount
         digit >>= 1;
     }
 
-    return (((bitcount_t)(num_digits - 1) << uECC_WORD_BITS_SHIFT) + i);
+    return (bitcount_t)(((num_digits - 1) << uECC_WORD_BITS_SHIFT) + (int)i);
 }
 #endif /* uECC_HAS_WEIERSTRASS || uECC_ENABLE_VLI_API */
 
@@ -329,7 +428,7 @@ uECC_VLI_API uECC_word_t uECC_vli_equal(const uECC_word_t *left,
                                         wordcount_t num_words) {
     uECC_word_t diff = 0;
     wordcount_t i;
-    for (i = num_words - 1; i >= 0; --i) {
+    for (i = (wordcount_t)(num_words - 1); i >= 0; --i) {
         diff |= (left[i] ^ right[i]);
     }
     return (diff == 0);
@@ -348,7 +447,7 @@ uECC_VLI_API cmpresult_t uECC_vli_cmp(const uECC_word_t *left,
     /* !! normalizes any non-zero borrow to 1 for (!equal - 2 * neg). */
     uECC_word_t neg = !!uECC_vli_sub(tmp, left, right, num_words);
     uECC_word_t equal = uECC_vli_isZero(tmp, num_words);
-    return (!equal - 2 * neg);
+    return (cmpresult_t)((int)!equal - 2 * (int)neg);
 }
 #endif /* uECC_HAS_WEIERSTRASS || uECC_ENABLE_VLI_API */
 
@@ -377,7 +476,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
     uECC_word_t carry = 0;
     wordcount_t i;
     for (i = 0; i < num_words; ++i) {
-        uECC_word_t sum = left[i] + right[i] + carry;
+        uECC_word_t sum = (uECC_word_t)(left[i] + right[i] + carry);
         if (sum != left[i]) {
             carry = (sum < left[i]);
         }
@@ -396,7 +495,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
     uECC_word_t borrow = 0;
     wordcount_t i;
     for (i = 0; i < num_words; ++i) {
-        uECC_word_t diff = left[i] - right[i] - borrow;
+        uECC_word_t diff = (uECC_word_t)(left[i] - right[i] - borrow);
         if (diff != left[i]) {
             borrow = (diff > left[i]);
         }
@@ -447,10 +546,10 @@ uECC_MAYBE_UNUSED static void muladd(uECC_word_t a,
                    uECC_word_t *r1,
                    uECC_word_t *r2) {
     uECC_dword_t p = uECC_MUL_WORD(a, b);
-    uECC_dword_t r01 = ((uECC_dword_t)(*r1) << uECC_WORD_BITS) | *r0;
+    uECC_dword_t r01 = (uECC_dword_t)(((uECC_dword_t)(*r1) << uECC_WORD_BITS) | *r0);
     r01 += p;
-    *r2 += (r01 < p);
-    *r1 = r01 >> uECC_WORD_BITS;
+    *r2 = (uECC_word_t)(*r2 + (uECC_word_t)(r01 < p));
+    *r1 = (uECC_word_t)(r01 >> uECC_WORD_BITS);
     *r0 = (uECC_word_t)r01;
 }
 #endif
@@ -482,7 +581,7 @@ uECC_C_MULT_FN(uECC_word_t *result,
         r2 = 0;
     }
     for (k = num_words; k < num_words * 2 - 1; ++k) {
-        for (i = (k + 1) - num_words; i < num_words; ++i) {
+        for (i = (wordcount_t)((k + 1) - num_words); i < num_words; ++i) {
             muladd(left[i], right[k - i], &r0, &r1, &r2);
         }
         result[k] = r0;
@@ -561,12 +660,12 @@ uECC_MAYBE_UNUSED static void mul2add(uECC_word_t a,
                     uECC_word_t *r1,
                     uECC_word_t *r2) {
     uECC_dword_t p = uECC_MUL_WORD(a, b);
-    uECC_dword_t r01 = ((uECC_dword_t)(*r1) << uECC_WORD_BITS) | *r0;
-    *r2 += (p >> (uECC_WORD_BITS * 2 - 1));
+    uECC_dword_t r01 = (uECC_dword_t)(((uECC_dword_t)(*r1) << uECC_WORD_BITS) | *r0);
+    *r2 = (uECC_word_t)(*r2 + (uECC_word_t)(p >> (uECC_WORD_BITS * 2 - 1)));
     p *= 2;
     r01 += p;
-    *r2 += (r01 < p);
-    *r1 = r01 >> uECC_WORD_BITS;
+    *r2 = (uECC_word_t)(*r2 + (uECC_word_t)(r01 < p));
+    *r1 = (uECC_word_t)(r01 >> uECC_WORD_BITS);
     *r0 = (uECC_word_t)r01;
 }
 #endif
@@ -635,6 +734,12 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 
 #endif /* uECC_SQUARE_FUNC */
 
+#ifndef uECC_HAVE_MULT_192
+    #define uECC_HAVE_MULT_192 0
+#endif
+#ifndef uECC_HAVE_SQUARE_192
+    #define uECC_HAVE_SQUARE_192 0
+#endif
 #if asm_mult_192 || uECC_HAVE_MULT_192 || (uECC_SQUARE_FUNC && (asm_square_192 || uECC_HAVE_SQUARE_192))
 /* Constant-time |a - b| of length uECC_HALF_384_WORDS; returns 1 if a < b, 0 otherwise.
    alt must hold uECC_HALF_384_WORDS words. */
@@ -741,7 +846,7 @@ static uECC_word_t vli_mont_mac(uECC_word_t a, uECC_word_t b, uECC_word_t c, uEC
 }
 #else
 static uECC_word_t vli_mont_mac(uECC_word_t a, uECC_word_t b, uECC_word_t c, uECC_word_t *carry) {
-    uECC_dword_t p = uECC_MUL_WORD(a, b) + c + *carry;
+    uECC_dword_t p = (uECC_dword_t)(uECC_MUL_WORD(a, b) + c + *carry);
     *carry = (uECC_word_t)(p >> uECC_WORD_BITS);
     return (uECC_word_t)p;
 }
@@ -841,6 +946,7 @@ static void uECC_vli_mont_mult(uECC_word_t *result,
         result[i] = (t[i] & mask) | (tmp[i] & ~mask);
     }
 }
+#undef asm_mont_mult
 #define asm_mont_mult 1
 #endif /* !asm_mont_mult && (uECC_WORD_SIZE == 8) && SUPPORTS_INT128 */
 #endif /* uECC_USE_MONT_REDC */
@@ -930,14 +1036,14 @@ uECC_VLI_API void uECC_vli_mmod(uECC_word_t *result,
     uECC_word_t index;
 
     /* Shift mod so its highest set bit is at the maximum position. */
-    bitcount_t shift = (num_words * 2 * uECC_WORD_BITS) - uECC_vli_numBits(mod, num_words);
+    bitcount_t shift = (bitcount_t)(num_words * 2 * uECC_WORD_BITS) - uECC_vli_numBits(mod, num_words);
     wordcount_t word_shift = (wordcount_t)(shift / uECC_WORD_BITS);
     wordcount_t bit_shift = (wordcount_t)(shift % uECC_WORD_BITS);
     uECC_word_t carry = 0;
     uECC_vli_clear(mod_multiple, word_shift);
     if (bit_shift > 0) {
         for(index = 0; index < (uECC_word_t)num_words; ++index) {
-            mod_multiple[word_shift + index] = (uECC_word_t)((mod[index] << bit_shift) | carry);
+            mod_multiple[(uECC_word_t)word_shift + index] = (uECC_word_t)((mod[index] << bit_shift) | carry);
             carry = mod[index] >> (uECC_WORD_BITS - bit_shift);
         }
     } else {
@@ -948,7 +1054,7 @@ uECC_VLI_API void uECC_vli_mmod(uECC_word_t *result,
         uECC_word_t borrow = 0;
         wordcount_t i;
         for (i = 0; i < num_words * 2; ++i) {
-            uECC_word_t diff = v[index][i] - mod_multiple[i] - borrow;
+            uECC_word_t diff = (uECC_word_t)(v[index][i] - mod_multiple[i] - borrow);
             if (diff != v[index][i]) {
                 borrow = (diff > v[index][i]);
             }
@@ -1000,7 +1106,7 @@ static uECC_word_t vli_mac(uECC_word_t a, uECC_word_t b, uECC_word_t c, uECC_wor
 }
 #else
 static uECC_word_t vli_mac(uECC_word_t a, uECC_word_t b, uECC_word_t c, uECC_word_t *carry) {
-    uECC_dword_t p = uECC_MUL_WORD(a, b) + c + *carry;
+    uECC_dword_t p = (uECC_dword_t)(uECC_MUL_WORD(a, b) + c + *carry);
     *carry = (uECC_word_t)(p >> uECC_WORD_BITS);
     return (uECC_word_t)p;
 }
@@ -1377,7 +1483,7 @@ static void vli_field_square(uECC_word_t *result,
 #include "curve-specific.inc"
 
 /* Returns 1 if 'point' is the point at infinity, 0 otherwise. */
-#define EccPoint_isZero(point, curve) uECC_vli_isZero((point), (curve)->num_words * 2)
+#define EccPoint_isZero(point, curve) uECC_vli_isZero((point), (wordcount_t)((curve)->num_words * 2))
 
 /* Point multiplication algorithm using Montgomery's ladder with co-Z coordinates.
 From http://eprint.iacr.org/2011/338.pdf
@@ -2772,8 +2878,8 @@ uECC_VLI_API void uECC_vli_nativeToBytes(uint8_t *bytes,
                                          const uECC_word_t *native) {
     int i;
     for (i = 0; i < num_bytes; ++i) {
-        unsigned b = num_bytes - 1 - i;
-        bytes[i] = native[b / uECC_WORD_SIZE] >> (8 * (b % uECC_WORD_SIZE));
+        unsigned b = (unsigned)(num_bytes - 1 - i);
+        bytes[i] = (uint8_t)(native[b / uECC_WORD_SIZE] >> (8 * (b % uECC_WORD_SIZE)));
     }
 }
 
@@ -2781,9 +2887,9 @@ uECC_VLI_API void uECC_vli_bytesToNative(uECC_word_t *native,
                                          const uint8_t *bytes,
                                          int num_bytes) {
     int i;
-    uECC_vli_clear(native, (num_bytes + (uECC_WORD_SIZE - 1)) / uECC_WORD_SIZE);
+    uECC_vli_clear(native, (wordcount_t)((num_bytes + (uECC_WORD_SIZE - 1)) / uECC_WORD_SIZE));
     for (i = 0; i < num_bytes; ++i) {
-        unsigned b = num_bytes - 1 - i;
+        unsigned b = (unsigned)(num_bytes - 1 - i);
         native[b / uECC_WORD_SIZE] |=
             (uECC_word_t)bytes[i] << (8 * (b % uECC_WORD_SIZE));
     }
@@ -2993,9 +3099,9 @@ void uECC_compress(const uint8_t *public_key, uint8_t *compressed, uECC_Curve cu
         compressed[i+1] = public_key[i];
     }
 #if uECC_VLI_NATIVE_LITTLE_ENDIAN
-    compressed[0] = 2 + (public_key[curve->num_bytes] & 0x01);
+    compressed[0] = (uint8_t)(2u + (public_key[curve->num_bytes] & 0x01u));
 #else
-    compressed[0] = 2 + (public_key[curve->num_bytes * 2 - 1] & 0x01);
+    compressed[0] = (uint8_t)(2u + (public_key[curve->num_bytes * 2 - 1] & 0x01u));
 #endif
 }
 

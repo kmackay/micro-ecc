@@ -160,10 +160,11 @@ uECC_VLI_API void uECC_vli_clear(uECC_word_t *vli, wordcount_t num_words) {
 }
 #define asm_clear 1
 
-/* noinline: the "+y" operand needs Y (r28:r29), which a caller with a stack
-   frame uses as its frame pointer, so inlining can fail to allocate it. */
+/* noinline: Y (r28:r29) is used as a pointer register, which a caller with a
+   stack frame uses as its frame pointer, so inlining can fail to allocate it. */
 __attribute__((noinline))
 uECC_VLI_API void uECC_vli_set(uECC_word_t *dest, const uECC_word_t *src, wordcount_t num_words) {
+    register const uECC_word_t *y_ptr __asm__("r28") = src;
     __asm__ volatile (
     #if (uECC_MAX_WORDS != uECC_MIN_WORDS)
         "ldi r30, pm_lo8(1f) \n\t"
@@ -177,7 +178,7 @@ uECC_VLI_API void uECC_vli_set(uECC_word_t *dest, const uECC_word_t *src, wordco
             "ld r0, y+ \n\t"
             "st x+, r0 \n\t")
         "1: \n\t"
-        : "+x" (dest), "+y" (src)
+        : "+x" (dest), "+r" (y_ptr)
         : [num] "r" ((uint8_t)(num_words * 2))
         : "r0", "memory"
     #if (uECC_MAX_WORDS != uECC_MIN_WORDS)
@@ -248,6 +249,7 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
+    register const uECC_word_t *y_ptr __asm__("r28") = right;
     uint8_t carry;
     uint8_t right_byte;
 
@@ -330,7 +332,7 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
         "mov %[clb], __zero_reg__ \n\t"
         "adc %[clb], %[clb] \n\t" /* Store carry bit. */
 
-        : "+z" (result), "+x" (left), "+y" (right),
+        : "+z" (result), "+x" (left), "+r" (y_ptr),
           [clb] "=&r" (carry), [rb] "=&r" (right_byte)
     #if (uECC_MAX_WORDS == uECC_MIN_WORDS) || \
         ((uECC_MIN_WORDS == 20) && ((uECC_MAX_WORDS == 21) || (uECC_MAX_WORDS == 32)))
@@ -365,6 +367,7 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
+    register const uECC_word_t *y_ptr __asm__("r28") = right;
     uint8_t carry;
     uint8_t right_byte;
 
@@ -441,7 +444,7 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
         "mov %[clb], __zero_reg__ \n\t"
         "adc %[clb], %[clb] \n\t" /* Store carry bit. */
 
-        : "+z" (result), "+x" (left), "+y" (right),
+        : "+z" (result), "+x" (left), "+r" (y_ptr),
           [clb] "=&r" (carry), [rb] "=&r" (right_byte)
     #if (uECC_MAX_WORDS == uECC_MIN_WORDS) || \
         ((uECC_MIN_WORDS == 20) && ((uECC_MAX_WORDS == 21) || (uECC_MAX_WORDS == 32)))
@@ -619,6 +622,7 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
+    register const uECC_word_t *y_ptr __asm__("r28") = right;
     uint8_t a, b, mask, cmask;
 #ifdef AVR_MOD_NEEDS_EXTRA
     uint8_t extra = (uint8_t)((uint8_t)num_words - uECC_MIN_WORDS);
@@ -638,7 +642,7 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
         "or %[mask], %[cmask] \n\t"       /* 0xFF if subtract mod, 0x00 otherwise */
         "movw r28, %[mod] \n\t"           /* Y = &mod[0]; Z is still &result[0] */
         AVR_MOD_CHAIN(AVR_MOD_CT_SUB_FIRST, AVR_MOD_CT_SBC_BYTE, "p3")
-        : "+z" (result), "+x" (left), "+y" (right),
+        : "+z" (result), "+x" (left), "+r" (y_ptr),
           [a] "=&r" (a), [b] "=&r" (b), [mask] "=&r" (mask), [cmask] "=&r" (cmask)
         : [mod] "r" (mod), [num] "r" ((uint8_t)num_words)
 #ifdef AVR_MOD_NEEDS_EXTRA
@@ -655,6 +659,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
+    register const uECC_word_t *y_ptr __asm__("r28") = right;
     uint8_t a, b, mask;
 #ifdef AVR_MOD_NEEDS_EXTRA
     uint8_t extra = (uint8_t)((uint8_t)num_words - uECC_MIN_WORDS);
@@ -667,7 +672,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
         "sbc r31, __zero_reg__ \n\t"      /* Z = &result[0] */
         "movw r28, %[mod] \n\t"           /* Y = &mod[0] */
         AVR_MOD_CHAIN(AVR_MOD_CT_ADD_FIRST, AVR_MOD_CT_ADC_BYTE, "p2")
-        : "+z" (result), "+x" (left), "+y" (right),
+        : "+z" (result), "+x" (left), "+r" (y_ptr),
           [a] "=&r" (a), [b] "=&r" (b), [mask] "=&r" (mask)
         : [mod] "r" (mod), [num] "r" ((uint8_t)num_words)
 #ifdef AVR_MOD_NEEDS_EXTRA
@@ -729,6 +734,7 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
+    register const uECC_word_t *y_ptr __asm__("r28") = right;
     uint8_t a, b, cnt;
 #ifdef AVR_MOD_NEEDS_EXTRA
     uint8_t extra = (uint8_t)((uint8_t)num_words - uECC_MIN_WORDS);
@@ -758,7 +764,7 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
         "movw r28, %[mod] \n\t"           /* Y = &mod[0] */
         AVR_MOD_CHAIN(AVR_MOD_VT_SUB_FIRST, AVR_MOD_VT_SBC_BYTE, "p2")
         "vt_done_%=: \n\t"
-        : "+z" (result), "+x" (left), "+y" (right),
+        : "+z" (result), "+x" (left), "+r" (y_ptr),
           [a] "=&r" (a), [b] "=&r" (b), [cnt] "=&r" (cnt)
         : [mod] "r" (mod), [num] "r" ((uint8_t)num_words)
 #ifdef AVR_MOD_NEEDS_EXTRA
@@ -775,6 +781,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
+    register const uECC_word_t *y_ptr __asm__("r28") = right;
     uint8_t a, b;
 #ifdef AVR_MOD_NEEDS_EXTRA
     uint8_t extra = (uint8_t)((uint8_t)num_words - uECC_MIN_WORDS);
@@ -789,7 +796,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
         "movw r28, %[mod] \n\t"           /* Y = &mod[0] */
         AVR_MOD_CHAIN(AVR_MOD_VT_ADD_FIRST, AVR_MOD_VT_ADC_BYTE, "p2")
         "vt_done_%=: \n\t"
-        : "+z" (result), "+x" (left), "+y" (right),
+        : "+z" (result), "+x" (left), "+r" (y_ptr),
           [a] "=&r" (a), [b] "=&r" (b)
         : [mod] "r" (mod), [num] "r" ((uint8_t)num_words)
 #ifdef AVR_MOD_NEEDS_EXTRA
@@ -838,7 +845,9 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
  */
 #include "asm_avr_mult_square.inc"
 
-/* Computes result = left * right for <= 256-bit unrolled sizes. */
+/* Computes result = left * right for <= 256-bit unrolled sizes.
+   Each curve size uses a separate __asm__ block so multi-curve builds stay under
+   AVR GCC 15's 32 KB string-literal limit, while sharing one prologue/epilogue. */
 __attribute((noinline))
 #if uECC_SUPPORTS_384
 static void avr_vli_mult_unroll(
@@ -849,99 +858,105 @@ uECC_VLI_API void uECC_vli_mult(
                                 const uECC_word_t *left,
                                 const uECC_word_t *right,
                                 wordcount_t num_words) {
-    /* num_words should already be in r18. */
-    register wordcount_t r18 __asm__("r18") = num_words;
-
-    __asm__ volatile (
-        /* Dispatch on num_words for <= 256-bit unrolled curves. */
-#if uECC_SUPPORTS_160 && (uECC_AVR_MAX_UNROLL_WORDS > 21)
-        "cpi r18, 22 \n\t"
-        "brlo 20f \n\t"
-#endif
-#if uECC_AVR_UNROLL_24 && ((uECC_AVR_MIN_UNROLL_WORDS < 24) || (uECC_AVR_MAX_UNROLL_WORDS > 24))
-    #if (uECC_AVR_MIN_UNROLL_WORDS == 24)
-        "cpi r18, 24 \n\t"
-        "breq 24f \n\t"
-    #else
-        #if (uECC_AVR_MAX_UNROLL_WORDS > 24)
-        "cpi r18, 24 \n\t"
-        "brne 19f \n\t"
-        #endif
-        uECC_JMP "24f \n\t"
-        "19: \n\t"
-    #endif
-#endif
-#if uECC_SUPPORTS_224 && ((uECC_AVR_MIN_UNROLL_WORDS < 28) || (uECC_AVR_MAX_UNROLL_WORDS > 28))
-    #if (uECC_AVR_MIN_UNROLL_WORDS == 28)
-        "cpi r18, 28 \n\t"
-        "breq 28f \n\t"
-    #else
-        #if (uECC_AVR_MAX_UNROLL_WORDS > 28)
-        "cpi r18, 28 \n\t"
-        "brne 27f \n\t"
-        #endif
-        uECC_JMP "28f \n\t"
-        "27: \n\t"
-    #endif
-#endif
-#if uECC_SUPPORTS_256 && (uECC_AVR_MIN_UNROLL_WORDS < 32)
-        uECC_JMP "32f \n\t"
-#endif
-
+    (void)num_words;
 #if uECC_SUPPORTS_160
-        "20: \n\t"
-        /* num_words is 20 for field ops, 21 for ECDSA ops mod n (161 bits).
-           For 21, save X/Y/Z (restored by _EXT_21), do the 20x20 product,
-           then add the 21st border row/column. */
-        "cpi r18, 21 \n\t"
-        "brne 80f \n\t"
-        "push r26 \n\t"
-        "push r27 \n\t"
-        "push r28 \n\t"
-        "push r29 \n\t"
-        "push r30 \n\t"
-        "push r31 \n\t"
-        "80: \n\t"
-        "push r18 \n\t" /* FAST_MULT_ASM_20 clobbers r18. */
-        FAST_MULT_ASM_20
-        "pop r18 \n\t"
-        "cpi r18, 21 \n\t"
-        "breq 84f \n\t"
-        uECC_JMP "99f \n\t"
-        "84: \n\t"
-        FAST_MULT_ASM_20_EXT_21
-    #if (uECC_AVR_MAX_UNROLL_WORDS > 21)
-        uECC_JMP "99f \n\t"
-    #endif
+#if (uECC_AVR_MAX_UNROLL_WORDS > 21)
+    if (num_words < 22)
 #endif
-        /* Each 1-level block's leaf subroutine sits right after its exit jump,
-           keeping its rcalls in range. */
+    {
+        register wordcount_t r18 __asm__("r18") = num_words;
+        register const uECC_word_t *y_ptr __asm__("r28") = right;
+        __asm__ volatile (
+            /* num_words is 20 for field ops, 21 for ECDSA ops mod n (161 bits).
+               For 21, save X/Y/Z (restored by _EXT_21), do the 20x20 product,
+               then add the 21st border row/column. */
+            "cpi r18, 21 \n\t"
+            "brne 80f \n\t"
+            "push r26 \n\t"
+            "push r27 \n\t"
+            "push r28 \n\t"
+            "push r29 \n\t"
+            "push r30 \n\t"
+            "push r31 \n\t"
+            "80: \n\t"
+            "push r18 \n\t" /* FAST_MULT_ASM_20 clobbers r18. */
+            FAST_MULT_ASM_20
+            "pop r18 \n\t"
+            "cpi r18, 21 \n\t"
+            "breq 84f \n\t"
+            uECC_JMP "99f \n\t"
+            "84: \n\t"
+            FAST_MULT_ASM_20_EXT_21
+            "99: \n\t"
+            "eor r1, r1 \n\t" /* Restore __zero_reg__. */
+            : "+x" (left), "+r" (y_ptr), "+z" (result), "+r" (r18)
+            :
+            : "r0", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10",
+              "r11", "r12", "r13", "r14", "r15", "r16", "r17", "r19", "r20",
+              "r21", "r22", "r23", "r24", "r25", "cc", "memory"
+        );
+        return;
+    }
+#endif
 #if uECC_AVR_UNROLL_24
-        "24: \n\t"
-        FAST_MULT_ASM_24
-        uECC_JMP "99f \n\t"
-        FAST_MULT_LEAF_24
+#if (uECC_AVR_MAX_UNROLL_WORDS > 24)
+    if (num_words == 24)
+#endif
+    {
+        register const uECC_word_t *y_ptr __asm__("r28") = right;
+        __asm__ volatile (
+            FAST_MULT_ASM_24
+            uECC_JMP "99f \n\t"
+            FAST_MULT_LEAF_24
+            "99: \n\t"
+            "eor r1, r1 \n\t" /* Restore __zero_reg__. */
+            : "+x" (left), "+r" (y_ptr), "+z" (result)
+            :
+            : "r0", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10",
+              "r11", "r12", "r13", "r14", "r15", "r16", "r17", "r18", "r19", "r20",
+              "r21", "r22", "r23", "r24", "r25", "cc", "memory"
+        );
+        return;
+    }
 #endif
 #if uECC_SUPPORTS_224
-        "28: \n\t"
-        FAST_MULT_ASM_28
-        uECC_JMP "99f \n\t"
-        FAST_MULT_LEAF_28
+#if (uECC_AVR_MAX_UNROLL_WORDS > 28)
+    if (num_words == 28)
+#endif
+    {
+        register const uECC_word_t *y_ptr __asm__("r28") = right;
+        __asm__ volatile (
+            FAST_MULT_ASM_28
+            uECC_JMP "99f \n\t"
+            FAST_MULT_LEAF_28
+            "99: \n\t"
+            "eor r1, r1 \n\t" /* Restore __zero_reg__. */
+            : "+x" (left), "+r" (y_ptr), "+z" (result)
+            :
+            : "r0", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10",
+              "r11", "r12", "r13", "r14", "r15", "r16", "r17", "r18", "r19", "r20",
+              "r21", "r22", "r23", "r24", "r25", "cc", "memory"
+        );
+        return;
+    }
 #endif
 #if uECC_SUPPORTS_256
-        "32: \n\t"
-        FAST_MULT_ASM_32
-        uECC_JMP "99f \n\t"
-        FAST_MULT_LEAF_32
+    {
+        register const uECC_word_t *y_ptr __asm__("r28") = right;
+        __asm__ volatile (
+            FAST_MULT_ASM_32
+            uECC_JMP "99f \n\t"
+            FAST_MULT_LEAF_32
+            "99: \n\t"
+            "eor r1, r1 \n\t" /* Restore __zero_reg__. */
+            : "+x" (left), "+r" (y_ptr), "+z" (result)
+            :
+            : "r0", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10",
+              "r11", "r12", "r13", "r14", "r15", "r16", "r17", "r18", "r19", "r20",
+              "r21", "r22", "r23", "r24", "r25", "cc", "memory"
+        );
+    }
 #endif
-        "99: \n\t"
-        "eor r1, r1 \n\t" /* Restore __zero_reg__. */
-        : "+x" (left), "+y" (right), "+z" (result), "+r" (r18)
-        :
-        : "r0", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10",
-          "r11", "r12", "r13", "r14", "r15", "r16", "r17", "r19", "r20",
-          "r21", "r22", "r23", "r24", "r25", "cc", "memory"
-    );
 }
 #if uECC_SUPPORTS_384
 static void vli_mult_192(uECC_word_t *result,
@@ -973,7 +988,9 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 #define asm_mult 1
 
 #if uECC_SQUARE_FUNC
-/* Computes result = left^2 for <= 256-bit unrolled sizes. */
+/* Computes result = left^2 for <= 256-bit unrolled sizes.
+   Each curve size uses a separate __asm__ block so multi-curve builds stay under
+   AVR GCC 15's 32 KB string-literal limit, while sharing one prologue/epilogue. */
 __attribute((noinline))
 #if uECC_SUPPORTS_384
 static void avr_vli_square_unroll(
@@ -983,100 +1000,95 @@ uECC_VLI_API void uECC_vli_square(
                                   uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
-    /* num_words should already be in r20. */
-    register wordcount_t r20 __asm__("r20") = num_words;
-
-    __asm__ volatile (
-        /* Multi-curve size dispatch (same structure as uECC_vli_mult). */
-#if uECC_SUPPORTS_160 && (uECC_AVR_MAX_UNROLL_WORDS > 21)
-        "cpi r20, 22 \n\t"
-        "brlo 20f \n\t"
-#endif
-#if uECC_AVR_UNROLL_24 && ((uECC_AVR_MIN_UNROLL_WORDS < 24) || (uECC_AVR_MAX_UNROLL_WORDS > 24))
-    #if (uECC_AVR_MIN_UNROLL_WORDS == 24)
-        "cpi r20, 24 \n\t"
-        "breq 24f \n\t"
-    #else
-        #if (uECC_AVR_MAX_UNROLL_WORDS > 24)
-        "cpi r20, 24 \n\t"
-        "brne 19f \n\t"
-        #endif
-        uECC_JMP "24f \n\t"
-        "19: \n\t"
-    #endif
-#endif
-#if uECC_SUPPORTS_224 && ((uECC_AVR_MIN_UNROLL_WORDS < 28) || (uECC_AVR_MAX_UNROLL_WORDS > 28))
-    #if (uECC_AVR_MIN_UNROLL_WORDS == 28)
-        "cpi r20, 28 \n\t"
-        "breq 28f \n\t"
-    #else
-        #if (uECC_AVR_MAX_UNROLL_WORDS > 28)
-        "cpi r20, 28 \n\t"
-        "brne 27f \n\t"
-        #endif
-        uECC_JMP "28f \n\t"
-        "27: \n\t"
-    #endif
-#endif
-#if uECC_SUPPORTS_256 && (uECC_AVR_MIN_UNROLL_WORDS < 32)
-        uECC_JMP "32f \n\t"
-#endif
-
+    (void)num_words;
 #if uECC_SUPPORTS_160
-        "20: \n\t"
-        /* Same as mult: for 21 words, save X/Z, square 20 bytes, then add the
-           21st border via FAST_SQUARE_ASM_20_EXT_21. */
-        "cpi r20, 21 \n\t"
-        "brne 80f \n\t"
-        "push r26 \n\t"
-        "push r27 \n\t"
-        "push r30 \n\t"
-        "push r31 \n\t"
-        "80: \n\t"
-        "push r20 \n\t" /* FAST_SQUARE_ASM_20 clobbers r20. */
-        FAST_SQUARE_ASM_20
-        "pop r20 \n\t"
-        "cpi r20, 21 \n\t"
-        "breq 84f \n\t"
-        uECC_JMP "99f \n\t"
-        "84: \n\t"
-        FAST_SQUARE_ASM_20_EXT_21
-    #if (uECC_AVR_MAX_UNROLL_WORDS > 21)
-        uECC_JMP "99f \n\t"
-    #endif
+#if (uECC_AVR_MAX_UNROLL_WORDS > 21)
+    if (num_words < 22)
+#endif
+    {
+        register wordcount_t r20 __asm__("r20") = num_words;
+        __asm__ volatile (
+            /* Same as mult: for 21 words, save X/Z, square 20 bytes, then add the
+               21st border via FAST_SQUARE_ASM_20_EXT_21. */
+            "cpi r20, 21 \n\t"
+            "brne 80f \n\t"
+            "push r26 \n\t"
+            "push r27 \n\t"
+            "push r30 \n\t"
+            "push r31 \n\t"
+            "80: \n\t"
+            "push r20 \n\t" /* FAST_SQUARE_ASM_20 clobbers r20. */
+            FAST_SQUARE_ASM_20
+            "pop r20 \n\t"
+            "cpi r20, 21 \n\t"
+            "breq 84f \n\t"
+            uECC_JMP "99f \n\t"
+            "84: \n\t"
+            FAST_SQUARE_ASM_20_EXT_21
+            "99: \n\t"
+            "eor r1, r1 \n\t" /* Restore __zero_reg__. */
+            : "+x" (left), "+z" (result), "+r" (r20)
+            :
+            : "r0", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10",
+              "r11", "r12", "r13", "r14", "r15", "r16", "r17",
+              "r18", "r19", "r21", "r22", "r23", "r24", "r25", "r28", "r29", "cc", "memory"
+        );
+        return;
+    }
 #endif
 #if uECC_AVR_UNROLL_24
-        "24: \n\t"
-        FAST_SQUARE_ASM_24
-    #if (uECC_AVR_MAX_UNROLL_WORDS > 24)
-        uECC_JMP "99f \n\t"
-    #endif
+#if (uECC_AVR_MAX_UNROLL_WORDS > 24)
+    if (num_words == 24)
 #endif
-        /* Leaf squarers sit right after their block's exit jump. */
+    {
+        __asm__ volatile (
+            FAST_SQUARE_ASM_24
+            "eor r1, r1 \n\t" /* Restore __zero_reg__. */
+            : "+x" (left), "+z" (result)
+            :
+            : "r0", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10",
+              "r11", "r12", "r13", "r14", "r15", "r16", "r17",
+              "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "r28", "r29", "cc", "memory"
+        );
+        return;
+    }
+#endif
 #if uECC_SUPPORTS_224
-        "28: \n\t"
-        FAST_SQUARE_ASM_28
-        uECC_JMP "99f \n\t"
-        FAST_SQUARE_LEAF_28
+#if (uECC_AVR_MAX_UNROLL_WORDS > 28)
+    if (num_words == 28)
+#endif
+    {
+        __asm__ volatile (
+            FAST_SQUARE_ASM_28
+            uECC_JMP "99f \n\t"
+            FAST_SQUARE_LEAF_28
+            "99: \n\t"
+            "eor r1, r1 \n\t" /* Restore __zero_reg__. */
+            : "+x" (left), "+z" (result)
+            :
+            : "r0", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10",
+              "r11", "r12", "r13", "r14", "r15",
+              "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "r28", "r29", "cc", "memory"
+        );
+        return;
+    }
 #endif
 #if uECC_SUPPORTS_256
-        "32: \n\t"
-        FAST_SQUARE_ASM_32
-        uECC_JMP "99f \n\t"
-        FAST_SQUARE_LEAF_32
+    {
+        __asm__ volatile (
+            FAST_SQUARE_ASM_32
+            uECC_JMP "99f \n\t"
+            FAST_SQUARE_LEAF_32
+            "99: \n\t"
+            "eor r1, r1 \n\t" /* Restore __zero_reg__. */
+            : "+x" (left), "+z" (result)
+            :
+            : "r0", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10",
+              "r11", "r12", "r13", "r14", "r15", "r16", "r17",
+              "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "r28", "r29", "cc", "memory"
+        );
+    }
 #endif
-        "99: \n\t"
-        "eor r1, r1 \n\t" /* Restore __zero_reg__. */
-        : "+x" (left), "+z" (result), "+r" (r20)
-        :
-        : "r0", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10",
-          "r11", "r12", "r13", "r14", "r15",
-    #if (uECC_SUPPORTS_160 || uECC_AVR_UNROLL_24 || \
-         uECC_SUPPORTS_256)
-          "r16", "r17", /* Not used by the secp224r1 squarer. */
-    #endif
-          "r18", "r19", "r21", "r22", "r23", "r24", "r25", "r28", "r29", "cc", "memory"
-    );
 }
 #if uECC_SUPPORTS_384
 static void vli_square_192(uECC_word_t *result, const uECC_word_t *left) {
@@ -1113,12 +1125,13 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 
 /* ---- "Small" implementations ---- */
 
-#if !asm_add
+#if !defined(asm_add)
 __attribute__((noinline))
 uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
+    register const uECC_word_t *y_ptr __asm__("r28") = right;
     uint8_t left_byte;
     uint8_t right_byte;
 
@@ -1136,7 +1149,7 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
         "mov %[left], __zero_reg__ \n\t"
         "adc %[left], %[left] \n\t" /* Store carry bit. */
 
-        : "+z" (result), "+x" (left), "+y" (right), [i] "+r" (num_words),
+        : "+z" (result), "+x" (left), "+r" (y_ptr), [i] "+r" (num_words),
           [left] "=&r" (left_byte), [right] "=&r" (right_byte)
         :
         : "cc", "memory"
@@ -1146,12 +1159,13 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
 #define asm_add 1
 #endif
 
-#if !asm_sub
+#if !defined(asm_sub)
 __attribute__((noinline))
 uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
+    register const uECC_word_t *y_ptr __asm__("r28") = right;
     uint8_t left_byte;
     uint8_t right_byte;
 
@@ -1169,7 +1183,7 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
         "mov %[left], __zero_reg__ \n\t"
         "adc %[left], %[left] \n\t" /* Store carry bit in borrow. */
 
-        : "+z" (result), "+x" (left), "+y" (right), [i] "+r" (num_words),
+        : "+z" (result), "+x" (left), "+r" (y_ptr), [i] "+r" (num_words),
           [left] "=&r" (left_byte), [right] "=&r" (right_byte)
         :
         : "cc", "memory"
@@ -1179,7 +1193,7 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 #define asm_sub 1
 #endif
 
-#if !asm_cmp_unsafe
+#if !defined(asm_cmp_unsafe)
 /* Returns sign of left - right (variable time: stops at the first differing byte from the
    top). 9 cycles per equal byte. */
 uECC_MAYBE_UNUSED __attribute__((noinline))
@@ -1218,7 +1232,7 @@ static cmpresult_t uECC_vli_cmp_unsafe(const uECC_word_t *left,
 #define asm_cmp_unsafe 1
 #endif
 
-#if !asm_mult && defined(__AVR_HAVE_MUL__)
+#if !defined(asm_mult) && defined(__AVR_HAVE_MUL__)
 __attribute((noinline))
 uECC_VLI_API void uECC_vli_mult(
                                 uECC_word_t *result,
@@ -1230,6 +1244,8 @@ uECC_VLI_API void uECC_vli_mult(
     uint8_t r2 = 0;
     uint8_t zero = 0;
     uint8_t k, i;
+    /* Explicit r28 binding works around GCC 15+ LRA POINTER_Y_REGS reload failure. */
+    register const uECC_word_t *y_ptr __asm__("r28") = right;
 
     __asm__ volatile (
         "ldi %[k], 1 \n\t" /* k = 1; k < num_words; ++k */
@@ -1305,7 +1321,7 @@ uECC_VLI_API void uECC_vli_mult(
         "st z+, %[r0] \n\t"  /* Store last result byte. */
         "eor r1, r1 \n\t" /* fix r1 to be 0 again */
 
-        : "+z" (result), "+x" (left), "+y" (right),
+        : "+z" (result), "+x" (left), "+r" (y_ptr),
           [r0] "+r" (r0), [r1] "+r" (r1), [r2] "+r" (r2),
           [zero] "+r" (zero), [num] "+r" (num_words),
           [k] "=&d" (k), [i] "=&d" (i)
@@ -1316,7 +1332,7 @@ uECC_VLI_API void uECC_vli_mult(
 #define asm_mult 1
 #endif
 
-#if (uECC_SQUARE_FUNC && !asm_square && defined(__AVR_HAVE_MUL__) && defined(__AVR_HAVE_MOVW__))
+#if (uECC_SQUARE_FUNC && !defined(asm_square) && defined(__AVR_HAVE_MUL__) && defined(__AVR_HAVE_MOVW__))
 uECC_VLI_API void uECC_vli_square(
                                   uECC_word_t *result,
                                   const uECC_word_t *left,
@@ -1402,7 +1418,7 @@ uECC_VLI_API void uECC_vli_square(
     );
 }
 #define asm_square 1
-#endif /* uECC_SQUARE_FUNC && !asm_square */
+#endif /* uECC_SQUARE_FUNC && !defined(asm_square) */
 
 
 #if (uECC_SAFEGCD == 2) && defined(__AVR_HAVE_MUL__) && defined(__AVR_HAVE_MOVW__)
