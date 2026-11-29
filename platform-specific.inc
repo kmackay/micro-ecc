@@ -126,6 +126,10 @@ uECC_MSP430_HWMULT as 0 (and optionally compile with -mhwmult=none). */
     #endif
 #endif
 
+#if (uECC_MSP430_HWMULT != 0) && (uECC_MSP430_HWMULT != 16) && (uECC_MSP430_HWMULT != 32)
+    #error "uECC_MSP430_HWMULT must be 0, 16, or 32"
+#endif
+
 /* uECC_MSP430_MPY_BASE - MSP430 only: address of the multiplier registers (MPY at +0, MPYS +2,
 MAC +4, MACS +6, OP2 +8, RESLO +0xA, RESHI +0xC, SUMEXT +0xE, and for MPY32 the registers from
 MPY32L at +0x10 to MPY32CTL0 at +0x2C). If not explicitly defined, it is taken from the device

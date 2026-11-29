@@ -44,7 +44,7 @@ Checks:
 * Individual curve builds and multi-curve subsets.
 * Feature toggles (`uECC_CONSTANT_TIME=1`, `uECC_VLI_NATIVE_LITTLE_ENDIAN=1`, `uECC_SUPPORT_COMPRESSED_POINT=0`, `uECC_ENABLE_VLI_API=1`, `uECC_SECP256K1_GLV=1`, `uECC_VERIFY_METHOD=0..2`).
 * Manual algorithmic overrides (`uECC_P256_MONTGOMERY`, `uECC_SQUARE_FUNC`, `uECC_SAFEGCD`, `uECC_FIXED_BASE_COMB`, `uECC_MULT_WINDOW`) and platform overrides (`uECC_ARM_USE_UMAAL=0`, `uECC_MSP430_DISABLE_INTERRUPTS=0`, `uECC_PIC18_LOOP2=0`).
-* All expected `#error` (4) and `#warning` (19) preprocessor diagnostics.
+* All expected `#error` (51) and `#warning` (42) preprocessor diagnostics.
 
 Common flags: `--list`, `--arches a,b,...`, `--quick`, `-j N`.
 

@@ -37,6 +37,10 @@
     #endif
 #endif
 
+#if (uECC_PLATFORM < uECC_arch_other) || (uECC_PLATFORM > uECC_dspic33a)
+    #error "Unsupported value for uECC_PLATFORM"
+#endif
+
 #ifndef uECC_ARM_USE_UMAAL
     #if (uECC_PLATFORM == uECC_arm) && (__ARM_ARCH >= 6)
         #define uECC_ARM_USE_UMAAL 1
@@ -93,6 +97,12 @@
 
 #if ((uECC_PLATFORM == uECC_dspic33a) && (uECC_WORD_SIZE != 4))
     #pragma message ("uECC_WORD_SIZE must be 4 for dsPIC33A")
+    #undef uECC_WORD_SIZE
+    #define uECC_WORD_SIZE 4
+#endif
+
+#if ((uECC_PLATFORM == uECC_mips) && (uECC_WORD_SIZE != 4))
+    #pragma message ("uECC_WORD_SIZE must be 4 for MIPS")
     #undef uECC_WORD_SIZE
     #define uECC_WORD_SIZE 4
 #endif

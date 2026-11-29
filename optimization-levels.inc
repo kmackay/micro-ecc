@@ -13,6 +13,20 @@
 #define uECC_ONLY_CURVE25519 (uECC_SUPPORTS_CURVE25519 && !uECC_HAS_WEIERSTRASS)
 #define uECC_ONLY_X25519 ((uECC_SUPPORTS_x25519 != 0) && !uECC_HAS_WEIERSTRASS && !(uECC_SUPPORTS_ed25519 != 0))
 
+#if (uECC_OPTIMIZATION_LEVEL < 0) || (uECC_OPTIMIZATION_LEVEL > 6)
+    #error "uECC_OPTIMIZATION_LEVEL must be 0..6"
+#endif
+#if (uECC_NUM_CURVES == 0)
+    #error "At least one curve must be enabled"
+#endif
+#if (uECC_RNG_MAX_TRIES <= 0)
+    #error "uECC_RNG_MAX_TRIES must be > 0"
+#endif
+#if uECC_VLI_NATIVE_LITTLE_ENDIAN && defined(__BYTE_ORDER__) && \
+    defined(__ORDER_BIG_ENDIAN__) && (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
+    #error "uECC_VLI_NATIVE_LITTLE_ENDIAN=1 cannot be used on big-endian targets"
+#endif
+
 #define uECC_ONLY_SECP160R1 (uECC_SUPPORTS_secp160r1 && \
     !uECC_SUPPORTS_secp192r1 && !uECC_SUPPORTS_secp224r1 && \
     !uECC_SUPPORTS_secp256r1 && !uECC_SUPPORTS_secp256k1 && \
@@ -99,6 +113,9 @@
         #define uECC_ASM_MMOD 0
     #endif
 #endif
+#if (uECC_ASM_MMOD < 0) || (uECC_ASM_MMOD > 2)
+    #error "uECC_ASM_MMOD must be 0, 1, or 2"
+#endif
 
 /* uECC_MMOD_COMPACT - If nonzero (32-bit targets with uECC_ASM_MMOD == 0 and
    uECC_CONSTANT_TIME == 0), uses smaller, variable-time C fast reductions. */
@@ -117,6 +134,10 @@
 #endif
 #if (uECC_OPTIMIZATION_LEVEL == 0) && !uECC_MODN_GENERIC
     #error "uECC_MODN_GENERIC=0 is not supported at optimization level 0"
+#endif
+#if uECC_MODN_GENERIC && uECC_CONSTANT_TIME && uECC_HAS_WEIERSTRASS && \
+    (uECC_OPTIMIZATION_LEVEL >= 1)
+    #error "uECC_MODN_GENERIC=1 (variable-time mod-n) cannot be used with uECC_CONSTANT_TIME at optimization level >= 1"
 #endif
 
 /* uECC_ASM_MULT_UNROLL - If nonzero, multiplication and squaring use fully unrolled (or
@@ -339,6 +360,9 @@
         #endif
     #endif
 #endif
+#if (uECC_SAFEGCD < 0) || (uECC_SAFEGCD > 2)
+    #error "uECC_SAFEGCD must be 0, 1, or 2"
+#endif
 
 /* uECC_MODINV_PUB_BINARY - If nonzero, public-data inversions use the binary extended Euclidean
    algorithm instead of safegcd (fastest variable-time option on MSP430 without HWMULT). */
@@ -413,15 +437,15 @@
         #define uECC_COMB_TEETH 4
     #endif
 #endif
+#if (uECC_FIXED_BASE_COMB < 0) || (uECC_FIXED_BASE_COMB > 3)
+    #error "uECC_FIXED_BASE_COMB must be 0..3"
+#endif
+#if (uECC_COMB_TEETH != 4) && (uECC_COMB_TEETH != 5)
+    #error "uECC_COMB_TEETH must be 4 or 5"
+#endif
 #if uECC_FIXED_BASE_COMB
     #define uECC_COMB_TABLES (1 << (uECC_FIXED_BASE_COMB - 1))
     #define uECC_COMB_PTS (1 << (uECC_COMB_TEETH - 1))
-    #if (uECC_COMB_TEETH != 4) && (uECC_COMB_TEETH != 5)
-        #error "uECC_COMB_TEETH must be 4 or 5"
-    #endif
-    #if (uECC_FIXED_BASE_COMB > 3)
-        #error "uECC_FIXED_BASE_COMB must be 0..3"
-    #endif
 #endif
 
 /* uECC_COMB_SELECT_FAST - Selects the constant-time comb table selection implementation:
@@ -444,6 +468,9 @@
     #else
         #define uECC_COMB_SELECT_FAST 0
     #endif
+#endif
+#if (uECC_COMB_SELECT_FAST < 0) || (uECC_COMB_SELECT_FAST > 2)
+    #error "uECC_COMB_SELECT_FAST must be 0, 1, or 2"
 #endif
 
 /* uECC_ARM_SELC_MLA - If nonzero on Thumb-2 (Cortex-M3/M4) with uECC_COMB_SELECT_FAST==2,
@@ -559,7 +586,7 @@
    faster secp256k1 ECDH, +24-56 B RAM over MW=4). Enabled automatically at level 6 when
    secp256k1 is the only enabled curve; opt-in (0) when multiple curves are enabled. */
 #ifndef uECC_SECP256K1_GLV_ECDH
-    #define uECC_SECP256K1_GLV_ECDH (uECC_ONLY_SECP256K1 && (uECC_OPTIMIZATION_LEVEL >= 6))
+    #define uECC_SECP256K1_GLV_ECDH (uECC_ONLY_SECP256K1 && (uECC_OPTIMIZATION_LEVEL >= 6) && uECC_MULT_WINDOW)
 #endif
 
 /* uECC_VERIFY_METHOD - Selects the multi-scalar multiplication algorithm in uECC_verify():
@@ -596,6 +623,9 @@
         #define uECC_VERIFY_METHOD 0
     #endif
 #endif
+#if (uECC_VERIFY_METHOD < 0) || (uECC_VERIFY_METHOD > 3)
+    #error "uECC_VERIFY_METHOD must be 0..3"
+#endif
 
 /* uECC_VERIFY_G_WINDOW - wMOF window width for G with uECC_VERIFY_METHOD 3: the ROM table
    holds 2^(W-2) affine points {1, 3, ..., 2^(W-1) - 1} * G per enabled curve (4..8).
@@ -621,13 +651,11 @@
         #define uECC_VERIFY_Q_WINDOW 4
     #endif
 #endif
-#if (uECC_VERIFY_METHOD == 3)
-    #if (uECC_VERIFY_G_WINDOW < 4) || (uECC_VERIFY_G_WINDOW > 8)
-        #error "uECC_VERIFY_G_WINDOW must be 4..8"
-    #endif
-    #if (uECC_VERIFY_Q_WINDOW < 3) || (uECC_VERIFY_Q_WINDOW > 5)
-        #error "uECC_VERIFY_Q_WINDOW must be 3..5"
-    #endif
+#if (uECC_VERIFY_G_WINDOW < 4) || (uECC_VERIFY_G_WINDOW > 8)
+    #error "uECC_VERIFY_G_WINDOW must be 4..8"
+#endif
+#if (uECC_VERIFY_Q_WINDOW < 3) || (uECC_VERIFY_Q_WINDOW > 5)
+    #error "uECC_VERIFY_Q_WINDOW must be 3..5"
 #endif
 
 /* uECC_VERIFY_NO_FINAL_INV - If nonzero, uECC_verify() checks the Jacobian result directly
@@ -682,6 +710,9 @@
     #else
         #define uECC_MODN_MULT 2
     #endif
+#endif
+#if (uECC_MODN_MULT < 0) || (uECC_MODN_MULT > 2)
+    #error "uECC_MODN_MULT must be 0, 1, or 2"
 #endif
 #define uECC_MODN_MULT_TABLE ((uECC_MODN_MULT == 2) && !uECC_MODN_GENERIC)
 
@@ -929,6 +960,9 @@
         #define uECC_X25519_COMB 5
     #endif
 #endif
+#if (uECC_X25519_COMB < 0) || (uECC_X25519_COMB > 6)
+    #error "uECC_X25519_COMB must be 0..6"
+#endif
 
 /* uECC_ED25519_VERIFY_WB - Width of the precomputed odd-multiple ROM table for B
    used by Ed25519 signature verification (on-the-fly wMOF):
@@ -984,6 +1018,9 @@
         #define uECC_SHA512_COMPACT 0
     #endif
 #endif
+#if (uECC_SHA512_COMPACT < 0) || (uECC_SHA512_COMPACT > 2)
+    #error "uECC_SHA512_COMPACT must be 0, 1, or 2"
+#endif
 
 /* uECC_X25519_USE_SAFEGCD - If nonzero, X25519 uses uECC_vli_modInv() (safegcd) instead of
    the constant-time Fermat addition chain (z^(2^255-21)) for the final field inversion.
@@ -1020,6 +1057,73 @@
 #if (uECC_SAFEGCD == 1) && ((uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18))
     #error "uECC_SAFEGCD=1 (30-bit limbs) is not supported on 8-bit AVR/PIC18; use 0 or 2"
 #endif
+#if (uECC_SAFEGCD == 0) && uECC_CONSTANT_TIME && uECC_HAS_WEIERSTRASS && \
+    (uECC_OPTIMIZATION_LEVEL >= 1)
+    #error "uECC_SAFEGCD=0 (variable-time inversion) cannot be used with uECC_CONSTANT_TIME at optimization level >= 1"
+#endif
+#if (uECC_SHA512_COMPACT == 0) && uECC_CONSTANT_TIME && \
+    uECC_SUPPORTS_ed25519 && uECC_ED25519_BUILTIN_SHA512 && \
+    (uECC_PLATFORM == uECC_msp430)
+    #error "uECC_SHA512_COMPACT=0 is variable-time on MSP430; use 2 (or 1) with uECC_CONSTANT_TIME"
+#endif
+#if uECC_SUPPORTS_ed25519 && !uECC_ED25519_BUILTIN_SHA512 && (uECC_SHA512_CTX_SIZE <= 0)
+    #error "uECC_SHA512_CTX_SIZE must be > 0"
+#endif
+#if uECC_X25519_USE_SAFEGCD && !uECC_SAFEGCD
+    #error "uECC_X25519_USE_SAFEGCD=1 requires uECC_SAFEGCD=1 or 2"
+#endif
+#if uECC_SECP256K1_GLV_ECDH && uECC_SUPPORTS_secp256k1 && !uECC_MULT_WINDOW
+    #error "uECC_SECP256K1_GLV_ECDH=1 requires uECC_MULT_WINDOW != 0"
+#endif
+#if uECC_X25519_ARM_FUSED && \
+    (!uECC_IS_ARM32_OR_THUMB2 || !uECC_ASM_MULT_UNROLL || (uECC_OPTIMIZATION_LEVEL == 0))
+    #error "uECC_X25519_ARM_FUSED=1 requires ARM/Thumb-2 with GNU asm and uECC_ASM_MULT_UNROLL=1 at optimization level >= 1"
+#endif
+#if uECC_X64_ASM && \
+    ((uECC_PLATFORM != uECC_x86_64) || (uECC_WORD_SIZE != 8) || \
+     !uECC_HAVE_GNU_ASM || (uECC_OPTIMIZATION_LEVEL == 0))
+    #error "uECC_X64_ASM=1 requires x86-64 with uECC_WORD_SIZE=8, GNU inline asm, and optimization level >= 1"
+#endif
+#if uECC_X25519_X64_ASM && \
+    ((uECC_PLATFORM != uECC_x86_64) || (uECC_WORD_SIZE != 8) || \
+     !uECC_HAVE_GNU_ASM || (uECC_OPTIMIZATION_LEVEL == 0))
+    #error "uECC_X25519_X64_ASM=1 requires x86-64 with uECC_WORD_SIZE=8, GNU inline asm, and optimization level >= 1"
+#endif
+#if defined(uECC_X64_USE_ADX) && uECC_X64_USE_ADX && \
+    (!uECC_X64_ASM || !defined(__BMI2__) || !defined(__ADX__))
+    #error "uECC_X64_USE_ADX=1 requires uECC_X64_ASM=1 and BMI2/ADX support (-mbmi2 -madx)"
+#endif
+#if uECC_X25519_X64_ADX && \
+    (!uECC_X25519_X64_ASM || !defined(__BMI2__) || !defined(__ADX__))
+    #error "uECC_X25519_X64_ADX=1 requires uECC_X25519_X64_ASM=1 and BMI2/ADX support (-mbmi2 -madx)"
+#endif
+#if defined(uECC_PIC24_DSP) && uECC_PIC24_DSP && \
+    ((uECC_PLATFORM != uECC_pic24) || (uECC_OPTIMIZATION_LEVEL == 0))
+    #error "uECC_PIC24_DSP=1 requires uECC_PLATFORM == uECC_pic24 at optimization level >= 1"
+#endif
+#if defined(uECC_DSPIC33A_DSP) && uECC_DSPIC33A_DSP && \
+    ((uECC_PLATFORM != uECC_dspic33a) || (uECC_OPTIMIZATION_LEVEL == 0))
+    #error "uECC_DSPIC33A_DSP=1 requires uECC_PLATFORM == uECC_dspic33a at optimization level >= 1"
+#endif
+#if uECC_ARM_USE_UMAAL && \
+    (uECC_IS_ARM_THUMB || \
+     (uECC_IS_ARM32_OR_THUMB2 && \
+      ((defined(__ARM_ARCH) && (__ARM_ARCH < 6)) || defined(__ARM_ARCH_7M__) || \
+       (defined(__ARM_ARCH_PROFILE) && (__ARM_ARCH_PROFILE == 'M') && !defined(__ARM_FEATURE_DSP)))))
+    #error "uECC_ARM_USE_UMAAL=1 requires an ARM architecture with the UMAAL instruction"
+#endif
+#if (uECC_PLATFORM == uECC_pic18) && uECC_HAS_WEIERSTRASS
+    #if (uECC_MULT_WINDOW == 4) && uECC_SUPPORTS_384
+        #error "uECC_MULT_WINDOW=4 with 384-bit curves exceeds the PIC18 256-byte RAM bank limit; use 0 or 3"
+    #endif
+    #if (uECC_VERIFY_METHOD == 2) && uECC_SUPPORTS_384
+        #error "uECC_VERIFY_METHOD=2 with 384-bit curves exceeds the PIC18 256-byte RAM bank limit; use 0, 1, or 3"
+    #endif
+    #if (uECC_VERIFY_METHOD == 3) && \
+        ((uECC_VERIFY_Q_WINDOW == 5) || ((uECC_VERIFY_Q_WINDOW >= 4) && uECC_SUPPORTS_384))
+        #error "uECC_VERIFY_Q_WINDOW exceeds the PIC18 256-byte RAM bank limit; use 3 (or 4 for <= 256-bit curves)"
+    #endif
+#endif
 
 #if !defined(_MSC_VER)
     #if (uECC_SAFEGCD == 2) && (uECC_WORD_SIZE >= 4) && (uECC_PLATFORM != uECC_arm_thumb)
@@ -1041,20 +1145,76 @@
     #if uECC_USE_P256_MONT && !uECC_ASM_MMOD && (uECC_PLATFORM == uECC_pic24)
         #warning "uECC_P256_MONTGOMERY=1 without assembly fast reduction (uECC_ASM_MMOD=0) is larger, uses more RAM, and is slower than optimization level >= 2"
     #endif
-    #if uECC_IS_ARM32_OR_THUMB2 && uECC_ARM_USE_UMAAL && uECC_ASM_MULT_UNROLL
-        #if (uECC_MULT_WINDOW == 3) && uECC_ONLY_SECP160R1
-            #warning "uECC_MULT_WINDOW=3 is larger and slower than uECC_MULT_WINDOW=0 on ARM UMAAL for secp160r1"
+    #if uECC_ONLY_SECP256R1 && !uECC_SUPPORTS_CURVE25519 && !uECC_ENABLE_VLI_API && \
+        !uECC_P256_MONTGOMERY && (uECC_OPTIMIZATION_LEVEL >= 1) && \
+        ((uECC_IS_ARM32_OR_THUMB2 && !uECC_ARM_USE_UMAAL && uECC_ASM_MMOD && \
+          uECC_ASM_MULT_UNROLL && uECC_ARM_P256_FUSED) || \
+         ((uECC_PLATFORM == uECC_dspic33a) && uECC_ASM_MMOD) || \
+         uECC_X64_ASM)
+        #warning "uECC_P256_MONTGOMERY=0 is larger, uses equal or more RAM, and is slower than uECC_P256_MONTGOMERY=1 for secp256r1 on this target"
+    #endif
+    #if uECC_ONLY_SECP256R1 && !uECC_SUPPORTS_CURVE25519 && !uECC_ENABLE_VLI_API && \
+        uECC_IS_ARM32_OR_THUMB2 && !uECC_ARM_USE_UMAAL && uECC_USE_P256_MONT && \
+        uECC_ASM_MMOD && uECC_ASM_MULT_UNROLL && !uECC_ARM_P256_FUSED
+        #warning "uECC_ARM_P256_FUSED=0 is larger, uses more RAM, and is slower than uECC_ARM_P256_FUSED=1 for secp256r1 on non-UMAAL ARM/Thumb-2"
+    #endif
+    #if uECC_ONLY_SECP256R1 && !uECC_SUPPORTS_CURVE25519 && !uECC_ENABLE_VLI_API && \
+        !uECC_X64_ASM && (uECC_PLATFORM == uECC_x86_64) && (uECC_WORD_SIZE == 8) && \
+        uECC_HAVE_GNU_ASM && (uECC_OPTIMIZATION_LEVEL >= 1)
+        #warning "uECC_X64_ASM=0 is larger, uses more RAM, and is much slower than uECC_X64_ASM=1 for secp256r1 on x86-64"
+    #endif
+    #if uECC_IS_ARM32_OR_THUMB2 && uECC_ARM_USE_UMAAL && uECC_ASM_MULT_UNROLL && \
+        uECC_SQUARE_FUNC && uECC_ONLY_SECP160R1 && !uECC_SUPPORTS_CURVE25519
+        #warning "uECC_SQUARE_FUNC=1 adds code with no speedup on ARM UMAAL for secp160r1"
+    #endif
+    #if uECC_HAS_WEIERSTRASS && (uECC_FIXED_BASE_COMB == 1) && (uECC_COMB_TEETH == 5) && \
+        (uECC_PLATFORM != uECC_avr)
+        #warning "uECC_FIXED_BASE_COMB=1 with uECC_COMB_TEETH=5 (t5T1) is larger and slower than uECC_FIXED_BASE_COMB=2 with uECC_COMB_TEETH=4 (t4T2)"
+    #endif
+    #if uECC_HAS_WEIERSTRASS && !uECC_MODN_GENERIC && (uECC_MODN_MULT == 1) && \
+        !uECC_MULTI_CURVE && (uECC_PLATFORM != uECC_pic18)
+        #warning "uECC_MODN_MULT=1 is larger, uses more RAM, and is slower than uECC_MODN_MULT=2 in single-curve builds"
+    #endif
+    #if uECC_SUPPORTS_CURVE25519 && (uECC_X25519_COMB == 4) && \
+        (uECC_IS_ARM32_OR_THUMB2 || (uECC_PLATFORM == uECC_avr) || \
+         ((uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT != 0)) || \
+         (uECC_PLATFORM == uECC_pic18) || (uECC_PLATFORM == uECC_pic24) || \
+         (uECC_PLATFORM == uECC_mips))
+        #warning "uECC_X25519_COMB=4 (t5T2) is larger and slower than uECC_X25519_COMB=3 (t4T4) on this target"
+    #endif
+    #if uECC_SUPPORTS_CURVE25519 && (uECC_X25519_COMB == 6) && \
+        ((uECC_IS_ARM32_OR_THUMB2 && uECC_ARM_USE_UMAAL) || \
+         (uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18) || \
+         (uECC_PLATFORM == uECC_pic24))
+        #warning "uECC_X25519_COMB=6 (t5T4) is larger and slower than uECC_X25519_COMB=5 (t4T8) on this target"
+    #endif
+    #if uECC_ONLY_CURVE25519 && !uECC_ENABLE_VLI_API && uECC_IS_ARM32_OR_THUMB2 && \
+        uECC_X25519_ASM_FE && uECC_ASM_MULT_UNROLL && !uECC_X25519_FUSED_MUL
+        #warning "uECC_X25519_FUSED_MUL=0 is larger, uses equal or more RAM, and is slower than uECC_X25519_FUSED_MUL=1 for standalone Curve25519 on ARM/Thumb-2"
+    #endif
+    #if uECC_ONLY_X25519 && !uECC_ENABLE_VLI_API && (uECC_PLATFORM == uECC_pic18) && \
+        (uECC_OPTIMIZATION_LEVEL >= 1) && !uECC_X25519_ASM_FE
+        #warning "uECC_X25519_ASM_FE=0 is larger, uses more RAM, and is slower than uECC_X25519_ASM_FE=1 on PIC18"
+    #endif
+    #if uECC_SUPPORTS_ed25519 && uECC_ED25519_BUILTIN_SHA512
+        #if (uECC_SHA512_COMPACT == 0) && (uECC_PLATFORM == uECC_avr)
+            #warning "uECC_SHA512_COMPACT=0 is much larger (~11 KB) and slower than uECC_SHA512_COMPACT=1 on AVR"
         #endif
-        #if (uECC_MULT_WINDOW == 4) && uECC_ONLY_SECP160R1
-            #warning "uECC_MULT_WINDOW=4 is larger and slower than uECC_MULT_WINDOW=0 on ARM UMAAL for secp160r1"
+        #if (uECC_SHA512_COMPACT == 2) && ((uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18))
+            #warning "uECC_SHA512_COMPACT=2 is larger and slower than uECC_SHA512_COMPACT=1 on 8-bit AVR/PIC18"
         #endif
-        #if uECC_SQUARE_FUNC && uECC_ONLY_SECP160R1 && !uECC_SUPPORTS_CURVE25519
-            #warning "uECC_SQUARE_FUNC=1 adds code with no speedup on ARM UMAAL for secp160r1"
+        #if (uECC_SHA512_COMPACT == 1) && (uECC_WORD_SIZE >= 2)
+            #warning "uECC_SHA512_COMPACT=1 (8-bit) is larger and slower than uECC_SHA512_COMPACT=2 (or 0 on 64-bit) on 16/32/64-bit targets"
+        #endif
+        #if (uECC_SHA512_COMPACT == 2) && (uECC_WORD_SIZE == 8)
+            #warning "uECC_SHA512_COMPACT=2 (16-bit) is larger and slower than uECC_SHA512_COMPACT=0 (native 64-bit) on 64-bit targets"
         #endif
     #endif
-    #if uECC_IS_ARM32_OR_THUMB2 && !uECC_ARM_USE_UMAAL && uECC_ASM_MULT_UNROLL && \
-        (uECC_MULT_WINDOW == 3) && uECC_ONLY_SECP160R1
-        #warning "uECC_MULT_WINDOW=3 is larger and slower than uECC_MULT_WINDOW=0 on ARM non-UMAAL for secp160r1"
+    #if uECC_SUPPORTS_ed25519 && (uECC_ED25519_VERIFY_WB == 2) && (uECC_ED25519_VERIFY_WA >= 3) && \
+        ((uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18) || \
+         (uECC_PLATFORM == uECC_dspic33a) || (uECC_PLATFORM == uECC_mips) || \
+         (uECC_PLATFORM == uECC_x86_64))
+        #warning "uECC_ED25519_VERIFY_WB=2 with uECC_ED25519_VERIFY_WA>=3 is larger, uses more RAM, and is slower than uECC_ED25519_VERIFY_WB=4 with uECC_ED25519_VERIFY_WA=2 on this target"
     #endif
 #endif
 
