@@ -1564,6 +1564,50 @@ static void EccPoint_mult(uECC_word_t * result,
     XYcZ_addC(x0, y0, x1, y1, sub, curve);
 
     /* Find final 1/Z value. */
+#if uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1 || \
+    uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp384r1
+    {
+        uECC_word_t x_is_zero = uECC_vli_isZero(point, num_words);
+        if (x_is_zero) {
+            /* Input point has xP == 0 (all supported curves admitting xP == 0 have a == -3):
+               y0 = s * yP * Z'^3 (s = 2*b - 1), y0^2 = b_curve * Z'^6, so
+               s * D = s * (y1^2 - y0^2 - x1^3) = -3 * s * x1 * Z'^4;
+               with Z_final = -x1 * Z', 1/Z_final = 3 * y0 / (s * D * yP). */
+            uECC_word_t *d0, *d1;
+            uECC_vli_modAdd(sub, y1, y0, curve->p, num_words); /* y1 + y0 */
+            uECC_vli_modSub(z, y1, y0, curve->p, num_words);   /* y1 - y0 */
+            vli_field_mult(sub, sub, z, curve);                /* y1^2 - y0^2 */
+            vli_field_square(z, x1, curve);                    /* x1^2 */
+            vli_field_mult(z, z, x1, curve);                   /* x1^3 */
+            select_ptr(b, sub, z, &d0, &d1);
+            uECC_vli_modSub(sub, d0, d1, curve->p, num_words); /* s * (y1^2 - y0^2 - x1^3) */
+            vli_field_mult(z, sub, point + num_words, curve);  /* s * D * yP */
+        } else {
+            uECC_vli_modSub(z, Rx[1], Rx[0], curve->p, num_words); /* X1 - X0 */
+            vli_field_mult(z, z, y0, curve);                       /* Yb * (X1 - X0) */
+            vli_field_mult(z, z, point, curve);                    /* xP * Yb * (X1 - X0) */
+        }
+        uECC_vli_modInv(z, z, curve->p, num_words);
+        if (x_is_zero) {
+            vli_field_mult(z, z, y0, curve);                   /* y0 / (s * D * yP) */
+            uECC_vli_modAdd(sub, z, z, curve->p, num_words);   /* 2 * y0 / (s * D * yP) */
+            uECC_vli_modAdd(z, z, sub, curve->p, num_words);   /* 3 * y0 / (s * D * yP) */
+        } else {
+            vli_field_mult(z, z, point + num_words, curve);    /* yP / (xP * Yb * (X1 - X0)) */
+            vli_field_mult(z, z, x0, curve);                   /* Xb * yP / (xP * Yb * (X1 - X0)) */
+#if uECC_USE_MONT
+            if (uECC_IS_MONT_CURVE(curve)) {
+                mont_to_domain(z, z, curve);
+            }
+#endif
+        }
+#if uECC_USE_MONT
+        if (uECC_IS_MONT_CURVE(curve)) {
+            mont_to_domain(z, z, curve);
+        }
+#endif
+    }
+#else
     uECC_vli_modSub(z, Rx[1], Rx[0], curve->p, num_words); /* X1 - X0 */
     vli_field_mult(z, z, y0, curve);                /* Yb * (X1 - X0) */
     vli_field_mult(z, z, point, curve);             /* xP * Yb * (X1 - X0) */
@@ -1575,6 +1619,7 @@ static void EccPoint_mult(uECC_word_t * result,
         mont_to_domain(z, z, curve);
         mont_to_domain(z, z, curve);
     }
+#endif
 #endif
     /* End 1/Z calculation */
 
