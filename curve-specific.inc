@@ -414,7 +414,7 @@ static void vli_field_set_one(uECC_word_t *z, uECC_Curve curve) {
 
 /* Inversions of public data (verification, ECDH window table) use vli_field_inv_pub(). */
 #define uECC_NEED_FIELD_INV_PUB (uECC_MULT_WINDOW || (uECC_HAS_ECDSA && ((uECC_VERIFY_METHOD == 2) || (uECC_VERIFY_METHOD == 3) || uECC_NEED_NON_GLV_VERIFY || !uECC_VERIFY_NO_FINAL_INV)))
-#if uECC_MULT_WINDOW || uECC_FIXED_BASE_COMB || (uECC_NEED_FIELD_INV_PUB && !uECC_PUB_INV_DISTINCT)
+#if uECC_MULT_WINDOW || uECC_FIXED_BASE_COMB || uECC_ENABLE_VLI_API || (uECC_NEED_FIELD_INV_PUB && !uECC_PUB_INV_DISTINCT)
 uECC_MONT_NOINLINE
 uECC_MAYBE_UNUSED static void vli_field_inv(uECC_word_t *z, uECC_Curve curve) {
 #if uECC_USE_BRAINPOOL_MONT

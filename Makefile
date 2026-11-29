@@ -123,6 +123,9 @@ ifeq ($(_UECC_HAS_WEIERSTRASS),1)
   ifneq ($(UECC_SUPPORT_COMPRESSED_POINT),0)
     TESTS += test_compress
   endif
+  ifneq ($(filter-out 0,$(UECC_ENABLE_VLI_API)),)
+    TESTS += test_point_add
+  endif
 endif
 ifneq ($(filter-out 0,$(UECC_SUPPORTS_X25519)),)
   TESTS += test_x25519

@@ -5566,6 +5566,55 @@ void uECC_vli_mmod_fast(uECC_word_t *result, uECC_word_t *product, uECC_Curve cu
     vli_field_to_mont(result, curve);
 }
 
+void uECC_point_add(uECC_word_t *result,
+                    const uECC_word_t *P,
+                    const uECC_word_t *Q,
+                    uECC_Curve curve_in) {
+    uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
+    wordcount_t num_words = curve->num_words;
+    uECC_word_t Px[uECC_MAX_WORDS];
+    uECC_word_t Py[uECC_MAX_WORDS];
+    uECC_word_t Qx[uECC_MAX_WORDS];
+    uECC_word_t Qy[uECC_MAX_WORDS];
+    uECC_word_t z[uECC_MAX_WORDS];
+
+    if (EccPoint_isZero(P, curve)) {
+        uECC_vli_set(result, Q, (wordcount_t)(2 * num_words));
+        return;
+    }
+    if (EccPoint_isZero(Q, curve)) {
+        uECC_vli_set(result, P, (wordcount_t)(2 * num_words));
+        return;
+    }
+
+    vli_field_point_to_internal(Px, Py, P, curve);
+    vli_field_point_to_internal(Qx, Qy, Q, curve);
+
+    if (uECC_vli_equal(Px, Qx, num_words)) {
+        if (!uECC_vli_equal(Py, Qy, num_words) || uECC_vli_isZero(Py, num_words)) {
+            uECC_vli_clear(result, (wordcount_t)(2 * num_words));
+            return;
+        }
+        vli_field_set_one(z, curve);
+        curve->double_jacobian(Px, Py, z, curve);
+        if (uECC_vli_isZero(z, num_words)) {
+            uECC_vli_clear(result, (wordcount_t)(2 * num_words));
+            return;
+        }
+        vli_field_inv(z, curve);
+        apply_z(Px, Py, z, curve);
+        vli_field_point_from_internal(result, Px, Py, curve);
+        return;
+    }
+
+    uECC_vli_modSub(z, Qx, Px, curve->p, num_words);
+    vli_field_inv(z, curve);
+    /* Safe to pass Px as 'sub' because X1 is not read after sub is written. */
+    XYcZ_add(Px, Py, Qx, Qy, Px, curve);
+    apply_z(Qx, Qy, z, curve);
+    vli_field_point_from_internal(result, Qx, Qy, curve);
+}
+
 #if uECC_MULT_WINDOW
 void uECC_point_mult(uECC_word_t *result,
                      const uECC_word_t *point,

@@ -236,6 +236,25 @@ static int test_one_curve(uECC_Curve c, int curve_id) {
         uECC_vli_modMult_fast(b_hash, b_sec1, b_sec1, c);
         if (!uECC_vli_equal(b_sec2, b_hash, nw)) return 0;
         if (!uECC_valid_point(uECC_curve_G(c), c)) return 0;
+        {
+            wordcount_t nnw = (wordcount_t)uECC_curve_num_n_words(c);
+            const uECC_word_t *G = uECC_curve_G(c);
+            uECC_point_add(b_pub1, G, G, c);
+            uECC_vli_clear(b_priv1, nnw);
+            b_priv1[0] = 2;
+            uECC_point_mult(b_pub2, G, b_priv1, c);
+            if (!uECC_vli_equal(b_pub1, b_pub2, (wordcount_t)(2 * nw))) return 0;
+            uECC_point_add(b_pub_chk, b_pub1, G, c);
+            b_priv1[0] = 3;
+            uECC_point_mult(b_pub2, G, b_priv1, c);
+            if (!uECC_vli_equal(b_pub_chk, b_pub2, (wordcount_t)(2 * nw))) return 0;
+            uECC_vli_set(b_pub2, G, nw);
+            uECC_vli_sub(b_pub2 + nw, p, G + nw, nw);
+            uECC_point_add(b_pub1, G, b_pub2, c);
+            if (!uECC_vli_isZero(b_pub1, (wordcount_t)(2 * nw))) return 0;
+            uECC_point_add(b_pub2, b_pub1, G, c);
+            if (!uECC_vli_equal(b_pub2, G, (wordcount_t)(2 * nw))) return 0;
+        }
     }
 #endif
     return 1;
@@ -1080,8 +1099,10 @@ def main():
         hash_rec_flags = tuple(cdefs(ALL8) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1"])
         hash_le_rec_flags = tuple(cdefs(ALL8) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
         hash_rfc0_flags = tuple(cdefs(ALL8) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_RFC6979_CONFORMANT=0", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
+        ptadd_flags = tuple(cdefs(ALL8) + ["-DuECC_ENABLE_VLI_API=1"])
         for L in (0, 2, 6):
             upstream_jobs.append(("test_hash.c", L, hash_flags, "_hash_all8"))
+            upstream_jobs.append(("test_point_add.c", L, ptadd_flags, "_ptadd_all8"))
         upstream_jobs.append(("test_hash.c", 2, hash_rec_flags, "_hash_rec_all8"))
         upstream_jobs.append(("test_hash.c", 2, hash_le_rec_flags, "_hash_le_rec_all8"))
         upstream_jobs.append(("test_hash.c", 2, hash_rfc0_flags, "_hash_rfc0_le_all8"))
