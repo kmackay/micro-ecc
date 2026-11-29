@@ -1912,4 +1912,8 @@ static void ct_select_comb_point(uECC_word_t *out,
 #include "asm_arm_mont.inc"
 #endif
 
+#if uECC_ARM_SECP256K1_FUSED && uECC_SUPPORTS_secp256k1 && uECC_IS_ARM32_OR_THUMB2 && uECC_ARM_USE_UMAAL
+#include "asm_arm_secp256k1_fused.inc"
+#endif
+
 #endif /* _UECC_ASM_ARM_H_ */

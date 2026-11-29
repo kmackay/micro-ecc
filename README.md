@@ -9,7 +9,7 @@ Features
 --------
 
  * Resistant to known side-channel attacks.
- * Written in C, with optional inline assembly for AVR, ARM, Thumb, MSP430, MIPS (including PIC32M), PIC18, 16-bit PIC (PIC24 and dsPIC) and dsPIC33A platforms.
+ * Written in C, with optional inline assembly for AVR, ARM, Thumb, MSP430, MIPS (including PIC32M), PIC18, 16-bit PIC (PIC24 and dsPIC), dsPIC33A, and x86-64 (baseline and BMI2/ADX) platforms.
  * Supports 8, 16, 32, and 64-bit architectures.
  * Small code size.
  * No dynamic memory allocation.
@@ -77,7 +77,7 @@ Code size (`KB`, with `%` growth relative to **L1**) and overall speedup (geomet
 | **16-bit PIC (PIC24/dsPIC)** | 13.6 KB<br>(1,078 B RAM) | 14.5 KB (`+7%`)<br>**1.7x** faster | 16.8 KB (`+24%`)<br>**2.9x** faster | 21.7 KB (`+60%`)<br>**4.6x** faster | 28.8 KB (`+112%`)<br>**5.9x** faster | 35.4 KB (`+161%`)<br>**6.9x** faster | 1,078 -> 1,622 B |
 | **dsPIC33A (XC-DSC)** | 18.1 KB<br>(1,232 B RAM) | 18.8 KB (`+4%`)<br>**1.5x** faster | 22.2 KB (`+23%`)<br>**2.5x** faster | 24.4 KB (`+35%`)<br>**3.0x** faster | 27.6 KB (`+52%`)<br>**3.5x** faster | 33.3 KB (`+84%`)<br>**4.0x** faster | 1,232 -> 1,868 B |
 | **MIPS32 (PIC32, XC32)** | 16.2 KB<br>(888 B RAM) | 19.6 KB (`+21%`)<br>**1.7x** faster | 23.7 KB (`+46%`)<br>**3.1x** faster | 26.3 KB (`+62%`)<br>**4.0x** faster | 29.7 KB (`+83%`)<br>**4.5x** faster | 34.9 KB (`+115%`)<br>**5.3x** faster | 888 -> 1,688 B |
-| **x86-64 (Generic C)** | 20.6 KB<br>(1,432 B RAM) | 21.5 KB (`+4%`)<br>**1.1x** faster | 24.7 KB (`+20%`)<br>**1.9x** faster | 26.5 KB (`+29%`)<br>**2.3x** faster | 32.1 KB (`+56%`)<br>**2.7x** faster | 34.5 KB (`+67%`)<br>**2.9x** faster | 1,432 -> 2,304 B |
+| **x86-64 (`gcc -O2`)** | 19.7 KB<br>(1,312 B RAM) | 21.3 KB (`+8%`)<br>**1.1x** faster | 23.9 KB (`+21%`)<br>**1.9x** faster | 25.6 KB (`+30%`)<br>**2.3x** faster | 31.2 KB (`+58%`)<br>**2.7x** faster | 33.7 KB (`+71%`)<br>**2.9x** faster | 1,312 -> 1,896 B |
 
 <details>
 <summary>All 5 Curves Enabled (<code>secp160r1</code>, <code>secp192r1</code>, <code>secp224r1</code>, <code>secp256r1</code>, <code>secp256k1</code>) — Size &amp; Speed vs. L1</summary>
@@ -94,7 +94,7 @@ Code size (`KB`, with `%` growth relative to **L1**) and overall speedup (geomet
 | **16-bit PIC (PIC24/dsPIC)** | 17.2 KB | 19.8 KB (`+15%`)<br>**1.7x** | 24.9 KB (`+45%`)<br>**2.9x** | 28.9 KB (`+68%`)<br>**3.4x** | 41.3 KB (`+140%`)<br>**4.8x** | 62.1 KB (`+262%`)<br>**6.5x** | 1,086 -> 1,622 B |
 | **dsPIC33A (XC-DSC)** | 23.9 KB | 26.5 KB (`+11%`)<br>**1.5x** | 32.0 KB (`+34%`)<br>**2.5x** | 35.8 KB (`+50%`)<br>**3.0x** | 42.5 KB (`+78%`)<br>**3.4x** | 48.4 KB (`+103%`)<br>**3.8x** | 1,236 -> 1,860 B |
 | **MIPS32 (PIC32, XC32)** | 21.6 KB | 26.5 KB (`+23%`)<br>**1.7x** | 31.8 KB (`+48%`)<br>**3.1x** | 38.0 KB (`+76%`)<br>**3.8x** | 46.1 KB (`+114%`)<br>**4.5x** | 53.4 KB (`+147%`)<br>**5.0x** | 888 -> 1,696 B |
-| **x86-64 (Generic C)** | 26.7 KB | 27.3 KB (`+2%`)<br>**1.1x** | 32.5 KB (`+21%`)<br>**1.9x** | 36.2 KB (`+35%`)<br>**2.3x** | 45.7 KB (`+71%`)<br>**2.7x** | 47.3 KB (`+77%`)<br>**2.8x** | 2,328 -> 3,312 B |
+| **x86-64 (`gcc -O2`)** | 26.1 KB | 29.2 KB (`+12%`)<br>**1.1x** | 33.7 KB (`+29%`)<br>**1.9x** | 37.2 KB (`+42%`)<br>**2.3x** | 46.9 KB (`+79%`)<br>**2.6x** | 48.3 KB (`+85%`)<br>**2.7x** | 2,176 -> 2,920 B |
 
 *Note:* `KB` = `bytes / 1024`. On 16-bit PIC (XC16), code size is reported in 24-bit instruction-byte units from the linker map.
 

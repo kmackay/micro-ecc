@@ -190,6 +190,10 @@ uECC_MAYBE_UNUSED static uECC_word_t ct_eq_mask(uint8_t a, uint8_t b) {
 #if (uECC_PLATFORM == uECC_dspic33a)
     #include "asm_dspic33a.inc"
 #endif
+
+#if (uECC_PLATFORM == uECC_x86_64) && uECC_HAVE_GNU_ASM && (uECC_WORD_SIZE == 8) && uECC_X64_ASM
+    #include "asm_x64.inc"
+#endif
 #endif /* (uECC_OPTIMIZATION_LEVEL >= 1) */
 
 /* Word multiplication hooks (the platform asm may define them, e.g. as constant-time
@@ -959,7 +963,7 @@ uECC_VLI_API void uECC_vli_mmod(uECC_word_t *result,
 }
 #endif /* uECC_ENABLE_VLI_API || uECC_MODN_GENERIC */
 
-#if !uECC_MODN_GENERIC
+#if uECC_HAS_WEIERSTRASS && !uECC_MODN_GENERIC
 /* ---- Montgomery multiplication (used for the arithmetic mod n in ECDSA) ----
    M(a, b) = a * b / R mod n, with R = 2^(uECC_WORD_BITS * num_n_words).
    uECC_MODN_MULT selects the implementation (see optimization-levels.inc):
@@ -1250,11 +1254,16 @@ uECC_VLI_API void uECC_vli_modMult(uECC_word_t *result,
 }
 #endif /* uECC_ENABLE_VLI_API || uECC_MODN_GENERIC */
 
+#if uECC_HAS_WEIERSTRASS
 #if (uECC_OPTIMIZATION_LEVEL > 0)
 #define vli_field_mmod(result, product, curve) (curve)->mmod_fast((result), (product))
 #else
 #define vli_field_mmod(result, product, curve) \
     uECC_vli_mmod((result), (product), (curve)->p, (curve)->num_words)
+#endif
+
+#if asm_field_mult_secp256k1 && !uECC_ONLY_SECP256K1
+static void vli_mmod_fast_secp256k1(uECC_word_t *result, uECC_word_t *product);
 #endif
 
 static void vli_field_mult(uECC_word_t *result,
@@ -1264,6 +1273,12 @@ static void vli_field_mult(uECC_word_t *result,
 #if asm_field_mult_secp256r1
     if (uECC_ONLY_SECP256R1 || curve->mmod_fast == vli_mmod_fast_secp256r1) {
         vli_field_mult_secp256r1(result, left, right);
+        return;
+    }
+#endif
+#if asm_field_mult_secp256k1
+    if (uECC_ONLY_SECP256K1 || curve->mmod_fast == vli_mmod_fast_secp256k1) {
+        vli_field_mult_secp256k1(result, left, right);
         return;
     }
 #endif
@@ -1289,6 +1304,7 @@ static void vli_field_mult(uECC_word_t *result,
         vli_field_mmod(result, product, curve);
     }
 }
+#endif /* uECC_HAS_WEIERSTRASS */
 
 #if uECC_SQUARE_FUNC
 
@@ -1304,6 +1320,7 @@ uECC_VLI_API void uECC_vli_modSquare(uECC_word_t *result,
 }
 #endif /* uECC_ENABLE_VLI_API */
 
+#if uECC_HAS_WEIERSTRASS
 static void vli_field_square(uECC_word_t *result,
                              const uECC_word_t *left,
                              uECC_Curve curve) {
@@ -1313,12 +1330,19 @@ static void vli_field_square(uECC_word_t *result,
         return;
     }
 #endif
+#if asm_field_square_secp256k1
+    if (uECC_ONLY_SECP256K1 || curve->mmod_fast == vli_mmod_fast_secp256k1) {
+        vli_field_square_secp256k1(result, left);
+        return;
+    }
+#endif
     {
         uECC_word_t product[2 * uECC_MAX_WORDS];
         uECC_vli_square(product, left, curve->num_words);
         vli_field_mmod(result, product, curve);
     }
 }
+#endif /* uECC_HAS_WEIERSTRASS */
 
 #else /* uECC_SQUARE_FUNC */
 
@@ -1331,11 +1355,13 @@ uECC_VLI_API void uECC_vli_modSquare(uECC_word_t *result,
 }
 #endif /* uECC_ENABLE_VLI_API */
 
+#if uECC_HAS_WEIERSTRASS
 static void vli_field_square(uECC_word_t *result,
                              const uECC_word_t *left,
                              uECC_Curve curve) {
     vli_field_mult(result, left, left, curve);
 }
+#endif /* uECC_HAS_WEIERSTRASS */
 
 #endif /* uECC_SQUARE_FUNC */
 #endif /* uECC_HAS_WEIERSTRASS || uECC_ENABLE_VLI_API */

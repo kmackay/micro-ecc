@@ -262,7 +262,7 @@
    for all inversions. Secret-data inversions remain strictly constant-time when
    uECC_CONSTANT_TIME is 1. */
 #ifndef uECC_SAFEGCD_VT
-    #if (uECC_OPTIMIZATION_LEVEL == 0)
+    #if (uECC_OPTIMIZATION_LEVEL == 0) || (uECC_ONLY_X25519 && uECC_CONSTANT_TIME)
         #define uECC_SAFEGCD_VT 0
     #elif uECC_IS_ARM32_OR_THUMB2 || (uECC_PLATFORM == uECC_dspic33a) || \
           (uECC_PLATFORM == uECC_mips) || (uECC_IS_GENERIC_C && (uECC_WORD_SIZE >= 4))
@@ -275,6 +275,9 @@
         #define uECC_SAFEGCD_VT (uECC_OPTIMIZATION_LEVEL >= 6)
     #elif (uECC_PLATFORM == uECC_pic24)
         #define uECC_SAFEGCD_VT (uECC_OPTIMIZATION_LEVEL >= (uECC_MULTI_CURVE ? 6 : 5))
+    #elif uECC_ONLY_X25519 && ((uECC_PLATFORM == uECC_pic18) || \
+          ((uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT == 0)))
+        #define uECC_SAFEGCD_VT (uECC_OPTIMIZATION_LEVEL >= 6)
     #else
         #define uECC_SAFEGCD_VT 0
     #endif
@@ -294,6 +297,10 @@
         #if uECC_IS_ARM32_OR_THUMB2 || (uECC_PLATFORM == uECC_dspic33a) || \
             (uECC_PLATFORM == uECC_mips) || (uECC_IS_GENERIC_C && (uECC_WORD_SIZE >= 4))
             #define uECC_SAFEGCD ((uECC_OPTIMIZATION_LEVEL >= 4) ? 1 : 0)
+        #elif uECC_IS_ARM_THUMB || (uECC_PLATFORM == uECC_avr) || \
+              (uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_pic18) || \
+              (uECC_PLATFORM == uECC_pic24)
+            #define uECC_SAFEGCD ((uECC_OPTIMIZATION_LEVEL >= 6) ? 2 : 0)
         #else
             #define uECC_SAFEGCD 0
         #endif
@@ -334,8 +341,8 @@
 /* uECC_MODINV_PUB_BINARY - If nonzero, public-data inversions use the binary extended Euclidean
    algorithm instead of safegcd (fastest variable-time option on MSP430 without HWMULT). */
 #ifndef uECC_MODINV_PUB_BINARY
-    #if uECC_SAFEGCD_VT && (uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT == 0) && \
-        (uECC_SAFEGCD == 2) && (uECC_OPTIMIZATION_LEVEL >= 2)
+    #if uECC_HAS_WEIERSTRASS && uECC_SAFEGCD_VT && (uECC_PLATFORM == uECC_msp430) && \
+        (uECC_MSP430_HWMULT == 0) && (uECC_SAFEGCD == 2) && (uECC_OPTIMIZATION_LEVEL >= 2)
         #define uECC_MODINV_PUB_BINARY 1
     #else
         #define uECC_MODINV_PUB_BINARY 0
@@ -770,31 +777,185 @@
 #endif
 
 /* uECC_X25519_ASM_FE - Enables per-architecture constant-time F_{2^255-19} assembly
-   kernels (default: enabled whenever uECC_ASM_MMOD >= 1). */
+   kernels (default: enabled whenever uECC_ASM_MMOD >= 1, and at L1+ on PIC18 where
+   assembly shrinks code size by ~586 B). */
 #ifndef uECC_X25519_ASM_FE
-    #define uECC_X25519_ASM_FE (uECC_ASM_MMOD >= 1)
+    #if (uECC_PLATFORM == uECC_pic18)
+        #define uECC_X25519_ASM_FE (uECC_OPTIMIZATION_LEVEL >= 1)
+    #else
+        #define uECC_X25519_ASM_FE (uECC_ASM_MMOD >= 1)
+    #endif
 #endif
 
 /* uECC_X25519_X64_ASM - Enables baseline x86-64 inline assembly F_{2^255-19} kernels
-   (pure mulq/addq/adcq/cmovcq, no ADX/BMI2 required). Default: enabled at L2+ on x86-64
-   with 64-bit words and GNU inline assembly. */
+   (pure mulq/addq/adcq/cmovcq, no ADX/BMI2 required). Default: enabled at L1+ on x86-64
+   with 64-bit words and GNU inline assembly (smaller and faster than C). */
 #ifndef uECC_X25519_X64_ASM
-    #define uECC_X25519_X64_ASM         ((uECC_PLATFORM == uECC_x86_64) && (uECC_WORD_SIZE == 8) &&          uECC_HAVE_GNU_ASM && (uECC_OPTIMIZATION_LEVEL >= 2))
+    #define uECC_X25519_X64_ASM \
+        ((uECC_PLATFORM == uECC_x86_64) && (uECC_WORD_SIZE == 8) && \
+         uECC_HAVE_GNU_ASM && (uECC_OPTIMIZATION_LEVEL >= 1))
 #endif
 
 /* uECC_X25519_ARM_FUSED - Enables fused ARM/Thumb-2 fe25519_mul / fe25519_sq sharing a
    single stack frame and tail reduction with FAST_MULT_ASM_8 / FAST_SQUARE_ASM_8.
    Default: enabled at L2+ for standalone X25519 and L3+ in multi-curve builds. */
 #ifndef uECC_X25519_ARM_FUSED
-    #define uECC_X25519_ARM_FUSED         (uECC_X25519_ASM_FE && uECC_IS_ARM32_OR_THUMB2 && uECC_ASM_MULT_UNROLL &&          (uECC_ONLY_X25519 || (uECC_OPTIMIZATION_LEVEL >= 3)))
+    #define uECC_X25519_ARM_FUSED \
+        (uECC_X25519_ASM_FE && uECC_IS_ARM32_OR_THUMB2 && uECC_ASM_MULT_UNROLL && \
+         (uECC_ONLY_X25519 || (uECC_OPTIMIZATION_LEVEL >= 3)))
+#endif
+
+/* uECC_X25519_X64_ADX - Enables BMI2+ADX (mulx/adcx/adox) x86-64 X25519 field kernels
+   when compiling with -mbmi2 -madx (or -march=native on Broadwell+). */
+#ifndef uECC_X25519_X64_ADX
+    #if defined(__BMI2__) && defined(__ADX__)
+        #define uECC_X25519_X64_ADX uECC_X25519_X64_ASM
+    #else
+        #define uECC_X25519_X64_ADX 0
+    #endif
+#endif
+
+/* uECC_X25519_ASM_HELPERS - Enables per-architecture assembly for small F_{2^255-19}
+   helpers (add, sub, mul121665, mul9, cswap, comb_select, and MSP430 MPY32 reduce512).
+   Pareto-placed per target: L1 on PIC18, L2 on PIC24/dsPIC33A/MIPS/MSP430-MPY32, L3 on
+   ARM/AVR/MSP430-MPY16, L5 on MSP430-SW. */
+#ifndef uECC_X25519_ASM_HELPERS
+    #if !uECC_X25519_ASM_FE
+        #define uECC_X25519_ASM_HELPERS 0
+    #elif (uECC_PLATFORM == uECC_pic18)
+        #define uECC_X25519_ASM_HELPERS (uECC_OPTIMIZATION_LEVEL >= 1)
+    #elif (uECC_PLATFORM == uECC_pic24) || (uECC_PLATFORM == uECC_dspic33a) || \
+          (uECC_PLATFORM == uECC_mips) || \
+          ((uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT == 32))
+        #define uECC_X25519_ASM_HELPERS (uECC_OPTIMIZATION_LEVEL >= 2)
+    #elif uECC_IS_ARM32_OR_THUMB2 || uECC_IS_ARM_THUMB || (uECC_PLATFORM == uECC_avr) || \
+          ((uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT == 16))
+        #define uECC_X25519_ASM_HELPERS (uECC_OPTIMIZATION_LEVEL >= 3)
+    #elif (uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT == 0)
+        #define uECC_X25519_ASM_HELPERS (uECC_OPTIMIZATION_LEVEL >= 5)
+    #else
+        #define uECC_X25519_ASM_HELPERS 0
+    #endif
+#endif
+
+/* uECC_X25519_ASM_ADDSUB - Enables fused fe25519_addsub(sum, diff, a, b) computing both
+   a + b and a - b mod (2^256 - 38) from a single load pass.
+   Default: L1 on x86-64 (smaller & faster), L5 on ARM32/Thumb-2, AVR, PIC18/24/33A,
+   L6 on MSP430 and MIPS32. */
+#ifndef uECC_X25519_ASM_ADDSUB
+    #if uECC_X25519_X64_ASM
+        #define uECC_X25519_ASM_ADDSUB (uECC_OPTIMIZATION_LEVEL >= 1)
+    #elif !uECC_X25519_ASM_FE
+        #define uECC_X25519_ASM_ADDSUB 0
+    #elif uECC_IS_ARM32_OR_THUMB2 || (uECC_PLATFORM == uECC_avr) || \
+          (uECC_PLATFORM == uECC_pic18) || (uECC_PLATFORM == uECC_pic24) || \
+          (uECC_PLATFORM == uECC_dspic33a)
+        #define uECC_X25519_ASM_ADDSUB (uECC_OPTIMIZATION_LEVEL >= 5)
+    #elif (uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_mips)
+        #define uECC_X25519_ASM_ADDSUB (uECC_OPTIMIZATION_LEVEL >= 6)
+    #else
+        #define uECC_X25519_ASM_ADDSUB 0
+    #endif
+#endif
+
+/* uECC_X25519_FUSED_MUL - Enables dedicated stackless / inline-reduced Curve25519
+   fe25519_mul / fe25519_sq assembly kernels (ARM M4 UMAAL, ARM M3, ARM M0+ Thumb-1,
+   MSP430 MPY32, AVR unrolled reduce512).
+   Default: L2 (1c) / L3 (mc) on ARM32/Thumb-2 (shrinks code & +9-18% speed), L4 on
+   Thumb-1/AVR and standalone MSP430 MPY32, L5 on multi-curve MSP430 MPY32. */
+#ifndef uECC_X25519_FUSED_MUL
+    #if !uECC_X25519_ASM_FE
+        #define uECC_X25519_FUSED_MUL 0
+    #elif uECC_IS_ARM32_OR_THUMB2 && uECC_ASM_MULT_UNROLL
+        #define uECC_X25519_FUSED_MUL (uECC_ONLY_X25519 || (uECC_OPTIMIZATION_LEVEL >= 3))
+    #elif uECC_IS_ARM_THUMB || (uECC_PLATFORM == uECC_avr)
+        #define uECC_X25519_FUSED_MUL (uECC_OPTIMIZATION_LEVEL >= 4)
+    #elif (uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT == 32)
+        #define uECC_X25519_FUSED_MUL (uECC_OPTIMIZATION_LEVEL >= (uECC_ONLY_X25519 ? 4 : 5))
+    #else
+        #define uECC_X25519_FUSED_MUL 0
+    #endif
+#endif
+
+/* uECC_X25519_CLAMP_TAIL - Specializes the RFC 7748 clamped top bit (t=254, always 1)
+   and bottom three zero bits (t=2,1,0, always 0) in the X25519 Montgomery ladder. */
+#ifndef uECC_X25519_CLAMP_TAIL
+    #define uECC_X25519_CLAMP_TAIL (uECC_OPTIMIZATION_LEVEL >= 5)
+#endif
+
+/* Cacheless embedded MCUs where constant-time pointer XOR swaps cannot leak via data caches.
+   Users targeting cached ARM cores (e.g. Cortex-M7 / Cortex-A) can override
+   -DuECC_X25519_PTR_SWAP=0. */
+#define uECC_X25519_IS_CACHELESS_MCU \
+    ((uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_msp430) || \
+     (uECC_PLATFORM == uECC_pic18) || (uECC_PLATFORM == uECC_pic24) || \
+     (uECC_PLATFORM == uECC_dspic33a) || uECC_IS_ARM_THUMB || uECC_IS_ARM32_OR_THUMB2)
+
+/* uECC_X25519_PTR_SWAP - Uses constant-time pointer XOR swaps in the X25519 Montgomery
+   ladder instead of copying 32-byte field elements with fe25519_cswap(). Only enabled by
+   default on cacheless MCUs (never by default on cached CPUs like x86-64/ARM64/MIPS). */
+#ifndef uECC_X25519_PTR_SWAP
+    #if (uECC_PLATFORM == uECC_pic18)
+        #define uECC_X25519_PTR_SWAP (uECC_OPTIMIZATION_LEVEL >= 3)
+    #elif uECC_X25519_IS_CACHELESS_MCU
+        #define uECC_X25519_PTR_SWAP (uECC_OPTIMIZATION_LEVEL >= 2)
+    #else
+        #define uECC_X25519_PTR_SWAP 0
+    #endif
+#endif
+
+/* uECC_X25519_COMB - Fixed-base Ed25519 signed Niels comb table for uECC_x25519_public_key()
+   and uECC_x25519_make_key(): 0 = off (Montgomery ladder with mul9), 1 = t4T1 (8 pts, 768 B),
+   2 = t4T2 (16 pts, 1.5 KB), 3 = t4T4 (32 pts, 3.0 KB, 8-way scan), 4 = t5T2 (32 pts, 16-way),
+   5 = t4T8 (64 pts, 6.1 KB, 8-way scan), 6 = t5T4 (64 pts, 6.1 KB, 16-way).
+   Default: 0 at L0-L2 (zero-table default), 1 at L3, 2 at L4, 3 at L5, and 5/6 at L6
+   (standalone only; multi-curve caps at 3 to match Weierstrass 32-pt comb cap). */
+#ifndef uECC_X25519_COMB
+    #if (uECC_OPTIMIZATION_LEVEL <= 2)
+        #define uECC_X25519_COMB 0
+    #elif (uECC_OPTIMIZATION_LEVEL == 3)
+        #define uECC_X25519_COMB 1
+    #elif (uECC_OPTIMIZATION_LEVEL == 4)
+        #define uECC_X25519_COMB 2
+    #elif (uECC_OPTIMIZATION_LEVEL == 5) || !uECC_ONLY_X25519
+        #define uECC_X25519_COMB 3
+    #elif uECC_IS_ARM_THUMB || (uECC_IS_ARM32_OR_THUMB2 && !uECC_ARM_USE_UMAAL) || \
+          ((uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT != 32)) || \
+          (uECC_PLATFORM == uECC_mips)
+        #define uECC_X25519_COMB 6
+    #else
+        #define uECC_X25519_COMB 5
+    #endif
 #endif
 
 /* uECC_X25519_USE_SAFEGCD - If nonzero, X25519 uses uECC_vli_modInv() (safegcd) instead of
    the constant-time Fermat addition chain (z^(2^255-21)) for the final field inversion.
-   Default: enabled when 30-bit safegcd (uECC_SAFEGCD == 1) is active at L4+ (or shared with
-   Weierstrass curves). */
+   Works with both uECC_SAFEGCD == 1 (30-bit) and uECC_SAFEGCD == 2 (14-bit): enabled at
+   L4+ for SAFEGCD=1, L6 for standalone SAFEGCD=2, and whenever shared with Weierstrass. */
 #ifndef uECC_X25519_USE_SAFEGCD
-    #define uECC_X25519_USE_SAFEGCD ((uECC_SAFEGCD == 1) && (uECC_HAS_WEIERSTRASS || (uECC_OPTIMIZATION_LEVEL >= 4)))
+    #define uECC_X25519_USE_SAFEGCD \
+        (((uECC_SAFEGCD == 1) && (uECC_HAS_WEIERSTRASS || (uECC_OPTIMIZATION_LEVEL >= 4))) || \
+         ((uECC_SAFEGCD == 2) && (uECC_HAS_WEIERSTRASS || (uECC_OPTIMIZATION_LEVEL >= 6))))
+#endif
+
+/* uECC_ARM_SECP256K1_FUSED - Enables stackless ARM Cortex-M4 UMAAL fused secp256k1
+   field multiplication and squaring (inline Crandall 2^32 + 977 reduction).
+   Default: L2+ when secp256k1-only (mirrors uECC_ARM_P256_FUSED), L5+ in multi-curve. */
+#ifndef uECC_ARM_SECP256K1_FUSED
+    #if uECC_SUPPORTS_secp256k1 && uECC_IS_ARM32_OR_THUMB2 && uECC_ARM_USE_UMAAL && uECC_ASM_MULT_UNROLL
+        #define uECC_ARM_SECP256K1_FUSED (uECC_ONLY_SECP256K1 || (uECC_OPTIMIZATION_LEVEL >= 5))
+    #else
+        #define uECC_ARM_SECP256K1_FUSED 0
+    #endif
+#endif
+
+/* uECC_X64_ASM - Enables x86-64 inline assembly (baseline mulq/addq/adcq, or BMI2+ADX
+   mulx/adcx/adox when compiled with -mbmi2 -madx) for shared VLI, Montgomery, and
+   curve-specific field kernels. Default: L1+ on x86-64 with 64-bit words and GNU asm. */
+#ifndef uECC_X64_ASM
+    #define uECC_X64_ASM \
+        ((uECC_PLATFORM == uECC_x86_64) && (uECC_WORD_SIZE == 8) && \
+         uECC_HAVE_GNU_ASM && (uECC_OPTIMIZATION_LEVEL >= 1))
 #endif
 
 /* ---- Compile-time diagnostics for broken or strictly-lossy option combinations ---- */
@@ -811,7 +972,7 @@
         (uECC_IS_ARM_THUMB || (uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_pic24))
         #warning "uECC_SAFEGCD=1 (30-bit limbs) is larger and slower than uECC_SAFEGCD=2 (or 0) on this target"
     #endif
-    #if (uECC_SAFEGCD == 2) && !uECC_CONSTANT_TIME && !uECC_SAFEGCD_VT && \
+    #if (uECC_SAFEGCD == 2) && !uECC_CONSTANT_TIME && !uECC_SAFEGCD_VT && !uECC_ONLY_X25519 && \
         (uECC_IS_ARM_THUMB || (uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_pic18))
         #warning "uECC_SAFEGCD=2 is larger and slower than uECC_SAFEGCD=0 on this target when uECC_CONSTANT_TIME=0"
     #endif
@@ -840,7 +1001,7 @@
     #endif
 #endif
 
-#if uECC_FIXED_BASE_COMB || uECC_USE_SECP256K1_GLV || uECC_USE_SECP256K1_GLV_ECDH || uECC_USE_MONT || uECC_SUPPORTS_BRAINPOOL || uECC_MODN_MULT_TABLE || (uECC_VERIFY_METHOD == 3)
+#if uECC_FIXED_BASE_COMB || uECC_USE_SECP256K1_GLV || uECC_USE_SECP256K1_GLV_ECDH || uECC_USE_MONT || uECC_SUPPORTS_BRAINPOOL || uECC_MODN_MULT_TABLE || (uECC_VERIFY_METHOD == 3) || (uECC_SUPPORTS_x25519 && uECC_X25519_COMB)
     #if (uECC_PLATFORM == uECC_avr)
         #include <avr/pgmspace.h>
         #define uECC_COMB_PROGMEM PROGMEM
