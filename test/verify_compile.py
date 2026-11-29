@@ -278,6 +278,7 @@ def build_jobs(avail, quick=False):
             add(f"ecdsa0_{a}_mc8_L6", a, cdefs(ALL8) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_ECDSA=0"])
             add(f"ecdsa0_vli_{a}_mc5_L4", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=4", "-DuECC_SUPPORTS_ECDSA=0", "-DuECC_ENABLE_VLI_API=1"])
             add(f"sha256_{a}_L2", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_SHA256=1"])
+            add(f"sha256_{a}_L6", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_SHA256=1"])
             add(f"sha512_{a}_L2", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_SHA512=1"])
             add(f"sha_both_ed_{a}_L6", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1"])
             add(f"sha_ecdsa0_{a}_L2", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_ECDSA=0", "-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1"])
@@ -387,12 +388,15 @@ def build_jobs(avail, quick=False):
     add("err_xcomb_neg", host_err_target, cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_X25519_COMB=-1"], "error")
     add("err_ed_wb3", host_err_target, cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_ED25519_VERIFY_WB=3"], "error")
     add("err_ed_wa5", host_err_target, cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_ED25519_VERIFY_WA=5"], "error")
-    add("err_sha_compact_3", host_err_target, cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_SHA512_COMPACT=3"], "error")
+    add("err_sha_compact_4", host_err_target, cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_SHA_COMPACT=4"], "error")
+    add("err_sha_compact_neg", host_err_target, cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_SHA_COMPACT=-1"], "error")
     add("err_sha_ctx_0", host_err_target, cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_ED25519_BUILTIN_SHA512=0", "-DuECC_SHA512_CTX_SIZE=0"], "error")
-    add("err_msp_sha0_ct", "msp430_mpy32", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_SHA512_COMPACT=0"], "error")
+    add("err_msp_sha0_ct", "msp430_mpy32", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_SHA_COMPACT=0"], "error")
+    add("err_msp_sha3_ct", "msp430_mpy32", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_SHA_COMPACT=3"], "error")
     add("err_no_ecdsa_rec", host_err_target, cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_ECDSA=0", "-DuECC_SUPPORT_RECOVER_PUBKEY=1"], "error")
     add("err_no_ecdsa_norm", host_err_target, cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_ECDSA=0", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], "error")
-    add("err_msp_sha512_adapter_ct", "msp430_mpy32", cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA512=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_SHA512_COMPACT=0"], "error")
+    add("err_msp_sha512_adapter_ct", "msp430_mpy32", cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA512=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_SHA_COMPACT=0"], "error")
+    add("err_msp_sha512_adapter_3_ct", "msp430_mpy32", cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA512=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_SHA_COMPACT=3"], "error")
     add("err_msp_hwmult_8", "msp430_mpy32", cdefs(("secp256r1",)) + ["-DuECC_MSP430_HWMULT=8"], "error")
     add("err_x25519_sgcd_gcd0", host_err_target, cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_SAFEGCD=0", "-DuECC_X25519_USE_SAFEGCD=1"], "error")
     add("err_x25519_arm_fused_L1", "arm_m4", cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_X25519_ARM_FUSED=1"], "error")
@@ -417,6 +421,10 @@ def build_jobs(avail, quick=False):
     add("clean_m3_mw3_p160", "arm_m3", cdefs(("secp160r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=3", "-DuECC_MULT_WINDOW=3"], "clean")
     # Confirm standalone Curve25519 with CT=1 and SAFEGCD=0 is valid (uses CT Fermat chain)
     add("clean_x25519_ct1_gcd0", host_err_target, cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1", "-DuECC_SAFEGCD=0"], "clean")
+    add("clean_msp_sha256_ct1_c0", "msp430_mpy32", cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1", "-DuECC_SHA_COMPACT=0"], "clean")
+    add("clean_p18_sha256_L6", "pic18", cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_OPTIMIZATION_LEVEL=6"], "clean")
+    add("clean_m4_sha_c3", "arm_m4", cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_OPTIMIZATION_LEVEL=2"], "clean")
+    add("clean_x64_sha256_c3", "x64_gcc", cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA_COMPACT=3"], "clean")
 
     # 7. Expected #warning diagnostics (strictly-lossy combinations)
     warn_cases = [
@@ -453,14 +461,25 @@ def build_jobs(avail, quick=False):
         ("warn_p24_xcomb6", "pic24", cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_X25519_COMB=6"]),
         ("warn_m4_xfused0", "arm_m4", cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_X25519_FUSED_MUL=0"]),
         ("warn_p18_xasmfe0", "pic18", cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_X25519_ASM_FE=0"]),
-        ("warn_avr_sha0", "avr_m2560", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA512_COMPACT=0"]),
-        ("warn_avr_sha512_adapter_0", "avr_m2560", cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA512=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA512_COMPACT=0"]),
-        ("warn_avr_sha2", "avr_m2560", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA512_COMPACT=2"]),
-        ("warn_p18_sha2", "pic18", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA512_COMPACT=2"]),
-        ("warn_msp_sha1", "msp430_mpy32", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA512_COMPACT=1"]),
-        ("warn_m4_sha1", "arm_m4", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA512_COMPACT=1"]),
-        ("warn_x64_sha1", "x64_gcc", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA512_COMPACT=1"]),
-        ("warn_x64_sha2", "x64_gcc", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA512_COMPACT=2"]),
+        ("warn_avr_sha0", "avr_m2560", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA_COMPACT=0"]),
+        ("warn_avr_sha3", "avr_m2560", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA_COMPACT=3"]),
+        ("warn_avr_sha256_0", "avr_m2560", cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA_COMPACT=0"]),
+        ("warn_avr_sha256_3", "avr_m2560", cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA_COMPACT=3"]),
+        ("warn_avr_sha512_adapter_0", "avr_m2560", cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA512=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA_COMPACT=0"]),
+        ("warn_avr_sha2", "avr_m2560", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA_COMPACT=2"]),
+        ("warn_p18_sha2", "pic18", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA_COMPACT=2"]),
+        ("warn_p18_sha256_0", "pic18", cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA_COMPACT=0"]),
+        ("warn_p18_sha256_3", "pic18", cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA_COMPACT=3"]),
+        ("warn_msp_sha1", "msp430_mpy32", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA_COMPACT=1"]),
+        ("warn_msp_sha512_3", "msp430_mpy32", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA_COMPACT=3"]),
+        ("warn_m4_sha1", "arm_m4", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA_COMPACT=1"]),
+        ("warn_m4_sha256_1", "arm_m4", cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA_COMPACT=1"]),
+        ("warn_m4_sha256_2", "arm_m4", cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA_COMPACT=2"]),
+        ("warn_x64_sha1", "x64_gcc", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA_COMPACT=1"]),
+        ("warn_x64_sha2", "x64_gcc", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA_COMPACT=2"]),
+        ("warn_x64_sha3", "x64_gcc", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA_COMPACT=3"]),
+        ("warn_x64_sha256_1", "x64_gcc", cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA_COMPACT=1"]),
+        ("warn_x64_sha256_2", "x64_gcc", cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA_COMPACT=2"]),
         ("warn_avr_ed_wb2_wa3", "avr_m2560", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=4", "-DuECC_ED25519_VERIFY_WB=2", "-DuECC_ED25519_VERIFY_WA=3"]),
         ("warn_x64_ed_wb2_wa3", "x64_gcc", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=4", "-DuECC_ED25519_VERIFY_WB=2", "-DuECC_ED25519_VERIFY_WA=3"]),
     ]

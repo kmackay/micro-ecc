@@ -1,12 +1,20 @@
 /* Copyright 2026, Kenneth MacKay. Licensed under the BSD 2-clause license. */
 /* Compact, constant-time FIPS 180-4 / RFC 6234 SHA-256 for uECC_HashContext.
-   Uses a rolling 16-word message schedule (64 B stack) and stores K[64] in
-   PROGMEM on AVR. Avoids uint64_t arithmetic for minimal 8/16-bit code size. */
+   Uses a rolling 16-word message schedule (64 B stack) and stores K[64] and IV[8]
+   in PROGMEM on AVR. Avoids uint64_t arithmetic for minimal 8/16-bit code size.
+   uECC_SHA_COMPACT selects the internal compactness mode:
+     0   = fast native (inline rotates and scalar a..h)
+     1/2 = 8/16-bit compact (out-of-line byte-stepping rotates + v[8] loop)
+     3   = 32-bit compact (inline rotates + v[8] loop; default for 32-bit L0-L2). */
 
 #ifndef _UECC_SHA256_H_
 #define _UECC_SHA256_H_
 
 #if uECC_SUPPORTS_SHA256
+
+#ifndef uECC_SHA_COMPACT
+    #define uECC_SHA_COMPACT 0
+#endif
 
 static const uint32_t sha256_K[64] uECC_COMB_PROGMEM = {
     0x428a2f98UL, 0x71374491UL, 0xb5c0fbcfUL, 0xe9b5dba5UL, 0x3956c25bUL, 0x59f111f1UL, 0x923f82a4UL, 0xab1c5ed5UL,
@@ -19,32 +27,64 @@ static const uint32_t sha256_K[64] uECC_COMB_PROGMEM = {
     0x748f82eeUL, 0x78a5636fUL, 0x84c87814UL, 0x8cc70208UL, 0x90befffaUL, 0xa4506cebUL, 0xbef9a3f7UL, 0xc67178f2UL
 };
 
+static const uint32_t sha256_IV[8] uECC_COMB_PROGMEM = {
+    0x6a09e667UL, 0xbb67ae85UL, 0x3c6ef372UL, 0xa54ff53aUL,
+    0x510e527fUL, 0x9b05688cUL, 0x1f83d9abUL, 0x5be0cd19UL
+};
+
 #if (uECC_PLATFORM == uECC_avr)
-    #define sha256_read_K(i) ((uint32_t)pgm_read_dword(&sha256_K[(i)]))
+    #define sha256_read_u32_rom(p) ((uint32_t)pgm_read_dword(p))
 #elif (uECC_PLATFORM == uECC_msp430) && uECC_HAVE_GNU_ASM
 /* Work around an msp430-elf-gcc -Os codegen bug where folding a spilled
    post-increment pointer into a 32-bit addsi3 emits incd/add #-2 between
    add and addc, clobbering SR.C. Loading into a register pair first avoids it. */
-static uint32_t sha256_read_K_msp430(unsigned i) {
-    uint32_t k = sha256_K[i];
+static uint32_t sha256_read_u32_msp430(const uint32_t *p) {
+    uint32_t k = *p;
     __asm__("" : "+r" (k));
     return k;
 }
-    #define sha256_read_K(i) sha256_read_K_msp430((i))
+    #define sha256_read_u32_rom(p) sha256_read_u32_msp430(p)
 #else
-    #define sha256_read_K(i) (sha256_K[(i)])
+    #define sha256_read_u32_rom(p) (*(p))
 #endif
 
+#if (uECC_SHA_COMPACT == 1) || (uECC_SHA_COMPACT == 2)
+/* Rotate-right (is_shr == 0) or logical shift-right (is_shr == 1) by public
+   FIPS 180-4 constant n. Stepping by whole bytes first avoids up to 25 1-bit
+   32-bit shifts on 8/16-bit targets without barrel shifters. */
+uECC_NOINLINE static uint32_t sha256_rotshr(uint32_t x, uint8_t n, uint8_t is_shr) {
+    if (is_shr) {
+        return x >> n;
+    }
+    while (n >= 8u) {
+        x = (x >> 8) | (x << 24);
+        n = (uint8_t)(n - 8u);
+    }
+    while (n--) {
+        x = (x >> 1) | (x << 31);
+    }
+    return x;
+}
+
+uECC_NOINLINE static uint32_t sha256_sigma3(uint32_t x,
+                                            uint8_t r0,
+                                            uint8_t r1,
+                                            uint8_t r2,
+                                            uint8_t is_shr) {
+    return sha256_rotshr(x, r0, 0) ^ sha256_rotshr(x, r1, 0) ^ sha256_rotshr(x, r2, is_shr);
+}
+#else
 static uint32_t sha256_rotr(uint32_t x, unsigned n) {
     return (x >> n) | (x << (32u - n));
 }
+#endif
 
 static uint32_t sha256_load_be32(const uint8_t *p) {
     return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
            ((uint32_t)p[2] << 8)  |  (uint32_t)p[3];
 }
 
-static void sha256_store_be32(uint8_t *p, uint32_t v) {
+uECC_NOINLINE static void sha256_store_be32(uint8_t *p, uint32_t v) {
     p[0] = (uint8_t)(v >> 24);
     p[1] = (uint8_t)(v >> 16);
     p[2] = (uint8_t)(v >> 8);
@@ -53,13 +93,22 @@ static void sha256_store_be32(uint8_t *p, uint32_t v) {
 
 uECC_NOINLINE static void sha256_compress(uint32_t state[8], const uint8_t block[64]) {
     uint32_t W[16];
+#if (uECC_SHA_COMPACT != 0)
+    uint32_t v[8];
+#else
     uint32_t a = state[0], b = state[1], c = state[2], d = state[3];
     uint32_t e = state[4], f = state[5], g = state[6], h = state[7];
+#endif
     unsigned i;
 
     for (i = 0; i < 16u; ++i) {
         W[i] = sha256_load_be32(block + i * 4u);
     }
+#if (uECC_SHA_COMPACT != 0)
+    for (i = 0; i < 8u; ++i) {
+        v[i] = state[i];
+    }
+#endif
 
     for (i = 0; i < 64u; ++i) {
         uint32_t w;
@@ -69,24 +118,58 @@ uECC_NOINLINE static void sha256_compress(uint32_t state[8], const uint8_t block
         } else {
             uint32_t w15 = W[(i + 1u) & 15u];
             uint32_t w2  = W[(i + 14u) & 15u];
+#if (uECC_SHA_COMPACT == 1) || (uECC_SHA_COMPACT == 2)
+            s0 = sha256_sigma3(w15, 7u, 18u, 3u, 1u);
+            s1 = sha256_sigma3(w2, 17u, 19u, 10u, 1u);
+#else
             s0 = sha256_rotr(w15, 7u) ^ sha256_rotr(w15, 18u) ^ (w15 >> 3);
             s1 = sha256_rotr(w2, 17u) ^ sha256_rotr(w2, 19u) ^ (w2 >> 10);
+#endif
             w = W[i & 15u] + s0 + W[(i + 9u) & 15u] + s1;
             W[i & 15u] = w;
         }
+#if (uECC_SHA_COMPACT != 0)
+        {
+            unsigned j;
+#if (uECC_SHA_COMPACT == 1) || (uECC_SHA_COMPACT == 2)
+            s1 = sha256_sigma3(v[4], 6u, 11u, 25u, 0u);
+            s0 = sha256_sigma3(v[0], 2u, 13u, 22u, 0u);
+#else
+            s1 = sha256_rotr(v[4], 6u) ^ sha256_rotr(v[4], 11u) ^ sha256_rotr(v[4], 25u);
+            s0 = sha256_rotr(v[0], 2u) ^ sha256_rotr(v[0], 13u) ^ sha256_rotr(v[0], 22u);
+#endif
+            ch = (v[4] & v[5]) ^ ((~v[4]) & v[6]);
+            temp1 = v[7] + s1 + ch + sha256_read_u32_rom(&sha256_K[i]) + w;
+            maj = (v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]);
+            temp2 = s0 + maj;
+
+            for (j = 7u; j > 0u; --j) {
+                v[j] = v[j - 1u];
+            }
+            v[4] += temp1;
+            v[0] = temp1 + temp2;
+        }
+#else
         s1 = sha256_rotr(e, 6u) ^ sha256_rotr(e, 11u) ^ sha256_rotr(e, 25u);
         ch = (e & f) ^ ((~e) & g);
-        temp1 = h + s1 + ch + sha256_read_K(i) + w;
+        temp1 = h + s1 + ch + sha256_read_u32_rom(&sha256_K[i]) + w;
         s0 = sha256_rotr(a, 2u) ^ sha256_rotr(a, 13u) ^ sha256_rotr(a, 22u);
         maj = (a & b) ^ (a & c) ^ (b & c);
         temp2 = s0 + maj;
 
         h = g; g = f; f = e; e = d + temp1;
         d = c; c = b; b = a; a = temp1 + temp2;
+#endif
     }
 
+#if (uECC_SHA_COMPACT != 0)
+    for (i = 0; i < 8u; ++i) {
+        state[i] += v[i];
+    }
+#else
     state[0] += a; state[1] += b; state[2] += c; state[3] += d;
     state[4] += e; state[5] += f; state[6] += g; state[7] += h;
+#endif
 }
 
 typedef struct {
@@ -101,14 +184,10 @@ typedef char uECC_sha256_ctx_size_check[
     (sizeof(((uECC_SHA256_HashContext *)0)->state_buf) >= sizeof(uECC_sha256_builtin_ctx)) ? 1 : -1];
 
 uECC_NOINLINE static void uECC_sha256_builtin_init(uECC_sha256_builtin_ctx *ctx) {
-    ctx->state[0] = 0x6a09e667UL;
-    ctx->state[1] = 0xbb67ae85UL;
-    ctx->state[2] = 0x3c6ef372UL;
-    ctx->state[3] = 0xa54ff53aUL;
-    ctx->state[4] = 0x510e527fUL;
-    ctx->state[5] = 0x9b05688cUL;
-    ctx->state[6] = 0x1f83d9abUL;
-    ctx->state[7] = 0x5be0cd19UL;
+    unsigned i;
+    for (i = 0; i < 8u; ++i) {
+        ctx->state[i] = sha256_read_u32_rom(&sha256_IV[i]);
+    }
     ctx->blocks_lo = 0;
     ctx->blocks_hi = 0;
     ctx->buflen = 0;
@@ -117,14 +196,9 @@ uECC_NOINLINE static void uECC_sha256_builtin_init(uECC_sha256_builtin_ctx *ctx)
 uECC_NOINLINE static void uECC_sha256_builtin_update(uECC_sha256_builtin_ctx *ctx,
                                                      const uint8_t *message,
                                                      size_t message_size) {
-    if (message_size == 0) {
-        return;
-    }
-    if (ctx->buflen > 0) {
-        while (message_size > 0 && ctx->buflen < 64u) {
-            ctx->buf[ctx->buflen++] = *message++;
-            --message_size;
-        }
+    while (message_size > 0) {
+        ctx->buf[ctx->buflen++] = *message++;
+        --message_size;
         if (ctx->buflen == 64u) {
             sha256_compress(ctx->state, ctx->buf);
             if (++ctx->blocks_lo == 0) {
@@ -133,86 +207,70 @@ uECC_NOINLINE static void uECC_sha256_builtin_update(uECC_sha256_builtin_ctx *ct
             ctx->buflen = 0;
         }
     }
-    while (message_size >= 64u) {
-        sha256_compress(ctx->state, message);
-        if (++ctx->blocks_lo == 0) {
-            ++ctx->blocks_hi;
-        }
-        message += 64u;
-        message_size -= 64u;
-    }
-    while (message_size > 0) {
-        ctx->buf[ctx->buflen++] = *message++;
-        --message_size;
-    }
 }
 
 uECC_NOINLINE static void uECC_sha256_builtin_final(uECC_sha256_builtin_ctx *ctx,
                                                     uint8_t *hash_result) {
-    uint32_t bit_hi = (ctx->blocks_hi << 9) | (ctx->blocks_lo >> 23);
-    uint32_t bit_lo = (ctx->blocks_lo << 9) | ((uint32_t)ctx->buflen << 3);
+    uint8_t len_be[8];
+    uint8_t pad = 0x80u;
     unsigned i;
 
-    ctx->buf[ctx->buflen++] = 0x80u;
-    if (ctx->buflen > 56u) {
-        while (ctx->buflen < 64u) {
-            ctx->buf[ctx->buflen++] = 0;
-        }
-        sha256_compress(ctx->state, ctx->buf);
-        ctx->buflen = 0;
+    sha256_store_be32(len_be, (ctx->blocks_hi << 9) | (ctx->blocks_lo >> 23));
+    sha256_store_be32(len_be + 4u, (ctx->blocks_lo << 9) | ((uint32_t)ctx->buflen << 3));
+
+    uECC_sha256_builtin_update(ctx, &pad, 1u);
+    pad = 0;
+    while (ctx->buflen != 56u) {
+        uECC_sha256_builtin_update(ctx, &pad, 1u);
     }
-    while (ctx->buflen < 56u) {
-        ctx->buf[ctx->buflen++] = 0;
-    }
-    sha256_store_be32(ctx->buf + 56u, bit_hi);
-    sha256_store_be32(ctx->buf + 60u, bit_lo);
-    sha256_compress(ctx->state, ctx->buf);
+    uECC_sha256_builtin_update(ctx, len_be, 8u);
 
     for (i = 0; i < 8u; ++i) {
         sha256_store_be32(hash_result + i * 4u, ctx->state[i]);
     }
 }
 
-/* Keep the function-pointer thunks free of local variables: on PIC18,
-   XC8 v3.10 can overlap a function's locals onto its parameters when
-   called through a function pointer. */
+/* Offset via char * avoids GCC 4.x / XC16 -Wstrict-aliasing warnings while keeping
+   the function-pointer thunks free of local variables (PIC18 XC8 v3.10). */
+#define uECC_SHA256_CTX_PTR(hc) \
+    ((uECC_sha256_builtin_ctx *)(void *)((char *)(uintptr_t)(hc) + \
+                                         offsetof(uECC_SHA256_HashContext, state_buf)))
+
 static void uECC_sha256_hc_init(const uECC_HashContext *base) {
-    uECC_sha256_builtin_init(
-        (uECC_sha256_builtin_ctx *)(void *)((uECC_SHA256_HashContext *)base)->state_buf);
+    uECC_sha256_builtin_init(uECC_SHA256_CTX_PTR(base));
 }
 
 static void uECC_sha256_hc_update(const uECC_HashContext *base,
                                   const uint8_t *message,
                                   unsigned message_size) {
-    uECC_sha256_builtin_update(
-        (uECC_sha256_builtin_ctx *)(void *)((uECC_SHA256_HashContext *)base)->state_buf,
-        message, (size_t)message_size);
+    uECC_sha256_builtin_update(uECC_SHA256_CTX_PTR(base), message, (size_t)message_size);
 }
 
 static void uECC_sha256_hc_finish(const uECC_HashContext *base, uint8_t *hash_result) {
-    uECC_sha256_builtin_final(
-        (uECC_sha256_builtin_ctx *)(void *)((uECC_SHA256_HashContext *)base)->state_buf,
-        hash_result);
+    uECC_sha256_builtin_final(uECC_SHA256_CTX_PTR(base), hash_result);
 }
 
-void uECC_SHA256_HashContext_init(uECC_SHA256_HashContext *ctx) {
+uECC_NOINLINE void uECC_SHA256_HashContext_init(uECC_SHA256_HashContext *ctx) {
     ctx->uECC.init_hash = &uECC_sha256_hc_init;
     ctx->uECC.update_hash = &uECC_sha256_hc_update;
     ctx->uECC.finish_hash = &uECC_sha256_hc_finish;
     ctx->uECC.block_size = uECC_SHA256_BLOCK_SIZE;
     ctx->uECC.result_size = uECC_SHA256_RESULT_SIZE;
     ctx->uECC.tmp = ctx->tmp;
-    uECC_sha256_builtin_init((uECC_sha256_builtin_ctx *)(void *)ctx->state_buf);
+    uECC_sha256_builtin_init(uECC_SHA256_CTX_PTR(&ctx->uECC));
 }
 
 #if uECC_HAS_ECDSA
 uECC_NOINLINE static void uECC_sha256_hash_message(const uint8_t *message,
                                                    size_t message_size,
-                                                   uint8_t digest[uECC_SHA256_RESULT_SIZE]) {
+                                                   uint8_t digest[uECC_SHA256_RESULT_SIZE],
+                                                   uECC_Curve curve) {
     uECC_sha256_builtin_ctx ctx;
+    (void)curve;
     uECC_sha256_builtin_init(&ctx);
     uECC_sha256_builtin_update(&ctx, message, message_size);
     uECC_sha256_builtin_final(&ctx, digest);
+    uECC_digest_to_api_order(digest, uECC_SHA256_RESULT_SIZE, curve);
 }
 
 #if uECC_SUPPORT_RECOVER_PUBKEY
@@ -230,29 +288,14 @@ int uECC_sign_sha256(const uint8_t *private_key,
                      uECC_Curve curve) {
 #endif
 #if (uECC_PLATFORM == uECC_pic18)
-    /* XC8's compiled stack limits a single function's locals to one 256-byte bank.
-       PIC18 builds are already documented as non-reentrant. */
-    static uECC_SHA256_HashContext ctx;
+    uECC_SHA256_HashContext *ctx = &uECC_pic18_sha_ctx.s256;
 #else
-    uECC_SHA256_HashContext ctx;
+    uECC_SHA256_HashContext ctx_buf;
+    uECC_SHA256_HashContext *ctx = &ctx_buf;
 #endif
-    uint8_t digest[uECC_SHA256_RESULT_SIZE];
-    int ok;
-
-    uECC_SHA256_HashContext_init(&ctx);
-    uECC_sha256_builtin_update((uECC_sha256_builtin_ctx *)(void *)ctx.state_buf,
-                               message, message_size);
-    uECC_sha256_builtin_final((uECC_sha256_builtin_ctx *)(void *)ctx.state_buf, digest);
-    uECC_digest_to_api_order(digest, uECC_SHA256_RESULT_SIZE, curve);
-#if uECC_SUPPORT_RECOVER_PUBKEY
-    ok = uECC_sign_deterministic_recoverable(private_key, digest, uECC_SHA256_RESULT_SIZE,
-                                             &ctx.uECC, signature, recovery_id, curve);
-#else
-    ok = uECC_sign_deterministic(private_key, digest, uECC_SHA256_RESULT_SIZE,
-                                 &ctx.uECC, signature, curve);
-#endif
-    uECC_wipe_bytes(&ctx, sizeof(ctx));
-    return ok;
+    uECC_SHA256_HashContext_init(ctx);
+    return uECC_sign_with_hc(private_key, message, message_size, &ctx->uECC, sizeof(*ctx),
+                             signature, uECC_RECID_ARG(recovery_id) curve);
 }
 
 #if uECC_SUPPORT_RECOVER_PUBKEY
@@ -272,8 +315,7 @@ int uECC_verify_sha256(const uint8_t *public_key,
                        const uint8_t *signature,
                        uECC_Curve curve) {
     uint8_t digest[uECC_SHA256_RESULT_SIZE];
-    uECC_sha256_hash_message(message, message_size, digest);
-    uECC_digest_to_api_order(digest, uECC_SHA256_RESULT_SIZE, curve);
+    uECC_sha256_hash_message(message, message_size, digest, curve);
     return uECC_verify(public_key, digest, uECC_SHA256_RESULT_SIZE, signature, curve);
 }
 
@@ -285,15 +327,15 @@ int uECC_recover_public_key_sha256(const uint8_t *message,
                                    uint8_t *public_key,
                                    uECC_Curve curve) {
     uint8_t digest[uECC_SHA256_RESULT_SIZE];
-    uECC_sha256_hash_message(message, message_size, digest);
-    uECC_digest_to_api_order(digest, uECC_SHA256_RESULT_SIZE, curve);
+    uECC_sha256_hash_message(message, message_size, digest, curve);
     return uECC_recover_public_key(digest, uECC_SHA256_RESULT_SIZE,
                                    signature, recovery_id, public_key, curve);
 }
 #endif
 #endif /* uECC_HAS_ECDSA */
 
-#undef sha256_read_K
+#undef uECC_SHA256_CTX_PTR
+#undef sha256_read_u32_rom
 #endif /* uECC_SUPPORTS_SHA256 */
 
 #endif /* _UECC_SHA256_H_ */

@@ -5652,7 +5652,27 @@ void uECC_point_mult(uECC_word_t *result,
 #endif /* uECC_HAS_WEIERSTRASS */
 
 #if uECC_HAS_ECDSA && (uECC_SUPPORTS_SHA256 || uECC_SUPPORTS_SHA512)
-static void uECC_wipe_bytes(void *buf, size_t len) {
+#if uECC_SUPPORTS_SHA512
+#define uECC_MAX_SHA_DIGEST_SIZE uECC_SHA512_RESULT_SIZE
+#else
+#define uECC_MAX_SHA_DIGEST_SIZE uECC_SHA256_RESULT_SIZE
+#endif
+
+#if (uECC_PLATFORM == uECC_pic18)
+/* XC8's compiled stack limits a single function's locals to one 256-byte bank.
+   Share one static union across SHA-256 and SHA-512 signing helpers (PIC18 builds
+   are already documented as non-reentrant), saving 245 B RAM when both are enabled. */
+static union {
+#if uECC_SUPPORTS_SHA256
+    uECC_SHA256_HashContext s256;
+#endif
+#if uECC_SUPPORTS_SHA512
+    uECC_SHA512_HashContext s512;
+#endif
+} uECC_pic18_sha_ctx;
+#endif /* uECC_PLATFORM == uECC_pic18 */
+
+uECC_NOINLINE static void uECC_wipe_bytes(void *buf, size_t len) {
     volatile uint8_t *p = (volatile uint8_t *)buf;
     while (len--) {
         *p++ = 0;
@@ -5680,6 +5700,43 @@ static void uECC_digest_to_api_order(uint8_t *digest,
 #else
 #define uECC_digest_to_api_order(digest, digest_size, curve) ((void)0)
 #endif
+
+/* Shared raw-message signing core using an already-initialized uECC_HashContext.
+   Calls only through hc's callbacks so --gc-sections never cross-couples SHA-256 and SHA-512. */
+#if uECC_SUPPORTS_SHA256 && uECC_SUPPORTS_SHA512 && (uECC_PLATFORM != uECC_avr)
+uECC_NOINLINE
+#endif
+static int uECC_sign_with_hc(const uint8_t *private_key,
+                             const uint8_t *message,
+                             size_t message_size,
+                             uECC_HashContext *hc,
+                             size_t ctx_size,
+                             uint8_t *signature,
+                             uECC_RECID_PARAM
+                             uECC_Curve curve) {
+    uint8_t digest[uECC_MAX_SHA_DIGEST_SIZE];
+    int ok;
+
+    while (message_size > 0) {
+        unsigned chunk = (message_size > (size_t)(~(unsigned)0))
+                             ? (~(unsigned)0)
+                             : (unsigned)message_size;
+        hc->update_hash(hc, message, chunk);
+        message += chunk;
+        message_size -= chunk;
+    }
+    hc->finish_hash(hc, digest);
+    uECC_digest_to_api_order(digest, hc->result_size, curve);
+#if uECC_SUPPORT_RECOVER_PUBKEY
+    ok = uECC_sign_deterministic_recoverable(private_key, digest, hc->result_size,
+                                             hc, signature, recovery_id, curve);
+#else
+    ok = uECC_sign_deterministic(private_key, digest, hc->result_size,
+                                 hc, signature, curve);
+#endif
+    uECC_wipe_bytes(hc, ctx_size);
+    return ok;
+}
 #endif /* uECC_HAS_ECDSA && (uECC_SUPPORTS_SHA256 || uECC_SUPPORTS_SHA512) */
 
 #if uECC_SUPPORTS_SHA256

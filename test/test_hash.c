@@ -428,7 +428,7 @@ static int test_sha512(void) {
         "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmno"
         "ijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu";
     static const unsigned edge_lens[] = {
-        0u, 1u, 110u, 111u, 112u, 113u, 127u, 128u, 129u, 239u, 240u, 256u
+        0u, 1u, 110u, 111u, 112u, 113u, 115u, 116u, 127u, 128u, 129u, 239u, 240u, 256u
     };
     uECC_SHA512_HashContext ctx;
     uint8_t block_a[1000];
@@ -460,8 +460,13 @@ static int test_sha512(void) {
         "8e959b75dae313da8cf4f72814fc143f8f7779c6eb9f7fa17299aeadb6889018"
         "501d289e4900f7e4331b99dec4b5433ac7d329eeb6dd26545e96e55b874be909");
 
-    /* 1,000,000 x 'a' */
+    /* 115 x 'a' (padding boundary: 112..119 mod 128 requires a second block) */
     memset(block_a, 'a', sizeof(block_a));
+    ok &= check_hash_vec("SHA-512 115x'a'", &ctx.uECC, block_a, 115u,
+        "eaa30f93760743ac7d0a6cb8ed5ef3b30c59097bc44d0ec337344301deba9fb9"
+        "2b20c488d55de415f6aaed0df4925b42894b81d2e1cde89d91ec7f6cc67262b4");
+
+    /* 1,000,000 x 'a' */
     ctx.uECC.init_hash(&ctx.uECC);
     for (i = 0; i < 1000u; ++i) {
         ctx.uECC.update_hash(&ctx.uECC, block_a, (unsigned)sizeof(block_a));

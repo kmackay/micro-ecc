@@ -1106,6 +1106,8 @@ def main():
         upstream_jobs.append(("test_hash.c", 2, hash_rec_flags, "_hash_rec_all8"))
         upstream_jobs.append(("test_hash.c", 2, hash_le_rec_flags, "_hash_le_rec_all8"))
         upstream_jobs.append(("test_hash.c", 2, hash_rfc0_flags, "_hash_rfc0_le_all8"))
+        for sc in (0, 1, 2, 3):
+            upstream_jobs.append(("test_hash.c", 2, hash_rec_flags + (f"-DuECC_SHA_COMPACT={sc}",), f"_hash_sc{sc}"))
 
     total = len(jobs) + len(upstream_jobs)
     print(f"Running {len(jobs)} cross-arch runtime tests"

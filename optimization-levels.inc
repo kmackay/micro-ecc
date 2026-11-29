@@ -9,6 +9,7 @@
 #define uECC_HAS_WEIERSTRASS (uECC_NUM_WEIERSTRASS_CURVES > 0)
 #define uECC_HAS_ECDSA (uECC_HAS_WEIERSTRASS && (uECC_SUPPORTS_ECDSA != 0))
 #define uECC_NEED_BUILTIN_SHA512 ((uECC_SUPPORTS_ed25519 && uECC_ED25519_BUILTIN_SHA512) || (uECC_SUPPORTS_SHA512 != 0))
+#define uECC_NEED_BUILTIN_SHA (uECC_NEED_BUILTIN_SHA512 || (uECC_SUPPORTS_SHA256 != 0))
 #define uECC_SUPPORTS_CURVE25519 ((uECC_SUPPORTS_x25519 != 0) || (uECC_SUPPORTS_ed25519 != 0))
 #define uECC_NUM_CURVES (uECC_NUM_WEIERSTRASS_CURVES + (uECC_SUPPORTS_x25519 != 0) + (uECC_SUPPORTS_ed25519 != 0))
 #define uECC_MULTI_CURVE (uECC_NUM_WEIERSTRASS_CURVES > 1)
@@ -1009,25 +1010,31 @@
     #error "uECC_ED25519_VERIFY_WA must be 2, 3, or 4"
 #endif
 
-/* uECC_SHA512_COMPACT - Internal representation for the built-in Ed25519 SHA-512:
-   0 = native uint64_t (fastest on 32/64-bit, and at L4+ on PIC18/PIC24/MSP430)
-   1 = 8-bit byte-oriented (zero uint64_t: -11.2 KB & 31% faster on AVR at all levels;
-       -3.5 KB & -198 B RAM on PIC18 at L0-L3)
-   2 = 16-bit word-oriented (zero uint64_t: -2.6 to -3.1 KB on MSP430 & PIC24 at L0-L3). */
-#ifndef uECC_SHA512_COMPACT
+/* uECC_SHA_COMPACT - Compactness mode for built-in SHA-256 and SHA-512:
+   0 = fast native (inline rotates and scalar a..h; default on 64-bit, 32-bit L3+,
+       PIC24/MSP430(CT=0 or SHA-256-only) L4+, and PIC18 SHA-512 L4+)
+   1 = 8-bit compact (byte-oriented cells for SHA-512, out-of-line byte-stepping rotates + v[8]
+       for SHA-256; default on AVR all levels, PIC18 SHA-256-only all levels, and PIC18 L0-L3)
+   2 = 16-bit compact (16-bit cells + branchless MSP430 asm for SHA-512, out-of-line rotates +
+       v[8] for SHA-256; default on MSP430 L0-L3 or CT=1+SHA-512, and PIC24 L0-L3)
+   3 = 32-bit compact (32-bit-split out-of-line 64-bit rotates + v[8] for SHA-512, v[8] for
+       SHA-256; default on 32-bit targets at L0-L2). */
+#ifndef uECC_SHA_COMPACT
     #if (uECC_PLATFORM == uECC_avr)
-        #define uECC_SHA512_COMPACT 1
-    #elif (uECC_PLATFORM == uECC_pic18) && (uECC_OPTIMIZATION_LEVEL <= 3)
-        #define uECC_SHA512_COMPACT 1
-    #elif ((uECC_PLATFORM == uECC_msp430) && ((uECC_OPTIMIZATION_LEVEL <= 3) || uECC_CONSTANT_TIME)) || \
+        #define uECC_SHA_COMPACT 1
+    #elif (uECC_PLATFORM == uECC_pic18) && ((uECC_OPTIMIZATION_LEVEL <= 3) || !uECC_NEED_BUILTIN_SHA512)
+        #define uECC_SHA_COMPACT 1
+    #elif ((uECC_PLATFORM == uECC_msp430) && ((uECC_OPTIMIZATION_LEVEL <= 3) || (uECC_CONSTANT_TIME && uECC_NEED_BUILTIN_SHA512))) || \
           ((uECC_PLATFORM == uECC_pic24) && (uECC_OPTIMIZATION_LEVEL <= 3))
-        #define uECC_SHA512_COMPACT 2
+        #define uECC_SHA_COMPACT 2
+    #elif (uECC_WORD_SIZE == 4) && (uECC_OPTIMIZATION_LEVEL <= 2)
+        #define uECC_SHA_COMPACT 3
     #else
-        #define uECC_SHA512_COMPACT 0
+        #define uECC_SHA_COMPACT 0
     #endif
 #endif
-#if (uECC_SHA512_COMPACT < 0) || (uECC_SHA512_COMPACT > 2)
-    #error "uECC_SHA512_COMPACT must be 0, 1, or 2"
+#if (uECC_SHA_COMPACT < 0) || (uECC_SHA_COMPACT > 3)
+    #error "uECC_SHA_COMPACT must be 0, 1, 2, or 3"
 #endif
 
 /* uECC_X25519_USE_SAFEGCD - If nonzero, X25519 uses uECC_vli_modInv() (safegcd) instead of
@@ -1069,10 +1076,10 @@
     (uECC_OPTIMIZATION_LEVEL >= 1)
     #error "uECC_SAFEGCD=0 (variable-time inversion) cannot be used with uECC_CONSTANT_TIME at optimization level >= 1"
 #endif
-#if (uECC_SHA512_COMPACT == 0) && uECC_CONSTANT_TIME && \
+#if ((uECC_SHA_COMPACT == 0) || (uECC_SHA_COMPACT == 3)) && uECC_CONSTANT_TIME && \
     uECC_NEED_BUILTIN_SHA512 && \
     (uECC_PLATFORM == uECC_msp430)
-    #error "uECC_SHA512_COMPACT=0 is variable-time on MSP430; use 2 (or 1) with uECC_CONSTANT_TIME"
+    #error "uECC_SHA_COMPACT=0/3 (uint64_t SHA-512) is variable-time on MSP430; use 2 (or 1) with uECC_CONSTANT_TIME"
 #endif
 #if uECC_SUPPORTS_ed25519 && !uECC_ED25519_BUILTIN_SHA512 && (uECC_SHA512_CTX_SIZE <= 0)
     #error "uECC_SHA512_CTX_SIZE must be > 0"
@@ -1204,18 +1211,32 @@
         (uECC_OPTIMIZATION_LEVEL >= 1) && !uECC_X25519_ASM_FE
         #warning "uECC_X25519_ASM_FE=0 is larger, uses more RAM, and is slower than uECC_X25519_ASM_FE=1 on PIC18"
     #endif
+    #if uECC_NEED_BUILTIN_SHA
+        #if ((uECC_SHA_COMPACT == 0) || (uECC_SHA_COMPACT == 3)) && \
+            ((uECC_PLATFORM == uECC_avr) || \
+             ((uECC_PLATFORM == uECC_pic18) && !uECC_NEED_BUILTIN_SHA512))
+            #warning "uECC_SHA_COMPACT=0/3 is larger and slower than uECC_SHA_COMPACT=1 on this target"
+        #endif
+        #if (uECC_SHA_COMPACT == 1) && (uECC_WORD_SIZE >= 4)
+            #warning "uECC_SHA_COMPACT=1 is larger and slower than uECC_SHA_COMPACT=3/0 on 32/64-bit targets"
+        #endif
+        #if (uECC_SHA_COMPACT == 2) && \
+            ((uECC_WORD_SIZE == 8) || ((uECC_WORD_SIZE == 4) && !uECC_NEED_BUILTIN_SHA512))
+            #warning "uECC_SHA_COMPACT=2 is larger and slower than uECC_SHA_COMPACT=3/0 on this target"
+        #endif
+    #endif
     #if uECC_NEED_BUILTIN_SHA512
-        #if (uECC_SHA512_COMPACT == 0) && (uECC_PLATFORM == uECC_avr)
-            #warning "uECC_SHA512_COMPACT=0 is much larger (~11 KB) and slower than uECC_SHA512_COMPACT=1 on AVR"
+        #if (uECC_SHA_COMPACT == 2) && ((uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18))
+            #warning "uECC_SHA_COMPACT=2 is larger and slower than uECC_SHA_COMPACT=1 on 8-bit AVR/PIC18"
         #endif
-        #if (uECC_SHA512_COMPACT == 2) && ((uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18))
-            #warning "uECC_SHA512_COMPACT=2 is larger and slower than uECC_SHA512_COMPACT=1 on 8-bit AVR/PIC18"
+        #if (uECC_SHA_COMPACT == 1) && (uECC_WORD_SIZE == 2)
+            #warning "uECC_SHA_COMPACT=1 (8-bit) is larger and slower than uECC_SHA_COMPACT=2 (16-bit) on 16-bit targets"
         #endif
-        #if (uECC_SHA512_COMPACT == 1) && (uECC_WORD_SIZE >= 2)
-            #warning "uECC_SHA512_COMPACT=1 (8-bit) is larger and slower than uECC_SHA512_COMPACT=2 (or 0 on 64-bit) on 16/32/64-bit targets"
+        #if (uECC_SHA_COMPACT == 3) && (uECC_WORD_SIZE == 8)
+            #warning "uECC_SHA_COMPACT=3 (32-bit) is larger and slower than uECC_SHA_COMPACT=0 (native 64-bit) on 64-bit targets"
         #endif
-        #if (uECC_SHA512_COMPACT == 2) && (uECC_WORD_SIZE == 8)
-            #warning "uECC_SHA512_COMPACT=2 (16-bit) is larger and slower than uECC_SHA512_COMPACT=0 (native 64-bit) on 64-bit targets"
+        #if (uECC_SHA_COMPACT == 3) && (uECC_PLATFORM == uECC_msp430) && !uECC_SUPPORTS_SHA256 && !uECC_CONSTANT_TIME
+            #warning "uECC_SHA_COMPACT=3 is larger and slower than uECC_SHA_COMPACT=2 for SHA-512 on MSP430"
         #endif
     #endif
     #if uECC_SUPPORTS_ed25519 && (uECC_ED25519_VERIFY_WB == 2) && (uECC_ED25519_VERIFY_WA >= 3) && \
