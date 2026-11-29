@@ -67,38 +67,40 @@ Code size (`KB`, with `%` growth relative to **L1**) and overall speedup (geomet
 
 | Architecture | L1 (Baseline) | L2 *(default)* | L3 | L4 | L5 | L6 *(max)* | Peak RAM (L1 -> L6) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **ARM Cortex-M4** | 6.6 KB<br>(848 B RAM) | 7.2 KB (`+10%`)<br>**6.2x** faster | 8.9 KB (`+35%`)<br>**9.4x** faster | 10.7 KB (`+63%`)<br>**12.2x** faster | 12.7 KB (`+93%`)<br>**13.7x** faster | 16.6 KB (`+152%`)<br>**15.2x** faster | 848 -> 1,376 B |
-| **ARM Cortex-M3** | 6.6 KB<br>(848 B RAM) | 7.9 KB (`+20%`)<br>**3.6x** faster | 9.5 KB (`+45%`)<br>**5.8x** faster | 11.6 KB (`+77%`)<br>**7.5x** faster | 13.8 KB (`+110%`)<br>**8.6x** faster | 17.1 KB (`+161%`)<br>**9.7x** faster | 848 -> 1,372 B |
-| **ARM Cortex-M0+** | 6.7 KB<br>(820 B RAM) | 7.3 KB (`+9%`)<br>**1.4x** faster | 8.8 KB (`+32%`)<br>**2.3x** faster | 10.6 KB (`+59%`)<br>**3.9x** faster | 13.5 KB (`+102%`)<br>**4.6x** faster | 16.9 KB (`+153%`)<br>**5.2x** faster | 820 -> 1,476 B |
-| **AVR (ATmega2560)** | 13.5 KB<br>(950 B RAM) | 14.7 KB (`+9%`)<br>**1.4x** faster | 17.2 KB (`+27%`)<br>**2.4x** faster | 21.4 KB (`+58%`)<br>**5.4x** faster | 26.6 KB (`+97%`)<br>**6.9x** faster | 34.3 KB (`+153%`)<br>**8.4x** faster | 950 -> 1,518 B |
-| **MSP430 (MPY32)** | 8.6 KB<br>(676 B RAM) | 9.5 KB (`+10%`)<br>**2.5x** faster | 11.4 KB (`+31%`)<br>**4.1x** faster | 14.5 KB (`+68%`)<br>**5.6x** faster | 17.9 KB (`+107%`)<br>**6.4x** faster | 23.1 KB (`+167%`)<br>**7.4x** faster | 676 -> 1,272 B |
-| **MSP430 (SW mult)** | 9.1 KB<br>(676 B RAM) | 9.9 KB (`+9%`)<br>**1.4x** faster | 11.9 KB (`+31%`)<br>**2.4x** faster | 14.1 KB (`+55%`)<br>**4.0x** faster | 18.3 KB (`+100%`)<br>**5.1x** faster | 22.1 KB (`+142%`)<br>**5.9x** faster | 676 -> 1,362 B |
-| **PIC18 (XC8)** | 17.2 KB<br>(1,525 B RAM) | 18.1 KB (`+5%`)<br>**2.1x** faster | 21.1 KB (`+23%`)<br>**3.6x** faster | 26.6 KB (`+55%`)<br>**5.9x** faster | 33.8 KB (`+97%`)<br>**7.8x** faster | 38.8 KB (`+126%`)<br>**8.8x** faster | 1,525 -> 2,282 B |
-| **16-bit PIC (PIC24/dsPIC)** | 13.6 KB<br>(1,078 B RAM) | 14.5 KB (`+7%`)<br>**1.7x** faster | 16.8 KB (`+24%`)<br>**2.9x** faster | 21.7 KB (`+60%`)<br>**4.6x** faster | 28.8 KB (`+112%`)<br>**5.9x** faster | 35.4 KB (`+161%`)<br>**6.9x** faster | 1,078 -> 1,622 B |
-| **dsPIC33A (XC-DSC)** | 18.1 KB<br>(1,232 B RAM) | 18.8 KB (`+4%`)<br>**1.5x** faster | 22.2 KB (`+23%`)<br>**2.5x** faster | 24.4 KB (`+35%`)<br>**3.0x** faster | 27.6 KB (`+52%`)<br>**3.5x** faster | 33.3 KB (`+84%`)<br>**4.0x** faster | 1,232 -> 1,868 B |
-| **MIPS32 (PIC32, XC32)** | 16.2 KB<br>(888 B RAM) | 19.6 KB (`+21%`)<br>**1.7x** faster | 23.7 KB (`+46%`)<br>**3.1x** faster | 26.3 KB (`+62%`)<br>**4.0x** faster | 29.7 KB (`+83%`)<br>**4.5x** faster | 34.9 KB (`+115%`)<br>**5.3x** faster | 888 -> 1,688 B |
-| **x86-64 (`gcc -O2`)** | 19.7 KB<br>(1,312 B RAM) | 21.3 KB (`+8%`)<br>**1.1x** faster | 23.9 KB (`+21%`)<br>**1.9x** faster | 25.6 KB (`+30%`)<br>**2.3x** faster | 31.2 KB (`+58%`)<br>**2.7x** faster | 33.7 KB (`+71%`)<br>**2.9x** faster | 1,312 -> 1,896 B |
+| **ARM Cortex-M4** | 6.9 KB<br>(840 B RAM) | 7.5 KB (`+9%`)<br>**6.2x** faster | 9.1 KB (`+33%`)<br>**9.4x** faster | 10.9 KB (`+59%`)<br>**12.2x** faster | 12.9 KB (`+87%`)<br>**13.7x** faster | 16.6 KB (`+142%`)<br>**15.2x** faster | 840 -> 1,376 B |
+| **ARM Cortex-M3** | 6.9 KB<br>(840 B RAM) | 8.1 KB (`+18%`)<br>**3.6x** faster | 9.8 KB (`+42%`)<br>**5.8x** faster | 11.9 KB (`+73%`)<br>**7.5x** faster | 14.0 KB (`+104%`)<br>**8.6x** faster | 17.2 KB (`+150%`)<br>**9.7x** faster | 840 -> 1,372 B |
+| **ARM Cortex-M0+** | 7.0 KB<br>(812 B RAM) | 7.6 KB (`+8%`)<br>**1.4x** faster | 9.1 KB (`+31%`)<br>**2.3x** faster | 11.0 KB (`+57%`)<br>**3.9x** faster | 13.8 KB (`+96%`)<br>**4.6x** faster | 17.0 KB (`+143%`)<br>**5.2x** faster | 812 -> 1,476 B |
+| **AVR (ATmega2560)** | 14.0 KB<br>(946 B RAM) | 15.3 KB (`+9%`)<br>**1.4x** faster | 17.9 KB (`+28%`)<br>**2.4x** faster | 22.0 KB (`+57%`)<br>**5.4x** faster | 27.2 KB (`+94%`)<br>**6.9x** faster | 34.6 KB (`+146%`)<br>**8.4x** faster | 946 -> 1,518 B |
+| **MSP430 (MPY32)** | 9.1 KB<br>(670 B RAM) | 9.9 KB (`+9%`)<br>**2.5x** faster | 11.7 KB (`+29%`)<br>**4.1x** faster | 14.8 KB (`+63%`)<br>**5.6x** faster | 18.2 KB (`+100%`)<br>**6.4x** faster | 23.2 KB (`+155%`)<br>**7.4x** faster | 670 -> 1,272 B |
+| **MSP430 (SW mult)** | 9.6 KB<br>(670 B RAM) | 10.4 KB (`+9%`)<br>**1.4x** faster | 12.4 KB (`+30%`)<br>**2.4x** faster | 14.6 KB (`+53%`)<br>**4.0x** faster | 18.6 KB (`+95%`)<br>**5.1x** faster | 22.2 KB (`+132%`)<br>**5.9x** faster | 670 -> 1,362 B |
+| **PIC18 (XC8)** | 18.1 KB<br>(1,500 B RAM) | 18.9 KB (`+5%`)<br>**2.1x** faster | 22.1 KB (`+22%`)<br>**3.6x** faster | 27.6 KB (`+52%`)<br>**5.9x** faster | 34.7 KB (`+91%`)<br>**7.8x** faster | 39.2 KB (`+116%`)<br>**8.8x** faster | 1,500 -> 2,226 B |
+| **16-bit PIC (PIC24/dsPIC)** | 14.4 KB<br>(1,072 B RAM) | 15.0 KB (`+4%`)<br>**1.7x** faster | 17.6 KB (`+22%`)<br>**2.9x** faster | 22.4 KB (`+56%`)<br>**4.6x** faster | 29.3 KB (`+104%`)<br>**5.9x** faster | 35.6 KB (`+148%`)<br>**6.9x** faster | 1,072 -> 1,622 B |
+| **dsPIC33A (XC-DSC)** | 19.1 KB<br>(1,228 B RAM) | 19.8 KB (`+4%`)<br>**1.5x** faster | 23.0 KB (`+20%`)<br>**2.5x** faster | 25.0 KB (`+31%`)<br>**3.0x** faster | 28.2 KB (`+48%`)<br>**3.5x** faster | 33.4 KB (`+75%`)<br>**4.0x** faster | 1,228 -> 1,864 B |
+| **MIPS32 (PIC32, XC32)** | 17.1 KB<br>(896 B RAM) | 20.6 KB (`+20%`)<br>**1.7x** faster | 24.6 KB (`+44%`)<br>**3.2x** faster | 27.1 KB (`+58%`)<br>**4.0x** faster | 30.4 KB (`+78%`)<br>**4.5x** faster | 35.2 KB (`+106%`)<br>**5.3x** faster | 896 -> 1,688 B |
+| **x86-64 (`gcc -O2`)** | 20.1 KB<br>(1,312 B RAM) | 21.6 KB (`+8%`)<br>**1.1x** faster | 24.2 KB (`+21%`)<br>**1.9x** faster | 26.0 KB (`+29%`)<br>**2.3x** faster | 31.2 KB (`+55%`)<br>**2.7x** faster | 33.7 KB (`+68%`)<br>**2.9x** faster | 1,312 -> 1,896 B |
 
 <details>
 <summary>All 5 Curves Enabled (<code>secp160r1</code>, <code>secp192r1</code>, <code>secp224r1</code>, <code>secp256r1</code>, <code>secp256k1</code>) — Size &amp; Speed vs. L1</summary>
 
 | Architecture | L1 (Baseline) | L2 *(default)* | L3 | L4 | L5 | L6 *(max)* | Peak RAM (L1 -> L6) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **ARM Cortex-M4** | 8.9 KB | 11.8 KB (`+32%`)<br>**7.3x** | 15.6 KB (`+75%`)<br>**11.9x** | 19.8 KB (`+123%`)<br>**15.5x** | 21.6 KB (`+142%`)<br>**16.6x** | 28.0 KB (`+214%`)<br>**18.3x** | 824 -> 1,380 B |
-| **ARM Cortex-M3** | 8.9 KB | 12.7 KB (`+43%`)<br>**4.6x** | 16.1 KB (`+81%`)<br>**7.4x** | 20.3 KB (`+128%`)<br>**9.6x** | 22.9 KB (`+158%`)<br>**10.6x** | 28.7 KB (`+222%`)<br>**11.6x** | 824 -> 1,416 B |
-| **ARM Cortex-M0+** | 9.0 KB | 11.3 KB (`+25%`)<br>**1.7x** | 14.6 KB (`+61%`)<br>**2.8x** | 19.3 KB (`+114%`)<br>**4.2x** | 23.9 KB (`+164%`)<br>**5.1x** | 30.4 KB (`+237%`)<br>**6.0x** | 820 -> 1,484 B |
-| **AVR (ATmega2560)** | 16.8 KB | 21.6 KB (`+28%`)<br>**1.4x** | 25.7 KB (`+53%`)<br>**2.5x** | 37.3 KB (`+122%`)<br>**5.0x** | 48.5 KB (`+189%`)<br>**6.8x** | 62.5 KB (`+272%`)<br>**8.2x** | 1,719 -> 2,238 B |
-| **MSP430 (MPY32)** | 11.7 KB | 14.1 KB (`+20%`)<br>**2.7x** | 17.7 KB (`+51%`)<br>**4.5x** | 20.4 KB (`+73%`)<br>**5.3x** | 26.4 KB (`+125%`)<br>**6.2x** | 41.3 KB (`+251%`)<br>**7.8x** | 704 -> 1,276 B |
-| **MSP430 (SW mult)** | 12.0 KB | 14.4 KB (`+20%`)<br>**1.4x** | 18.1 KB (`+51%`)<br>**2.5x** | 20.7 KB (`+73%`)<br>**2.9x** | 28.5 KB (`+138%`)<br>**4.2x** | 43.8 KB (`+264%`)<br>**5.7x** | 702 -> 1,366 B |
-| **PIC18 (XC8)** | 21.0 KB | 23.5 KB (`+12%`)<br>**2.1x** | 28.2 KB (`+34%`)<br>**3.6x** | 31.5 KB (`+50%`)<br>**4.2x** | 48.3 KB (`+130%`)<br>**6.1x** | 68.7 KB (`+227%`)<br>**8.3x** | 1,566 -> 2,317 B |
-| **16-bit PIC (PIC24/dsPIC)** | 17.2 KB | 19.8 KB (`+15%`)<br>**1.7x** | 24.9 KB (`+45%`)<br>**2.9x** | 28.9 KB (`+68%`)<br>**3.4x** | 41.3 KB (`+140%`)<br>**4.8x** | 62.1 KB (`+262%`)<br>**6.5x** | 1,086 -> 1,622 B |
-| **dsPIC33A (XC-DSC)** | 23.9 KB | 26.5 KB (`+11%`)<br>**1.5x** | 32.0 KB (`+34%`)<br>**2.5x** | 35.8 KB (`+50%`)<br>**3.0x** | 42.5 KB (`+78%`)<br>**3.4x** | 48.4 KB (`+103%`)<br>**3.8x** | 1,236 -> 1,860 B |
-| **MIPS32 (PIC32, XC32)** | 21.6 KB | 26.5 KB (`+23%`)<br>**1.7x** | 31.8 KB (`+48%`)<br>**3.1x** | 38.0 KB (`+76%`)<br>**3.8x** | 46.1 KB (`+114%`)<br>**4.5x** | 53.4 KB (`+147%`)<br>**5.0x** | 888 -> 1,696 B |
-| **x86-64 (`gcc -O2`)** | 26.1 KB | 29.2 KB (`+12%`)<br>**1.1x** | 33.7 KB (`+29%`)<br>**1.9x** | 37.2 KB (`+42%`)<br>**2.3x** | 46.9 KB (`+79%`)<br>**2.6x** | 48.3 KB (`+85%`)<br>**2.7x** | 2,176 -> 2,920 B |
+| **ARM Cortex-M4** | 9.2 KB | 12.1 KB (`+31%`)<br>**7.3x** | 15.9 KB (`+73%`)<br>**11.9x** | 20.1 KB (`+118%`)<br>**15.5x** | 22.8 KB (`+148%`)<br>**16.6x** | 29.0 KB (`+215%`)<br>**18.3x** | 824 -> 1,380 B |
+| **ARM Cortex-M3** | 9.2 KB | 13.0 KB (`+41%`)<br>**4.6x** | 16.4 KB (`+78%`)<br>**7.4x** | 20.6 KB (`+124%`)<br>**9.6x** | 23.0 KB (`+149%`)<br>**10.6x** | 28.8 KB (`+212%`)<br>**11.6x** | 824 -> 1,416 B |
+| **ARM Cortex-M0+** | 9.4 KB | 11.6 KB (`+23%`)<br>**1.7x** | 14.9 KB (`+59%`)<br>**2.8x** | 19.7 KB (`+110%`)<br>**4.2x** | 24.1 KB (`+158%`)<br>**5.1x** | 30.5 KB (`+226%`)<br>**6.0x** | 812 -> 1,484 B |
+| **AVR (ATmega2560)** | 17.3 KB | 22.2 KB (`+28%`)<br>**1.4x** | 26.5 KB (`+53%`)<br>**2.5x** | 38.2 KB (`+120%`)<br>**5.0x** | 49.3 KB (`+185%`)<br>**6.8x** | 63.0 KB (`+263%`)<br>**8.2x** | 1,715 -> 2,238 B |
+| **MSP430 (MPY32)** | 12.2 KB | 14.6 KB (`+20%`)<br>**2.7x** | 18.1 KB (`+48%`)<br>**4.5x** | 20.8 KB (`+70%`)<br>**5.3x** | 26.8 KB (`+120%`)<br>**6.2x** | 41.4 KB (`+239%`)<br>**7.8x** | 698 -> 1,276 B |
+| **MSP430 (SW mult)** | 12.5 KB | 14.9 KB (`+19%`)<br>**1.4x** | 18.6 KB (`+49%`)<br>**2.5x** | 21.2 KB (`+70%`)<br>**2.9x** | 29.0 KB (`+132%`)<br>**4.2x** | 43.9 KB (`+252%`)<br>**5.7x** | 696 -> 1,366 B |
+| **PIC18 (XC8)** | 21.9 KB | 24.3 KB (`+11%`)<br>**2.1x** | 29.2 KB (`+33%`)<br>**3.6x** | 32.7 KB (`+49%`)<br>**4.2x** | 49.4 KB (`+126%`)<br>**6.1x** | 69.0 KB (`+215%`)<br>**8.3x** | 1,543 -> 2,288 B |
+| **16-bit PIC (PIC24/dsPIC)** | 18.0 KB | 20.2 KB (`+12%`)<br>**1.7x** | 25.4 KB (`+41%`)<br>**2.9x** | 29.3 KB (`+63%`)<br>**3.4x** | 41.7 KB (`+132%`)<br>**4.8x** | 62.4 KB (`+247%`)<br>**6.5x** | 1,080 -> 1,622 B |
+| **dsPIC33A (XC-DSC)** | 25.0 KB | 27.6 KB (`+10%`)<br>**1.5x** | 32.8 KB (`+31%`)<br>**2.5x** | 36.5 KB (`+46%`)<br>**3.0x** | 43.0 KB (`+72%`)<br>**3.4x** | 48.5 KB (`+94%`)<br>**3.8x** | 1,228 -> 1,860 B |
+| **MIPS32 (PIC32, XC32)** | 22.5 KB | 27.2 KB (`+21%`)<br>**1.7x** | 32.5 KB (`+45%`)<br>**3.1x** | 38.6 KB (`+72%`)<br>**3.8x** | 46.9 KB (`+109%`)<br>**4.5x** | 53.6 KB (`+139%`)<br>**5.0x** | 896 -> 1,696 B |
+| **x86-64 (`gcc -O2`)** | 26.5 KB | 29.6 KB (`+12%`)<br>**1.1x** | 34.0 KB (`+28%`)<br>**1.9x** | 37.5 KB (`+42%`)<br>**2.3x** | 46.9 KB (`+77%`)<br>**2.7x** | 48.3 KB (`+82%`)<br>**2.7x** | 2,176 -> 2,920 B |
 
 *Note:* `KB` = `bytes / 1024`. On 16-bit PIC (XC16), code size is reported in 24-bit instruction-byte units from the linker map.
 
 </details>
+
+For opt-in **X25519** and **Ed25519** (`L0`–`L6`) size, RAM, and speed tables across all architectures, see [OPTIMIZATION.md](OPTIMIZATION.md) (§6–§7).
 
 ### Opt-In Optimizations ###
 
