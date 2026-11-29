@@ -318,6 +318,114 @@ static int test_ed25519(void) {
 }
 #endif
 
+#if uECC_SUPPORTS_SHA256
+static uECC_SHA256_HashContext g_sha256_ctx;
+static int test_sha256_adapter(void) {
+    static const uint8_t ABC[3] = { 'a', 'b', 'c' };
+    static const uint8_t EXP[32] = {
+        0xba,0x78,0x16,0xbf,0x8f,0x01,0xcf,0xea,0x41,0x41,0x40,0xde,0x5d,0xae,0x22,0x23,
+        0xb0,0x03,0x61,0xa3,0x96,0x17,0x7a,0x9c,0xb4,0x10,0xff,0x61,0xf2,0x00,0x15,0xad
+    };
+    uint8_t dig[32];
+    uECC_SHA256_HashContext_init(&g_sha256_ctx);
+    g_sha256_ctx.uECC.update_hash(&g_sha256_ctx.uECC, ABC, 3);
+    g_sha256_ctx.uECC.finish_hash(&g_sha256_ctx.uECC, dig);
+    if (!mem_eq(dig, EXP, 32)) return 0;
+#if uECC_SUPPORTS_ECDSA && uECC_SUPPORTS_secp256r1 && !uECC_VLI_NATIVE_LITTLE_ENDIAN && uECC_RFC6979_CONFORMANT
+    {
+        static const uint8_t SAMPLE[6] = { 's', 'a', 'm', 'p', 'l', 'e' };
+        static const uint8_t EXP_SIG[64] = {
+            0xef,0xd4,0x8b,0x2a,0xac,0xb6,0xa8,0xfd,0x11,0x40,0xdd,0x9c,0xd4,0x5e,0x81,0xd6,
+            0x9d,0x2c,0x87,0x7b,0x56,0xaa,0xf9,0x91,0xc3,0x4d,0x0e,0xa8,0x4e,0xaf,0x37,0x16,
+            0xf7,0xcb,0x1c,0x94,0x2d,0x65,0x7c,0x41,0xd4,0x36,0xc7,0xa1,0xb6,0xe2,0x9f,0x65,
+            0xf3,0xe9,0x00,0xdb,0xb9,0xaf,0xf4,0x06,0x4d,0xc4,0xab,0x2f,0x84,0x3a,0xcd,0xa8
+        };
+        uint8_t *sig = (uint8_t *)b_sig;
+        uint8_t *pub = (uint8_t *)b_pub1;
+        g_sha256_ctx.uECC.init_hash(&g_sha256_ctx.uECC);
+        g_sha256_ctx.uECC.update_hash(&g_sha256_ctx.uECC, SAMPLE, 6);
+        g_sha256_ctx.uECC.finish_hash(&g_sha256_ctx.uECC, dig);
+        if (!uECC_sign_deterministic(P256_PRIV1, dig, 32, &g_sha256_ctx.uECC, sig, uECC_secp256r1())) return 0;
+        if (!mem_eq(sig, EXP_SIG, 64)) return 0;
+        if (!uECC_compute_public_key(P256_PRIV1, pub, uECC_secp256r1())) return 0;
+        if (!uECC_sign_sha256(P256_PRIV1, SAMPLE, 6, sig, uECC_secp256r1())) return 0;
+        if (!mem_eq(sig, EXP_SIG, 64)) return 0;
+        if (!uECC_verify_sha256(pub, SAMPLE, 6, sig, uECC_secp256r1())) return 0;
+        if (uECC_verify_sha256(pub, ABC, 3, sig, uECC_secp256r1())) return 0;
+        if (!uECC_sign_sha256(P256_PRIV1, (const uint8_t *)0, 0, sig, uECC_secp256r1())) return 0;
+        if (!uECC_verify_sha256(pub, (const uint8_t *)0, 0, sig, uECC_secp256r1())) return 0;
+#if uECC_SUPPORT_RECOVER_PUBKEY
+        {
+            uint8_t recid = 0xFF;
+            uint8_t *pubc = (uint8_t *)b_pub_chk;
+            if (!uECC_sign_recoverable_sha256(P256_PRIV1, SAMPLE, 6, sig, &recid, uECC_secp256r1())) return 0;
+            if (recid > 3 || !mem_eq(sig, EXP_SIG, 64)) return 0;
+            if (!uECC_recover_public_key_sha256(SAMPLE, 6, sig, recid, pubc, uECC_secp256r1())) return 0;
+            if (!mem_eq(pub, pubc, 64)) return 0;
+            if (uECC_recover_public_key_sha256(SAMPLE, 6, sig, 4, pubc, uECC_secp256r1())) return 0;
+        }
+#endif
+    }
+#endif
+    return 1;
+}
+#endif
+
+#if uECC_SUPPORTS_SHA512
+static uECC_SHA512_HashContext g_sha512_ctx;
+static int test_sha512_adapter(void) {
+    static const uint8_t ABC[3] = { 'a', 'b', 'c' };
+    static const uint8_t EXP[64] = {
+        0xdd,0xaf,0x35,0xa1,0x93,0x61,0x7a,0xba,0xcc,0x41,0x73,0x49,0xae,0x20,0x41,0x31,
+        0x12,0xe6,0xfa,0x4e,0x89,0xa9,0x7e,0xa2,0x0a,0x9e,0xee,0xe6,0x4b,0x55,0xd3,0x9a,
+        0x21,0x92,0x99,0x2a,0x27,0x4f,0xc1,0xa8,0x36,0xba,0x3c,0x23,0xa3,0xfe,0xeb,0xbd,
+        0x45,0x4d,0x44,0x23,0x64,0x3c,0xe8,0x0e,0x2a,0x9a,0xc9,0x4f,0xa5,0x4c,0xa4,0x9f
+    };
+    uint8_t dig[64];
+    uECC_SHA512_HashContext_init(&g_sha512_ctx);
+    g_sha512_ctx.uECC.update_hash(&g_sha512_ctx.uECC, ABC, 3);
+    g_sha512_ctx.uECC.finish_hash(&g_sha512_ctx.uECC, dig);
+    if (!mem_eq(dig, EXP, 64)) return 0;
+#if uECC_SUPPORTS_ECDSA && uECC_SUPPORTS_secp256r1 && !uECC_VLI_NATIVE_LITTLE_ENDIAN && uECC_RFC6979_CONFORMANT
+    {
+        static const uint8_t SAMPLE[6] = { 's', 'a', 'm', 'p', 'l', 'e' };
+        static const uint8_t EXP_SIG[64] = {
+            0x84,0x96,0xa6,0x0b,0x5e,0x9b,0x47,0xc8,0x25,0x48,0x88,0x27,0xe0,0x49,0x5b,0x0e,
+            0x3f,0xa1,0x09,0xec,0x45,0x68,0xfd,0x3f,0x8d,0x10,0x97,0x67,0x8e,0xb9,0x7f,0x00,
+            0x23,0x62,0xab,0x1a,0xdb,0xe2,0xb8,0xad,0xf9,0xcb,0x9e,0xda,0xb7,0x40,0xea,0x60,
+            0x49,0xc0,0x28,0x11,0x4f,0x24,0x60,0xf9,0x65,0x54,0xf6,0x1f,0xae,0x33,0x02,0xfe
+        };
+        uint8_t *sig = (uint8_t *)b_sig;
+        uint8_t *pub = (uint8_t *)b_pub1;
+        g_sha512_ctx.uECC.init_hash(&g_sha512_ctx.uECC);
+        g_sha512_ctx.uECC.update_hash(&g_sha512_ctx.uECC, SAMPLE, 6);
+        g_sha512_ctx.uECC.finish_hash(&g_sha512_ctx.uECC, dig);
+        if (!uECC_sign_deterministic(P256_PRIV1, dig, 64, &g_sha512_ctx.uECC, sig, uECC_secp256r1())) return 0;
+        if (!mem_eq(sig, EXP_SIG, 64)) return 0;
+        if (!uECC_compute_public_key(P256_PRIV1, pub, uECC_secp256r1())) return 0;
+        if (!uECC_sign_sha512(P256_PRIV1, SAMPLE, 6, sig, uECC_secp256r1())) return 0;
+        if (!mem_eq(sig, EXP_SIG, 64)) return 0;
+        if (!uECC_verify_sha512(pub, SAMPLE, 6, sig, uECC_secp256r1())) return 0;
+        if (uECC_verify_sha512(pub, ABC, 3, sig, uECC_secp256r1())) return 0;
+        if (!uECC_sign_sha512(P256_PRIV1, (const uint8_t *)0, 0, sig, uECC_secp256r1())) return 0;
+        if (!uECC_verify_sha512(pub, (const uint8_t *)0, 0, sig, uECC_secp256r1())) return 0;
+#if uECC_SUPPORT_RECOVER_PUBKEY
+        {
+            uint8_t recid = 0xFF;
+            uint8_t *pubc = (uint8_t *)b_pub_chk;
+            if (!uECC_sign_recoverable_sha512(P256_PRIV1, SAMPLE, 6, sig, &recid, uECC_secp256r1())) return 0;
+            if (recid > 3 || !mem_eq(sig, EXP_SIG, 64)) return 0;
+            if (!uECC_recover_public_key_sha512(SAMPLE, 6, sig, recid, pubc, uECC_secp256r1())) return 0;
+            if (!mem_eq(pub, pubc, 64)) return 0;
+            if (uECC_recover_public_key_sha512(SAMPLE, 6, sig, 4, pubc, uECC_secp256r1())) return 0;
+        }
+#endif
+    }
+#endif
+    return 1;
+}
+#endif
+
 static int run_all_tests(void) {
     int ok = 1;
     uECC_set_rng(det_rng);
@@ -350,6 +458,12 @@ static int run_all_tests(void) {
 #endif
 #if uECC_SUPPORTS_ed25519
     if (!test_ed25519()) ok = 0;
+#endif
+#if uECC_SUPPORTS_SHA256
+    if (!test_sha256_adapter()) ok = 0;
+#endif
+#if uECC_SUPPORTS_SHA512
+    if (!test_sha512_adapter()) ok = 0;
 #endif
     return ok;
 }
@@ -747,6 +861,7 @@ def build_jobs(avail, quick=False):
             add(f"rt_{a}_ed25519_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_CONSTANT_TIME=1"], ())
             add(f"rt_{a}_ed_x25519_L4", a, ["-DuECC_OPTIMIZATION_LEVEL=4", "-DuECC_SUPPORTS_x25519=1", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_SUPPORT_ED25519_CONTEXT=1"], ())
             add(f"rt_{a}_ecdsa0_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_ECDSA=0"], ("secp256r1",))
+            add(f"rt_{a}_sha_vli_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_ENABLE_VLI_API=1"], ("secp256r1",))
         return jobs
 
     # Part A: Host & generic C runtime matrix
@@ -786,6 +901,7 @@ def build_jobs(avail, quick=False):
         add(f"rt_{a}_ed_x25519_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_x25519=1", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_SUPPORT_ED25519_CONTEXT=1"], ())
         add(f"rt_{a}_comp0_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_COMPRESSED_POINT=0"], ALL5)
         add(f"rt_{a}_ecdsa0_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_ECDSA=0"], ALL8)
+        add(f"rt_{a}_sha_vli_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_ENABLE_VLI_API=1"], ("secp256r1",))
         add(f"rt_{a}_glv_vm1_k1", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=1"], ("secp256k1",))
         add(f"rt_{a}_glv_vm2_mc5", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2"], ALL5)
         add(f"rt_{a}_glv_le1_k1", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp256k1",))
@@ -866,6 +982,7 @@ def build_jobs(avail, quick=False):
         add(f"rt_{a}_comp0_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_COMPRESSED_POINT=0"], ("secp256r1",))
         add(f"rt_{a}_vli_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ENABLE_VLI_API=1"], ("secp256r1",))
         add(f"rt_{a}_ecdsa0_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_ECDSA=0"], ("secp256r1",))
+        add(f"rt_{a}_sha_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1"], ("secp256r1",))
         add(f"rt_{a}_glv_vm1", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=1"], ("secp256k1",))
         add(f"rt_{a}_glv_vm2_le1", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp256k1",))
         add(f"rt_{a}_mont0_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_P256_MONTGOMERY=0"], ("secp256r1",))
@@ -959,6 +1076,15 @@ def main():
         for L in (0, 2, 4, 6):
             upstream_jobs.append(("test_ed25519.c", L, ed_only_flags, "_ed25519_only"))
             upstream_jobs.append(("test_ed25519.c", L, ed_full_flags, "_ed25519_full"))
+        hash_flags = tuple(cdefs(ALL8) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1"])
+        hash_rec_flags = tuple(cdefs(ALL8) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1"])
+        hash_le_rec_flags = tuple(cdefs(ALL8) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
+        hash_rfc0_flags = tuple(cdefs(ALL8) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_RFC6979_CONFORMANT=0", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
+        for L in (0, 2, 6):
+            upstream_jobs.append(("test_hash.c", L, hash_flags, "_hash_all8"))
+        upstream_jobs.append(("test_hash.c", 2, hash_rec_flags, "_hash_rec_all8"))
+        upstream_jobs.append(("test_hash.c", 2, hash_le_rec_flags, "_hash_le_rec_all8"))
+        upstream_jobs.append(("test_hash.c", 2, hash_rfc0_flags, "_hash_rfc0_le_all8"))
 
     total = len(jobs) + len(upstream_jobs)
     print(f"Running {len(jobs)} cross-arch runtime tests"

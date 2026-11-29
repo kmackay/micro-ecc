@@ -5602,6 +5602,45 @@ void uECC_point_mult(uECC_word_t *result,
 
 #endif /* uECC_HAS_WEIERSTRASS */
 
+#if uECC_HAS_ECDSA && (uECC_SUPPORTS_SHA256 || uECC_SUPPORTS_SHA512)
+static void uECC_wipe_bytes(void *buf, size_t len) {
+    volatile uint8_t *p = (volatile uint8_t *)buf;
+    while (len--) {
+        *p++ = 0;
+    }
+}
+
+#if uECC_VLI_NATIVE_LITTLE_ENDIAN
+/* Reverse the leftmost min(digest_size, num_n_bytes) bytes of a big-endian hash digest
+   into native little-endian order so bits2int() yields the standard FIPS 186-4 / RFC 6979
+   integer value regardless of uECC_VLI_NATIVE_LITTLE_ENDIAN. */
+static void uECC_digest_to_api_order(uint8_t *digest,
+                                     unsigned digest_size,
+                                     uECC_Curve curve) {
+    unsigned n = (unsigned)uECC_curve_private_key_size(curve);
+    unsigned i;
+    if (n > digest_size) {
+        n = digest_size;
+    }
+    for (i = 0; i < n / 2u; ++i) {
+        uint8_t tmp = digest[i];
+        digest[i] = digest[n - 1u - i];
+        digest[n - 1u - i] = tmp;
+    }
+}
+#else
+#define uECC_digest_to_api_order(digest, digest_size, curve) ((void)0)
+#endif
+#endif /* uECC_HAS_ECDSA && (uECC_SUPPORTS_SHA256 || uECC_SUPPORTS_SHA512) */
+
+#if uECC_SUPPORTS_SHA256
+#include "sha256.inc"
+#endif
+
+#if uECC_NEED_BUILTIN_SHA512 || uECC_SUPPORTS_ed25519
+#include "sha512.inc"
+#endif
+
 #if uECC_SUPPORTS_CURVE25519
 #include "x25519.inc"
 #endif

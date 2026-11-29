@@ -37,6 +37,8 @@ option(UECC_SUPPORTS_ED25519          "Enable Ed25519 (Curve25519 EdDSA signatur
 option(UECC_SUPPORT_ED25519_CONTEXT   "Enable RFC 8032 Ed25519ctx and Ed25519ph" OFF)
 option(UECC_ED25519_BUILTIN_SHA512    "Use built-in constant-time SHA-512 for Ed25519" ON)
 option(UECC_SUPPORTS_ECDSA            "Enable ECDSA signing and verification (uECC_SUPPORTS_ECDSA)" ON)
+option(UECC_SUPPORTS_SHA256           "Enable built-in SHA-256 uECC_HashContext adapter (uECC_SUPPORTS_SHA256)" OFF)
+option(UECC_SUPPORTS_SHA512           "Enable built-in SHA-512 uECC_HashContext adapter (uECC_SUPPORTS_SHA512)" OFF)
 
 # Optional architecture/algorithm overrides (leave empty for uECC auto-detection)
 set(UECC_PLATFORM      "" CACHE STRING "Override uECC_PLATFORM (empty = auto-detect)")
@@ -86,6 +88,8 @@ target_compile_definitions(micro-ecc PUBLIC
     uECC_SUPPORT_ED25519_CONTEXT=$<BOOL:${UECC_SUPPORT_ED25519_CONTEXT}>
     uECC_ED25519_BUILTIN_SHA512=$<BOOL:${UECC_ED25519_BUILTIN_SHA512}>
     uECC_SUPPORTS_ECDSA=$<BOOL:${UECC_SUPPORTS_ECDSA}>
+    uECC_SUPPORTS_SHA256=$<BOOL:${UECC_SUPPORTS_SHA256}>
+    uECC_SUPPORTS_SHA512=$<BOOL:${UECC_SUPPORTS_SHA512}>
 )
 
 if(UECC_SECP256K1_GLV)
@@ -142,6 +146,9 @@ if(UECC_BUILD_TESTS)
     endif()
     if(UECC_SUPPORTS_ED25519 AND UECC_ED25519_BUILTIN_SHA512)
         list(APPEND _uecc_tests test_ed25519)
+    endif()
+    if(UECC_SUPPORTS_SHA256 OR UECC_SUPPORTS_SHA512)
+        list(APPEND _uecc_tests test_hash)
     endif()
     foreach(_t IN LISTS _uecc_tests)
         add_executable(uecc_${_t} "test/${_t}.c")

@@ -44,14 +44,14 @@ Checks:
 * Individual curve builds and multi-curve subsets.
 * Feature toggles (`uECC_CONSTANT_TIME=1`, `uECC_VLI_NATIVE_LITTLE_ENDIAN=1`, `uECC_SUPPORT_COMPRESSED_POINT=0`, `uECC_ENABLE_VLI_API=1`, `uECC_SECP256K1_GLV=1`, `uECC_VERIFY_METHOD=0..2`).
 * Manual algorithmic overrides (`uECC_P256_MONTGOMERY`, `uECC_SQUARE_FUNC`, `uECC_SAFEGCD`, `uECC_FIXED_BASE_COMB`, `uECC_MULT_WINDOW`) and platform overrides (`uECC_ARM_USE_UMAAL=0`, `uECC_MSP430_DISABLE_INTERRUPTS=0`, `uECC_PIC18_LOOP2=0`).
-* All expected `#error` (53) and `#warning` (42) preprocessor diagnostics.
+* All expected `#error` (54) and `#warning` (43) preprocessor diagnostics.
 
 Common flags: `--list`, `--arches a,b,...`, `--quick`, `-j N`.
 
 ### `test/verify_runtime.py` — Functional Runtime Verification
 Compiles and executes functional tests (KeyGen, `compute_public_key`, `valid_public_key`, ECDH + known P-256 test vector, ECDSA Sign/Verify + tampered-message rejection, point compression/decompression, and public VLI API) across up to **19 runnable targets** (host `gcc`/`clang`/`g++`, generic C `WORD_SIZE=1/2/4`, ARM Cortex-M0+/M3/M4 via `qemu-system-arm`, ARM32 via `qemu-arm`, AVR via `avr_full_sim`, MSP430/MSP430X via `msp430sim`, PIC18 via `pic18sim`, PIC24 via `pic24sim`, dsPIC33A via `pic33asim`, and MIPS32 via `qemu-mipsel`).
 
-Also builds and runs the 7 standalone C test programs (`public_key_test_vectors.c`, `ecdsa_test_vectors.c`, `test_ecdh.c`, `test_ecdsa.c`, `test_rfc6979.c`, `test_compute.c`, `test_compress.c`) on the host compiler across `L0..L6` (or `L2, L5` with `--quick`).
+Also builds and runs the standalone C test programs (`public_key_test_vectors.c`, `ecdsa_test_vectors.c`, `test_ecdh.c`, `test_ecdsa.c`, `test_rfc6979.c`, `test_compute.c`, `test_compress.c`, `test_recovery.c`, `test_x25519.c`, `test_ed25519.c`, `test_hash.c`) on the host compiler across `L0..L6` (or `L2, L6` with `--quick`).
 
 Common flags: `--list`, `--arches a,b,...`, `--quick`, `--skip-upstream-tests`, `-j N`.
 

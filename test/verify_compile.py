@@ -178,6 +178,8 @@ def build_jobs(avail, quick=False):
             add(f"le1_{a}_mc5_L2", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
             add(f"ecdsa0_{a}_p256_L2", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_ECDSA=0"])
             add(f"ecdsa0_{a}_mc5_L6", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_ECDSA=0"])
+            add(f"sha_vli_{a}_L2", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_ENABLE_VLI_API=1"])
+            add(f"sha_x25519_{a}_L2", a, cdefs(()) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_x25519=1", "-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1"])
             add(f"sink_{a}_L6", a, cdefs(ALL5) + [
                 "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1",
                 "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_SUPPORT_COMPRESSED_POINT=0",
@@ -275,6 +277,13 @@ def build_jobs(avail, quick=False):
                 add(f"ecdsa0_{a}_p256_L{L}", a, cdefs(("secp256r1",)) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_SUPPORTS_ECDSA=0"])
             add(f"ecdsa0_{a}_mc8_L6", a, cdefs(ALL8) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_ECDSA=0"])
             add(f"ecdsa0_vli_{a}_mc5_L4", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=4", "-DuECC_SUPPORTS_ECDSA=0", "-DuECC_ENABLE_VLI_API=1"])
+            add(f"sha256_{a}_L2", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_SHA256=1"])
+            add(f"sha512_{a}_L2", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_SHA512=1"])
+            add(f"sha_both_ed_{a}_L6", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1"])
+            add(f"sha_ecdsa0_{a}_L2", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_ECDSA=0", "-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1"])
+            add(f"sha_rec_{a}_L2", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1"])
+            add(f"sha_le1_rec_{a}_L2", a, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1"])
+            add(f"sha_x25519_{a}_L2", a, cdefs(()) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_x25519=1", "-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1"])
             for vm in (0, 1, 2, 3):
                 add(f"glv_{a}_k1_vm{vm}_L2", a, cdefs(("secp256k1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SECP256K1_GLV=1", f"-DuECC_VERIFY_METHOD={vm}"])
                 add(f"glv_{a}_mc5_vm{vm}_L6", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", f"-DuECC_VERIFY_METHOD={vm}"])
@@ -335,6 +344,7 @@ def build_jobs(avail, quick=False):
                 "-std=c99", "-Wall", "-Wextra", "-Wundef", "-Wconversion", "-Wsign-conversion",
                 "-Wstrict-prototypes", "-Wshadow", "-Wpedantic",
                 "-DuECC_SUPPORTS_x25519=1", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_SUPPORT_ED25519_CONTEXT=1",
+                "-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1",
                 "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1",
                 "-DuECC_ENABLE_VLI_API=1", "-DuECC_OPTIMIZATION_LEVEL=6",
             ])
@@ -382,6 +392,7 @@ def build_jobs(avail, quick=False):
     add("err_msp_sha0_ct", "msp430_mpy32", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_SHA512_COMPACT=0"], "error")
     add("err_no_ecdsa_rec", host_err_target, cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_ECDSA=0", "-DuECC_SUPPORT_RECOVER_PUBKEY=1"], "error")
     add("err_no_ecdsa_norm", host_err_target, cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_ECDSA=0", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], "error")
+    add("err_msp_sha512_adapter_ct", "msp430_mpy32", cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA512=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_SHA512_COMPACT=0"], "error")
     add("err_msp_hwmult_8", "msp430_mpy32", cdefs(("secp256r1",)) + ["-DuECC_MSP430_HWMULT=8"], "error")
     add("err_x25519_sgcd_gcd0", host_err_target, cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_SAFEGCD=0", "-DuECC_X25519_USE_SAFEGCD=1"], "error")
     add("err_x25519_arm_fused_L1", "arm_m4", cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_X25519_ARM_FUSED=1"], "error")
@@ -443,6 +454,7 @@ def build_jobs(avail, quick=False):
         ("warn_m4_xfused0", "arm_m4", cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_X25519_FUSED_MUL=0"]),
         ("warn_p18_xasmfe0", "pic18", cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_X25519_ASM_FE=0"]),
         ("warn_avr_sha0", "avr_m2560", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA512_COMPACT=0"]),
+        ("warn_avr_sha512_adapter_0", "avr_m2560", cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA512=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA512_COMPACT=0"]),
         ("warn_avr_sha2", "avr_m2560", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA512_COMPACT=2"]),
         ("warn_p18_sha2", "pic18", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA512_COMPACT=2"]),
         ("warn_msp_sha1", "msp430_mpy32", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA512_COMPACT=1"]),

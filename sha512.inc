@@ -1,5 +1,5 @@
 /* Copyright 2026, Kenneth MacKay. Licensed under the BSD 2-clause license. */
-/* Compact, constant-time FIPS 180-4 / RFC 6234 SHA-512 for Ed25519.
+/* Compact, constant-time FIPS 180-4 / RFC 6234 SHA-512 for Ed25519 and uECC_HashContext.
    Uses a rolling 16-word message schedule to minimize stack usage (~208 B ctx,
    ~200 B compression frame) and stores K[80] in PROGMEM on AVR.
    uECC_SHA512_COMPACT selects the internal 64-bit arithmetic representation:
@@ -10,7 +10,7 @@
 #ifndef _UECC_SHA512_H_
 #define _UECC_SHA512_H_
 
-#if uECC_ED25519_BUILTIN_SHA512
+#if uECC_NEED_BUILTIN_SHA512
 
 #ifndef uECC_SHA512_COMPACT
     #define uECC_SHA512_COMPACT 0
@@ -50,7 +50,7 @@ typedef struct {
     uint32_t blocks_hi;
     uint8_t buf[128];
     uint8_t buflen;
-} ed25519_sha512_ctx;
+} uECC_sha512_builtin_ctx;
 
 static const sha512_cell_t sha512_K[80u * SHA512_CELLS] uECC_COMB_PROGMEM = {
     SHA512_K64(0x428a2f98UL,0xd728ae22UL), SHA512_K64(0x71374491UL,0x23ef65cdUL),
@@ -240,7 +240,7 @@ uECC_NOINLINE static void sha512_sigma3(sha512_cell_t out[SHA512_CELLS],
     sha512_rotr_xor(out, in, r2, is_shr);
 }
 
-uECC_NOINLINE static void sha512_compress(ed25519_sha512_ctx *ctx, const uint8_t block[128]) {
+uECC_NOINLINE static void sha512_compress(uECC_sha512_builtin_ctx *ctx, const uint8_t block[128]) {
     sha512_cell_t w[16][SHA512_CELLS];
     sha512_cell_t v[8][SHA512_CELLS];
     sha512_cell_t t1[SHA512_CELLS], t2[SHA512_CELLS], tmp[SHA512_CELLS];
@@ -309,7 +309,7 @@ uECC_NOINLINE static void sha512_compress(ed25519_sha512_ctx *ctx, const uint8_t
     }
 }
 
-uECC_NOINLINE static void ed25519_sha512_init(ed25519_sha512_ctx *ctx) {
+uECC_NOINLINE static void uECC_sha512_builtin_init(uECC_sha512_builtin_ctx *ctx) {
     uint8_t i, j;
     for (i = 0; i < 8u; ++i) {
         for (j = 0; j < SHA512_CELLS; ++j) {
@@ -321,7 +321,7 @@ uECC_NOINLINE static void ed25519_sha512_init(ed25519_sha512_ctx *ctx) {
     ctx->buflen = 0;
 }
 
-uECC_NOINLINE static void ed25519_sha512_update(ed25519_sha512_ctx *ctx,
+uECC_NOINLINE static void uECC_sha512_builtin_update(uECC_sha512_builtin_ctx *ctx,
                                                 const uint8_t *data,
                                                 size_t len) {
     if (len == 0) {
@@ -354,7 +354,7 @@ uECC_NOINLINE static void ed25519_sha512_update(ed25519_sha512_ctx *ctx,
     }
 }
 
-uECC_NOINLINE static void ed25519_sha512_final(ed25519_sha512_ctx *ctx, uint8_t out[64]) {
+uECC_NOINLINE static void uECC_sha512_builtin_final(uECC_sha512_builtin_ctx *ctx, uint8_t out[64]) {
     /* Total bits = (blocks * 128 + buflen) * 8 = blocks * 1024 + buflen * 8. */
     uint32_t w0 = (ctx->blocks_lo << 10) | ((uint32_t)ctx->buflen << 3);
     uint32_t w1 = (ctx->blocks_hi << 10) | (ctx->blocks_lo >> 22);
@@ -407,7 +407,7 @@ typedef struct {
     uint64_t total_bytes;
     uint8_t buf[128];
     uint8_t buflen;
-} ed25519_sha512_ctx;
+} uECC_sha512_builtin_ctx;
 
 static const uint64_t sha512_K[80] uECC_COMB_PROGMEM = {
     0x428a2f98d728ae22ULL, 0x7137449123ef65cdULL, 0xb5c0fbcfec4d3b2fULL, 0xe9b5dba58189dbbcULL,
@@ -505,7 +505,7 @@ uECC_NOINLINE static void sha512_compress(uint64_t state[8], const uint8_t block
     state[4] += e; state[5] += f; state[6] += g; state[7] += h;
 }
 
-uECC_NOINLINE static void ed25519_sha512_init(ed25519_sha512_ctx *ctx) {
+uECC_NOINLINE static void uECC_sha512_builtin_init(uECC_sha512_builtin_ctx *ctx) {
     unsigned i;
     for (i = 0; i < 8u; ++i) {
         ctx->state[i] = sha512_read_u64_rom(&sha512_IV[i]);
@@ -514,7 +514,7 @@ uECC_NOINLINE static void ed25519_sha512_init(ed25519_sha512_ctx *ctx) {
     ctx->buflen = 0;
 }
 
-uECC_NOINLINE static void ed25519_sha512_update(ed25519_sha512_ctx *ctx,
+uECC_NOINLINE static void uECC_sha512_builtin_update(uECC_sha512_builtin_ctx *ctx,
                                                 const uint8_t *data,
                                                 size_t len) {
     if (len == 0) {
@@ -542,7 +542,7 @@ uECC_NOINLINE static void ed25519_sha512_update(ed25519_sha512_ctx *ctx,
     }
 }
 
-uECC_NOINLINE static void ed25519_sha512_final(ed25519_sha512_ctx *ctx, uint8_t out[64]) {
+uECC_NOINLINE static void uECC_sha512_builtin_final(uECC_sha512_builtin_ctx *ctx, uint8_t out[64]) {
     uint64_t bit_hi = ctx->total_bytes >> 61;
     uint64_t bit_lo = ctx->total_bytes << 3;
     unsigned i;
@@ -569,8 +569,15 @@ uECC_NOINLINE static void ed25519_sha512_final(ed25519_sha512_ctx *ctx, uint8_t 
 
 #endif /* uECC_SHA512_COMPACT */
 
-#else /* !uECC_ED25519_BUILTIN_SHA512 */
+#endif /* uECC_NEED_BUILTIN_SHA512 */
 
+#if uECC_SUPPORTS_ed25519
+#if uECC_ED25519_BUILTIN_SHA512
+typedef uECC_sha512_builtin_ctx ed25519_sha512_ctx;
+#define ed25519_sha512_init(ctx)             uECC_sha512_builtin_init((ctx))
+#define ed25519_sha512_update(ctx, d, l)     uECC_sha512_builtin_update((ctx), (d), (l))
+#define ed25519_sha512_final(ctx, out)       uECC_sha512_builtin_final((ctx), (out))
+#else /* !uECC_ED25519_BUILTIN_SHA512 */
 typedef struct {
     uint64_t align[(uECC_SHA512_CTX_SIZE + 7u) / 8u];
 } ed25519_sha512_ctx;
@@ -578,7 +585,130 @@ typedef struct {
 #define ed25519_sha512_init(ctx)             uECC_sha512_init((ctx))
 #define ed25519_sha512_update(ctx, d, l)     uECC_sha512_update((ctx), (d), (l))
 #define ed25519_sha512_final(ctx, out)       uECC_sha512_final((ctx), (out))
-
 #endif /* uECC_ED25519_BUILTIN_SHA512 */
+#endif /* uECC_SUPPORTS_ed25519 */
+
+#if uECC_SUPPORTS_SHA512
+typedef char uECC_sha512_ctx_size_check[
+    (sizeof(((uECC_SHA512_HashContext *)0)->state_buf) >= sizeof(uECC_sha512_builtin_ctx)) ? 1 : -1];
+
+/* Keep the function-pointer thunks free of local variables (PIC18 XC8 v3.10). */
+static void uECC_sha512_hc_init(const uECC_HashContext *base) {
+    uECC_sha512_builtin_init(
+        (uECC_sha512_builtin_ctx *)(void *)((uECC_SHA512_HashContext *)base)->state_buf);
+}
+
+static void uECC_sha512_hc_update(const uECC_HashContext *base,
+                                  const uint8_t *message,
+                                  unsigned message_size) {
+    uECC_sha512_builtin_update(
+        (uECC_sha512_builtin_ctx *)(void *)((uECC_SHA512_HashContext *)base)->state_buf,
+        message, (size_t)message_size);
+}
+
+static void uECC_sha512_hc_finish(const uECC_HashContext *base, uint8_t *hash_result) {
+    uECC_sha512_builtin_final(
+        (uECC_sha512_builtin_ctx *)(void *)((uECC_SHA512_HashContext *)base)->state_buf,
+        hash_result);
+}
+
+void uECC_SHA512_HashContext_init(uECC_SHA512_HashContext *ctx) {
+    ctx->uECC.init_hash = &uECC_sha512_hc_init;
+    ctx->uECC.update_hash = &uECC_sha512_hc_update;
+    ctx->uECC.finish_hash = &uECC_sha512_hc_finish;
+    ctx->uECC.block_size = uECC_SHA512_BLOCK_SIZE;
+    ctx->uECC.result_size = uECC_SHA512_RESULT_SIZE;
+    ctx->uECC.tmp = ctx->tmp;
+    uECC_sha512_builtin_init((uECC_sha512_builtin_ctx *)(void *)ctx->state_buf);
+}
+
+#if uECC_HAS_ECDSA
+uECC_NOINLINE static void uECC_sha512_hash_message(const uint8_t *message,
+                                                   size_t message_size,
+                                                   uint8_t digest[uECC_SHA512_RESULT_SIZE]) {
+    uECC_sha512_builtin_ctx ctx;
+    uECC_sha512_builtin_init(&ctx);
+    uECC_sha512_builtin_update(&ctx, message, message_size);
+    uECC_sha512_builtin_final(&ctx, digest);
+}
+
+#if uECC_SUPPORT_RECOVER_PUBKEY
+int uECC_sign_recoverable_sha512(const uint8_t *private_key,
+                                 const uint8_t *message,
+                                 size_t message_size,
+                                 uint8_t *signature,
+                                 uint8_t *recovery_id,
+                                 uECC_Curve curve) {
+#else
+int uECC_sign_sha512(const uint8_t *private_key,
+                     const uint8_t *message,
+                     size_t message_size,
+                     uint8_t *signature,
+                     uECC_Curve curve) {
+#endif
+#if (uECC_PLATFORM == uECC_pic18)
+    /* XC8's compiled stack limits a single function's locals to one 256-byte bank.
+       PIC18 builds are already documented as non-reentrant. */
+    static uECC_SHA512_HashContext ctx;
+#else
+    uECC_SHA512_HashContext ctx;
+#endif
+    uint8_t digest[uECC_SHA512_RESULT_SIZE];
+    int ok;
+
+    uECC_SHA512_HashContext_init(&ctx);
+    uECC_sha512_builtin_update((uECC_sha512_builtin_ctx *)(void *)ctx.state_buf,
+                               message, message_size);
+    uECC_sha512_builtin_final((uECC_sha512_builtin_ctx *)(void *)ctx.state_buf, digest);
+    uECC_digest_to_api_order(digest, uECC_SHA512_RESULT_SIZE, curve);
+#if uECC_SUPPORT_RECOVER_PUBKEY
+    ok = uECC_sign_deterministic_recoverable(private_key, digest, uECC_SHA512_RESULT_SIZE,
+                                             &ctx.uECC, signature, recovery_id, curve);
+#else
+    ok = uECC_sign_deterministic(private_key, digest, uECC_SHA512_RESULT_SIZE,
+                                 &ctx.uECC, signature, curve);
+#endif
+    uECC_wipe_bytes(&ctx, sizeof(ctx));
+    return ok;
+}
+
+#if uECC_SUPPORT_RECOVER_PUBKEY
+int uECC_sign_sha512(const uint8_t *private_key,
+                     const uint8_t *message,
+                     size_t message_size,
+                     uint8_t *signature,
+                     uECC_Curve curve) {
+    return uECC_sign_recoverable_sha512(private_key, message, message_size,
+                                        signature, 0, curve);
+}
+#endif
+
+int uECC_verify_sha512(const uint8_t *public_key,
+                       const uint8_t *message,
+                       size_t message_size,
+                       const uint8_t *signature,
+                       uECC_Curve curve) {
+    uint8_t digest[uECC_SHA512_RESULT_SIZE];
+    uECC_sha512_hash_message(message, message_size, digest);
+    uECC_digest_to_api_order(digest, uECC_SHA512_RESULT_SIZE, curve);
+    return uECC_verify(public_key, digest, uECC_SHA512_RESULT_SIZE, signature, curve);
+}
+
+#if uECC_SUPPORT_RECOVER_PUBKEY
+int uECC_recover_public_key_sha512(const uint8_t *message,
+                                   size_t message_size,
+                                   const uint8_t *signature,
+                                   uint8_t recovery_id,
+                                   uint8_t *public_key,
+                                   uECC_Curve curve) {
+    uint8_t digest[uECC_SHA512_RESULT_SIZE];
+    uECC_sha512_hash_message(message, message_size, digest);
+    uECC_digest_to_api_order(digest, uECC_SHA512_RESULT_SIZE, curve);
+    return uECC_recover_public_key(digest, uECC_SHA512_RESULT_SIZE,
+                                   signature, recovery_id, public_key, curve);
+}
+#endif
+#endif /* uECC_HAS_ECDSA */
+#endif /* uECC_SUPPORTS_SHA512 */
 
 #endif /* _UECC_SHA512_H_ */

@@ -140,6 +140,20 @@ the same endianness. */
     #define uECC_SUPPORTS_ECDSA 1
 #endif
 
+/* Optional built-in SHA-256 and SHA-512 uECC_HashContext adapters for
+   uECC_sign_deterministic() (or general hashing), plus raw-message ECDSA helpers
+   (uECC_sign_sha256/512, uECC_verify_sha256/512, and recoverable/recovery variants
+   when uECC_SUPPORT_RECOVER_PUBKEY is enabled). Disabled by default so projects
+   with an existing hash library incur zero code-size overhead. When uECC_SUPPORTS_ed25519
+   and uECC_ED25519_BUILTIN_SHA512 are also enabled, uECC_SUPPORTS_SHA512 shares the
+   same internal SHA-512 implementation. */
+#ifndef uECC_SUPPORTS_SHA256
+    #define uECC_SUPPORTS_SHA256 0
+#endif
+#ifndef uECC_SUPPORTS_SHA512
+    #define uECC_SUPPORTS_SHA512 0
+#endif
+
 /* Specifies whether compressed point format is supported.
    Set to 0 to disable point compression/decompression functions. */
 #ifndef uECC_SUPPORT_COMPRESSED_POINT
@@ -460,6 +474,38 @@ typedef struct uECC_HashContext {
     uint8_t *tmp; /* Must point to a buffer of at least (2 * result_size + block_size) bytes. */
 } uECC_HashContext;
 
+#if uECC_SUPPORTS_SHA256
+#define uECC_SHA256_BLOCK_SIZE  64u
+#define uECC_SHA256_RESULT_SIZE 32u
+#define uECC_SHA256_TMP_SIZE    (2u * uECC_SHA256_RESULT_SIZE + uECC_SHA256_BLOCK_SIZE)
+
+typedef struct uECC_SHA256_HashContext {
+    uECC_HashContext uECC;
+    uint32_t state_buf[27]; /* Opaque storage for internal SHA-256 state (108 B, 4-byte aligned). */
+    uint8_t tmp[uECC_SHA256_TMP_SIZE];
+} uECC_SHA256_HashContext;
+
+/* Initialize a built-in SHA-256 uECC_HashContext (ready for uECC_sign_deterministic()
+   or direct init_hash / update_hash / finish_hash calls). */
+void uECC_SHA256_HashContext_init(uECC_SHA256_HashContext *ctx);
+#endif /* uECC_SUPPORTS_SHA256 */
+
+#if uECC_SUPPORTS_SHA512
+#define uECC_SHA512_BLOCK_SIZE  128u
+#define uECC_SHA512_RESULT_SIZE 64u
+#define uECC_SHA512_TMP_SIZE    (2u * uECC_SHA512_RESULT_SIZE + uECC_SHA512_BLOCK_SIZE)
+
+typedef struct uECC_SHA512_HashContext {
+    uECC_HashContext uECC;
+    uint64_t state_buf[27]; /* Opaque storage for internal SHA-512 state (216 B, 8-byte aligned). */
+    uint8_t tmp[uECC_SHA512_TMP_SIZE];
+} uECC_SHA512_HashContext;
+
+/* Initialize a built-in SHA-512 uECC_HashContext (ready for uECC_sign_deterministic()
+   or direct init_hash / update_hash / finish_hash calls). */
+void uECC_SHA512_HashContext_init(uECC_SHA512_HashContext *ctx);
+#endif /* uECC_SUPPORTS_SHA512 */
+
 #if uECC_SUPPORTS_ECDSA
 
 /* uECC_sign_deterministic() function.
@@ -574,6 +620,136 @@ int uECC_recover_public_key(const uint8_t *message_hash,
                             uint8_t *public_key,
                             uECC_Curve curve);
 #endif /* uECC_SUPPORT_RECOVER_PUBKEY */
+
+#if uECC_SUPPORTS_SHA256
+/* uECC_sign_sha256() function.
+Hash a raw message with SHA-256 and generate a deterministic ECDSA signature using
+uECC_sign_deterministic() (RFC 6979 by default) and the built-in SHA-256 hash context.
+You do not need to set up a uECC_HashContext or call uECC_set_rng() before calling this
+function (setting an RNG still improves resistance to side-channel attacks).
+
+Inputs:
+    private_key  - Your private key (in standard or native little-endian format matching curve).
+    message      - Raw message bytes to hash and sign (may be NULL if message_size is 0).
+    message_size - Length of message in bytes.
+
+Outputs:
+    signature    - Will be filled in with the signature value (2 * curve size bytes).
+
+Returns 1 if the signature generated successfully, 0 if an error occurred.
+*/
+int uECC_sign_sha256(const uint8_t *private_key,
+                     const uint8_t *message,
+                     size_t message_size,
+                     uint8_t *signature,
+                     uECC_Curve curve);
+
+/* uECC_verify_sha256() function.
+Hash a raw message with SHA-256 and verify an ECDSA signature against it.
+
+Inputs:
+    public_key   - The signer's public key.
+    message      - Raw message bytes (may be NULL if message_size is 0).
+    message_size - Length of message in bytes.
+    signature    - The signature value.
+
+Returns 1 if the signature is valid, 0 if it is invalid.
+*/
+int uECC_verify_sha256(const uint8_t *public_key,
+                       const uint8_t *message,
+                       size_t message_size,
+                       const uint8_t *signature,
+                       uECC_Curve curve);
+
+#if uECC_SUPPORT_RECOVER_PUBKEY
+/* uECC_sign_recoverable_sha256() function.
+Same as uECC_sign_sha256(), but also outputs the 2-bit ECDSA recovery ID (0..3)
+(see uECC_sign_recoverable() for bit definitions).
+*/
+int uECC_sign_recoverable_sha256(const uint8_t *private_key,
+                                 const uint8_t *message,
+                                 size_t message_size,
+                                 uint8_t *signature,
+                                 uint8_t *recovery_id,
+                                 uECC_Curve curve);
+
+/* uECC_recover_public_key_sha256() function.
+Hash a raw message with SHA-256 and recover the signer's uncompressed public key
+from (signature, recovery_id) (see uECC_recover_public_key()).
+*/
+int uECC_recover_public_key_sha256(const uint8_t *message,
+                                   size_t message_size,
+                                   const uint8_t *signature,
+                                   uint8_t recovery_id,
+                                   uint8_t *public_key,
+                                   uECC_Curve curve);
+#endif /* uECC_SUPPORT_RECOVER_PUBKEY */
+#endif /* uECC_SUPPORTS_SHA256 */
+
+#if uECC_SUPPORTS_SHA512
+/* uECC_sign_sha512() function.
+Hash a raw message with SHA-512 and generate a deterministic ECDSA signature using
+uECC_sign_deterministic() (RFC 6979 by default) and the built-in SHA-512 hash context.
+You do not need to set up a uECC_HashContext or call uECC_set_rng() before calling this
+function (setting an RNG still improves resistance to side-channel attacks).
+
+Inputs:
+    private_key  - Your private key (in standard or native little-endian format matching curve).
+    message      - Raw message bytes to hash and sign (may be NULL if message_size is 0).
+    message_size - Length of message in bytes.
+
+Outputs:
+    signature    - Will be filled in with the signature value (2 * curve size bytes).
+
+Returns 1 if the signature generated successfully, 0 if an error occurred.
+*/
+int uECC_sign_sha512(const uint8_t *private_key,
+                     const uint8_t *message,
+                     size_t message_size,
+                     uint8_t *signature,
+                     uECC_Curve curve);
+
+/* uECC_verify_sha512() function.
+Hash a raw message with SHA-512 and verify an ECDSA signature against it.
+
+Inputs:
+    public_key   - The signer's public key.
+    message      - Raw message bytes (may be NULL if message_size is 0).
+    message_size - Length of message in bytes.
+    signature    - The signature value.
+
+Returns 1 if the signature is valid, 0 if it is invalid.
+*/
+int uECC_verify_sha512(const uint8_t *public_key,
+                       const uint8_t *message,
+                       size_t message_size,
+                       const uint8_t *signature,
+                       uECC_Curve curve);
+
+#if uECC_SUPPORT_RECOVER_PUBKEY
+/* uECC_sign_recoverable_sha512() function.
+Same as uECC_sign_sha512(), but also outputs the 2-bit ECDSA recovery ID (0..3)
+(see uECC_sign_recoverable() for bit definitions).
+*/
+int uECC_sign_recoverable_sha512(const uint8_t *private_key,
+                                 const uint8_t *message,
+                                 size_t message_size,
+                                 uint8_t *signature,
+                                 uint8_t *recovery_id,
+                                 uECC_Curve curve);
+
+/* uECC_recover_public_key_sha512() function.
+Hash a raw message with SHA-512 and recover the signer's uncompressed public key
+from (signature, recovery_id) (see uECC_recover_public_key()).
+*/
+int uECC_recover_public_key_sha512(const uint8_t *message,
+                                   size_t message_size,
+                                   const uint8_t *signature,
+                                   uint8_t recovery_id,
+                                   uint8_t *public_key,
+                                   uECC_Curve curve);
+#endif /* uECC_SUPPORT_RECOVER_PUBKEY */
+#endif /* uECC_SUPPORTS_SHA512 */
 
 #endif /* uECC_SUPPORTS_ECDSA */
 
