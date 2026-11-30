@@ -303,6 +303,8 @@ uECC_MAYBE_UNUSED static uECC_word_t ct_eq_mask(uint8_t a, uint8_t b) {
 #if (defined(__GNUC__) && ((__GNUC__ > 4) || (__GNUC__ == 4 && __GNUC_MINOR__ >= 6))) || defined(__clang__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Woverlength-strings"
+#elif defined(__GNUC__) && ((__GNUC__ > 4) || (__GNUC__ == 4 && __GNUC_MINOR__ >= 2))
+#pragma GCC diagnostic ignored "-Woverlength-strings"
 #endif
 #if (uECC_PLATFORM == uECC_arm || uECC_PLATFORM == uECC_arm_thumb || \
         uECC_PLATFORM == uECC_arm_thumb2) && uECC_HAVE_GNU_ASM
@@ -694,8 +696,8 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 #endif /* !asm_sub */
 
 #if !asm_mult || (uECC_SQUARE_FUNC && !asm_square) || \
-    (uECC_SUPPORTS_secp256k1 && (uECC_OPTIMIZATION_LEVEL > 0) && (uECC_WORD_SIZE == 8)) || \
-    (uECC_USE_MONT_REDC && !asm_mont_redc && (uECC_WORD_SIZE == 8) && !SUPPORTS_INT128)
+    ((uECC_WORD_SIZE == 8) && !SUPPORTS_INT128 && \
+     (uECC_USE_MONT_REDC || uECC_SUPPORTS_ed25519 || (uECC_MODN_MULT == 0)))
 #if uECC_WORD_SIZE == 8 && !SUPPORTS_INT128
 uECC_MULADD_QUAL void muladd(uECC_word_t a,
                    uECC_word_t b,
@@ -1069,7 +1071,7 @@ static uECC_word_t vli_mont_mac(uECC_word_t a, uECC_word_t b, uECC_word_t c, uEC
     uECC_word_t r0 = c, r1 = 0, r2 = 0;
     muladd(a, b, &r0, &r1, &r2);
     r0 += *carry;
-    *carry = r1 + (r0 < *carry);
+    *carry = r1 + (uECC_word_t)uECC_WORD_LT(r0, *carry);
     return r0;
 }
 #else
@@ -1341,7 +1343,7 @@ static uECC_word_t vli_mac(uECC_word_t a, uECC_word_t b, uECC_word_t c, uECC_wor
     uECC_word_t r0 = c, r1 = 0, r2 = 0;
     muladd(a, b, &r0, &r1, &r2);
     r0 += *carry;
-    *carry = r1 + (r0 < *carry);
+    *carry = r1 + (uECC_word_t)uECC_WORD_LT(r0, *carry);
     return r0;
 }
 #else
@@ -3787,11 +3789,17 @@ static int uECC_sign_with_k_internal(const uint8_t *private_key,
 
 /* For testing - sign with an explicitly specified k value */
 int uECC_sign_with_k(const uint8_t *private_key,
-                            const uint8_t *message_hash,
-                            unsigned hash_size,
-                            const uint8_t *k,
-                            uint8_t *signature,
-                            uECC_Curve curve_in) {
+                     const uint8_t *message_hash,
+                     unsigned hash_size,
+                     const uint8_t *k,
+                     uint8_t *signature,
+                     uECC_Curve curve);
+int uECC_sign_with_k(const uint8_t *private_key,
+                     const uint8_t *message_hash,
+                     unsigned hash_size,
+                     const uint8_t *k,
+                     uint8_t *signature,
+                     uECC_Curve curve_in) {
     uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
     uECC_word_t k2[uECC_MAX_WORDS];
     uECC_vli_clear(k2, (wordcount_t)BITS_TO_WORDS(uECC_CURVE_NUM_N_BITS(curve)));

@@ -10,6 +10,7 @@
 #if (uECC_PLATFORM == uECC_arm_thumb)
 
 uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
+    (void)num_words;
 #if uECC_ARM_NEED_12
 #if (uECC_MIN_WORDS < 12)
     if (num_words == 12)
@@ -281,6 +282,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
 #else /* Thumb-2 or 32-bit ARM */
 
 uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
+    (void)num_words;
 #if uECC_ARM_NEED_12
 #if (uECC_MIN_WORDS < 12)
     if (num_words == 12)

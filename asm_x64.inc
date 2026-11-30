@@ -119,11 +119,11 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
             result[i] = (uECC_word_t)sum;
             carry = (uECC_word_t)(sum >> 64);
 #else
-            uECC_word_t sum = left[i] + right[i] + carry;
-            if (sum != left[i]) {
-                carry = (sum < left[i]);
-            }
-            result[i] = sum;
+            uECC_word_t a = left[i], b = right[i];
+            uECC_word_t s1 = a + b;
+            uECC_word_t s2 = s1 + carry;
+            carry = (uECC_word_t)(s1 < a) + (uECC_word_t)(s2 < s1);
+            result[i] = s2;
 #endif
         }
         return carry;
@@ -222,11 +222,11 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
             result[i] = (uECC_word_t)diff;
             borrow = (uECC_word_t)(diff >> 64) & 1u;
 #else
-            uECC_word_t diff = left[i] - right[i] - borrow;
-            if (diff != left[i]) {
-                borrow = (diff > left[i]);
-            }
-            result[i] = diff;
+            uECC_word_t a = left[i], b = right[i];
+            uECC_word_t d1 = a - b;
+            uECC_word_t d2 = d1 - borrow;
+            borrow = (uECC_word_t)(a < b) + (uECC_word_t)(d1 < d2);
+            result[i] = d2;
 #endif
         }
         return borrow;

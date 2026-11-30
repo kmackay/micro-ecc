@@ -6,6 +6,8 @@
 #if (defined(__GNUC__) && ((__GNUC__ > 4) || (__GNUC__ == 4 && __GNUC_MINOR__ >= 6))) || defined(__clang__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Woverlength-strings"
+#elif defined(__GNUC__) && ((__GNUC__ > 4) || (__GNUC__ == 4 && __GNUC_MINOR__ >= 2))
+#pragma GCC diagnostic ignored "-Woverlength-strings"
 #endif
 
 #define CONCATX(a, ...) a ## __VA_ARGS__
@@ -122,7 +124,7 @@ static inline __attribute__((always_inline)) uint8_t uECC_avr_lt(uint8_t a, uint
     #define uECC_MIN_WORDS 20
 #endif
 
-#if __AVR_HAVE_EIJMP_EICALL__
+#if defined(__AVR_HAVE_EIJMP_EICALL__) && __AVR_HAVE_EIJMP_EICALL__
     #define IJMP "eijmp \n\t"
 #else
     #define IJMP "ijmp \n\t"
@@ -130,7 +132,7 @@ static inline __attribute__((always_inline)) uint8_t uECC_avr_lt(uint8_t a, uint
 
 /* Multi-curve builds at optimization level >= 3 exceed rjmp's +/-4 KB reach
    across curve blocks; use 4-byte jmp when supported by the target MCU. */
-#if __AVR_HAVE_JMP_CALL__
+#if defined(__AVR_HAVE_JMP_CALL__) && __AVR_HAVE_JMP_CALL__
     #define uECC_JMP "jmp "
 #else
     #define uECC_JMP "rjmp "
@@ -138,9 +140,25 @@ static inline __attribute__((always_inline)) uint8_t uECC_avr_lt(uint8_t a, uint
 
 #if uECC_AVR_UNROLL_MISC
 
+/* With uECC_ENABLE_VLI_API or uECC_MODN_GENERIC, clear/set/rshift1 may be called with arbitrary
+   lengths (including 0 or 2 * curve_words in uECC_point_add() / uECC_vli_mmod()), so always
+   use computed-jump dispatch and a loop fallback when num_words > uECC_MAX_WORDS. */
+#define uECC_AVR_MISC_DYN ((uECC_MAX_WORDS != uECC_MIN_WORDS) || uECC_ENABLE_VLI_API || uECC_MODN_GENERIC)
+
 uECC_VLI_API void uECC_vli_clear(uECC_word_t *vli, wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API || uECC_MODN_GENERIC
+    if ((uint8_t)num_words > (uint8_t)uECC_MAX_WORDS) {
+        uECC_word_t zero = 0;
+        uint8_t i = (uint8_t)num_words;
+        uECC_BARRIER_R(zero);
+        while (i--) {
+            *vli++ = zero;
+        }
+        return;
+    }
+#endif
     __asm__ volatile (
-    #if (uECC_MAX_WORDS != uECC_MIN_WORDS)
+    #if uECC_AVR_MISC_DYN
         "ldi r30, pm_lo8(1f) \n\t"
         "ldi r31, pm_hi8(1f) \n\t"
         "sub r30, %[num] \n\t"
@@ -151,12 +169,17 @@ uECC_VLI_API void uECC_vli_clear(uECC_word_t *vli, wordcount_t num_words) {
         REPEAT(uECC_MAX_WORDS, "st x+, __zero_reg__ \n\t")
         "1: \n\t"
         : "+x" (vli)
-        : [num] "r" (num_words)
+    #if uECC_AVR_MISC_DYN
+        : [num] "r" ((uint8_t)num_words)
+        : "memory", "r30", "r31", "cc"
+    #else
+        :
         : "memory"
-    #if (uECC_MAX_WORDS != uECC_MIN_WORDS)
-          , "r30", "r31", "cc"
     #endif
     );
+#if !uECC_AVR_MISC_DYN
+    (void)num_words;
+#endif
 }
 #define asm_clear 1
 
@@ -164,33 +187,67 @@ uECC_VLI_API void uECC_vli_clear(uECC_word_t *vli, wordcount_t num_words) {
    stack frame uses as its frame pointer, so inlining can fail to allocate it. */
 __attribute__((noinline))
 uECC_VLI_API void uECC_vli_set(uECC_word_t *dest, const uECC_word_t *src, wordcount_t num_words) {
-    register const uECC_word_t *y_ptr __asm__("r28") = src;
-    __asm__ volatile (
-    #if (uECC_MAX_WORDS != uECC_MIN_WORDS)
-        "ldi r30, pm_lo8(1f) \n\t"
-        "ldi r31, pm_hi8(1f) \n\t"
-        "sub r30, %[num] \n\t"
-        "sbc r31, __zero_reg__ \n\t"
-        IJMP
-    #endif
+#if uECC_ENABLE_VLI_API || uECC_MODN_GENERIC
+    if ((uint8_t)num_words > (uint8_t)uECC_MAX_WORDS) {
+        uint8_t i = (uint8_t)num_words;
+        while (i--) {
+            uint8_t b = *src++;
+            uECC_BARRIER_R(b);
+            *dest++ = b;
+        }
+        return;
+    }
+#endif
+    {
+        register const uECC_word_t *y_ptr __asm__("r28") = src;
+        __asm__ volatile (
+        #if uECC_AVR_MISC_DYN
+            "ldi r30, pm_lo8(1f) \n\t"
+            "ldi r31, pm_hi8(1f) \n\t"
+            "sub r30, %[num] \n\t"
+            "sbc r31, __zero_reg__ \n\t"
+            IJMP
+        #endif
 
-        REPEAT(uECC_MAX_WORDS,
-            "ld r0, y+ \n\t"
-            "st x+, r0 \n\t")
-        "1: \n\t"
-        : "+x" (dest), "+r" (y_ptr)
-        : [num] "r" ((uint8_t)(num_words * 2))
-        : "r0", "memory"
-    #if (uECC_MAX_WORDS != uECC_MIN_WORDS)
-          , "r30", "r31", "cc"
-    #endif
-    );
+            REPEAT(uECC_MAX_WORDS,
+                "ld r0, y+ \n\t"
+                "st x+, r0 \n\t")
+            "1: \n\t"
+            : "+x" (dest), "+r" (y_ptr)
+        #if uECC_AVR_MISC_DYN
+            : [num] "r" ((uint8_t)(num_words * 2))
+            : "r0", "memory", "r30", "r31", "cc"
+        #else
+            :
+            : "r0", "memory"
+        #endif
+        );
+    }
+#if !uECC_AVR_MISC_DYN
+    (void)num_words;
+#endif
 }
 #define asm_set 1
 
 uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return;
+    }
+    if ((uint8_t)num_words > (uint8_t)uECC_MAX_WORDS) {
+        uECC_word_t *end = vli;
+        uECC_word_t carry = 0;
+        vli += num_words;
+        while (vli-- > end) {
+            uECC_word_t temp = *vli;
+            *vli = (uECC_word_t)((temp >> 1) | carry);
+            carry = (uECC_word_t)(temp << 7);
+        }
+        return;
+    }
+#endif
     __asm__ volatile (
-    #if (uECC_MAX_WORDS != uECC_MIN_WORDS)
+    #if uECC_AVR_MISC_DYN
         "ldi r30, pm_lo8(1f) \n\t"
         "ldi r31, pm_hi8(1f) \n\t"
         "sub r30, %[jump] \n\t"
@@ -202,7 +259,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
         "ld r0, -x \n\t"
         "lsr r0 \n\t"
         "st x, r0 \n\t"
-    #if (uECC_MAX_WORDS != uECC_MIN_WORDS)
+    #if uECC_AVR_MISC_DYN
         IJMP
     #endif
 
@@ -212,11 +269,11 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
             "st x, r0 \n\t")
         "1: \n\t"
         : "+x" (vli)
-    #if (uECC_MAX_WORDS != uECC_MIN_WORDS)
-        : [num] "r" (num_words), [jump] "r" ((uint8_t)(3 * (num_words - 1)))
+    #if uECC_AVR_MISC_DYN
+        : [num] "r" ((uint8_t)num_words), [jump] "r" ((uint8_t)(3 * (num_words - 1)))
         : "r0", "r30", "r31", "cc", "memory"
     #else
-        : [num] "r" (num_words)
+        : [num] "r" ((uint8_t)num_words)
         : "r0", "cc", "memory"
     #endif
     );
@@ -245,7 +302,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
    always added and the tail is selected by testing bits of num_words with
    sbrs/sbrc + rjmp, which do not affect the carry flag. */
 __attribute__((noinline))
-uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
+uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
@@ -363,7 +420,7 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
 /* Computes result = left - right, returning borrow. Can modify in place.
    Same size dispatch as uECC_vli_add. */
 __attribute__((noinline))
-uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
+uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
@@ -1127,7 +1184,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 
 #if !defined(asm_add)
 __attribute__((noinline))
-uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
+uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
@@ -1161,7 +1218,7 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
 
 #if !defined(asm_sub)
 __attribute__((noinline))
-uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
+uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {

@@ -174,6 +174,7 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
     register uint32_t carry __asm__("r3");
+    (void)num_words;
 #if uECC_ARM_NEED_12
 #if (uECC_MIN_WORDS < 12)
     if (num_words == 12)
@@ -234,6 +235,7 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
     register uint32_t borrow __asm__("r3");
+    (void)num_words;
 #if uECC_ARM_NEED_12
 #if (uECC_MIN_WORDS < 12)
     if (num_words == 12)
@@ -372,6 +374,7 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
     register uint32_t carry __asm__("r3");
+    (void)num_words;
 #if uECC_ARM_NEED_12
 #if (uECC_MIN_WORDS < 12)
     if (num_words == 12)
@@ -426,6 +429,7 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
     register uint32_t borrow __asm__("r3");
+    (void)num_words;
 #if uECC_ARM_NEED_12
 #if (uECC_MIN_WORDS < 12)
     if (num_words == 12)
@@ -590,6 +594,7 @@ uECC_VLI_API void uECC_vli_mult(uint32_t *result,
                                 const uint32_t *left,
                                 const uint32_t *right,
                                 wordcount_t num_words) {
+    (void)num_words;
 #if (uECC_ARM_NUM_UNROLL_MULT_SIZES > 0)
     if (num_words == 12)
 #else
@@ -679,6 +684,7 @@ static void vli_square_karatsuba_384(uECC_word_t *result, const uECC_word_t *lef
 uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
+    (void)num_words;
 #if (uECC_ARM_NUM_UNROLL_SQUARE_SIZES > 0)
     if (num_words == 12)
 #else
@@ -871,6 +877,7 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
                                 const uECC_word_t *left,
                                 const uECC_word_t *right,
                                 wordcount_t num_words) {
+    (void)num_words;
 #if uECC_ARM_NEED_12
     #if !uECC_ONLY_384
     if (num_words == 12)
@@ -1154,6 +1161,7 @@ static void vli_square_karatsuba_384(uECC_word_t *result, const uECC_word_t *lef
 uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
+    (void)num_words;
 #if uECC_ARM_NEED_12
     #if !uECC_ONLY_384
     if (num_words == 12)

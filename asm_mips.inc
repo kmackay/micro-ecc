@@ -367,16 +367,16 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
                                 const uECC_word_t *left,
                                 const uECC_word_t *right,
                                 wordcount_t num_words) {
-#if uECC_MIPS_MULT_8
+#if defined(uECC_MIPS_MULT_8) && uECC_MIPS_MULT_8
     if (num_words == 8) { vli_mult_8(result, left, right); return; }
 #endif
-#if uECC_MIPS_MULT_7
+#if defined(uECC_MIPS_MULT_7) && uECC_MIPS_MULT_7
     if (num_words == 7) { vli_mult_7(result, left, right); return; }
 #endif
-#if uECC_MIPS_MULT_6
+#if defined(uECC_MIPS_MULT_6) && uECC_MIPS_MULT_6
     if (num_words == 6) { vli_mult_6(result, left, right); return; }
 #endif
-#if uECC_MIPS_MULT_5
+#if defined(uECC_MIPS_MULT_5) && uECC_MIPS_MULT_5
     if (num_words == 5) { vli_mult_5(result, left, right); return; }
 #endif
     vli_mult_loop(result, left, right, num_words);
@@ -385,7 +385,7 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 #define asm_mult 1
 
 #if uECC_SQUARE_FUNC
-#if uECC_SUPPORTS_384 && uECC_MIPS_SQUARE_6
+#if uECC_SUPPORTS_384 && defined(uECC_MIPS_SQUARE_6) && uECC_MIPS_SQUARE_6
 static void vli_square_192(uECC_word_t *result, const uECC_word_t *left) {
     vli_square_6(result, left);
 }
@@ -398,19 +398,19 @@ static void vli_square_karatsuba_384(uECC_word_t *result, const uECC_word_t *lef
 uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
-#if uECC_SUPPORTS_384 && uECC_MIPS_SQUARE_6
+#if uECC_SUPPORTS_384 && defined(uECC_MIPS_SQUARE_6) && uECC_MIPS_SQUARE_6
     if (num_words == 12) { vli_square_karatsuba_384(result, left); return; }
 #endif
-#if uECC_MIPS_SQUARE_8
+#if defined(uECC_MIPS_SQUARE_8) && uECC_MIPS_SQUARE_8
     if (num_words == 8) { vli_square_8(result, left); return; }
 #endif
-#if uECC_MIPS_SQUARE_7
+#if defined(uECC_MIPS_SQUARE_7) && uECC_MIPS_SQUARE_7
     if (num_words == 7) { vli_square_7(result, left); return; }
 #endif
-#if uECC_MIPS_SQUARE_6
+#if defined(uECC_MIPS_SQUARE_6) && uECC_MIPS_SQUARE_6
     if (num_words == 6) { vli_square_6(result, left); return; }
 #endif
-#if uECC_MIPS_SQUARE_5
+#if defined(uECC_MIPS_SQUARE_5) && uECC_MIPS_SQUARE_5
     if (num_words == 5) { vli_square_5(result, left); return; }
 #endif
     uECC_vli_mult(result, left, left, num_words);
@@ -576,16 +576,16 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
-#if uECC_MIPS_L4_8
+#if defined(uECC_MIPS_L4_8) && uECC_MIPS_L4_8
     if (num_words == 8) { vli_modAdd_8(result, left, right, mod); return; }
 #endif
-#if uECC_MIPS_L4_7
+#if defined(uECC_MIPS_L4_7) && uECC_MIPS_L4_7
     if (num_words == 7) { vli_modAdd_7(result, left, right, mod); return; }
 #endif
-#if uECC_MIPS_L4_6
+#if defined(uECC_MIPS_L4_6) && uECC_MIPS_L4_6
     if (num_words == 6) { vli_modAdd_6(result, left, right, mod); return; }
 #endif
-#if uECC_MIPS_L4_5
+#if defined(uECC_MIPS_L4_5) && uECC_MIPS_L4_5
     if (num_words == 5) { vli_modAdd_5(result, left, right, mod); return; }
 #endif
     vli_modAdd_loop(result, left, right, mod, num_words);
@@ -597,16 +597,16 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
-#if uECC_MIPS_L4_8
+#if defined(uECC_MIPS_L4_8) && uECC_MIPS_L4_8
     if (num_words == 8) { vli_modSub_8(result, left, right, mod); return; }
 #endif
-#if uECC_MIPS_L4_7
+#if defined(uECC_MIPS_L4_7) && uECC_MIPS_L4_7
     if (num_words == 7) { vli_modSub_7(result, left, right, mod); return; }
 #endif
-#if uECC_MIPS_L4_6
+#if defined(uECC_MIPS_L4_6) && uECC_MIPS_L4_6
     if (num_words == 6) { vli_modSub_6(result, left, right, mod); return; }
 #endif
-#if uECC_MIPS_L4_5
+#if defined(uECC_MIPS_L4_5) && uECC_MIPS_L4_5
     if (num_words == 5) { vli_modSub_5(result, left, right, mod); return; }
 #endif
     vli_modSub_loop(result, left, right, mod, num_words);

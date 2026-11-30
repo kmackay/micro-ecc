@@ -53,6 +53,7 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
+    (void)num_words;
 #if uECC_ARM_NEED_12
     if (num_words == 12) {
         arm_vli_modAdd_12(result, left, right, mod);
@@ -309,6 +310,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
+    (void)num_words;
 #if uECC_ARM_NEED_12
     if (num_words == 12) {
         arm_vli_modSub_12(result, left, right, mod);
@@ -512,6 +514,7 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
+    (void)num_words;
 #if uECC_ARM_NEED_12
     if (num_words == 12) {
         arm_vli_modAdd_12(result, left, right, mod);
@@ -744,6 +747,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
+    (void)num_words;
 #if uECC_ARM_NEED_12
     if (num_words == 12) {
         arm_vli_modSub_12(result, left, right, mod);

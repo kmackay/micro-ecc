@@ -63,7 +63,7 @@ static void sc25519_from_bytes(uECC_word_t *out, const uint8_t in[32]) {
     }
 #elif (uECC_WORD_SIZE == 2)
     for (i = 0; i < 16u; ++i) {
-        out[i] = (uint16_t)in[2u * i] | ((uint16_t)in[2u * i + 1u] << 8);
+        out[i] = (uint16_t)((uint16_t)in[2u * i] | ((uint16_t)in[2u * i + 1u] << 8));
     }
 #elif (uECC_WORD_SIZE == 4)
     for (i = 0; i < 8u; ++i) {
@@ -105,10 +105,18 @@ uECC_NOINLINE static void sc25519_mult256(uECC_word_t *out,
         uECC_word_t carry = 0;
         uECC_word_t ai = a[i];
         for (j = 0; j < uECC_X25519_WORDS; ++j) {
+#if (uECC_WORD_SIZE == 8) && !SUPPORTS_INT128
+            uECC_word_t r0 = out[i + j], r1 = 0, r2 = 0;
+            muladd(ai, b[j], &r0, &r1, &r2);
+            r0 += carry;
+            carry = r1 + (uECC_word_t)uECC_WORD_LT(r0, carry);
+            out[i + j] = r0;
+#else
             uECC_dword_t prod = (uECC_dword_t)ai * (uECC_dword_t)b[j] +
                                 (uECC_dword_t)out[i + j] + (uECC_dword_t)carry;
             out[i + j] = (uECC_word_t)prod;
             carry = (uECC_word_t)(prod >> uECC_WORD_BITS);
+#endif
         }
         out[i + uECC_X25519_WORDS] = carry;
     }

@@ -474,7 +474,7 @@ uECC_PIC24_MODSUB_LOOP(uECC_word_t *result,
 static void vli_mult_192(uECC_word_t *result,
                          const uECC_word_t *left,
                          const uECC_word_t *right) {
-#if uECC_PIC24_DSP_MULT_12
+#if defined(uECC_PIC24_DSP_MULT_12) && uECC_PIC24_DSP_MULT_12
     vli_mult_dsp_12(result, left, right);
 #else
     vli_mult_12(result, left, right);
@@ -493,24 +493,24 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 #if uECC_SUPPORTS_384
     if (num_words == 24) { vli_mult_karatsuba_384(result, left, right); return; }
 #endif
-#if uECC_PIC24_DSP_MULT_16
+#if defined(uECC_PIC24_DSP_MULT_16) && uECC_PIC24_DSP_MULT_16
     if (num_words == 16) { vli_mult_dsp_16(result, left, right); return; }
-#elif uECC_PIC24_MULT_16
+#elif defined(uECC_PIC24_MULT_16) && uECC_PIC24_MULT_16
     if (num_words == 16) { vli_mult_16(result, left, right); return; }
 #endif
-#if uECC_PIC24_DSP_MULT_14
+#if defined(uECC_PIC24_DSP_MULT_14) && uECC_PIC24_DSP_MULT_14
     if (num_words == 14) { vli_mult_dsp_14(result, left, right); return; }
-#elif uECC_PIC24_MULT_14
+#elif defined(uECC_PIC24_MULT_14) && uECC_PIC24_MULT_14
     if (num_words == 14) { vli_mult_14(result, left, right); return; }
 #endif
-#if uECC_PIC24_DSP_MULT_12
+#if defined(uECC_PIC24_DSP_MULT_12) && uECC_PIC24_DSP_MULT_12
     if (num_words == 12) { vli_mult_dsp_12(result, left, right); return; }
-#elif uECC_PIC24_MULT_12
+#elif defined(uECC_PIC24_MULT_12) && uECC_PIC24_MULT_12
     if (num_words == 12) { vli_mult_12(result, left, right); return; }
 #endif
-#if uECC_PIC24_DSP_MULT_10
+#if defined(uECC_PIC24_DSP_MULT_10) && uECC_PIC24_DSP_MULT_10
     if (num_words == 10) { vli_mult_dsp_10(result, left, right); return; }
-#elif uECC_PIC24_MULT_10
+#elif defined(uECC_PIC24_MULT_10) && uECC_PIC24_MULT_10
     if (num_words == 10) { vli_mult_10(result, left, right); return; }
 #endif
     vli_mult_loop(result, left, right, num_words);
@@ -520,7 +520,7 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 #if uECC_SQUARE_FUNC
 #if uECC_SUPPORTS_384
 static void vli_square_192(uECC_word_t *result, const uECC_word_t *left) {
-#if uECC_PIC24_DSP_SQUARE_12
+#if defined(uECC_PIC24_DSP_SQUARE_12) && uECC_PIC24_DSP_SQUARE_12
     vli_square_dsp_12(result, left);
 #else
     vli_square_12(result, left);
@@ -537,24 +537,24 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 #if uECC_SUPPORTS_384
     if (num_words == 24) { vli_square_karatsuba_384(result, left); return; }
 #endif
-#if uECC_PIC24_DSP_SQUARE_16
+#if defined(uECC_PIC24_DSP_SQUARE_16) && uECC_PIC24_DSP_SQUARE_16
     if (num_words == 16) { vli_square_dsp_16(result, left); return; }
-#elif uECC_PIC24_SQUARE_16
+#elif defined(uECC_PIC24_SQUARE_16) && uECC_PIC24_SQUARE_16
     if (num_words == 16) { vli_square_16(result, left); return; }
 #endif
-#if uECC_PIC24_DSP_SQUARE_14
+#if defined(uECC_PIC24_DSP_SQUARE_14) && uECC_PIC24_DSP_SQUARE_14
     if (num_words == 14) { vli_square_dsp_14(result, left); return; }
-#elif uECC_PIC24_SQUARE_14
+#elif defined(uECC_PIC24_SQUARE_14) && uECC_PIC24_SQUARE_14
     if (num_words == 14) { vli_square_14(result, left); return; }
 #endif
-#if uECC_PIC24_DSP_SQUARE_12
+#if defined(uECC_PIC24_DSP_SQUARE_12) && uECC_PIC24_DSP_SQUARE_12
     if (num_words == 12) { vli_square_dsp_12(result, left); return; }
-#elif uECC_PIC24_SQUARE_12
+#elif defined(uECC_PIC24_SQUARE_12) && uECC_PIC24_SQUARE_12
     if (num_words == 12) { vli_square_12(result, left); return; }
 #endif
-#if uECC_PIC24_DSP_SQUARE_10
+#if defined(uECC_PIC24_DSP_SQUARE_10) && uECC_PIC24_DSP_SQUARE_10
     if (num_words == 10) { vli_square_dsp_10(result, left); return; }
-#elif uECC_PIC24_SQUARE_10
+#elif defined(uECC_PIC24_SQUARE_10) && uECC_PIC24_SQUARE_10
     if (num_words == 10) { vli_square_10(result, left); return; }
 #endif
     vli_square_loop(result, left, num_words);
@@ -567,40 +567,40 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 #include "asm_pic24_modaddsub.inc"
 
 __attribute__((noinline))
-uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
+uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
-#if uECC_PIC24_L4_16
+#if defined(uECC_PIC24_L4_16) && uECC_PIC24_L4_16
     if (num_words == 16) { return vli_add_16(result, left, right); }
 #endif
-#if uECC_PIC24_L4_14
+#if defined(uECC_PIC24_L4_14) && uECC_PIC24_L4_14
     if (num_words == 14) { return vli_add_14(result, left, right); }
 #endif
-#if uECC_PIC24_L4_12
+#if defined(uECC_PIC24_L4_12) && uECC_PIC24_L4_12
     if (num_words == 12) { return vli_add_12(result, left, right); }
 #endif
-#if uECC_PIC24_L4_10
+#if defined(uECC_PIC24_L4_10) && uECC_PIC24_L4_10
     if (num_words == 10) { return vli_add_10(result, left, right); }
 #endif
     return vli_add_loop(result, left, right, num_words);
 }
 
 __attribute__((noinline))
-uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
+uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
-#if uECC_PIC24_L4_16
+#if defined(uECC_PIC24_L4_16) && uECC_PIC24_L4_16
     if (num_words == 16) { return vli_sub_16(result, left, right); }
 #endif
-#if uECC_PIC24_L4_14
+#if defined(uECC_PIC24_L4_14) && uECC_PIC24_L4_14
     if (num_words == 14) { return vli_sub_14(result, left, right); }
 #endif
-#if uECC_PIC24_L4_12
+#if defined(uECC_PIC24_L4_12) && uECC_PIC24_L4_12
     if (num_words == 12) { return vli_sub_12(result, left, right); }
 #endif
-#if uECC_PIC24_L4_10
+#if defined(uECC_PIC24_L4_10) && uECC_PIC24_L4_10
     if (num_words == 10) { return vli_sub_10(result, left, right); }
 #endif
     return vli_sub_loop(result, left, right, num_words);
@@ -612,16 +612,16 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
-#if uECC_PIC24_L4_16
+#if defined(uECC_PIC24_L4_16) && uECC_PIC24_L4_16
     if (num_words == 16) { vli_modAdd_16(result, left, right, mod); return; }
 #endif
-#if uECC_PIC24_L4_14
+#if defined(uECC_PIC24_L4_14) && uECC_PIC24_L4_14
     if (num_words == 14) { vli_modAdd_14(result, left, right, mod); return; }
 #endif
-#if uECC_PIC24_L4_12
+#if defined(uECC_PIC24_L4_12) && uECC_PIC24_L4_12
     if (num_words == 12) { vli_modAdd_12(result, left, right, mod); return; }
 #endif
-#if uECC_PIC24_L4_10
+#if defined(uECC_PIC24_L4_10) && uECC_PIC24_L4_10
     if (num_words == 10) { vli_modAdd_10(result, left, right, mod); return; }
 #endif
     vli_modAdd_loop(result, left, right, mod, num_words);
@@ -633,16 +633,16 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
-#if uECC_PIC24_L4_16
+#if defined(uECC_PIC24_L4_16) && uECC_PIC24_L4_16
     if (num_words == 16) { vli_modSub_16(result, left, right, mod); return; }
 #endif
-#if uECC_PIC24_L4_14
+#if defined(uECC_PIC24_L4_14) && uECC_PIC24_L4_14
     if (num_words == 14) { vli_modSub_14(result, left, right, mod); return; }
 #endif
-#if uECC_PIC24_L4_12
+#if defined(uECC_PIC24_L4_12) && uECC_PIC24_L4_12
     if (num_words == 12) { vli_modSub_12(result, left, right, mod); return; }
 #endif
-#if uECC_PIC24_L4_10
+#if defined(uECC_PIC24_L4_10) && uECC_PIC24_L4_10
     if (num_words == 10) { vli_modSub_10(result, left, right, mod); return; }
 #endif
     vli_modSub_loop(result, left, right, mod, num_words);

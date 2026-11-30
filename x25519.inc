@@ -128,6 +128,8 @@ uECC_NOINLINE static void fe25519_canonical(uECC_word_t *a) {
 #if (defined(__GNUC__) && ((__GNUC__ > 4) || (__GNUC__ == 4 && __GNUC_MINOR__ >= 6))) || defined(__clang__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Woverlength-strings"
+#elif defined(__GNUC__) && ((__GNUC__ > 4) || (__GNUC__ == 4 && __GNUC_MINOR__ >= 2))
+#pragma GCC diagnostic ignored "-Woverlength-strings"
 #endif
 #if uECC_IS_ARM32_OR_THUMB2 || uECC_IS_ARM_THUMB
     #include "asm_x25519_arm.inc"

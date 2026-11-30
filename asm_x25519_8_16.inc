@@ -2969,7 +2969,8 @@ uECC_NOINLINE static void fe25519_sq(uint16_t *r, const uint16_t *a) {
 
 /* ---- MSP430 MPY32 fe25519_reduce512 (used when fused mul/sq are not both enabled) ---- */
 #if uECC_X25519_ASM_HELPERS && (uECC_MSP430_HWMULT == 32) && \
-    !(asm_fe25519_mul && (asm_fe25519_sq || !uECC_SQUARE_FUNC))
+    !(defined(asm_fe25519_mul) && asm_fe25519_mul && \
+      ((defined(asm_fe25519_sq) && asm_fe25519_sq) || !uECC_SQUARE_FUNC))
 
 #define FE25519_MSP_RED32_STEP(CIN, COUT, OFF) \
     "mov @r9+, " uECC_MSP430_OP2L " \n\t"      \
