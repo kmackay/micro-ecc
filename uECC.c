@@ -1737,7 +1737,9 @@ static void EccPoint_mult(uECC_word_t * result,
 }
 #endif /* !uECC_MULT_WINDOW */
 
-#if uECC_MULT_WINDOW
+#define uECC_COMB_BRANCHLESS (uECC_FIXED_BASE_COMB && (uECC_CONSTANT_TIME || uECC_MULT_WINDOW))
+
+#if uECC_MULT_WINDOW || uECC_COMB_BRANCHLESS
 /* Constant-time all-ones mask iff v == 0. */
 uECC_INLINE uECC_word_t ct_is_zero_mask(uECC_word_t v) {
     v = (uECC_word_t)((uECC_word_t)(v | (uECC_word_t)(0 - v)) >> (uECC_WORD_BITS - 1));
@@ -1745,6 +1747,35 @@ uECC_INLINE uECC_word_t ct_is_zero_mask(uECC_word_t v) {
     uECC_BARRIER_G(v);
     return v;
 }
+
+#if (uECC_COMB_BRANCHLESS && (uECC_FIXED_BASE_COMB >= 2)) || uECC_USE_SECP256K1_GLV_ECDH
+/* Constant-time all-ones mask iff vli[0..num_words-1] == 0. */
+static uECC_word_t ct_vli_is_zero_mask(const uECC_word_t *vli, wordcount_t num_words) {
+    uECC_word_t acc = 0;
+    wordcount_t i;
+    for (i = 0; i < num_words; ++i) {
+        acc |= vli[i];
+    }
+    return ct_is_zero_mask(acc);
+}
+
+uECC_NOINLINE
+static void ct_select_jacobian(uECC_word_t *X1,
+                               uECC_word_t *Y1,
+                               uECC_word_t *Z1,
+                               const uECC_word_t *sx,
+                               const uECC_word_t *sy,
+                               const uECC_word_t *sz,
+                               uECC_word_t mask,
+                               wordcount_t nw) {
+    unsigned i, nw_u = (unsigned)nw;
+    for (i = 0; i < nw_u; ++i) {
+        X1[i] ^= (X1[i] ^ sx[i]) & mask;
+        Y1[i] ^= (Y1[i] ^ sy[i]) & mask;
+        Z1[i] ^= (Z1[i] ^ sz[i]) & mask;
+    }
+}
+#endif
 
 /* Branchless constant-time Jacobian mixed addition.
    Assumes Z1 != 0. Returns all-ones mask iff H == 0 && (S2 - Y1) == 0 (i.e. P == Q, doubling).
@@ -1841,9 +1872,10 @@ static uECC_word_t jacobian_madd_fast(uECC_word_t *X1,
 }
 #endif /* uECC_MADD_HMV */
 
-/* Post-madd branchless doubling fallback for the final window (j == 0): when dbl_mask is
-   all-ones, the pre-madd accumulator equaled affine (x2, y2), so 2*(x2, y2, 1) is the exact
-   result. Runs after jacobian_madd_fast() returns so their stack frames never overlap. */
+/* Post-madd branchless fallback for final-iteration exceptional cases:
+   - when dbl_mask is all-ones (P == Q), selects 2*(x2, y2, 1);
+   - when z0_mask is all-ones (pre-madd Z1 == 0), selects (x2, y2, 1) (takes precedence).
+   Runs after jacobian_madd_fast() returns so their stack frames never overlap. */
 uECC_NOINLINE
 static void ct_select_doubled_affine(uECC_word_t *X1,
                                      uECC_word_t *Y1,
@@ -1851,24 +1883,36 @@ static void ct_select_doubled_affine(uECC_word_t *X1,
                                      const uECC_word_t *x2,
                                      const uECC_word_t *y2,
                                      uECC_word_t dbl_mask,
+                                     uECC_word_t z0_mask,
                                      uECC_Curve curve) {
     uECC_word_t dx[uECC_MAX_WORDS];
     uECC_word_t dy[uECC_MAX_WORDS];
     uECC_word_t dz[uECC_MAX_WORDS];
     wordcount_t nw = curve->num_words;
-    unsigned i, nw_u = (unsigned)nw;
 
     uECC_vli_set(dx, x2, nw);
     uECC_vli_set(dy, y2, nw);
     vli_field_set_one(dz, curve);
     curve->double_jacobian(dx, dy, dz, curve);
-    for (i = 0; i < nw_u; ++i) {
-        X1[i] ^= (X1[i] ^ dx[i]) & dbl_mask;
-        Y1[i] ^= (Y1[i] ^ dy[i]) & dbl_mask;
-        Z1[i] ^= (Z1[i] ^ dz[i]) & dbl_mask;
+#if (uECC_COMB_BRANCHLESS && (uECC_FIXED_BASE_COMB >= 2)) || uECC_USE_SECP256K1_GLV_ECDH
+    ct_select_jacobian(X1, Y1, Z1, dx, dy, dz, dbl_mask, nw);
+    vli_field_set_one(dz, curve);
+    ct_select_jacobian(X1, Y1, Z1, x2, y2, dz, z0_mask, nw);
+#else
+    {
+        unsigned i, nw_u = (unsigned)nw;
+        (void)z0_mask;
+        for (i = 0; i < nw_u; ++i) {
+            X1[i] ^= (X1[i] ^ dx[i]) & dbl_mask;
+            Y1[i] ^= (Y1[i] ^ dy[i]) & dbl_mask;
+            Z1[i] ^= (Z1[i] ^ dz[i]) & dbl_mask;
+        }
     }
+#endif
 }
+#endif /* uECC_MULT_WINDOW || uECC_COMB_BRANCHLESS */
 
+#if uECC_MULT_WINDOW
 #define uECC_MW_NUM_PTS ((1 << (uECC_MULT_WINDOW - 1)) - 1) /* 3 for w=3, 7 for w=4 */
 
 /* Constant-time selection of entry idx (0 .. uECC_MW_NUM_PTS) from {point, tab_x/tab_y} in RAM,
@@ -2182,7 +2226,7 @@ uECC_MAYBE_UNUSED static void EccPoint_mult_windowed_loop(uECC_word_t *result,
             {
                 uECC_word_t dbl_mask = jacobian_madd_fast(rx, ry, rz, tx, ty, curve);
                 if (j == 0) {
-                    ct_select_doubled_affine(rx, ry, rz, tx, ty, dbl_mask, curve);
+                    ct_select_doubled_affine(rx, ry, rz, tx, ty, dbl_mask, 0, curve);
                 }
             }
         }
@@ -2247,13 +2291,43 @@ uECC_MAYBE_UNUSED static void EccPoint_mult_windowed(uECC_word_t *result,
 #endif /* uECC_MULT_WINDOW */
 
 #if uECC_FIXED_BASE_COMB
+#if uECC_COMB_BRANCHLESS
+/* Branchless constant-time Jacobian mixed addition for the fixed-base comb loop (used whenever
+   uECC_CONSTANT_TIME == 1, or whenever uECC_MULT_WINDOW != 0 already provides jacobian_madd_fast).
+   For all outer iterations i >= 1, no exceptional case (Z1 == 0, P == Q, or P == -Q) can occur
+   for any valid scalar in [1, n - 1] across all supported curves and comb configurations. During
+   the final outer iteration (i == 0), P == +-Q (and Z1 == 0 on a subsequent table addition when
+   T >= 2) are handled branchlessly. */
+uECC_INLINE void comb_jacobian_madd(uECC_word_t *rx,
+                                    uECC_word_t *ry,
+                                    uECC_word_t *rz,
+                                    const uECC_word_t *tx,
+                                    const uECC_word_t *ty,
+                                    int is_final_iter,
+                                    uECC_Curve curve) {
+#if (uECC_FIXED_BASE_COMB >= 2)
+    uECC_word_t zmask = is_final_iter ? ct_vli_is_zero_mask(rz, curve->num_words) : 0;
+#else
+    uECC_word_t zmask = 0;
+#endif
+    uECC_word_t dbl_mask = jacobian_madd_fast(rx, ry, rz, tx, ty, curve);
+    if (is_final_iter) {
+#if !uECC_CONSTANT_TIME
+        if (dbl_mask | zmask)
+#endif
+        {
+            ct_select_doubled_affine(rx, ry, rz, tx, ty, dbl_mask, zmask, curve);
+        }
+    }
+}
+#else /* !uECC_COMB_BRANCHLESS (!uECC_CONSTANT_TIME && !uECC_MULT_WINDOW) */
 #if uECC_COMB_SELECT_FAST || (uECC_COMB_TEETH > 4) || (uECC_FIXED_BASE_COMB > 2)
     #define uECC_COMB_MADD_NOINLINE uECC_NOINLINE
 #else
     #define uECC_COMB_MADD_NOINLINE
 #endif
 
-/* Constant-time Jacobian mixed addition.
+/* Complete Jacobian mixed addition (used when !uECC_CONSTANT_TIME && !uECC_MULT_WINDOW).
    Adds affine point (x2, y2) into Jacobian point (X1, Y1, Z1). Handles Z1 == 0 and H == 0
    (P == +-Q) so the result is mathematically complete for every scalar in [1, n - 1]. */
 #if uECC_MADD_HMV
@@ -2366,6 +2440,9 @@ static void jacobian_madd(uECC_word_t *X1,
 }
 #endif /* uECC_MADD_HMV */
 #undef uECC_COMB_MADD_NOINLINE
+#define comb_jacobian_madd(rx, ry, rz, tx, ty, is_final_iter, curve) \
+    jacobian_madd((rx), (ry), (rz), (tx), (ty), (curve))
+#endif /* uECC_COMB_BRANCHLESS */
 
 #define uECC_COMB_EXTENDED (uECC_COMB_SELECT_FAST || (uECC_COMB_TEETH != 4) || (uECC_FIXED_BASE_COMB > 2))
 
@@ -2589,7 +2666,7 @@ uECC_INLINE void comb_G_loop(uECC_word_t *rx,
         for (; col >= 0; col = (bitcount_t)(col - cols), tbl -= tbl_words) {
             idx = comb_index(k_odd, col, d, total_bits, &neg);
             uECC_COMB_SEL(tx, ty, tbl, idx, neg, curve);
-            jacobian_madd(rx, ry, rz, tx, ty, curve);
+            comb_jacobian_madd(rx, ry, rz, tx, ty, i == 0, curve);
         }
     }
 }
@@ -2632,7 +2709,7 @@ uECC_INLINE void comb_G_loop(uECC_word_t *rx,
             }
         } else {
             uECC_COMB_SEL(tx, ty, tbl1, idx, (uint8_t)(b0 ^ 1), curve);
-            jacobian_madd(rx, ry, rz, tx, ty, curve);
+            comb_jacobian_madd(rx, ry, rz, tx, ty, i == 0, curve);
         }
         /* Low half column i -> Table 0 */
         b0 = comb_bit(k_odd, (bitcount_t)(i + 1), total_bits);
@@ -2641,7 +2718,7 @@ uECC_INLINE void comb_G_loop(uECC_word_t *rx,
         b3 = comb_bit(k_odd, (bitcount_t)(3 * d + i + 1), total_bits);
         idx = (uint8_t)((b0 ^ b1) | ((b0 ^ b2) << 1) | ((b0 ^ b3) << 2));
         uECC_COMB_SEL(tx, ty, tbl0, idx, (uint8_t)(b0 ^ 1), curve);
-        jacobian_madd(rx, ry, rz, tx, ty, curve);
+        comb_jacobian_madd(rx, ry, rz, tx, ty, i == 0, curve);
     }
 }
 #else /* uECC_FIXED_BASE_COMB == 1 */
@@ -2676,7 +2753,7 @@ uECC_INLINE void comb_G_loop(uECC_word_t *rx,
         } else {
             curve->double_jacobian(rx, ry, rz, curve);
             uECC_COMB_SEL(tx, ty, tbl0, idx, (uint8_t)(b0 ^ 1), curve);
-            jacobian_madd(rx, ry, rz, tx, ty, curve);
+            comb_jacobian_madd(rx, ry, rz, tx, ty, i == 0, curve);
         }
     }
 }
@@ -2723,6 +2800,7 @@ static void EccPoint_mult_comb_G(uECC_word_t *result,
 #undef uECC_COMB_SELECT_CONTIG
 #undef uECC_COMB_EXTENDED
 #endif /* uECC_FIXED_BASE_COMB */
+#undef uECC_COMB_BRANCHLESS
 
 #if !uECC_MULT_WINDOW
 static uECC_word_t regularize_k(const uECC_word_t * const k,
@@ -4466,17 +4544,6 @@ static uECC_word_t ct_bit_mask(uECC_word_t bit) {
     return (uECC_word_t)((uECC_word_t)0 - bit);
 }
 
-/* All-ones mask iff vli == 0 (constant time). */
-static uECC_word_t ct_iszero_mask(const uECC_word_t *vli, wordcount_t num_words) {
-    uECC_word_t acc = 0;
-    wordcount_t i;
-    for (i = 0; i < num_words; ++i) {
-        acc |= vli[i];
-    }
-    acc = (uECC_word_t)((uECC_word_t)(acc | (uECC_word_t)(0 - acc)) >> (uECC_WORD_BITS - 1));
-    return ct_bit_mask((uECC_word_t)(acc ^ 1));
-}
-
 /* k = |k| and returns the sign mask (all-ones if k was negative in two's complement). */
 static uECC_word_t glv_abs_ct(uECC_word_t *k, uECC_word_t *scratch, wordcount_t nw) {
     uECC_word_t smask = ct_bit_mask((uECC_word_t)(k[nw - 1] >> (uECC_WORD_BITS - 1)));
@@ -4629,7 +4696,7 @@ static void EccPoint_mult_glv_loop(uECC_word_t *result,
             ct_select_ram_point(tx, ty, point, tab_x, tab_y, idx1, n1, curve);
             m = jacobian_madd_fast(rx, ry, rz, tx, ty, curve);
             if (j == 0) {
-                ct_select_doubled_affine(rx, ry, rz, tx, ty, m, curve);
+                ct_select_doubled_affine(rx, ry, rz, tx, ty, m, 0, curve);
             }
         }
 
@@ -4638,16 +4705,9 @@ static void EccPoint_mult_glv_loop(uECC_word_t *result,
         vli_field_mult(tx, tx, beta, curve);
         if (j == 0) {
             /* Final window: handle R == +-Q (doubling) and R == O after the first add. */
-            uECC_word_t zmask = ct_iszero_mask(rz, nw);
-            wordcount_t i;
+            uECC_word_t zmask = ct_vli_is_zero_mask(rz, nw);
             m = jacobian_madd_fast(rx, ry, rz, tx, ty, curve);
-            ct_select_doubled_affine(rx, ry, rz, tx, ty, m, curve);
-            vli_field_set_one(beta, curve); /* beta is no longer needed: reuse for 1 */
-            for (i = 0; i < nw; ++i) {
-                rx[i] ^= (rx[i] ^ tx[i]) & zmask;
-                ry[i] ^= (ry[i] ^ ty[i]) & zmask;
-                rz[i] ^= (rz[i] ^ beta[i]) & zmask;
-            }
+            ct_select_doubled_affine(rx, ry, rz, tx, ty, m, zmask, curve);
         } else {
             (void)jacobian_madd_fast(rx, ry, rz, tx, ty, curve);
         }

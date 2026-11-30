@@ -1081,6 +1081,8 @@ def main():
         for L in (2, 6):
             for tf in UPSTREAM_C_TESTS:
                 upstream_jobs.append((tf, L, all8_flags, "_all8"))
+        for L in (3, 4, 5, 6):
+            upstream_jobs.append(("public_key_test_vectors.c", L, all8_flags + ("-DuECC_CONSTANT_TIME=1",), "_ct1_all8"))
             upstream_jobs.append(("test_recovery.c", L, rec_all8_flags, "_rec_all8"))
             upstream_jobs.append(("test_recovery.c", L, reconly_all8_flags, "_reconly_all8"))
             upstream_jobs.append(("test_recovery.c", L, normonly_all8_flags, "_normonly_all8"))
