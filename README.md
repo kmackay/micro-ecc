@@ -70,8 +70,8 @@ Code size (`KB`, with `%` growth relative to **L1**) and overall speedup (geomet
 | Architecture | L1 (Baseline) | L2 *(default)* | L3 | L4 | L5 | L6 *(max)* | Peak RAM (L1 -> L6) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | **ARM Cortex-M4** | 6.9 KB<br>(840 B RAM) | 7.5 KB (`+9%`)<br>**6.2x** faster | 9.1 KB (`+33%`)<br>**9.4x** faster | 10.9 KB (`+59%`)<br>**12.2x** faster | 12.9 KB (`+87%`)<br>**13.7x** faster | 16.4 KB (`+139%`)<br>**15.3x** faster | 840 -> 1,376 B |
-| **ARM Cortex-M3** | 6.9 KB<br>(840 B RAM) | 8.1 KB (`+18%`)<br>**3.6x** faster | 9.8 KB (`+42%`)<br>**5.8x** faster | 11.9 KB (`+73%`)<br>**7.5x** faster | 14.0 KB (`+104%`)<br>**8.6x** faster | 17.0 KB (`+148%`)<br>**9.7x** faster | 840 -> 1,372 B |
-| **ARM Cortex-M0+** | 7.0 KB<br>(812 B RAM) | 7.6 KB (`+8%`)<br>**1.4x** faster | 9.1 KB (`+31%`)<br>**2.3x** faster | 11.0 KB (`+57%`)<br>**3.9x** faster | 13.8 KB (`+96%`)<br>**4.6x** faster | 16.7 KB (`+139%`)<br>**5.2x** faster | 812 -> 1,476 B |
+| **ARM Cortex-M3** | 6.9 KB<br>(840 B RAM) | 8.1 KB (`+18%`)<br>**3.6x** faster | 9.8 KB (`+42%`)<br>**5.8x** faster | 11.9 KB (`+72%`)<br>**7.5x** faster | 14.0 KB (`+104%`)<br>**8.6x** faster | 17.0 KB (`+148%`)<br>**9.7x** faster | 840 -> 1,372 B |
+| **ARM Cortex-M0+** | 7.0 KB<br>(812 B RAM) | 7.6 KB (`+8%`)<br>**1.4x** faster | 9.1 KB (`+31%`)<br>**2.3x** faster | 11.0 KB (`+56%`)<br>**3.9x** faster | 13.8 KB (`+96%`)<br>**4.6x** faster | 16.7 KB (`+139%`)<br>**5.2x** faster | 812 -> 1,476 B |
 | **AVR (ATmega2560)** | 14.0 KB<br>(946 B RAM) | 15.3 KB (`+9%`)<br>**1.4x** faster | 17.9 KB (`+28%`)<br>**2.4x** faster | 22.0 KB (`+57%`)<br>**5.4x** faster | 27.2 KB (`+94%`)<br>**6.9x** faster | 34.1 KB (`+143%`)<br>**8.4x** faster | 946 -> 1,518 B |
 | **MSP430 (MPY32)** | 9.1 KB<br>(670 B RAM) | 9.9 KB (`+9%`)<br>**2.5x** faster | 11.7 KB (`+29%`)<br>**4.1x** faster | 14.8 KB (`+63%`)<br>**5.6x** faster | 18.2 KB (`+100%`)<br>**6.4x** faster | 22.9 KB (`+152%`)<br>**7.4x** faster | 670 -> 1,272 B |
 | **MSP430 (SW mult)** | 9.6 KB<br>(670 B RAM) | 10.4 KB (`+9%`)<br>**1.4x** faster | 12.4 KB (`+30%`)<br>**2.4x** faster | 14.6 KB (`+53%`)<br>**4.0x** faster | 18.6 KB (`+95%`)<br>**5.1x** faster | 21.9 KB (`+129%`)<br>**5.9x** faster | 670 -> 1,362 B |
@@ -86,8 +86,8 @@ Code size (`KB`, with `%` growth relative to **L1**) and overall speedup (geomet
 
 | Architecture | L1 (Baseline) | L2 *(default)* | L3 | L4 | L5 | L6 *(max)* | Peak RAM (L1 -> L6) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **ARM Cortex-M4** | 9.2 KB | 12.1 KB (`+31%`)<br>**7.3x** | 15.9 KB (`+73%`)<br>**11.9x** | 20.1 KB (`+118%`)<br>**15.5x** | 22.8 KB (`+148%`)<br>**16.6x** | 28.8 KB (`+213%`)<br>**18.5x** | 824 -> 1,380 B |
-| **ARM Cortex-M3** | 9.2 KB | 13.0 KB (`+41%`)<br>**4.6x** | 16.4 KB (`+78%`)<br>**7.4x** | 20.6 KB (`+124%`)<br>**9.6x** | 22.8 KB (`+147%`)<br>**10.7x** | 28.6 KB (`+210%`)<br>**11.7x** | 824 -> 1,416 B |
+| **ARM Cortex-M4** | 9.2 KB | 12.1 KB (`+31%`)<br>**7.3x** | 15.9 KB (`+72%`)<br>**11.9x** | 20.1 KB (`+118%`)<br>**15.5x** | 22.8 KB (`+147%`)<br>**16.6x** | 28.8 KB (`+212%`)<br>**18.5x** | 824 -> 1,380 B |
+| **ARM Cortex-M3** | 9.2 KB | 13.0 KB (`+41%`)<br>**4.6x** | 16.4 KB (`+78%`)<br>**7.4x** | 20.6 KB (`+123%`)<br>**9.6x** | 22.8 KB (`+147%`)<br>**10.7x** | 28.6 KB (`+210%`)<br>**11.7x** | 824 -> 1,416 B |
 | **ARM Cortex-M0+** | 9.4 KB | 11.6 KB (`+23%`)<br>**1.7x** | 14.9 KB (`+59%`)<br>**2.8x** | 19.7 KB (`+110%`)<br>**4.2x** | 24.1 KB (`+158%`)<br>**5.1x** | 30.2 KB (`+223%`)<br>**6.0x** | 812 -> 1,484 B |
 | **AVR (ATmega2560)** | 17.3 KB | 22.2 KB (`+28%`)<br>**1.4x** | 26.5 KB (`+53%`)<br>**2.5x** | 38.2 KB (`+120%`)<br>**5.0x** | 49.3 KB (`+185%`)<br>**6.8x** | 62.5 KB (`+261%`)<br>**8.1x** | 1,715 -> 2,238 B |
 | **MSP430 (MPY32)** | 12.2 KB | 14.6 KB (`+20%`)<br>**2.7x** | 18.1 KB (`+48%`)<br>**4.5x** | 20.8 KB (`+70%`)<br>**5.3x** | 26.8 KB (`+120%`)<br>**6.2x** | 41.1 KB (`+238%`)<br>**7.7x** | 698 -> 1,276 B |

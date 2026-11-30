@@ -1040,15 +1040,16 @@ uECC_VLI_API void uECC_vli_mmod(uECC_word_t *result,
     bitcount_t shift = (bitcount_t)(num_words * 2 * uECC_WORD_BITS) - uECC_vli_numBits(mod, num_words);
     wordcount_t word_shift = (wordcount_t)(shift / uECC_WORD_BITS);
     wordcount_t bit_shift = (wordcount_t)(shift % uECC_WORD_BITS);
+    wordcount_t count = (wordcount_t)(num_words * 2 - word_shift);
     uECC_word_t carry = 0;
     uECC_vli_clear(mod_multiple, word_shift);
     if (bit_shift > 0) {
-        for(index = 0; index < (uECC_word_t)num_words; ++index) {
+        for (index = 0; index < (uECC_word_t)count; ++index) {
             mod_multiple[(uECC_word_t)word_shift + index] = (uECC_word_t)((mod[index] << bit_shift) | carry);
             carry = mod[index] >> (uECC_WORD_BITS - bit_shift);
         }
     } else {
-        uECC_vli_set(mod_multiple + word_shift, mod, num_words);
+        uECC_vli_set(mod_multiple + word_shift, mod, count);
     }
 
     for (index = 1; shift >= 0; --shift) {

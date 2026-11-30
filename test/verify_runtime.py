@@ -255,6 +255,28 @@ static int test_one_curve(uECC_Curve c, int curve_id) {
             uECC_point_add(b_pub2, b_pub1, G, c);
             if (!uECC_vli_equal(b_pub2, G, (wordcount_t)(2 * nw))) return 0;
         }
+        /* uECC_vli_mmod() with leading-zero words in mod (PR #182: word_shift > nw):
+           test both bit_shift > 0 (with inter-word carry) and bit_shift == 0. */
+        {
+            uECC_vli_clear(b_sec1, nw);
+            b_sec1[0] = 3;
+            b_sec1[1] = 1; /* mod = 2^W + 3 -> word_shift = 2*nw - 2 > nw, bit_shift = W - 1 */
+            uECC_vli_clear(b_pub1, (wordcount_t)(2 * nw));
+            b_pub1[0] = 22;
+            b_pub1[1] = 5; /* 5*(2^W + 3) + 7 = 5*2^W + 22 */
+            uECC_vli_mmod(b_sec2, b_pub1, b_sec1, nw);
+            if (b_sec2[0] != 7) return 0;
+            for (i = 1; i < (unsigned)nw; ++i) if (b_sec2[i] != 0) return 0;
+
+            uECC_vli_clear(b_sec1, nw);
+            b_sec1[0] = (uECC_word_t)1u << (uECC_WORD_BITS - 1); /* word_shift = 2*nw - 1, bit_shift = 0 */
+            uECC_vli_clear(b_pub1, (wordcount_t)(2 * nw));
+            b_pub1[0] = 0x55u;
+            b_pub1[nw] = 0x33u; /* mod divides 2^(nw*W), so remainder is 0x55 */
+            uECC_vli_mmod(b_sec2, b_pub1, b_sec1, nw);
+            if (b_sec2[0] != 0x55u) return 0;
+            for (i = 1; i < (unsigned)nw; ++i) if (b_sec2[i] != 0) return 0;
+        }
     }
 #endif
     return 1;
