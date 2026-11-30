@@ -1,11 +1,11 @@
 /* Copyright 2026, Kenneth MacKay. Licensed under the BSD 2-clause license. */
 /* Compact, constant-time FIPS 180-4 / RFC 6234 SHA-512 for Ed25519 and uECC_HashContext.
    Uses a rolling 16-word message schedule to minimize stack usage (~208 B ctx,
-   ~200 B compression frame) and stores K[80] in PROGMEM on AVR.
+   ~200 B compression frame) and stores K[80] and IV[8] in PROGMEM on AVR.
    uECC_SHA_COMPACT selects the internal 64-bit arithmetic representation:
-     0 = fast native uint64_t (32-bit L3+, 64-bit all levels, PIC18/PIC24/MSP430 L4+)
-     1 = byte-oriented 8-bit (zero uint64_t: -11.2 KB & 31% faster on AVR; -3.5 KB on PIC18 L0-L3)
-     2 = word-oriented 16-bit (zero uint64_t: -2.6 to -3.1 KB on MSP430 & PIC24 L0-L3)
+     0 = fast native uint64_t (32-bit L3+, 64-bit all levels, PIC18/PIC24 L4+, MSP430 CT=0 L4+)
+     1 = byte-oriented 8-bit (zero uint64_t: -11.0 KB & 27% faster on AVR; -3.5 KB on PIC18 L0-L3)
+     2 = word-oriented 16-bit (zero uint64_t: -2.6 to -3.1 KB on MSP430 L0-L3/CT=1 & PIC24 L0-L3)
      3 = compact 32-bit uint64_t (out-of-line 32-bit-split rotates + v[8]; 32-bit L0-L2) */
 
 #ifndef _UECC_SHA512_H_
@@ -384,7 +384,7 @@ uECC_NOINLINE static void uECC_sha512_builtin_final(uECC_sha512_builtin_ctx *ctx
 #undef SHA512_CELLS
 #undef sha512_read_cell_rom
 
-#else /* uECC_SHA_COMPACT == 0: native uint64_t */
+#else /* uECC_SHA_COMPACT == 0 or 3: native uint64_t */
 
 typedef struct {
     uint64_t state[8];

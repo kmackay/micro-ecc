@@ -15,8 +15,7 @@ The instruction decoding, status flags, PSV/EDS paging, DSP engine, RAW address-
 ## Build and run
 
 ```bash
-./build.sh                       # gcc -O2 pic24sim.c (regenerates the device tables if missing)
-./build.sh --regen               # regenerate pic24_devices.h / pic24_sfr_por.h from the packs first
+gcc -O2 -fno-strict-aliasing -o pic24sim pic24sim.c   # or: make -C test/simulators
 ./pic24sim -d dsPIC33EP512MU810 prog.elf
 result=1 expected=1 cycles=29452059
 
@@ -26,8 +25,6 @@ result=1 expected=1 cycles=29452059
 # Run in MPLAB X v6.35 compatibility mode and print a 32-bit FNV hash:
 ./pic24sim --mdb-compat -d dsPIC33CK256MP508 --print _hash:4 -s prog.elf
 
-# Run the full 132-target validation suite against saved mdb references:
-./validate.py
 ```
 
 | Option | Meaning |
@@ -37,6 +34,7 @@ result=1 expected=1 cycles=29452059
 | `--mark-regs` | Also print W0-W3 at each mark. |
 | `--done SYM` | Stop symbol (default `_done`, i.e. `done()` in C). |
 | `--check-from SYM` | Start the uninitialised-RAM read check here (default `_main`). |
+| `--stack` | Print the stack high-water mark (bytes above W15 at `main`). |
 | `--print SYM[:N]` | Print the N-byte (default 2) value of a data symbol at exit (`hash=...`). |
 | `--dump SYM\|ADDR:N` | Hex dump of N data bytes at exit. |
 | `--mdb-compat` | Reproduce the known deviations of MPLAB X's simulator (see below). |
@@ -48,9 +46,10 @@ Input is the XC16/XC-DSC `.elf` (program and symbols; a `.hex` plus `.elf` for s
 At exit it prints `result=<_result> expected=<_expected> cycles=<N>` (cycles = instruction cycles,
 Fcy). Exit status: 0 ok, 1 error (illegal instruction, address error trap (odd word address,
 EDS page 0, write to program space), stack error (SPLIM / underflow), math error (divide by zero),
-uninitialised W register used as a pointer, execution of unprogrammed flash, BREAK/RESET/PWRSAV,
-missing `done`), 2 warnings (reads of never-written RAM after `main`, unimplemented memory,
-table writes), 124 cycle limit.
+uninitialised W register used as a pointer, execution of unprogrammed flash, BREAK/RESET/PWRSAV),
+2 warnings (reads of never-written RAM after `main`, unimplemented memory, table writes), 124 cycle
+limit. (If `--done` is not found in the symbol table, a warning is printed to stderr and execution
+continues until another stop condition or the cycle limit.)
 
 Speed: 100-105 M simulated instructions/s (115-125 M cycles/s) on this machine for micro-ecc
 (`validate.py` prints the aggregate, e.g. `773005124 instructions in 7.4 s = 104 M instructions/s`).
@@ -61,13 +60,9 @@ Instructions are decoded once into a table; one `switch` dispatch per instructio
 | File | Purpose |
 |---|---|
 | `pic24sim.c` | The simulator (+ `pic24sim_device.inc`: device setup, `pic24sim_dsp.inc`: DSP unit). |
-| `gen_devices.py` | Generates `pic24_devices.h` (memory map, SFR addresses, core type, DSP/EDS features, POR values) and `pic24_sfr_por.h` from the edc `.PIC` files of the MPLAB X packs. `test_devices.c` checks the table. |
-| `build.sh` | Build script. |
-| `validate.py`, `mdb_ref.txt` | Validation against saved MPLAB X simulator (mdb) references (below). |
-| `build_test.sh`, `mdb_run.sh`, `mdb_dump.sh` | Build one test program; run it in mdb; dump mdb data memory. |
-| `mdb_bisect.sh`, `bis.py`, `calls.sh` | Debug helpers: cumulative cycles at a sequence of breakpoints, pic24sim vs mdb (`bis.py DEV ELF 0xADDR...`). |
-| `gen_dirtest.py`, `tests/dir_*.S`, `dircmp.sh`, `dirshow.py`, `dirtest_notes.md` | Directed instruction tests (~8600 cases per device: values, flags and TMR1-measured cycles per case) compared with mdb. |
-| `tests/` | Validation programs (`t_*.c`, `simtest.h`). |
+| `pic24_devices.h`, `pic24_sfr_por.h` | Generated device tables (memory map, SFR addresses, core type, DSP/EDS features, POR values) from the edc `.PIC` files of the MPLAB X packs. |
+
+> **Note:** Only the five source/header files above are bundled in this directory. The generator and validation harnesses referenced below (`gen_devices.py`, `validate.py`, `mdb_ref.txt`, `tests/`, etc.) were external development tools.
 
 ## Model
 

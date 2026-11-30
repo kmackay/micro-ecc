@@ -7,7 +7,9 @@
 #include "types.h"
 
 /* Functions for raw large-integer manipulation. These are only available
-   if uECC.c is compiled with uECC_ENABLE_VLI_API defined to 1. */
+   if uECC.c is compiled with uECC_ENABLE_VLI_API defined to 1. Curve-specific
+   functions (taking uECC_Curve) are only compiled when at least one Weierstrass
+   curve is enabled. */
 #ifndef uECC_ENABLE_VLI_API
     #define uECC_ENABLE_VLI_API 0
 #endif
@@ -59,13 +61,14 @@ uECC_word_t uECC_vli_sub(uECC_word_t *result,
                          const uECC_word_t *right,
                          wordcount_t num_words);
 
-/* Computes result = left * right. Result must be 2 * num_words long. */
+/* Computes result = left * right. Result must be 2 * num_words long and must not
+   overlap left or right. */
 void uECC_vli_mult(uECC_word_t *result,
                    const uECC_word_t *left,
                    const uECC_word_t *right,
                    wordcount_t num_words);
 
-/* Computes result = left^2. Result must be 2 * num_words long. */
+/* Computes result = left^2. Result must be 2 * num_words long and must not overlap left. */
 void uECC_vli_square(uECC_word_t *result, const uECC_word_t *left, wordcount_t num_words);
 
 /* Computes result = (left + right) % mod.
@@ -85,18 +88,19 @@ void uECC_vli_modSub(uECC_word_t *result,
                      wordcount_t num_words);
 
 /* Computes result = product % mod, where product is 2N words long.
-   Currently only designed to work for mod == curve->p or curve_n. */
+   product may be overwritten as scratch.
+   Currently only designed to work for mod == curve->p or curve->n. */
 void uECC_vli_mmod(uECC_word_t *result,
                    uECC_word_t *product,
                    const uECC_word_t *mod,
                    wordcount_t num_words);
 
-/* Calculates result = product (mod curve->p), where product is up to
-   2 * curve->num_words long. */
+/* Calculates result = product (mod curve->p), where product is 2 * curve->num_words
+   words long (and may be overwritten as scratch). */
 void uECC_vli_mmod_fast(uECC_word_t *result, uECC_word_t *product, uECC_Curve curve);
 
 /* Computes result = (left * right) % mod.
-   Currently only designed to work for mod == curve->p or curve_n. */
+   Currently only designed to work for mod == curve->p or curve->n. */
 void uECC_vli_modMult(uECC_word_t *result,
                       const uECC_word_t *left,
                       const uECC_word_t *right,
@@ -110,7 +114,7 @@ void uECC_vli_modMult_fast(uECC_word_t *result,
                            uECC_Curve curve);
 
 /* Computes result = left^2 % mod.
-   Currently only designed to work for mod == curve->p or curve_n. */
+   Currently only designed to work for mod == curve->p or curve->n. */
 void uECC_vli_modSquare(uECC_word_t *result,
                         const uECC_word_t *left,
                         const uECC_word_t *mod,
@@ -119,7 +123,8 @@ void uECC_vli_modSquare(uECC_word_t *result,
 /* Computes result = left^2 % curve->p. */
 void uECC_vli_modSquare_fast(uECC_word_t *result, const uECC_word_t *left, uECC_Curve curve);
 
-/* Computes result = (1 / input) % mod.*/
+/* Computes result = (1 / input) % mod. mod must be odd (num_words <= uECC_MAX_WORDS)
+   and input < mod. Produces 0 if input == 0. */
 void uECC_vli_modInv(uECC_word_t *result,
                      const uECC_word_t *input,
                      const uECC_word_t *mod,
@@ -150,6 +155,8 @@ const uECC_word_t *uECC_curve_n(uECC_Curve curve);
 const uECC_word_t *uECC_curve_G(uECC_Curve curve);
 const uECC_word_t *uECC_curve_b(uECC_Curve curve);
 
+/* Checks whether point (X followed by Y, each curve->num_words long) is a valid
+   affine point on curve (not infinity, coordinates < p, on curve). Returns 1 if valid, 0 otherwise. */
 int uECC_valid_point(const uECC_word_t *point, uECC_Curve curve);
 
 /* Adds two points P and Q: result = P + Q.
@@ -164,7 +171,7 @@ void uECC_point_add(uECC_word_t *result,
 
 /* Multiplies a point by a scalar. Points are represented by the X coordinate followed by
    the Y coordinate in the same array, both coordinates are curve->num_words long. Note
-   that scalar must be curve->num_n_words long (NOT curve->num_words).
+   that scalar must be uECC_curve_num_n_words(curve) words long (NOT uECC_curve_num_words(curve)).
    The edge-case scalars 1, n - 2, and n - 1 (where n is the curve order) are not supported
    when uECC_MULT_WINDOW is 0 (the Co-Z Montgomery ladder path) and will produce an all-zero
    result. */
@@ -174,7 +181,8 @@ void uECC_point_mult(uECC_word_t *result,
                      uECC_Curve curve);
 
 /* Generates a random integer in the range 0 < random < top.
-   Both random and top have num_words words. */
+   Both random and top have num_words words.
+   Returns 1 on success, 0 if no RNG is set or generation fails. */
 int uECC_generate_random_int(uECC_word_t *random,
                              const uECC_word_t *top,
                              wordcount_t num_words);

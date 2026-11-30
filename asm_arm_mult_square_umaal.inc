@@ -15,6 +15,7 @@
  * - nw = 7: 2-pass (5+2) UMAAL row split (only 1 intermediate word spilled).
  * - nw = 8: 2-pass (5+3) UMAAL row split using dual-addend UMAAL in Pass 2 to
  *           fold stored Pass-1 partial words with zero extra add instructions.
+ * - nw = 12: 3-pass (4+4+4) UMAAL row loop (direct 384-bit multiplication).
  *
  * For squaring:
  * - Zero-spill UMAAL upper-triangle accumulation with interleaved early
@@ -25,7 +26,7 @@
  * same registers, so no register renaming is needed between rows.
  * ============================================================================ */
 
-/* ---- Level 4 Standalone Multiplication Macros ---- */
+/* ---- Single-Size Standalone Multiplication Macros ---- */
 
 /* nw = 5: one pass with b[0..4] in r3-r7. Each row a[i] stores its lowest column
    and keeps the next 5 in r9-r12, lr (zero intermediate memory spills). */
@@ -440,8 +441,8 @@
     "bne   13b \n\t" \
     "stmia r0!, {r9, r10, r11, r12} \n\t"
 
-/* ---- Level 3 Shared-Pass Multiplication Macro ---- */
-/* Level 3: a single macro for all sizes (num_words in r3). nw = 6 uses
+/* ---- Multi-Size Shared-Pass Multiplication Macro ---- */
+/* Multi-size: a single macro for all sizes (num_words in r3). nw = 6 uses
    FAST_MULT_ASM_6 (label 60); nw = 5, 7, 8 share the 5-column pass 1 for rows
    a[0..4], then branch. Every path ends at local label 1, which the caller
    defines. */
@@ -675,7 +676,7 @@
     _M3U_NW7 \
     _M3U_TAIL_6
 
-/* ---- Level 4 Standalone Squaring Macros ---- */
+/* ---- Single-Size Standalone Squaring Macros ---- */
 
 /* nw = 5: off-diagonal products via umaal, finalizing columns 0, 1 early; then
    double the rest and add the diagonal squares. umaal does not modify the flags,
@@ -1105,8 +1106,8 @@
     "subs  lr, lr, #1 \n\t" \
     "bne   22b \n\t"
 
-/* ---- Level 3 Shared-Phase Squaring Macro ---- */
-/* Level 3: a single macro for all sizes (num_words in r2, moved to r7). Shares
+/* ---- Multi-Size Shared-Phase Squaring Macro ---- */
+/* Multi-size: a single macro for all sizes (num_words in r2, moved to r7). Shares
    columns 0..3 and the a[0..4] products, then branches by size. Every path ends
    at local label 1, which the caller defines. */
 #if uECC_ARM_NEED_5

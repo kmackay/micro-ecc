@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """DSP engine: generates asm_pic24_dsp_loop.inc -- a compact looped DSP-engine multiplication
-for the 16-bit dsPICs (any num_words), for uECC_OPTIMIZATION_LEVEL 1 and 2 (replaces the looped
-MUL.UU product scanning of asm_pic24.inc; squaring at L1/L2 uses it too).
+for the 16-bit dsPICs (any num_words), used when !uECC_ASM_MULT_UNROLL (default L1-L3
+single-curve / L1-L4 multi-curve; replaces the looped MUL.UU product scanning of asm_pic24.inc).
 
 Per column: MOVSAC prefetch, REPEAT (count - 1) MAC with X/Y prefetch, store ACCAL, SFTAC A, #16.
 The last MAC of a column prefetches one word past the column (X: left[hi + 1], Y: right[-1] at
 most), so the X buffer has one spare word at the end and the Y buffer one spare word in front.
 All loop counts depend only on num_words (constant time).
 
-Usage: gen_dsp_loop.py <output file>
+Usage: mult_pic24_dsp_loop.py <output file>
 """
 import sys
 

@@ -16,7 +16,7 @@ The instruction encodings, status flags, unified 24-bit memory map, DSP accumula
 ## Build and run
 
 ```bash
-./build.sh                                   # gcc -O2 pic33asim.c
+gcc -O2 -o pic33asim pic33asim.c             # or: make -C test/simulators
 ./pic33asim -d dsPIC33AK128MC106 prog.elf
 result=1 expected=1 cycles=8962499
 
@@ -24,8 +24,6 @@ result=1 expected=1 cycles=8962499
 ./pic33asim -d dsPIC33AK512MPS512 --stack --mark _mark prog.elf
 ./pic33asim --mdb-compat -d dsPIC33AK512MPS512 --print _hash:4 prog.elf
 
-# Run full validation suite (C tests + 2,935 directed ISA tests vs mdb):
-./validate.py
 ```
 
 | Option | Meaning |
@@ -64,14 +62,10 @@ specialised handlers, NEOP padding is folded into the preceding 16-bit instructi
 |---|---|
 | `pic33asim.c` | The simulator. |
 | `pic33asim_decode.inc` | Decoder: 32/64-bit instructions by PRM encoding pattern (field letters extracted generically), 16-bit instructions by class. |
-| `gen_pats.py` → `pic33asim_pats.inc` | Encoding patterns generated from the PRM (DS70005540C) encodings (`../ref/enc.txt`, extracted by `../ref/extract_isa.py`). |
-| `gen_devices.py` → `p33a_devices.h` | Device table (memory map, flash/RAM/config regions, every SFR with POR/implemented/read-only masks, core register reset values) for all 60 dsPIC33AK parts, from the edc `.PIC` files. `test_devices.c` cross-checks it against the linker scripts. |
-| `build.sh` | Build script. |
-| `validate.py`, `mdb_ref.txt`, `mdb_ref_isa/` | Validation against saved MPLAB X simulator (mdb) references (below). |
-| `build_test.sh`, `mdb33a.sh` | Build one test program; run it in mdb (global lock, marks, memory dumps). |
-| `tests/gen_isa.py` → `tests/t_isa*.c/_asm.s`, `cmp_isa.py`, `known_isa_diffs.txt` | Directed instruction tests: 2839 cases (each: load W0-W3/SR, run 1-6 instructions, store W0-W3/SR), compared word by word with mdb. |
-| `tests/` | Validation programs (`t_*.c`, `simtest.h`, `t_uecc.c`). |
-| `../timing/TIMING.md` | mdb timing measurements (Timer1-based) that the `--mdb-compat` timing follows. |
+| `pic33asim_pats.inc` | Encoding patterns generated from the PRM (DS70005540C) encodings. |
+| `p33a_devices.h` | Device table (memory map, flash/RAM/config regions, every SFR with POR/implemented/read-only masks, core register reset values) for all 60 dsPIC33AK parts, generated from the edc `.PIC` files. |
+
+> **Note:** Only the four simulator source/header files above are bundled in this directory. The generator, timing, and validation harnesses referenced below (`gen_pats.py`, `gen_devices.py`, `validate.py`, `mdb_ref.txt`, `tests/` — including the 2,935 directed ISA cases — and `../timing/TIMING.md`) were external development tools.
 
 ## Model
 
@@ -136,7 +130,7 @@ Found with the directed tests; the default mode follows the PRM.
 * BFEXT/BFINS with a 32-bit wide field do nothing.
 * BSET/BCLR/BTG/BTSTS.b on an odd file address write the modified byte back as a zero-extended
   32-bit value at that address (the 3 following bytes are cleared).
-* NEG acc computes the one's complement.
+* NEG acc computes the one's complement of `ACC[71:32]` and two's complement of `ACC[31:0]`.
 
 Semantics taken from mdb in both modes (the PRM is silent or ambiguous): BTST.Z/BTSTS.Z set Z = !bit
 and BSW.Z writes !Z; SWAP.w keeps Wn[31:16]; SLM's sticky Z is computed on the bits shifted out;

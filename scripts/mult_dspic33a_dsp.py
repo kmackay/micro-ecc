@@ -9,7 +9,7 @@ CAVEAT: correct only if unsigned 64-bit products are zero-extended into the accu
 DS70005540); MPLAB X's simulator sign-extends them (pic33asim --mdb-compat reproduces that), which
 corrupts every product >= 2^63.
 
-Usage: gen_dsp33a.py <output file>
+Usage: mult_dspic33a_dsp.py <output file>
 """
 import sys
 

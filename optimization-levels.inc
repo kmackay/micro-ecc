@@ -75,10 +75,10 @@
       ((uECC_PLATFORM == uECC_arm) || (uECC_PLATFORM == uECC_arm_thumb) || \
        (uECC_PLATFORM == uECC_arm_thumb2))))
 
-/* Level 1 on ARM favors code size: it uses the smaller (variable-time) C fast
-   reductions, the generic mod-n multiplication (uECC_vli_modMult) and the binary
-   extended Euclidean inversion. Levels >= 2 use the constant-time assembly
-   reductions and Montgomery multiplication mod n. */
+/* Level 1 on ARM with uECC_CONSTANT_TIME == 0 favors code size: it uses the smaller
+   (variable-time) C fast reductions, the generic mod-n multiplication (uECC_vli_modMult),
+   and the binary extended Euclidean inversion. Levels >= 2 (and level 1 with
+   uECC_CONSTANT_TIME == 1) use the assembly reductions and Montgomery multiplication mod n. */
 #if (uECC_OPTIMIZATION_LEVEL == 1) && !uECC_CONSTANT_TIME && uECC_IS_ARM
     #define uECC_ARM_COMPACT_L1 1
 #else
@@ -102,7 +102,7 @@
 
 /* uECC_ASM_MMOD - Selects the fast reduction modulo p:
    0 - C fast reductions (with uECC_MMOD_COMPACT, smaller variable-time versions on 32-bit).
-   1 - constant-time assembly reductions.
+   1 - assembly fast reductions (constant-time when uECC_CONSTANT_TIME is nonzero).
    2 - same as 1, with larger and faster versions where available (PIC18 secp256k1). */
 #ifndef uECC_ASM_MMOD
     #if (uECC_OPTIMIZATION_LEVEL == 0)
@@ -250,8 +250,9 @@
 
 /* uECC_SQUARE_FUNC - If enabled (defined as nonzero), uses a dedicated squaring routine instead
    of generic multiplication. On AVR, MSP430 SW, PIC18, and PIC24, compact looped squaring is
-   enabled below the unrolled-multiplication tier, temporarily disabled when unrolled
-   multiplication first activates, and re-enabled (unrolled) one level higher. */
+   enabled at L2+ below the unrolled-multiplication tier, disabled when unrolled multiplication
+   first activates, and re-enabled (unrolled) one level higher (two levels higher on AVR
+   multi-curve, which disables squaring at L4 and L5 and re-enables it at L6). */
 #ifndef uECC_SQUARE_FUNC
     #if (uECC_OPTIMIZATION_LEVEL == 0)
         #define uECC_SQUARE_FUNC 0
@@ -386,7 +387,7 @@
 
 /* uECC_FIXED_BASE_COMB - Precomputed signed fixed-base comb for G (speeds up uECC_make_key,
    uECC_compute_public_key and uECC_sign by ~2.5-4.5x in constant time):
-   0 - disabled (uses general EccPoint_mult, smallest code size).
+   0 - disabled (uses general EccPoint_mult or EccPoint_mult_windowed, smallest code size).
    1 - 1 table (2^(uECC_COMB_TEETH - 1) points per curve; 8 points with 4 teeth).
    2 - 2 tables (16 points with 4 teeth, 32 points with 5 teeth).
    3 - 4 tables (32 points with 4 teeth, 64 points with 5 teeth).
@@ -457,11 +458,12 @@
     #define uECC_COMB_PTS (1 << (uECC_COMB_TEETH - 1))
 #endif
 
-/* uECC_COMB_SELECT_FAST - Selects the constant-time comb table selection implementation:
-   0 - baseline (small AVR/PIC18 asm for 4-teeth; portable loop for other platforms).
+/* uECC_COMB_SELECT_FAST - Selects the constant-time comb table selection implementation
+   (AVR with LPMX+MOVW and PIC18 always use their inline assembly scan for both 4 and 5 teeth):
+   0 - portable C loop.
    1 - portable unrolled register-accumulated C scan.
-   2 - platform-specific inline assembly scan (Thumb-2, Thumb-1, MSP430, PIC24/dsPIC33A, MIPS,
-       AVR, PIC18), falling back to 1 on other platforms. */
+   2 - platform-specific inline assembly scan (Thumb-2, Thumb-1, MSP430, PIC24/dsPIC33A, MIPS),
+       falling back to 1 on other platforms. */
 #ifndef uECC_COMB_SELECT_FAST
     #if (uECC_OPTIMIZATION_LEVEL <= 2)
         #define uECC_COMB_SELECT_FAST 0
@@ -482,8 +484,9 @@
     #error "uECC_COMB_SELECT_FAST must be 0, 1, or 2"
 #endif
 
-/* uECC_ARM_SELC_MLA - If nonzero on Thumb-2 (Cortex-M3/M4) with uECC_COMB_SELECT_FAST==2,
-   uses MUL/MLA instead of AND/ORR for comb table selection. */
+/* uECC_ARM_SELC_MLA - If nonzero on ARM32 / Thumb-2, uses MUL/MLA instead of AND/ORR for
+   comb table selection (Thumb-2 Weierstrass comb when uECC_COMB_SELECT_FAST == 2, and
+   ARM32 / Thumb-2 Curve25519 comb when uECC_X25519_ASM_HELPERS == 1). */
 #ifndef uECC_ARM_SELC_MLA
     #define uECC_ARM_SELC_MLA (uECC_IS_ARM32_OR_THUMB2 && (uECC_OPTIMIZATION_LEVEL >= 3))
 #endif
@@ -528,7 +531,7 @@
     #endif
 #endif
 
-/* uECC_SELW_TREE - If 1, use a 3-mask binary tree for constant-time window table selection
+/* uECC_SELW_TREE - If 1, use a binary-tree mask selection (3 masks for W=4, 2 for W=3)
    (fewer live masks and smaller code on all targets except PIC18). */
 #ifndef uECC_SELW_TREE
     #if (uECC_PLATFORM == uECC_pic18)
@@ -583,8 +586,8 @@
    - With uECC_VERIFY_METHOD 2: 4x 4-bit wNAF (~260-325 B more RAM over MW=4).
    - With uECC_VERIFY_METHOD 3: 4x wMOF (+0 B peak RAM over MW=4, ~36-40% faster than non-GLV
      method 3 / ~47-55% faster than method 1).
-   Enabled automatically at level 6 when secp256k1 is the only enabled curve; opt-in (0) when
-   multiple curves are enabled. */
+   Enabled automatically at level 6 when uECC_HAS_ECDSA is enabled and secp256k1 is the only
+   enabled Weierstrass curve; opt-in (0) when multiple Weierstrass curves are enabled. */
 #ifndef uECC_SECP256K1_GLV
     #define uECC_SECP256K1_GLV (uECC_HAS_ECDSA && uECC_ONLY_SECP256K1 && (uECC_OPTIMIZATION_LEVEL >= 6))
 #endif
@@ -592,8 +595,9 @@
 /* uECC_SECP256K1_GLV_ECDH - If enabled (nonzero) and uECC_SUPPORTS_secp256k1 and
    uECC_MULT_WINDOW are enabled, uECC_shared_secret() on secp256k1 uses constant-time GLV
    endomorphism decomposition (k = k1 + k2 * lambda mod n) to halve point doublings (~34-42%
-   faster secp256k1 ECDH, +24-56 B RAM over MW=4). Enabled automatically at level 6 when
-   secp256k1 is the only enabled curve; opt-in (0) when multiple curves are enabled. */
+   faster secp256k1 ECDH, +28-64 B RAM over MW=4). Enabled automatically at level 6 when
+   secp256k1 is the only enabled Weierstrass curve; opt-in (0) when multiple Weierstrass curves
+   are enabled. */
 #ifndef uECC_SECP256K1_GLV_ECDH
     #define uECC_SECP256K1_GLV_ECDH (uECC_ONLY_SECP256K1 && (uECC_OPTIMIZATION_LEVEL >= 6) && uECC_MULT_WINDOW)
 #endif
@@ -698,7 +702,7 @@
    0 - word-serial Montgomery multiplication in C.
    1 - full-width Montgomery multiplication on uECC_vli_mult() (3 multiplications), with
        1 / n mod R computed at run time.
-   2 - same as 1, with 1 / n mod R precomputed per enabled curve (20-32 bytes ROM each).
+   2 - same as 1, with 1 / n mod R precomputed per enabled curve (21-48 bytes ROM each).
    On ARM/Thumb-2 with UMAAL, multi-curve builds already link uECC_vli_mult() so mode 2 costs
    only +4 B (enabled at L3+); single-curve builds defer it to L6. Non-UMAAL ARM keeps 0. */
 #ifndef uECC_MODN_MULT
@@ -840,7 +844,8 @@
 
 /* uECC_X25519_ARM_FUSED - Enables fused ARM/Thumb-2 fe25519_mul / fe25519_sq sharing a
    single stack frame and tail reduction with FAST_MULT_ASM_8 / FAST_SQUARE_ASM_8.
-   Default: enabled at L2+ for standalone X25519 and L3+ in multi-curve builds. */
+   Default: enabled at L2+ for standalone Curve25519 (X25519/Ed25519 without Weierstrass
+   curves) and L3+ when Weierstrass curves are also enabled. */
 #ifndef uECC_X25519_ARM_FUSED
     #define uECC_X25519_ARM_FUSED \
         (uECC_X25519_ASM_FE && uECC_IS_ARM32_OR_THUMB2 && uECC_ASM_MULT_UNROLL && \
@@ -946,12 +951,14 @@
     #endif
 #endif
 
-/* uECC_X25519_COMB - Fixed-base Ed25519 signed Niels comb table for uECC_x25519_public_key()
-   and uECC_x25519_make_key(): 0 = off (Montgomery ladder with mul9), 1 = t4T1 (8 pts, 768 B),
-   2 = t4T2 (16 pts, 1.5 KB), 3 = t4T4 (32 pts, 3.0 KB, 8-way scan), 4 = t5T2 (32 pts, 16-way),
-   5 = t4T8 (64 pts, 6.1 KB, 8-way scan), 6 = t5T4 (64 pts, 6.1 KB, 16-way).
-   Default: 0 at L0-L2 (zero-table default), 1 at L3, 2 at L4, 3 at L5, and 5/6 at L6
-   (standalone only; multi-curve caps at 3 to match Weierstrass 32-pt comb cap). */
+/* uECC_X25519_COMB - Fixed-base Ed25519 signed Niels comb table for uECC_x25519_public_key(),
+   uECC_x25519_make_key(), uECC_ed25519_public_key(), uECC_ed25519_make_key(), and
+   uECC_ed25519_sign*(): 0 = off (Montgomery ladder with mul9 for X25519; double-and-add for
+   Ed25519), 1 = t4T1 (8 pts, 768 B), 2 = t4T2 (16 pts, 1.5 KB), 3 = t4T4 (32 pts, 3.0 KB,
+   8-way scan), 4 = t5T2 (32 pts, 3.0 KB, 16-way), 5 = t4T8 (64 pts, 6.0 KB, 8-way scan),
+   6 = t5T4 (64 pts, 6.0 KB, 16-way), plus 96 B for -B when nonzero. Default: 0 at L0-L2
+   (zero-table default), 1 at L3, 2 at L4, 3 at L5, and 5/6 at L6 (Curve25519-only builds;
+   builds with Weierstrass curves cap at 3 to match the Weierstrass 32-pt comb cap). */
 #ifndef uECC_X25519_COMB
     #if (uECC_OPTIMIZATION_LEVEL <= 2)
         #define uECC_X25519_COMB 0
@@ -1273,7 +1280,7 @@
 
 #if (uECC_WORD_SIZE == 1)
     #if uECC_SUPPORTS_160
-        #define uECC_MAX_WORDS 21 /* Due to the size of curve_n. */
+        #define uECC_MAX_WORDS 21 /* Due to the size of curve->n. */
     #endif
     #if uECC_SUPPORTS_192
         #undef uECC_MAX_WORDS
@@ -1293,7 +1300,7 @@
     #endif
 #elif (uECC_WORD_SIZE == 2)
     #if uECC_SUPPORTS_160
-        #define uECC_MAX_WORDS 12 /* Due to the size of curve_n. */
+        #define uECC_MAX_WORDS 12 /* Due to the size of curve->n. */
     #endif
     #if uECC_SUPPORTS_192
         #undef uECC_MAX_WORDS
@@ -1313,7 +1320,7 @@
     #endif
 #elif (uECC_WORD_SIZE == 4)
     #if uECC_SUPPORTS_160
-        #define uECC_MAX_WORDS 6 /* Due to the size of curve_n. */
+        #define uECC_MAX_WORDS 6 /* Due to the size of curve->n. */
     #endif
     #if uECC_SUPPORTS_192
         #undef uECC_MAX_WORDS

@@ -1,11 +1,11 @@
 /* Copyright 2015, Kenneth MacKay. Licensed under the BSD 2-clause license. */
 
 /* Thumb-2 / ARM matrix updates for the safegcd modular inversion (see
-   uECC_vli_modInv in uECC.c). Naked functions so that every register (including
+   uECC_vli_modInv in modinv.inc). Naked functions so that every register (including
    r7 / r11) can be used without disturbing a frame pointer.
 
    Layout: de = { d[N], e[N], mod[N] } and fg = { f[N], g[N] } (signed 30-bit
-   limbs, N = S30_LIMBS_MAX = 9 or 13 with secp384r1); t = { u, v, q, r }. */
+   limbs, N = S30_LIMBS_MAX = 9 or 13 with 384-bit curves); t = { u, v, q, r }. */
 
 #ifndef _UECC_ASM_ARM_SAFEGCD_H_
 #define _UECC_ASM_ARM_SAFEGCD_H_

@@ -23,7 +23,7 @@
     #define uECC_MIN_WORDS 5
 #endif
 
-/* uECC_ARM_NEED_5..8 and uECC_ARM_NUM_SIZES (the word sizes needed by the enabled curves)
+/* uECC_ARM_NEED_5..8, uECC_ARM_NEED_12, and uECC_ARM_NUM_SIZES (the word sizes needed by the enabled curves)
    are defined in optimization-levels.inc. */
 
 /* Operand constraints. An output only needs an early-clobber '&' if it is
@@ -866,7 +866,7 @@ static void vli_mult_karatsuba_384(uECC_word_t *result, const uECC_word_t *left,
 #endif
 
 /* Computes result = left * right using the unrolled Thumb-1 code in
-   asm_arm_mult_square.inc (level 4). r14 is clobbered by the bl calls. */
+   asm_arm_mult_square.inc (uECC_ASM_MULT_UNROLL, default L4+). r14 is clobbered by the bl calls. */
 uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
                                 const uECC_word_t *left,
                                 const uECC_word_t *right,
@@ -1150,7 +1150,7 @@ static void vli_square_karatsuba_384(uECC_word_t *result, const uECC_word_t *lef
 #endif
 
 /* Computes result = left^2 using the unrolled Karatsuba E/O Thumb-1 code in
-   asm_arm_thumb1_square.inc (level 4). r14 is clobbered by the bl calls. */
+   asm_arm_thumb1_square.inc (uECC_ASM_MULT_UNROLL, default L4+). r14 is clobbered by the bl calls. */
 uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {

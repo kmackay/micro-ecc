@@ -37,34 +37,34 @@ Every Python script automatically detects which compilers, Microchip Device Fami
 ## Script Reference
 
 ### `test/verify_compile.py` — Compile & Preprocessor-Diagnostic Matrix
-Compiles `uECC.c` with strict warnings (`-Wall`, plus `-Wextra` on host C compilers) across up to **24 targets** (`arm_m4`, `arm_m3`, `arm_m0`, `arm32_umaal`, `arm32_noumaal`, `avr_m2560`, `avr_m328p`, `avr_attiny84`, `msp430_mpy32`, `msp430_mpy32_large`, `msp430_mpy16`, `msp430_sw`, `pic18`, `pic24`, `dspic33ck`, `dspic33a`, `mips_mx`, `mips_mm`, `x64_gcc`, `x64_clang`, `x64_gxx`, `gen_w1`, `gen_w2`, `gen_w4`).
+Compiles `uECC.c` with strict warnings (`-Wall` on non-PIC18 targets, plus `-Wextra` and a strict `-std=c99 -Wall -Wextra -Wundef -Wconversion -Wsign-conversion` pass on host C compilers) across up to **24 targets** (`arm_m4`, `arm_m3`, `arm_m0`, `arm32_umaal`, `arm32_noumaal`, `avr_m2560`, `avr_m328p`, `avr_attiny84`, `msp430_mpy32`, `msp430_mpy32_large`, `msp430_mpy16`, `msp430_sw`, `pic18`, `pic24`, `dspic33ck`, `dspic33a`, `mips_mx`, `mips_mm`, `x64_gcc`, `x64_clang`, `x64_gxx`, `gen_w1`, `gen_w2`, `gen_w4`).
 
 Checks:
 * Optimization levels `L0..L6` on single-curve (`secp256r1`) and all-5-curve (`mc5`) builds.
 * Individual curve builds and multi-curve subsets.
-* Feature toggles (`uECC_CONSTANT_TIME=1`, `uECC_VLI_NATIVE_LITTLE_ENDIAN=1`, `uECC_SUPPORT_COMPRESSED_POINT=0`, `uECC_ENABLE_VLI_API=1`, `uECC_SECP256K1_GLV=1`, `uECC_VERIFY_METHOD=0..2`).
-* Manual algorithmic overrides (`uECC_P256_MONTGOMERY`, `uECC_SQUARE_FUNC`, `uECC_SAFEGCD`, `uECC_FIXED_BASE_COMB`, `uECC_MULT_WINDOW`) and platform overrides (`uECC_ARM_USE_UMAAL=0`, `uECC_MSP430_DISABLE_INTERRUPTS=0`, `uECC_PIC18_LOOP2=0`).
-* All expected `#error` (54) and `#warning` (43) preprocessor diagnostics.
+* Feature toggles (`uECC_CONSTANT_TIME=1`, `uECC_VLI_NATIVE_LITTLE_ENDIAN=1`, `uECC_SUPPORT_COMPRESSED_POINT=0`, `uECC_SUPPORTS_ECDSA=0`, `uECC_SUPPORT_RECOVER_PUBKEY=1`, `uECC_SUPPORT_NORMALIZE_SIGNATURE=1`, `uECC_ENABLE_VLI_API=1`, `uECC_SUPPORTS_x25519=1`, `uECC_SUPPORTS_ed25519=1`, `uECC_SUPPORTS_SHA256=1`, `uECC_SUPPORTS_SHA512=1`, `uECC_SECP256K1_GLV=1`, `uECC_SECP256K1_GLV_ECDH=1`, `uECC_VERIFY_METHOD=0..3`).
+* Manual algorithmic overrides (`uECC_P256_MONTGOMERY`, `uECC_SQUARE_FUNC`, `uECC_SAFEGCD`, `uECC_FIXED_BASE_COMB`, `uECC_MULT_WINDOW`, `uECC_X25519_COMB`, `uECC_SHA_COMPACT`) and platform overrides (`uECC_ARM_USE_UMAAL=0`, `uECC_MSP430_DISABLE_INTERRUPTS=0`, `uECC_PIC18_LOOP2=0`, `uECC_PIC24_DSP=1`, `uECC_DSPIC33A_DSP=1`).
+* All expected `#error` (57 explicit cases, 108 total checks including per-target override rejections) and `#warning` (54) preprocessor diagnostics.
 
 Common flags: `--list`, `--arches a,b,...`, `--quick`, `-j N`.
 
 ### `test/verify_runtime.py` — Functional Runtime Verification
-Compiles and executes functional tests (KeyGen, `compute_public_key`, `valid_public_key`, ECDH + known P-256 test vector, ECDSA Sign/Verify + tampered-message rejection, point compression/decompression, and public VLI API) across up to **19 runnable targets** (host `gcc`/`clang`/`g++`, generic C `WORD_SIZE=1/2/4`, ARM Cortex-M0+/M3/M4 via `qemu-system-arm`, ARM32 via `qemu-arm`, AVR via `avr_full_sim`, MSP430/MSP430X via `msp430sim`, PIC18 via `pic18sim`, PIC24 via `pic24sim`, dsPIC33A via `pic33asim`, and MIPS32 via `qemu-mipsel`).
+Compiles and executes functional tests (`make_key`, `compute_public_key`, `valid_public_key`, ECDH + known P-256 test vector when `LE=0`, ECDSA Sign/Verify + tampered-hash rejection, point compression/decompression, and public VLI API when `uECC_ENABLE_VLI_API=1`) across up to **19 runnable targets** (host `gcc`/`clang`/`g++`, generic C `WORD_SIZE=1/2/4`, ARM Cortex-M0+/M3/M4 via `qemu-system-arm`, ARM32 via `qemu-arm`, AVR via `avr_full_sim`, MSP430/MSP430X via `msp430sim`, PIC18 via `pic18sim`, PIC24 via `pic24sim`, dsPIC33A via `pic33asim`, and MIPS32 via `qemu-mipsel`).
 
-Also builds and runs the standalone C test programs (`public_key_test_vectors.c`, `ecdsa_test_vectors.c`, `test_ecdh.c`, `test_ecdsa.c`, `test_rfc6979.c`, `test_compute.c`, `test_compress.c`, `test_recovery.c`, `test_x25519.c`, `test_ed25519.c`, `test_hash.c`, `test_point_add.c`) on the host compiler across `L0..L6` (or `L2, L6` with `--quick`).
+Also builds and runs the standalone C test programs on the host compiler: the 10 core suites (`public_key_test_vectors.c`, `ecdsa_test_vectors.c`, `test_ecdh.c`, `test_ecdsa.c`, `test_rfc6979.c`, `test_compute.c`, `test_compress.c`, `test_recovery.c`, `test_x25519.c`, `test_ed25519.c`) across `L0..L6` (or `L2, L6` with `--quick`) plus all-8-curve, `CT=1` (`L3..L6`), recovery, X25519, and Ed25519 configurations, and `test_hash.c` / `test_point_add.c` at `L0, L2, L6` (plus `uECC_SHA_COMPACT=0..3`, recoverable, LE, and `uECC_RFC6979_CONFORMANT=0` variants for `test_hash.c`).
 
 Common flags: `--list`, `--arches a,b,...`, `--quick`, `--skip-upstream-tests`, `-j N`.
 
 ### `test/verify_ct.py` — Constant-Time 0-Spread Verification
-Compiles `uECC.c` with `-DuECC_CONSTANT_TIME=1` on `secp256r1`, `secp384r1`, `brainpoolP256r1`, or `brainpoolP384r1` (`--curve`) and measures cycle or instruction counts across 4 contrasting secret keys/nonces on **ECDH**, **KeyGen**, and **ECDSA Sign** across up to **10 cycle/instruction-accurate targets** (`arm_m4`, `arm_m3`, `arm_m0`, `avr`, `msp430_mpy32`, `msp430_sw`, `pic18`, `pic24`, `dspic33a`, `mips`). Fails if any target/level has a non-zero timing spread across the secret inputs.
+Compiles `uECC.c` with `-DuECC_CONSTANT_TIME=1` on `secp256r1`, `secp256k1`, `secp384r1`, `brainpoolP256r1`, `brainpoolP384r1`, `x25519`, or `ed25519` (`--curve`) and measures cycle or instruction counts across 4 contrasting secret keys/nonces (6 on `secp256r1`/`secp256k1`, including fixed-base comb `P == Q` collision scalars) on **ECDH**, **KeyGen**, and **ECDSA Sign** (or **X25519** ECDH/KeyGen, or **Ed25519** KeyGen/Sign) across up to **10 cycle/instruction-accurate targets** (`arm_m4`, `arm_m3`, `arm_m0`, `avr`, `msp430_mpy32`, `msp430_sw`, `pic18`, `pic24`, `dspic33a`, `mips`). Fails if any target/level has a non-zero timing spread across the secret inputs.
 
-Common flags: `--list`, `--arches a,b,...`, `--curve secp256r1|secp384r1|brainpoolP256r1|brainpoolP384r1`, `--levels 1,2,3,4,5,6`, `-j N`.
+Common flags: `--list`, `--arches a,b,...`, `--curve secp256r1|secp256k1|secp384r1|brainpoolP256r1|brainpoolP384r1|x25519|ed25519`, `--levels 1,2,3,4,5` (default; pass `1,2,3,4,5,6` to include L6), `-j N`.
 
 ### `test/bench.py` — Code Size, RAM/Stack & Speed Benchmarker
 Benchmarks the **currently checked-out code** across up to **11 targets** (`arm_m4`, `arm_m3`, `arm_m0`, `avr`, `msp430_mpy32`, `msp430_sw`, `pic18`, `pic24`, `dspic33a`, `mips`, `x64`), measuring:
 * Code size (`text` bytes), static RAM (`data + bss`), and per-operation peak stack watermarks (`SE`/`SK`/`SS`/`SV`, except PIC18 which uses XC8's compiled stack reported directly in static data space).
 * Execution speed for **ECDH**, **KeyGen** (`uECC_compute_public_key`), **ECDSA Sign**, and **ECDSA Verify** (hardware cycles on AVR/MSP430/PIC18/PIC24/dsPIC33A, QEMU `-icount shift=0` instruction count on ARM Cortex-M, `qcount` instruction count on MIPS32, and idle-CPU wall-clock microseconds on `x64`).
-* Strict code-size and total-time monotonicity across consecutive optimization levels (`L1..L6`).
+* Code-size and total-time monotonicity across consecutive optimization levels (`L1..L6`; warns by default, exits non-zero with `--strict-monotonicity`).
 
 Examples:
 ```bash
@@ -120,8 +120,14 @@ cc -O2 -I. uECC.c test/public_key_test_vectors.c -o public_key_test_vectors && .
 cc -O2 -I. uECC.c test/ecdsa_test_vectors.c -o ecdsa_test_vectors && ./ecdsa_test_vectors
 cc -O2 -I. uECC.c test/test_ecdh.c -o test_ecdh && ./test_ecdh
 cc -O2 -I. uECC.c test/test_ecdsa.c -o test_ecdsa && ./test_ecdsa
+cc -O2 -I. uECC.c test/test_rfc6979.c -o test_rfc6979 && ./test_rfc6979
 cc -O2 -I. uECC.c test/test_compute.c -o test_compute && ./test_compute
 cc -O2 -I. uECC.c test/test_compress.c -o test_compress && ./test_compress
+cc -O2 -I. -DuECC_SUPPORT_RECOVER_PUBKEY=1 -DuECC_SUPPORT_NORMALIZE_SIGNATURE=1 uECC.c test/test_recovery.c -o test_recovery && ./test_recovery
+cc -O2 -I. -DuECC_SUPPORTS_x25519=1 uECC.c test/test_x25519.c -o test_x25519 && ./test_x25519
+cc -O2 -I. -DuECC_SUPPORTS_ed25519=1 -DuECC_SUPPORT_ED25519_CONTEXT=1 uECC.c test/test_ed25519.c -o test_ed25519 && ./test_ed25519
+cc -O2 -I. -DuECC_SUPPORTS_SHA256=1 -DuECC_SUPPORTS_SHA512=1 uECC.c test/test_hash.c -o test_hash && ./test_hash
+cc -O2 -I. -DuECC_ENABLE_VLI_API=1 uECC.c test/test_point_add.c -o test_point_add && ./test_point_add
 ```
 
 ---

@@ -4,12 +4,13 @@ with uECC_VERIFY_METHOD == 3 (interleaved left-to-right wMOF with a ROM table fo
 
 Usage: gen_verify_tables.py <output_file>
 
-For each of the 6 curves, the table holds the affine points
+For each of the 8 Weierstrass curves, the table holds the affine points
     T[i] = (2*i + 1) * G      for i = 0 .. 2^(W-2) - 1,
 for W = uECC_VERIFY_G_WINDOW in {4, 5, 6, 7, 8} (4, 8, 16, 32 or 64 points). The table for a
 smaller W is a prefix of the table for a larger W, so a single array is emitted with
 #if guards around the upper parts. secp256r1 is stored in Montgomery form (x*R, y*R mod p,
-R = 2^256) when uECC_USE_P256_MONT is enabled.
+R = 2^256) when uECC_USE_P256_MONT is enabled, and brainpoolP256r1/brainpoolP384r1 in
+Montgomery form when uECC_USE_BRAINPOOL_MONT is enabled.
 """
 import sys
 
@@ -174,7 +175,7 @@ def main():
             emit_tbl(tbl)
         lines.append(f"#endif /* uECC_SUPPORTS_{name} */")
         lines.append("")
-    lines.append("#endif /* uECC_VERIFY_METHOD == 3 */")
+    lines.append("#endif /* uECC_HAS_ECDSA && (uECC_VERIFY_METHOD == 3) */")
     open(out_path, "w").write("\n".join(lines) + "\n")
     print("Wrote", out_path)
 

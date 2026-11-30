@@ -4,7 +4,8 @@
 Thumb-2 / ARM: load all words with one ldm, shift the top word with lsrs and
 rotate the carry down through the rest with rrxs, then store with one stm.
 Uses r1-r6, r12 and lr for 8 words, and r1..r(n-1) and lr for n < 8 (never
-r7 / r11, so frame pointers are not disturbed).
+r7 / r11, so frame pointers are not disturbed). For 12 words, uses two 6-word
+passes with r1-r6 and r12.
 
 Thumb-1: no rrx, so each word is combined with the low bit of the word above:
 w[i] = (w[i] >> 1) | (w[i + 1] << 31), streaming upwards with ldr / str.

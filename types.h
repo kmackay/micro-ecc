@@ -24,7 +24,7 @@
     #elif defined(__mips__) && !defined(__mips64) && !defined(__mips16) && \
         defined(__mips_isa_rev) && (__mips_isa_rev >= 1) && (__mips_isa_rev < 6)
         /* 32-bit MIPS with HI/LO and MADDU/MUL (MIPS32r1-r5, e.g. PIC32MX/MZ/MK/MM), not MIPS16;
-           MIPS I/II (__mips_isa_rev 0) use the generic C code */
+           older MIPS I-IV and MIPS32r6 (__mips_isa_rev >= 6) use the generic C code */
         #define uECC_PLATFORM uECC_mips
     #elif defined(__aarch64__)
         #define uECC_PLATFORM uECC_arm64

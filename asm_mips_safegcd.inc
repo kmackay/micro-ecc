@@ -1,10 +1,10 @@
 /* Copyright 2026, Kenneth MacKay. Licensed under the BSD 2-clause license. */
 
 /* 32-bit MIPS (uECC_mips) matrix updates for the safegcd modular inversion with 30-bit limbs
-   (uECC_SAFEGCD == 1; see uECC_vli_modInv in uECC.c), for MIPS32 and microMIPS.
+   (uECC_SAFEGCD == 1; see uECC_vli_modInv in modinv.inc), for MIPS32 and microMIPS.
 
    Layout: de = { d[N], e[N], mod[N] } and fg = { f[N], g[N] } (signed 30-bit limbs,
-   N = S30_LIMBS_MAX = 9 or 13 with secp384r1); t = { u, v, q, r }.
+   N = S30_LIMBS_MAX = 9 or 13 with 384-bit curves); t = { u, v, q, r }.
 
    Constant time: the loops run len - 1 times (len depends only on the curve size) and there are
    no other branches. The products are accumulated in HI:LO with MULT / MADD; the multiply unit

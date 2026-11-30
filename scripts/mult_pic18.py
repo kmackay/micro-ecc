@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Generates asm_pic18_mult_square.inc: uECC_vli_mult and uECC_vli_square for PIC18 (XC8 in-line
 assembly), included by asm_pic18.inc. See the comments in the generated file.
+Note: asm_pic18_mult_square.inc was subsequently hand-updated (computed-jump path removed; 48-byte Karatsuba added).
 Usage: mult_pic18.py <output file>"""
 import sys
 

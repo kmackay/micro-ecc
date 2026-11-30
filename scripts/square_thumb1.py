@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Generates asm_arm_thumb1_square.inc: Thumb-1 (Cortex-M0/M0+/M23) Level 4
-unrolled Karatsuba E/O squaring for 5..8 words.
+"""Generates asm_arm_thumb1_square.inc: Thumb-1 (Cortex-M0/M0+/M23) unrolled
+Karatsuba E/O squaring for 5..8 words (uECC_ASM_MULT_UNROLL, default L4+).
 
 Each 32-bit word is split into 16-bit halves: A = A_E + (A_O << 16).
 Then A^2 = (A_E^2 + 2^32 * A_O^2) + ((A_E * A_O) << 17).
@@ -687,7 +687,7 @@ def generate():
 #define _UECC_ASM_ARM_THUMB1_SQUARE_H_
 
 /* ============================================================================
- * Thumb-1 (ARMv6-M / Cortex-M0/M0+/M23) Level 4 unrolled Karatsuba E/O squaring.
+ * Thumb-1 (ARMv6-M / Cortex-M0/M0+/M23) unrolled Karatsuba E/O squaring (uECC_ASM_MULT_UNROLL, default L4+).
  *
  * Each 32-bit word is split into 16-bit halves: A = A_E + (A_O << 16).
  *   A^2 = (A_E^2 + 2^32 * A_O^2) + ((A_E * A_O) << 17).

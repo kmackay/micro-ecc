@@ -47,7 +47,7 @@
 #else
     #define S30_LIMBS_MAX 9                    /* 9 * 30 = 270 >= 256 + 2 bits */
     #define S30_BATCHES_FOR(len) ((void)(len), 20)
-                                               /* 20 * 30 = 600 >= 590 divsteps (B <= 256) */
+                                               /* 20 * 30 = 600 >= 591 divsteps (B <= 256) */
 #endif
 #define S30_MASK ((int32_t)0x3FFFFFFF)
 
@@ -386,8 +386,8 @@ static int32_t s30_loop_vt(int32_t *de, int32_t *fg, uint32_t inv, wordcount_t l
 }
 #endif
 
-/* Computes result = (1 / input) % mod. mod must be odd and input must be < mod. Returns 0 if
-   input is 0. */
+/* Computes result = (1 / input) % mod (sets result to 0 if input is 0). mod must be odd and
+   input must be < mod. */
 #if uECC_SAFEGCD_CT && uECC_SAFEGCD_VT
 static void s30_modinv(uECC_word_t *result,
                        const uECC_word_t *input,
@@ -400,7 +400,7 @@ static void s30_modinv(uECC_word_t *result,
     const wordcount_t len = S30_LEN(num_words);
     const uint32_t inv = s30_setup(de, fg, input, mod, num_words, len);
     int32_t sign = vt ? s30_loop_vt(de, fg, inv, len) : s30_loop_ct(de, fg, inv, len);
-    /* Now g == 0 and f == +/-1 (or +/-input, if input == 0, in which case d == 0). */
+    /* Now g == 0 and f == +/-1 (or mod, if input == 0, in which case d == 0). */
     s30_normalize(de, sign, de + 2 * S30_LIMBS_MAX, len);
     s30_to_vli(result, de, num_words, len);
 }
@@ -429,7 +429,7 @@ uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
 
 /* Constant-time modular inversion using safegcd (see above), with signed 14-bit
    limbs and batches of 14 divsteps, so that every product is 16x16->32 bits. For
-   platforms without a fast 32x32->64-bit multiply (8-bit AVR, Cortex-M0). */
+   platforms without a fast 32x32->64-bit multiply (AVR, MSP430, PIC18, PIC24, Cortex-M0). */
 
 #if uECC_SUPPORTS_384
     #define S14_LIMBS_MAX 28                   /* 28 * 14 = 392 >= 384 + 2 bits */
@@ -438,7 +438,7 @@ uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
 #else
     #define S14_LIMBS_MAX 19                   /* 19 * 14 = 266 >= 256 + 2 bits */
     #define S14_BATCHES_FOR(bits) ((void)(bits), (uint8_t)43u)
-                                               /* 43 * 14 = 602 >= 590 divsteps (B <= 256) */
+                                               /* 43 * 14 = 602 >= 591 divsteps (B <= 256) */
 #endif
 #define S14_MASK 0x3FFF
 #define S14_SHRINK_FG (uECC_S14_FAST && \
@@ -449,10 +449,10 @@ uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
 #ifndef S14_MAC
     #define S14_MAC(acc, a, b) ((acc) += (int32_t)(a) * (b))
 #endif
-/* acc >>= 14 (arithmetic). */
 #ifndef S14_MUL_LO
     #define S14_MUL_LO(a, b) ((0u + (a)) * (b))    /* low 16 bits are used */
 #endif
+/* acc >>= 14 (arithmetic). */
 #ifndef S14_SHR
     #define S14_SHR(acc) ((acc) >>= 14)
 #endif
@@ -560,8 +560,8 @@ uECC_NOINLINE static s14_t s14_divsteps(s14_t zeta, s14_ut f, s14_ut g, s14_tran
        cancel up to 4 low bits of g per step (needs a fast count-trailing-zeros). */
     #define S14_VT_ELIM 0
 #endif
-/* Variable-time version of s14_divsteps: 14 original divsteps (eta = -delta, delta = 1
-   initially). */
+/* Variable-time version of s14_divsteps: 14 half-delta divsteps when S14_VT_HALF is set and
+   S14_VT_ELIM is 0 (default), or 14 original divsteps otherwise (eta = -delta, delta = 1). */
 #if S14_VT_ELIM
 VT_CTZ32_FUNC
 static s14_t s14_divsteps_var(s14_t eta, s14_ut f, s14_ut g, s14_trans *t) {
@@ -792,7 +792,7 @@ static uint16_t s14_setup(s14_t *de,
 #if S14_SHRINK_FG
 /* Constant-time s14 loop with deterministic f/g length schedule.
    Worst-case half-delta divstep count for B-bit inputs is floor((45907*B + 26313)/19929)
-   (885 for B = 384, 590 for B = 256, 369 for B = 160); (37*B + 21) >> 4 is a tight upper
+   (885 for B = 384, 591 for B = 256, 369 for B = 160); (37*B + 21) >> 4 is a tight upper
    bound for all B <= 384 (889 for B = 384, 593 for B = 256). With rem divsteps remaining,
    |f|,|g| < 2^(14*L) whenever rem <= 18*L - 2 (>3 bits margin for all B in [8, 384]).
    Returns the sign limb f[len_fg - 1]. */

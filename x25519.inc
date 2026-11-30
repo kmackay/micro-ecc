@@ -248,7 +248,7 @@ static void fe25519_cswap(uECC_word_t *a, uECC_word_t *b, uECC_word_t swap) {
 }
 #endif
 #endif /* !asm_fe25519_cswap */
-#endif /* !uECC_X25519_PTR_SWAP || uECC_X25519_COMB */
+#endif /* (uECC_SUPPORTS_x25519 && !uECC_X25519_PTR_SWAP) || (uECC_X25519_COMB && !asm_fe25519_comb_select) || (uECC_SUPPORTS_ed25519 && !uECC_X25519_COMB) */
 
 /* ============================================================================
    Field arithmetic modulo 2p = 2^256 - 38
@@ -1547,7 +1547,7 @@ uECC_NOINLINE static void fe25519_reduce512(uECC_word_t *result, uECC_word_t *pr
 }
 
 #endif /* fe25519_reduce512 */
-#endif /* !uECC_X25519_ARM_FUSED */
+#endif /* !uECC_X25519_ARM_FUSED && !asm_fe25519_reduce512 && !(asm_fe25519_mul && (asm_fe25519_sq || !uECC_SQUARE_FUNC)) */
 
 #if uECC_X25519_ARM_FUSED && !asm_fe25519_mul
 
@@ -1729,7 +1729,7 @@ uECC_NOINLINE static void fe25519_sq(uECC_word_t *r, const uECC_word_t *a) {
 }
 #endif /* !asm_fe25519_sq */
 
-#endif /* uECC_X25519_ARM_FUSED */
+#endif /* uECC_X25519_ARM_FUSED && !asm_fe25519_mul */
 
 /* ---- fe25519_mul121665(r, a) and fe25519_mul9(r, a) ---- */
 #if uECC_SUPPORTS_x25519
@@ -1871,7 +1871,7 @@ uECC_NOINLINE static void fe25519_mul121665(uECC_word_t *r, const uECC_word_t *a
 #elif (uECC_WORD_SIZE == 2)
     uint32_t carry = 0;
     for (i = 0; i < 16; ++i) {
-        /* 121665 = 2^16 + 0xDB41: keep intermediate <= 0xDB4024BE (< 2^32). */
+        /* 121665 = 2^16 + 0xDB41: keep intermediate <= 0xDB4124BE (< 2^32). */
         uint16_t v = a[i];
         uint32_t p = (uint32_t)uECC_MUL_WORD(v, (uint16_t)0xDB41u) + (uint16_t)carry;
         r[i] = (uint16_t)p;
@@ -1905,7 +1905,7 @@ uECC_NOINLINE static void fe25519_mul121665(uECC_word_t *r, const uECC_word_t *a
         r[i] = sum;
     }
     r[0] += FE25519_BIT_MASK(carry) & 38u;
-#else /* uECC_WORD_SIZE == 8 && !SUPPORTS_INT128 */
+#else /* uECC_WORD_SIZE == 8 (!SUPPORTS_INT128 or L0) */
     uint64_t carry = 0;
     for (i = 0; i < 4; ++i) {
         uint64_t v = a[i];
@@ -1966,7 +1966,7 @@ uECC_NOINLINE static void fe25519_mul9(uECC_word_t *r, const uECC_word_t *a) {
         }
         r[0] = (uECC_word_t)(r[0] + (uECC_word_t)(FE25519_BIT_MASK(fold) & 38u));
     }
-#else /* uECC_WORD_SIZE == 8 && !SUPPORTS_INT128 */
+#else /* uECC_WORD_SIZE == 8 (!SUPPORTS_INT128 or L0) */
     for (i = 0; i < 4; ++i) {
         uint64_t v = a[i];
         uint64_t lo = v << 3;
@@ -1994,7 +1994,7 @@ uECC_NOINLINE static void fe25519_mul9(uECC_word_t *r, const uECC_word_t *a) {
 #endif /* fe25519_mul121665 / fe25519_mul9 */
 #endif /* uECC_SUPPORTS_x25519 */
 
-#endif /* 64-bit int128 vs embedded/portable */
+#endif /* x86-64 asm vs 64-bit int128 vs embedded/portable */
 
 #if !asm_fe25519_addsub
 #define fe25519_addsub(sum, diff, a, b) do { \
@@ -2243,7 +2243,7 @@ uECC_NOINLINE static void x25519_scalarmult(uint8_t out[32],
 
 #endif /* uECC_SUPPORTS_x25519 */
 
-/* ---- Fixed-base Ed25519 Signed Comb for X25519 KeyGen ---- */
+/* ---- Fixed-base Ed25519 Signed Comb for X25519 / Ed25519 ---- */
 
 #if uECC_X25519_COMB
 
@@ -2372,7 +2372,8 @@ uECC_NOINLINE static void ed25519_ge_add_niels(uECC_word_t *X,
 
 #if uECC_X25519_COMB
 /* Constant-time fixed-base Ed25519 scalar multiplication: (X:Y:Z) = [scalar]B
-   for ANY 255-bit scalar 0 <= scalar < 2^255 (clamped or unclamped mod L). */
+   for any 255-bit scalar 0 <= scalar < 2^255 when uECC_SUPPORTS_ed25519 is enabled,
+   or any even 255-bit scalar (clamped X25519 scalars) otherwise. */
 #if uECC_SUPPORTS_ed25519
 uECC_NOINLINE
 #endif
@@ -2436,7 +2437,8 @@ static void ed25519_scalarmult_base_comb(uECC_word_t *X,
         }
     }
 
-    /* Adjust [scalar + is_even]B -> [scalar]B by adding (-B if is_even else O) in constant time. */
+    /* Adjust [scalar + is_even]B -> [scalar]B by adding (-B if is_even else O) when Ed25519 is
+       enabled, or unconditionally adding -B for X25519-only builds (clamped scalars are even). */
 #if uECC_SUPPORTS_ed25519
     {
         uECC_word_t mask = (uECC_word_t)0 - is_even;

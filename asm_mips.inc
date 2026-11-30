@@ -381,7 +381,7 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 #endif
     vli_mult_loop(result, left, right, num_words);
 }
-#endif /* uECC_ASM_MULT_UNROLL */
+#endif /* uECC_MIPS_DO_MULT_UNROLL */
 #define asm_mult 1
 
 #if uECC_SQUARE_FUNC
@@ -393,7 +393,7 @@ static void vli_square_192(uECC_word_t *result, const uECC_word_t *left) {
 static void vli_square_karatsuba_384(uECC_word_t *result, const uECC_word_t *left);
 #endif
 
-/* Computes result = left^2: unrolled code for the enabled curve sizes at level 3 and up,
+/* Computes result = left^2: unrolled code for the enabled curve sizes when uECC_ASM_MULT_UNROLL is set,
    else the multiplication. */
 uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
                                   const uECC_word_t *left,
@@ -611,7 +611,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
 #endif
     vli_modSub_loop(result, left, right, mod, num_words);
 }
-#endif /* uECC_ASM_MODADDSUB */
+#endif /* uECC_MIPS_DO_MODADDSUB */
 
 /* Assembly fast reductions (smaller and faster than C from level 1). */
 #if uECC_ASM_MMOD

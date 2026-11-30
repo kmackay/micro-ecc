@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generates asm_mips_mult_square.inc: unrolled multiplication and symmetric D=2*x squaring
 for 32-bit MIPS with HI/LO (uECC_mips) for 5, 6, 7 and 8 words, as GCC inline assembly that
-assembles both as MIPS32 and as microMIPS (used at uECC_OPTIMIZATION_LEVEL >= 3).
+assembles both as MIPS32 and as microMIPS (used with uECC_ASM_MULT_UNROLL, default L2+).
 Usage: mult_mips.py <output file>"""
 import sys
 

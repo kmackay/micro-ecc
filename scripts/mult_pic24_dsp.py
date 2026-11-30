@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""WP7 prototype v2: generates asm_pic24_dsp.inc -- unrolled multiplication and squaring for the
+"""DSP engine: generates asm_pic24_dsp.inc -- unrolled multiplication and squaring for the
 16-bit dsPICs with a DSP engine (dsPIC30F/33F/33E/33C; uECC_WORD_SIZE == 2) using the 40-bit
 accumulator A, unsigned integer MAC (CORCON.US = unsigned, IF = 1) and dual X/Y operand prefetch.
 
@@ -18,7 +18,7 @@ The X prefetch path (W8/W9) only reads X data space or PSV, the Y path (W10/W11)
 buffer placed with space(ymemory), and the first operand into a space(xmemory) buffer (with
 --cond-copy: only if it lies at or above __YDATA_BASE, linker symbol; experimental).
 
-Usage: gen_dsp2.py <output file> [--filler] [--cond-copy]
+Usage: mult_pic24_dsp.py <output file> [--filler] [--cond-copy]
 """
 import sys
 

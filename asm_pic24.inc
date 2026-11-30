@@ -37,8 +37,8 @@ static __inline__ __attribute__((always_inline)) uint16_t uECC_pic24_lt(uint16_t
 #if (uECC_OPTIMIZATION_LEVEL >= 1)
 
 /* uECC_PIC24_DSP - Opt-in DSP-engine multiplication and squaring for dsPIC30F/33F/33E/33C
-   parts (__HAS_DSP__). Significantly faster (~36-56%) and smaller at levels 2-5, but uses
-   64-68 bytes of static X/Y RAM (non-reentrant), modifies CORCON/DSRPAG, clobbers ACCA/ACCB,
+   parts (__HAS_DSP__). Significantly faster (~36-56%) and smaller at levels 1-6, but uses
+   64-68 bytes of static X/Y RAM (96-100 bytes with 384-bit curves; non-reentrant), modifies CORCON/DSRPAG, clobbers ACCA/ACCB,
    and may set OA/OB overflow status bits (incompatible with OVATE/OVBTE traps). Default: 0. */
 #ifndef uECC_PIC24_DSP
     #define uECC_PIC24_DSP 0

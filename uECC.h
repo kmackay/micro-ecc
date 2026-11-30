@@ -38,7 +38,8 @@ Possible values for uECC_PLATFORM are defined below: */
 
 /* If desired, you can define uECC_WORD_SIZE as appropriate for your platform (1, 2, 4, or 8
 bytes). If uECC_WORD_SIZE is not explicitly defined then it will be automatically set based on
-your platform. */
+your platform. Note that embedded assembly platforms force uECC_WORD_SIZE to their required
+native width (see types.h). */
 
 /* Optimization level; trade speed for code size.
    Larger values produce code that is faster but larger.
@@ -51,18 +52,23 @@ your platform. */
 
 /* uECC_CONSTANT_TIME - If enabled (defined as nonzero), all operations on secret data
    (uECC_shared_secret, uECC_make_key, uECC_compute_public_key, and the secret inputs of
-   uECC_sign) execute in constant time at optimization levels >= 1 on supported embedded
-   architectures (ARM, AVR, MSP430, PIC18, PIC24/dsPIC, dsPIC33A, MIPS32).
+   uECC_sign* — including deterministic, recoverable, and SHA wrappers — plus uECC_x25519*
+   and uECC_ed25519*_sign / key derivation) execute in constant time at optimization
+   levels >= 1 on supported embedded architectures (ARM, AVR, MSP430, PIC18, PIC24/dsPIC,
+   dsPIC33A, MIPS32).
    Defaults to 0, where low-level primitives such as modular addition/subtraction and
    modular inversion use the fastest/smallest variable-time implementations where
-   beneficial (high-level scalar multiplication remains constant-time). */
+   beneficial (high-level scalar multiplication avoids secret-dependent scalar-bit branches). */
 #ifndef uECC_CONSTANT_TIME
     #define uECC_CONSTANT_TIME 0
 #endif
 
 /* uECC_VLI_NATIVE_LITTLE_ENDIAN - If enabled (defined as nonzero), this will switch to native
-little-endian format for *all* arrays passed in and out of the public API. This includes public
-and private keys, shared secrets, signatures and message hashes.
+little-endian format for Weierstrass arrays passed in and out of the public API (public and
+private keys, shared secrets, signatures, and message hashes passed to uECC_sign*()/uECC_verify*()
+and uECC_recover_public_key()). It does NOT affect X25519 or Ed25519 byte encodings (always
+RFC 7748 / RFC 8032 little-endian), raw message buffers passed to uECC_*_sha*(), or direct
+uECC_HashContext digest outputs.
 Using this switch reduces the amount of call stack memory used by uECC, since less intermediate
 translations are required.
 Note that this will *only* work on native little-endian processors and it will treat the uint8_t
@@ -221,15 +227,18 @@ The RNG function should fill 'size' random bytes into 'dest'. It should return 1
 The filled-in values should be either truly random, or from a cryptographically-secure PRNG.
 
 A correctly functioning RNG function must be set (using uECC_set_rng()) before calling
-uECC_make_key() or uECC_sign().
+uECC_make_key(), uECC_sign(), uECC_sign_recoverable(), uECC_x25519_make_key(),
+uECC_ed25519_make_key(), or uECC_generate_random_int().
 
 Setting a correctly functioning RNG function improves the resistance to side-channel attacks
-for uECC_shared_secret() and uECC_sign_deterministic().
+for uECC_shared_secret(), uECC_compute_public_key(), uECC_sign_deterministic*(),
+uECC_sign*_sha*(), and uECC_point_mult().
 
-A correct RNG function is set by default when building for Windows, Linux, or OS X.
-If you are building on another POSIX-compliant system that supports /dev/random or /dev/urandom,
-you can define uECC_POSIX to use the predefined RNG. For embedded platforms there is no predefined
-RNG function; you must provide your own.
+A correct RNG function is set by default when building for Windows, Linux, macOS, other Unix
+systems, RIOT OS, or Nordic nRF52 (with nrf_crypto_rng). If you are building on another
+POSIX-compliant system that supports /dev/random or /dev/urandom, you can define uECC_POSIX
+to use the predefined RNG. For other embedded platforms there is no predefined RNG function;
+you must provide your own.
 */
 typedef int (*uECC_RNG_Function)(uint8_t *dest, unsigned size);
 
@@ -238,7 +247,7 @@ Set the function that will be used to generate random bytes. The RNG function sh
 return 1 if the random data was generated, or 0 if the random data could not be generated.
 
 On platforms where there is no predefined RNG function (eg embedded platforms), this must
-be called before uECC_make_key() or uECC_sign() are used.
+be called before key-generation or randomized signing functions are used.
 
 On PIC18 with XC8, the RNG function should not have local variables of its own (it can call
 another function that does the work): XC8 v3.10 can place the local variables of a function that
@@ -279,7 +288,8 @@ Outputs:
                   curve is secp256r1, private_key must be 32 bytes long.
 
                   For secp160r1, private_key must be 21 bytes long! Note that the first byte will
-                  almost always be 0 (there is about a 1 in 2^80 chance of it being non-zero).
+                  almost always be 0 (or the last byte when uECC_VLI_NATIVE_LITTLE_ENDIAN is 1;
+                  there is about a 1 in 2^80 chance of it being non-zero).
 
 Returns 1 if the key pair was generated successfully, 0 if an error occurred.
 */
@@ -343,9 +353,10 @@ void uECC_decompress(const uint8_t *compressed, uint8_t *public_key, uECC_Curve 
 /* uECC_valid_public_key() function.
 Check to see if a public key is valid.
 
-Note that you are not required to check for a valid public key before using any other uECC
-functions. However, you may wish to avoid spending CPU time computing a shared secret or
-verifying a signature using an invalid public key.
+Note that uECC_shared_secret() and uECC_verify() do NOT validate public keys internally.
+If a public key comes from an untrusted source and has not been previously verified, you
+should verify it with uECC_valid_public_key() before calling uECC_shared_secret() (to
+prevent invalid-curve attacks) or uECC_verify().
 
 Inputs:
     public_key - The public key to check.
@@ -364,9 +375,10 @@ Outputs:
     public_key - Will be filled in with the corresponding public key
 
 Note: The edge-case private keys 1, n - 2, and n - 1 (where n is the curve order) are not
-supported by the Co-Z Montgomery ladder path (used when uECC_FIXED_BASE_COMB is 0, i.e.
-uECC_OPTIMIZATION_LEVEL <= 2 by default) and will cause uECC_compute_public_key() to fail
-(return 0). uECC_make_key() retries automatically if an unsupported key is generated.
+supported by the Co-Z Montgomery ladder path (used when both uECC_FIXED_BASE_COMB == 0 and
+uECC_MULT_WINDOW == 0, i.e. uECC_OPTIMIZATION_LEVEL <= 2 by default) and will cause
+uECC_compute_public_key() to fail (return 0). uECC_make_key() retries automatically if an
+unsupported key is generated.
 
 Returns 1 if the key was computed successfully, 0 if an error occurred.
 */
@@ -813,7 +825,8 @@ in RFC 8032 little-endian format (independent of uECC_VLI_NATIVE_LITTLE_ENDIAN).
 
 #if !uECC_ED25519_BUILTIN_SHA512
 /* External SHA-512 hooks required when uECC_ED25519_BUILTIN_SHA512 is 0.
-   ctx points to an 8-byte-aligned buffer of uECC_SHA512_CTX_SIZE bytes. */
+   ctx points to a uint64_t-aligned buffer of at least uECC_SHA512_CTX_SIZE bytes.
+   uECC_sha512_update() must safely handle data == NULL when data_size == 0. */
 void uECC_sha512_init(void *ctx);
 void uECC_sha512_update(void *ctx, const uint8_t *data, size_t data_size);
 void uECC_sha512_final(void *ctx, uint8_t digest[64]);
@@ -904,7 +917,9 @@ int uECC_ed25519_verify(const uint8_t *public_key,
 
 #if uECC_SUPPORT_ED25519_CONTEXT
 /* RFC 8032 Section 5.1 Ed25519ctx (domain-separated context, up to 255 bytes).
-   public_key may be NULL in sign functions to derive it automatically from private_key. */
+   public_key may be NULL in sign functions to derive it automatically from private_key; if
+   non-NULL, it MUST match private_key (see SECURITY WARNING on uECC_ed25519_sign_with_public_key).
+   context may be NULL when context_size == 0. */
 void uECC_ed25519ctx_sign(const uint8_t *private_key,
                           const uint8_t *public_key,
                           const uint8_t *message,
@@ -922,7 +937,8 @@ int uECC_ed25519ctx_verify(const uint8_t *public_key,
 
 /* RFC 8032 Section 5.1 Ed25519ph (prehashed: message_hash must be 64-byte SHA-512(message)).
    Intended for streaming / large messages on RAM-constrained devices.
-   public_key may be NULL to derive it automatically; context may be NULL with context_size == 0. */
+   public_key may be NULL to derive it automatically (if non-NULL, it MUST match private_key;
+   see uECC_ed25519_sign_with_public_key); context may be NULL when context_size == 0. */
 void uECC_ed25519ph_sign(const uint8_t *private_key,
                          const uint8_t *public_key,
                          const uint8_t *message_hash,

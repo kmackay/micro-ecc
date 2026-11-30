@@ -19,7 +19,7 @@ All five simulators were verified against official processor reference manuals a
 | --- | --- | --- | --- | --- | --- |
 | **AVR (AVRe+ / ATmega2560)** | `avr/avr_full_sim.c`, `avr_prof_sim.c`, `avr_isr_sim.c` | Microchip **DS40002198** (AVR ISA Manual); **DS40002211** (ATmega2560 Datasheet, Sec. 36) | `qemu-system-avr -M mega2560` | **97/97** datasheet cycle-table checks pass (0 mismatches); **byte-identical output** vs. `qemu-system-avr` across ~3,000 directed ISA flag/edge-case tests and full `micro-ecc` keygen + ECDH + sign + verify. | [avr/README.md](avr/README.md) |
 | **MSP430 / MSP430X** | `msp430/msp430sim.c` (classic + CPUXv1 + CPUXv2, MPY16/MPY32) | TI **SLAU049F** (x1xx), **SLAU144K** (x2xx/CPUXv1), **SLAU208Q** (x5xx/x6xx CPUXv2 + MPY32), **SLAU367P** (FR5xx/6xx) | `msp430-elf-run` (GNU GDB sim) | **4,136/4,136** datasheet cycle checks pass (1,390 classic + 2,746 CPUX v1/v2); **3,880** MPY32 checks + `--mpy-check` latency verifier; 218/218 classic regressions and 200+ random/C differential tests match `msp430-elf-run` (excluding documented GDB-sim bugs). | [msp430/README.md](msp430/README.md) |
-| **PIC18** | `pic18/pic18sim.c` (`egg` & `cpu_pic18f_v6`, 509 devices) | Microchip **DS40002213** (Q84), **DS40001919** (K42), **DS40001412** (K22), **DS39500A** (PIC18 FRM Sec. 31) | MPLAB X v6.35 `mdb` (`--mdb-compat`) | **51/51** validation programs across Q84/K42/K22 match `mdb` on result, hash, and **exact cycle count**; live `mdb` check on `micro-ecc` `asm_pic18.inc` (`PIC18F57Q84`) matched **2,888,940 cycles** and state hash identically (~70x faster than `mdb`). | [pic18/README.md](pic18/README.md) |
+| **PIC18** | `pic18/pic18sim.c` (`egg` & `cpu_pic18f_v6`, 509 devices) | Microchip **DS40002213** (Q84), **DS40001919** (K42), **DS40001412** (K22), **DS39500A** (PIC18 FRM Sec. 31) | MPLAB X v6.35 `mdb` (`--mdb-compat`) | **60/60** validation runs (20 programs × 3 devices: Q84/K42/K22) match `mdb` on result, hash, and **exact cycle count**; live `mdb` check on `micro-ecc` `asm_pic18.inc` (`PIC18F57Q84`) matched **2,888,940 cycles** and state hash identically (~70x faster than `mdb`). | [pic18/README.md](pic18/README.md) |
 | **PIC24 / dsPIC33** | `pic24/pic24sim.c` (PIC24F/H/E, dsPIC30F, dsPIC33F/E/C, ~770 devices) | Microchip **DS70000157G** (16-bit PRM), **DS70359** (E CPU), **DS70595** (E Data Mem), **DS70005158** (Enhanced CPU) | MPLAB X v6.35 `mdb` (`--mdb-compat`) | **132/132** runs across 5 devices x XC16/XC-DSC match `mdb` results/hashes; **115/132** match exact cycles (every classic-core run and **every `micro-ecc` run exact**, including live `mdb` match at **999,224 cycles**; 17 remaining diffs are documented E/C `MOV.D` quirks). | [pic24/README.md](pic24/README.md) |
 | **dsPIC33A** | `pic33a/pic33asim.c` (`cpu_p33a_isa_v1`, 60 devices) | Microchip **DS70005540C** (dsPIC33A PRM, Table 2-2 + RAW pointer stalls) | MPLAB X v6.35 `mdb` (`--mdb-compat`) | **Exact cycle count match on every C and `micro-ecc` program** (including live `mdb` check at **8,962,499 cycles**); **2,791/2,935** directed ISA tests match `mdb` identically (144 documented `DIVFL`/fractional-DSP `mdb` quirks). | [pic33a/README.md](pic33a/README.md) |
 
@@ -55,7 +55,7 @@ All five simulators were verified against official processor reference manuals a
 * See [msp430/README.md](msp430/README.md) for full details.
 
 ### 3. PIC18 (`pic18sim`)
-* **Input:** XC8 `.elf` or `.hex` (with companion `.sym` for symbol markers).
+* **Input:** XC8 `.hex` (with companion `.sym` for symbol markers; passing `prog.elf` or `prog` resolves to `prog.hex`).
 * **Usage:**
   ```bash
   ./test/simulators/build/pic18sim -d PIC18F57Q84 --mark _mark --done _done prog.elf
@@ -64,12 +64,12 @@ All five simulators were verified against official processor reference manuals a
 * See [pic18/README.md](pic18/README.md) for all 509 supported devices and flags.
 
 ### 4. PIC24 / dsPIC33 (`pic24sim`)
-* **Input:** XC16 or XC-DSC `.elf` (16-bit cores: PIC24F/H/E, dsPIC30F, dsPIC33F/E/C).
+* **Input:** XC16 or XC-DSC `.elf` (or `.hex` plus `.elf` for symbols; 16-bit cores: PIC24F/H/E, dsPIC30F, dsPIC33F/E/C).
 * **Usage:**
   ```bash
   ./test/simulators/build/pic24sim -d PIC24FJ1024GB610 --mark _mark --done _done prog.elf
   ```
-* **Flags:** Supports `--print _sym` to inspect global variables at exit, `--mdb-compat` for MPLAB X v6.35 cycle compatibility, and `-s` for statistics.
+* **Flags:** Supports `--stack` (peak stack usage), `--print _sym` to inspect global variables at exit, `--mdb-compat` for MPLAB X v6.35 cycle compatibility, and `-s` for statistics.
 * See [pic24/README.md](pic24/README.md) for details.
 
 ### 5. dsPIC33A (`pic33asim`)
@@ -85,7 +85,7 @@ All five simulators were verified against official processor reference manuals a
 
 ## Verification Methodology Details
 
-1. **AVR:** Every instruction and addressing mode was checked against DS40002198 and DS40002211 Section 36 using an independent 97-case cycle-table test (catching and fixing an initial +1 cycle discrepancy on 1-word `RCALL`/`ICALL`/`EICALL`, missing `FMUL*` and `WDR` handlers, SRAM/PC wraparound masking, and indirect-store MMIO routing). Semantics and flags were then differentially tested against `qemu-system-avr -M mega2560` across ~3,000 directed ALU/shift/multiply/`LPM` edge cases and full `micro-ecc` operations with byte-identical output. (Empirical checks confirmed `qemu-system-avr` advances uniformly per instruction under `-icount` rather than per hardware cycle, motivating `avr_full_sim` for benchmarks and CT timing checks.)
+1. **AVR:** Every instruction and addressing mode was checked against DS40002198 and DS40002211 Section 36 using an independent 97-case cycle-table test (catching and fixing an initial +1 cycle discrepancy on 1-word `RCALL`/`ICALL`/`EICALL`, missing `FMUL*` and `WDR` handlers, SRAM/PC wraparound masking, and indirect-store MMIO routing in `avr_full_sim`/`avr_prof_sim`). Semantics and flags were then differentially tested against `qemu-system-avr -M mega2560` across ~3,000 directed ALU/shift/multiply/`LPM` edge cases and full `micro-ecc` operations with byte-identical output. (Empirical checks confirmed `qemu-system-avr` advances uniformly per instruction under `-icount` rather than per hardware cycle, motivating `avr_full_sim` for benchmarks and CT timing checks.)
 2. **MSP430 / MSP430X:** Cycle timing was checked against independently transcribed SLAU049F (classic, 1,390 cases) and SLAU144K/SLAU208Q (CPUXv1/v2, 2,746 cases) tables with zero mismatches. Semantics were verified via assembly self-tests (classic + 20-bit CPUX), 3,880 MPY32 checks (including SLAU208 worked examples and `--mpy-check` pipeline latency checks), ISR safety tests, and 200+ random/C differential runs against `msp430-elf-run`.
 3. **PIC18 / PIC24 / dsPIC33A:** All three simulators model the official Microchip instruction-set manuals by default and provide `--mdb-compat` to reproduce MPLAB X v6.35 `mdb` simulator behavior. Validation suites compiled real XC8/XC16/XC-DSC C programs, directed assembly ISA tests, and `micro-ecc` workloads across representative devices (`PIC18F57Q84`/`47K42`/`46K22`, `PIC24FJ1024GB610`/`HJ256GP610A`, `dsPIC33EP512MU810`/`CK256MP508`, `dsPIC33AK128MC106`/`512MPS512`) and cross-checked final state hashes and exact cycle counts directly against live MPLAB X `mdb` runs.
 

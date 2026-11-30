@@ -10,15 +10,9 @@ about 200 M simulated instructions per second, roughly 70× faster than `mdb`.
 | File | Purpose |
 |---|---|
 | `pic18sim.c` | The simulator (one C file). |
-| `gen_devices.py` → `pic18_devices.h` | Device table generated from the MPLAB device packs (`~/microchip/packs/*/edc/PIC18*.PIC`): instruction-set variant, flash size, bank count, hardware stack depth, access-bank split, GPR and SFR ranges, and the addresses of the core SFRs. All 509 PIC18 devices in the packs are included. |
-| `build.sh` | Builds `pic18sim` (and regenerates the device table / directed tests if needed). |
-| `validate.py` | Builds all validation programs for all devices with XC8, runs them in pic18sim and compares them with the stored `mdb` results in `mdb_ref.txt`. `--mdb` reruns `mdb` for missing references. |
-| `mdb_ref.txt` | `mdb` reference results (result, expected, hash, cycles) per program and device. |
-| `mdb_run.sh` | Runs one ELF in `mdb` until `done()` and prints `result= expected= hash= cycles=`. |
-| `build_test.sh` | Builds one test program with XC8 (manual use). |
-| `mdb_dump.sh`, `dumpcmp.sh` | Debugging helpers: dump a RAM region from `mdb` (`x /rNxb`) and diff it against pic18sim (used with the `tests/dir_*.map` files, which map each log offset to its test case). |
-| `gen_dirtest.py` → `tests/dir_*.S` | Generator for the directed instruction tests. |
-| `tests/` | Validation programs (see [Validation](#validation)). |
+| `pic18_devices.h` | Device table generated from the MPLAB device packs (`~/microchip/packs/*/edc/PIC18*.PIC`): instruction-set variant, flash size, bank count, hardware stack depth, access-bank split, GPR and SFR ranges, and the addresses of the core SFRs. All 509 PIC18 devices in the packs are included. |
+
+> **Note:** Only `pic18sim.c` and `pic18_devices.h` are bundled in this directory. The generator and validation scripts referenced below (`gen_devices.py`, `validate.py`, `mdb_ref.txt`, `tests/`, etc.) were external development harnesses.
 
 ## Processor Documentation References
 
@@ -31,7 +25,7 @@ The instruction set, `STATUS` flag definitions, memory banking, indirect address
 
 ## Build
 
-    ./build.sh            # or: gcc -O2 -o pic18sim pic18sim.c
+    gcc -O2 -o pic18sim pic18sim.c   # or: make -C test/simulators
 
 ## Usage
 
@@ -65,11 +59,11 @@ The instruction set, `STATUS` flag definitions, memory banking, indirect address
 * `--done SYM`: the stop symbol. The default is `_done`.
 * `--check-from SYM`: where the uninitialised-RAM check starts. The default is `_main` (see
   [Checks](#checks)).
-* `--mdb-compat`: reproduces where MPLAB X v6.35's simulator differs from the datasheets. See
-  [Differences from MPLAB's simulator](#differences-from-mplabs-simulator). The validation runs
-  with this option.
-* `--print SYM[:N]`: prints the N-byte little-endian value of a data symbol at exit, for example
-  `--print _hash:4` prints `hash=...`.
+* `--mdb-compat` (alias `--mdb-flags`): reproduces where MPLAB X v6.35's simulator differs from
+  the datasheets. See [Differences from MPLAB's simulator](#differences-from-mplabs-simulator).
+  The validation runs with this option.
+* `--print SYM[:N]`: prints the N-byte (default `N=1`) little-endian value of a data symbol at
+  exit, for example `--print _hash:4` prints `hash=...`.
 * `--dump SYM|ADDR:N`: hex dump of N data bytes at exit.
 * `-l CYCLES`: cycle limit. The default is 20e9.
 * `-s`: statistics on stderr (instructions, cycles, wall time, M instructions/s).
@@ -91,8 +85,9 @@ Exit status:
 
 ## Model
 
-* **Reset state:** execution starts at address 0. W, STATUS, BSR, the FSRs, the return stack and
-  all of RAM and the SFRs are 0. Peripheral SFRs are plain storage (no peripherals, no
+* **Reset state:** execution starts at address 0. W, BSR, the FSRs, the return stack and all of
+  RAM and the SFRs are 0; `STATUS` starts with the device's read-only bits set (e.g., `TO`/`PD`
+  on K42, 0 on Q84). Peripheral SFRs are plain storage (no peripherals, no
   interrupts, no watchdog). This matches what XC8 programs need. `mdb` gives the same results
   and cycle counts on all the validation programs.
 * **Data memory** comes from the device table: GPR ranges, SFR ranges and unimplemented gaps;
@@ -129,7 +124,7 @@ Exit status:
 * **PCL:** reading PCL loads PCLATH/PCLATU from the PC, which is the address of the instruction
   + 2. This holds even for a 2- or 3-word `MOVFF`/`MOVFFL PCL,x`, as in `mdb`. Writing PCL jumps
   to PCLATU:PCLATH:value, which costs 1 extra cycle (none with `--mdb-compat`).
-* **Stack:** the hardware return stack has the device's depth (31, or 127 on the Q83/Q84/Q43).
+* **Stack:** the hardware return stack has the device's depth (`31`, `127`, or `128` depending on the device, e.g. `127` on Q83/Q84/Q43 and `128` on Q20).
   It supports `PUSH`, `POP`, STKPTR and TOSU/TOSH/TOSL reads and writes (XC8 calls function
   pointers via `PUSH` and TOS writes), plus the fast register stack (`CALL ...,1` /
   `RETURN 1` / `RETFIE 1`). Overflow and underflow stop the simulation with an error.

@@ -560,7 +560,7 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 #endif
 
 #if uECC_CONSTANT_TIME
-/* Constant-time unrolled modAdd and modSub at level 4. AVR `and` preserves the
+/* Constant-time unrolled modAdd and modSub (uECC_ASM_MODADDSUB, default L6 on AVR). AVR `and` preserves the
    carry flag C, so masked add/adc and sub/sbc chains need zero carry save/restore
    and zero stack space. */
 #define AVR_MOD_P1_ADD_FIRST \
@@ -684,7 +684,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
 #define asm_modSub 1
 
 #else /* !uECC_CONSTANT_TIME */
-/* Fast early-branching unrolled modAdd and modSub at level 4: Pass 2 is skipped
+/* Fast early-branching unrolled modAdd and modSub (uECC_ASM_MODADDSUB, default L6 on AVR): Pass 2 is skipped
    entirely when no reduction is needed, and modAdd compares MSB-down exiting on
    the first non-equal byte. */
 #define AVR_MOD_P1_ADD_FIRST \

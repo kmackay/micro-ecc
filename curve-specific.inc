@@ -706,7 +706,7 @@ X_SIDE_WRAPPER(x_side_generic_a)
 #if uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1 || \
     uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1 || uECC_SUPPORTS_secp384r1 || \
     uECC_SUPPORTS_BRAINPOOL
-/* Compute a = sqrt(a) (mod curve_p). */
+/* Compute a = sqrt(a) (mod curve->p). */
 static void mod_sqrt_default(uECC_word_t *a, uECC_Curve curve) {
     bitcount_t i;
     uECC_word_t p1[uECC_MAX_WORDS] = {1};
@@ -717,7 +717,7 @@ static void mod_sqrt_default(uECC_word_t *a, uECC_Curve curve) {
        sqrt(a) = a^((curve->p + 1) / 4) (mod curve->p). */
     vli_field_to_mont(a, curve);
     vli_field_set_one(l_result, curve);
-    uECC_vli_add(p1, curve->p, p1, num_words); /* p1 = curve_p + 1 */
+    uECC_vli_add(p1, curve->p, p1, num_words); /* p1 = curve->p + 1 */
     for (i = uECC_vli_numBits(p1, num_words) - 1; i > 1; --i) {
         vli_field_square(l_result, l_result, curve);
         if (uECC_vli_testBit(p1, i)) {
@@ -727,7 +727,7 @@ static void mod_sqrt_default(uECC_word_t *a, uECC_Curve curve) {
     vli_field_from_internal(a, l_result, curve);
 }
 MOD_SQRT_WRAPPER(mod_sqrt_default)
-#endif /* uECC_SUPPORTS_secp... */
+#endif /* uECC_SUPPORTS_secp... || uECC_SUPPORTS_BRAINPOOL */
 #endif /* uECC_NEED_MOD_SQRT */
 
 #if (uECC_OPTIMIZATION_LEVEL > 0) && \
@@ -770,7 +770,7 @@ MOD_SQRT_WRAPPER(mod_sqrt_default)
 /* Computes result = low half of product plus/minus the high-half words listed
    in terms, one 32-bit word column at a time (with a 16-bit accumulator per byte).
    terms: for each 32-bit result word, the list of source words to add
-   (0..7) or subtract (0x80 | word), terminated by 0xFF; words with
+   (0..11) or subtract (0x80 | word), terminated by 0xFF; words with
    coefficient 2 or 3 are listed 2 or 3 times. Returns the (small, signed)
    carry out of the top byte. */
 #if uECC_MMOD8_NIST_C

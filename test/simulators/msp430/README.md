@@ -17,23 +17,8 @@ gives byte-identical output and cycle counts to the pre-CPUX simulator
 |---|---|
 | `msp430sim.c`, `msp430sim_core.inc` | The simulator and the classic core. The core is `#include`d three times, once per mode. The classic cycle tables and choices are in the header comment of `msp430sim.c`. |
 | `msp430x.inc`, `msp430x_core.inc` | CPUX support: decoder, MPY32/MPY16 engine, I/O, ELF CPU detection, and the CPUX core (`#include`d three times). The CPUX cycle tables are in the header comment of `msp430x.inc`. |
-| `gen_ld.py` → `f5529_big*.ld`, `fr5994_big*.ld` | Enlarged CPUX linker scripts (see [Linker scripts](#linker-scripts-for-big-cpux-images)). |
-| `cycle_test_x.py` | CPUX table-driven cycle test: 2746 cases, each checked against both the CPUXv2 (SLAU208) and CPUXv1 (SLAU144) tables, typed in independently. |
-| `sim_test_x.S` | CPUX self-checking semantics (register write rules, 16/20-bit index wraparound, RPT/ZC, PUSHM/POPM, CALLA/RETA, RETI 20-bit, SP above 64 KB, symbolic modes, RRxM, address instructions, ...). |
-| `isr_test_x.S` | ISR checker test with a 20-bit SP (PUSHM.A, CALLA, PUSHX.A). |
-| `mpy32_test.c`, `mpychk_test.S` | MPY32 register tests (3880 checks, incl. the SLAU208 worked examples) and the `--mpy-check` result-timing test. |
-| `rand_diff_x.py`, `snip_x.py`, `bisect_x.py` | CPUX random differential test vs msp430-elf-run; a snippet runner and a bisector used to find the msp430-elf-run bugs. |
-| `ctest_x.c`, `c_diff_x.sh` | CPUX C differential tests (F5529 small/large, f5series/none, code above 64 KB, FR5994 data and stack above 64 KB, F2618 CPUXv1). |
-| `uecc_x.sh` | micro-ecc `test_msp.c` on the F5529 (small/large × f5series/none), compared with msp430-elf-run. |
-| `regress_classic.sh`, `orig/` | Classic-mode regression against the pre-CPUX simulator source in `orig/`. |
-| `f1611_bigflash.ld` | MSP430F1611 linker script with **enlarged flash**: RAM 0x1100-0x38FF (10 KB), flash 0x3900-0xFFDF (49.7 KB). |
-| `cycle_test.py` | Table-driven cycle test (1390 cases). It builds `build/cyc_test.S` and compares against SLAU049 tables that are typed in again, separately from the simulator. |
-| `sim_test.S` | Self-checking semantic tests for things msp430-elf-run gets wrong or doesn't model (V flag, SXT carry, symbolic mode, MPY16 MAC/SUMEXT/RESHI, etc.). Prints `PASS`. |
-| `isr_test.S` | Positive and negative tests for the ISR checker. The expected report is in the comments. |
-| `rand_diff.py` | Differential test: random instruction streams, msp430sim vs msp430-elf-run. |
-| `ctest.c`, `c_diff.sh` | Differential test with C programs (CRC, qsort, mul/div at 16/32/64 bits, function pointers, setjmp, sprintf/malloc, soft-float, direct MPY16 access) at -O0/1/2/s × `-mhwmult=16bit`/`none`. Also runs micro-ecc `test_msp.c`. |
-| `run_all_tests.sh` | Builds the simulator and runs everything. |
-| `uecc_snap/` | Read-only snapshot of `$S/micro-ecc` plus `test_msp.c`, used by the tests. |
+
+> **Note:** Only the four simulator source files above are bundled in this directory (built via `make -C test/simulators` or `gcc -O2 -o msp430sim msp430sim.c`). The validation scripts and linker scripts referenced below (`cycle_test*.py`, `sim_test*.S`, `isr_test*.S`, `mpy32_test.c`, `rand_diff*.py`, `c_diff*.sh`, `run_all_tests.sh`, `gen_ld.py`, etc.) were external development harnesses.
 
 ## Processor Documentation References
 
@@ -66,16 +51,14 @@ MSP_PROF=/tmp/msp.prof ./msp430sim --classic -n -p bench_sw.elf
 # ISR stack/GIE safety check across a target PC range:
 ISR_LO=0x4000 ISR_HI=0x8000 ISR_GIE=1 ./msp430sim -i bench_f5529.elf
 
-# Run the full classic + CPUX verification suite (4,136 cycle checks + msp430-elf-run diffs):
-./run_all_tests.sh
 ```
 
 * `-p`: profiler. Also turned on when `MSP_PROF=<file>` is set (default
   file `msp_prof.txt`). It keeps a per-PC cycle histogram between a start
   marker and a stop marker. At each stop marker it appends lines of the form
   `<pc-hex> <cycles>` and then `END` to the file. This matches
-  `avr_prof_sim`, except that PCs are **byte** addresses. With
-  `MSP_PROF_ALL=1` it also profiles from reset and dumps at exit.
+  `avr_prof_sim` (both output **byte** PCs in hex). When `MSP_PROF_ALL` is
+  set in the environment (any value), it also profiles from reset and dumps at exit.
 * `-i`: ISR-safety checker. Also turned on by `MSP_ISR=1`. Details below.
 * `-n`: no hardware multiplier. 0x130-0x13F act as plain RAM. Use this for
   `-mhwmult=none` builds. Also `MSP_NOHWMULT=1`.
@@ -95,18 +78,20 @@ ISR_LO=0x4000 ISR_HI=0x8000 ISR_GIE=1 ./msp430sim -i bench_f5529.elf
   mode](#hardware-multipliers-in-cpux-mode). `-n` is the same as
   `--mpy=none`.
 * `cycle_limit`: the default is 5e9. When the limit is reached the
-  simulator prints a message and exits with status 124.
+  simulator prints a message and exits with status 124. Invocation, ELF-loading,
+  or allocation errors exit with status 126.
 
 Options can appear anywhere on the command line.
 
 ### Memory map and reset
 
-* Flat 64 KB. Every address can be written (no flash protection, no wait
-  states).
+* Flat 64 KB in classic mode (1 MB in CPUX mode, see [CPUX mode](#cpux-msp430x-mode)).
+  Every address can be written (no flash protection, no wait states).
 * ELF `PT_LOAD` segments are loaded at their physical (LMA) address. crt0
   copies `.data`.
-* Execution starts at the address in the reset vector (0xFFFE), with all
-  registers at 0 and SR = 0, as after a hardware reset. The 4-cycle reset
+* Execution starts at the address in the reset vector (0xFFFE, falling back to
+  the ELF entry point if that is `0x0000` or `0xFFFF`), with all registers at 0
+  and SR = 0, as after a hardware reset. The 4-cycle reset
   sequence is not counted.
 * Word accesses ignore address bit 0. PC and SP bit 0 are always 0.
   Writes to R3 are discarded.
@@ -132,8 +117,9 @@ that use them run unchanged in both simulators. micro-ecc's
   `main`'s return value; msp430-elf-run reports 0.
 * It stops when CPUOFF is set, because no interrupt sources exist. The
   exit status is `R12 & 0xFF`.
-* An illegal opcode stops the program with exit status 125. MSP430X
-  opcodes (PUSHM, CALLA, extension words, ...) count as illegal.
+* An illegal opcode stops the program with exit status 125. In classic mode,
+  MSP430X opcodes (PUSHM, CALLA, extension words, ...) count as illegal (in
+  CPUX mode they are executed; see [CPUX mode](#cpux-msp430x-mode)).
 * **TI CIO** (used by `printf` in `-mmcu=...` builds): when PC reaches the
   ELF symbol `C$$IO$$`, the simulator carries out the request in
   `__CIOBUF__`. It supports write, read (returns EOF) and close; anything
@@ -141,8 +127,8 @@ that use them run unchanged in both simulators. micro-ecc's
 * **GNU sim syscalls** (`-msim` builds): a `CALL` to 0x0180+n performs
   syscall n. Arguments are in R12-R15 and the result goes to R12; the CALL
   itself is otherwise skipped. Supported: exit(1), write(5), read(4)→0,
-  close(3)→0. Tested with `-msim -mcpu=msp430`. The default `-msim`
-  build is MSP430X code and therefore illegal here.
+  close(3)→0. Classic mode supports `-msim -mcpu=msp430`; default MSP430X
+  `-msim` / `-msim -mlarge` builds run in CPUX mode via `CALL` or `CALLA`.
 
 ### Hardware multiplier (MPY16, SLAU049 chapter 7)
 

@@ -894,7 +894,7 @@ static void uECC_vli_mont_redc(uECC_word_t *result,
 #endif /* !asm_mont_redc */
 
 #if !asm_mont_mult && (uECC_WORD_SIZE == 8) && SUPPORTS_INT128
-/* Fused 64-bit CIOS Montgomery multiplication using __uECC_dword_t:
+/* Fused 64-bit CIOS Montgomery multiplication using uECC_dword_t:
    result = left * right * R^-1 mod mod. result may alias left or right. */
 uECC_MAYBE_UNUSED uECC_NOINLINE
 static void uECC_vli_mont_mult(uECC_word_t *result,
@@ -979,7 +979,7 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
                                   wordcount_t num_words) {
     uECC_word_t carry = uECC_vli_add(result, left, right, num_words);
     if (carry || uECC_vli_cmp_unsafe(mod, result, num_words) != 1) {
-        /* result > mod (result = mod + remainder), so subtract mod to get remainder. */
+        /* result >= mod (result = mod + remainder), so subtract mod to get remainder. */
         uECC_vli_sub(result, result, mod, num_words);
     }
 }
@@ -1013,7 +1013,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
                                   wordcount_t num_words) {
     uECC_word_t l_borrow = uECC_vli_sub(result, left, right, num_words);
     if (l_borrow) {
-        /* In this case, result == -diff == (max int) - diff. Since -x % d == d - x,
+        /* In this case, result == -diff == (max int) + 1 - diff. Since -x % d == d - x,
            we can get the correct result from result + mod (with overflow). */
         uECC_vli_add(result, result, mod, num_words);
     }
@@ -1026,7 +1026,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
 #if uECC_ENABLE_VLI_API || (uECC_HAS_WEIERSTRASS && (uECC_OPTIMIZATION_LEVEL == 0)) || \
     (uECC_HAS_ECDSA && uECC_MODN_GENERIC)
 /* Computes result = product % mod, where product is 2N words long. */
-/* Currently only designed to work for curve_p or curve_n. */
+/* Currently only designed to work for curve->p or curve->n. */
 uECC_VLI_API void uECC_vli_mmod(uECC_word_t *result,
                                 uECC_word_t *product,
                                 const uECC_word_t *mod,
@@ -1346,7 +1346,7 @@ static void vli_montSetup(uECC_word_t *mod_inv, const uECC_word_t *mod, wordcoun
     vli_montReduce((result), (left), (curve)->n, MODN_INV(curve), (num_n_words))
 
 #endif /* uECC_MODN_MULT == 0 */
-#endif /* !uECC_MODN_GENERIC */
+#endif /* uECC_HAS_ECDSA && !uECC_MODN_GENERIC */
 
 #if uECC_ENABLE_VLI_API || (uECC_HAS_ECDSA && uECC_MODN_GENERIC)
 /* Computes result = (left * right) % mod. */
@@ -1359,7 +1359,7 @@ uECC_VLI_API void uECC_vli_modMult(uECC_word_t *result,
     uECC_vli_mult(product, left, right, num_words);
     uECC_vli_mmod(result, product, mod, num_words);
 }
-#endif /* uECC_ENABLE_VLI_API || uECC_MODN_GENERIC */
+#endif /* uECC_ENABLE_VLI_API || (uECC_HAS_ECDSA && uECC_MODN_GENERIC) */
 
 #if uECC_HAS_WEIERSTRASS
 #if (uECC_OPTIMIZATION_LEVEL > 0)
@@ -2097,7 +2097,7 @@ static void ct_select_ram_point(uECC_word_t *ox,
 
 /* Build Co-Z odd multiples {3P, 5P, ..., (2^w-1)P} into tab_x[]/tab_y[], storing the
    intermediate Z-update deltas in dz[0 .. NUM_PTS-2] and final cumulative Z in z_out.
-   Kept out-of-line so its temporaries do not overlap with uECC_vli_modInv() on the stack. */
+   Kept out-of-line so its temporaries do not overlap with vli_field_inv_pub() on the stack. */
 uECC_NOINLINE
 static void precomp_windowed_coz(uECC_word_t *tab_x,
                                  uECC_word_t *tab_y,
@@ -2139,8 +2139,8 @@ static void precomp_windowed_coz(uECC_word_t *tab_x,
     }
 }
 
-/* Convert {3P, ..., (2^w-1)P} to affine coordinates using a single batch uECC_vli_modInv().
-   Kept out-of-line so dz[] and uECC_vli_modInv() do not overlap with the main loop. */
+/* Convert {3P, ..., (2^w-1)P} to affine coordinates using a single batch vli_field_inv_pub().
+   Kept out-of-line so dz[] and vli_field_inv_pub() do not overlap with the main loop. */
 uECC_NOINLINE
 static void precomp_windowed(uECC_word_t *tab_x,
                              uECC_word_t *tab_y,
@@ -2243,7 +2243,8 @@ uECC_MAYBE_UNUSED static void EccPoint_mult_windowed(uECC_word_t *result,
                                    const uECC_word_t *scalar,
                                    const uECC_word_t *initial_Z,
                                    uECC_Curve curve) {
-    /* Separate X and Y tables keep each array <= 224 bytes (fits inside a 256-byte PIC18 RAM bank). */
+    /* Separate X and Y tables keep each array inside a 256-byte PIC18 RAM bank
+       (<= 224 bytes for W=4 on <= 256-bit curves; <= 144 bytes for W=3 on 384-bit curves). */
     uECC_word_t tab_x[uECC_MW_NUM_PTS * uECC_MAX_WORDS];
     uECC_word_t tab_y[uECC_MW_NUM_PTS * uECC_MAX_WORDS];
     uECC_word_t k_odd[uECC_MAX_WORDS];
@@ -2975,7 +2976,7 @@ uECC_VLI_API void uECC_vli_bytesToNative(uECC_word_t *native,
 }
 
 #endif /* uECC_WORD_SIZE */
-#endif /* !uECC_VLI_NATIVE_LITTLE_ENDIAN || uECC_ENABLE_VLI_API || uECC_RFC6979_CONFORMANT */
+#endif /* !uECC_VLI_NATIVE_LITTLE_ENDIAN || uECC_ENABLE_VLI_API || (uECC_HAS_ECDSA && uECC_RFC6979_CONFORMANT) */
 
 /* Conversions between the API byte arrays and native words. With
    uECC_VLI_NATIVE_LITTLE_ENDIAN the bytes are already in native order, so they are copied
@@ -3292,7 +3293,7 @@ static void bits2int(uECC_word_t *native,
         }
     }
 
-    /* Reduce mod curve_n */
+    /* Reduce mod curve->n */
     if (uECC_vli_cmp_unsafe(curve->n, native, (wordcount_t)num_n_words) != 1) {
         uECC_vli_sub(native, native, curve->n, (wordcount_t)num_n_words);
     }
@@ -3322,7 +3323,7 @@ static void ecdsa_sign_rde(uECC_word_t *s,
 }
 #endif
 
-/* Computes s = (e + r * d) / k mod n (with blinding of k^-1) and writes s to sig_s. */
+/* Computes s = (e + r * d) / k mod n (with blinding of k^-1) and writes it to s. */
 #if !uECC_MODN_GENERIC && (uECC_MODN_MULT != 0) && uECC_MODN_RDE
 uECC_INLINE void ecdsa_sign_compute_s(uECC_word_t *s,
                                       uECC_word_t *k,
@@ -3412,7 +3413,7 @@ static int uECC_sign_with_k_internal(const uint8_t *private_key,
     uint8_t recid;
 #endif
 
-    /* Make sure 0 < k < curve_n */
+    /* Make sure 0 < k < curve->n */
     if (uECC_vli_isZero(k, num_n_words) || uECC_vli_cmp(curve->n, k, num_n_words) != 1) {
         return 0;
     }
@@ -3716,7 +3717,7 @@ int uECC_sign_deterministic(const uint8_t *private_key,
 
 /* Legacy deterministic signing, similar to RFC 6979. Differences are:
     * Uses curve->num_bytes (not BITS_TO_BYTES(num_n_bits)) of private_key.
-    * Uses H(m) directly rather than bits2octets(H(m)) (not reduced modulo curve_n).
+    * Uses H(m) directly rather than bits2octets(H(m)) (not reduced modulo curve->n).
     * Generates k (aka T) in native endianness directly rather than big-endian bits2int(T).
 
    Layout of hash_context->tmp: <K> | <V> | (1 byte overlapped 0x00 or 0x01) / <HMAC pad> */
@@ -3749,7 +3750,7 @@ int uECC_sign_deterministic(const uint8_t *private_key,
         K[i] = 0;
     }
 
-    /* K = HMAC_K(V || 0x00 || int2octets(x) || h(m)) */
+    /* K = HMAC_K(V || 0x00 || private_key || message_hash) */
     HMAC_init(hash_context, K);
     V[hash_context->result_size] = 0x00;
     HMAC_update(hash_context, V, hash_context->result_size + 1);
@@ -3759,7 +3760,7 @@ int uECC_sign_deterministic(const uint8_t *private_key,
 
     update_V(hash_context, K, V);
 
-    /* K = HMAC_K(V || 0x01 || int2octets(x) || h(m)) */
+    /* K = HMAC_K(V || 0x01 || private_key || message_hash) */
     HMAC_init(hash_context, K);
     V[hash_context->result_size] = 0x01;
     HMAC_update(hash_context, V, hash_context->result_size + 1);
@@ -3995,7 +3996,7 @@ static bitcount_t jsf_encode(uint8_t *jsf,
 #if (uECC_VERIFY_METHOD == 1) && uECC_NEED_NON_GLV_VERIFY
 /* Computes (rx, *, z) = u1*G + u2*Q in Jacobian coordinates using JSF.
    Kept separate from uECC_verify() so its stack frame (including jsf[]) does not
-   overlap with uECC_vli_modInv(). Sets z = 0 if the result is the point at infinity. */
+   overlap with vli_modInv_pub() / vli_field_inv_pub(). Sets z = 0 if the result is the point at infinity. */
 uECC_NOINLINE
 static void EccPoint_double_mult_jsf(uECC_word_t *rx,
                                      uECC_RY_PARAM
@@ -4035,7 +4036,7 @@ static void EccPoint_double_mult_jsf(uECC_word_t *rx,
         }
     }
 }
-#endif /* uECC_VERIFY_METHOD == 1 */
+#endif /* (uECC_VERIFY_METHOD == 1) && uECC_NEED_NON_GLV_VERIFY */
 
 #if (uECC_VERIFY_METHOD == 2)
 /* Encode non-negative scalar k into 4-bit wNAF digits in {0, +-1, +-3, +-5, +-7},
@@ -4140,8 +4141,8 @@ static void finish_odd3_affine(uECC_word_t *tab,
     }
 }
 
-/* Precompute affine {3G, 5G, 7G} and {3Q, 5Q, 7Q} using a single batch uECC_vli_modInv().
-   Kept out-of-line so dz[] and uECC_vli_modInv() do not overlap with naf[] on the stack.
+/* Precompute affine {3G, 5G, 7G} and {3Q, 5Q, 7Q} using a single batch vli_field_inv_pub().
+   Kept out-of-line so dz[] and vli_field_inv_pub() do not overlap with naf[] on the stack.
    Returns 0 if Z_all == 0 (invalid/degenerate Q). */
 uECC_NOINLINE
 static int precomp_wnaf4_tables(uECC_word_t *tabG,
@@ -5116,7 +5117,7 @@ static int EccPoint_double_mult_glv(uECC_word_t *rx,
                                       Ga, Gb, Gsum, Gdiff, Qa, Qb, Qsum, Qdiff, curve);
     return 1;
 }
-#endif /* uECC_VERIFY_METHOD == 2 vs 0/1 */
+#endif /* uECC_VERIFY_METHOD == 3 vs 2 vs 0/1 */
 #endif /* uECC_USE_SECP256K1_GLV */
 #endif /* uECC_USE_SECP256K1_GLV || uECC_USE_SECP256K1_GLV_ECDH */
 
@@ -5352,7 +5353,7 @@ static int EccPoint_verify_mult(uECC_word_t *rx,
 #if uECC_VERIFY_NO_FINAL_INV
 /* Checks whether Jacobian point (X, Z) has affine x with x mod n == r without computing 1/Z:
    accepts iff Z != 0, r < p, and X == r * Z^2 or (if r + n < p) X == (r + n) * Z^2 (mod p).
-   X is clobbered (converted from Montgomery form when uECC_USE_P256_MONT is active). */
+   X is clobbered (converted from Montgomery form when uECC_USE_MONT is active). */
 uECC_NOINLINE
 static int verify_check_jacobian(uECC_word_t *X,
                                  const uECC_word_t *Z,
@@ -5370,7 +5371,7 @@ static int verify_check_jacobian(uECC_word_t *X,
         return 0;
     }
     vli_field_square(z2, Z, curve);
-    vli_field_mult(t, z2, r, curve); /* Montgomery p256: (Z^2 * R) * r / R = r * Z^2 */
+    vli_field_mult(t, z2, r, curve); /* Montgomery curves: (Z^2 * R) * r / R = r * Z^2 */
     vli_field_from_mont(X, curve);
     if (uECC_vli_equal(t, X, nw)) {
         return 1;
@@ -5411,7 +5412,7 @@ uECC_INLINE int verify_finish(uECC_word_t *rx,
 }
 #endif /* uECC_VERIFY_NO_FINAL_INV */
 
-/* When uECC_USE_P256_MONT is active, EccPoint_verify_mult() converts Q into Montgomery
+/* When uECC_USE_MONT is active, EccPoint_verify_mult() converts Q into Montgomery
    form in place, so Q must be copied into a writable stack buffer even when uECC_LE_DIRECT. */
 #if uECC_LE_DIRECT && !uECC_USE_MONT
 #define uECC_DECL_VERIFY_PUB(name, bytes_ptr) uECC_word_t *name = (uECC_word_t *)(bytes_ptr)

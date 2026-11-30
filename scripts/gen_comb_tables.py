@@ -1,32 +1,19 @@
 #!/usr/bin/env python3
 """Generates comb_tables.inc: precomputed affine points for the signed fixed-base
-comb for G (uECC_FIXED_BASE_COMB = 1: 8 points; uECC_FIXED_BASE_COMB = 2: 16 points)
-for all 6 curves (secp160r1, secp192r1, secp224r1, secp256r1, secp256k1, secp384r1).
+comb for G across all 8 Weierstrass curves (secp160r1, secp192r1, secp224r1, secp256r1,
+secp256k1, secp384r1, brainpoolP256r1, brainpoolP384r1) and all 6 (teeth, tables) configs:
+(4,1), (4,2), (4,4), (5,1), (5,2), (5,4).
 
-Usage: gen_comb_tables.py <output_file>
+Usage: gen_comb_tables.py <output_file> [teethxtables,...]
 
-Math (4-chunk signed comb):
-  Choose d = comb chunk height (4*d >= num_n_bits):
-    - 1-table (uECC_FIXED_BASE_COMB == 1):
-        secp160r1: d = 41 (4*41 = 164 >= 161)
-        secp192r1: d = 48 (4*48 = 192)
-        secp224r1: d = 56 (4*56 = 224)
-        secp256r1: d = 64 (4*64 = 256)
-        secp256k1: d = 64 (4*64 = 256)
-    - 2-table (uECC_FIXED_BASE_COMB == 2):
-        Same d except secp160r1 uses d = 42 (even, half = 21) so Table 0 holds C[m]
-        and Table 1 holds 2^(d/2) * C[m] with zero odd-column special cases!
-        (Wait: if we use d = 42 for BOTH 1-table and 2-table on secp160r1, Table 0
-         is IDENTICAL between mode 1 and mode 2, saving script/code complexity and
-         adding only 1 doubling+madd on secp160r1! Let's check: 41 vs 42 is 2.4%.)
-        Even cleaner: keep d = 42 for secp160r1 (42 = 2 * 21) so Table 0 is ALWAYS
-        shared identically between mode 1 (8 points) and mode 2 (8 + 8 = 16 points)!
-
-  For P_b = 2^(b*d) * G (b = 0, 1, 2, 3), Table 0 stores the 8 affine points:
-      C[m] = P_0 + (-1)^m0 * P_1 + (-1)^m1 * P_2 + (-1)^m2 * P_3   (m = 0..7)
-  where m_r = (m >> r) & 1.
-  Table 1 (only when uECC_FIXED_BASE_COMB == 2) stores the 8 affine points:
-      C1[m] = 2^(d/2) * C[m]   (m = 0..7).
+Math (w-tooth, T-table signed comb):
+  Choose d = smallest multiple of T with w * d >= num_n_bits.
+  For P_b = 2^(b*d) * G (b = 0 .. w-1), Table 0 stores the 2^(w-1) affine points:
+      C[m] = P_0 + sum_{r=1..w-1} (-1)^m_{r-1} * P_r   (m = 0 .. 2^(w-1)-1)
+  where m_{r-1} = (m >> (r-1)) & 1.
+  Table t (t = 1 .. T-1) stores 2^(t * d / T) * C[m].
+  secp256r1 and Brainpool curves emit Montgomery-form tables when uECC_USE_P256_MONT /
+  uECC_USE_BRAINPOOL_MONT is active.
 """
 import random, sys
 

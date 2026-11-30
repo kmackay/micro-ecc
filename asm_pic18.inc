@@ -14,8 +14,7 @@
    addressing. This is checked when linking (see uECC_PIC18_CHECK_BANK), and the field offsets
    used by the assembly are checked against the structure's size (XC8 doesn't pad structures).
 
-   num_words must be at most uECC_MAX_WORDS, as for the C versions (larger values could make the
-   level 3 computed jump leave its block). num_words == 0 does nothing.
+   num_words must be at most uECC_MAX_WORDS, as for the C versions. num_words == 0 does nothing.
 
    Registers: XC8 doesn't scan in-line assembly for register use. It resets its bank tracking
    after in-line assembly, but callers still assume that BSR is preserved by these functions (see
@@ -25,9 +24,9 @@
    usage analysis (for callers and interrupt context saving) includes them. The assembly saves and restores every FSR it uses, since with -mstack=reentrant
    (or hybrid) FSR1 is the software stack pointer and FSR2 may be a frame pointer. (An interrupt
    in between is fine: XC8's interrupt code loads its own stack pointer and restores FSR1
-   afterwards.) TBLPTR is not used, since all pointers are RAM pointers (see load_curve() in
-   uECC.c). At level 3 and up, PCLATH and PCLATU are used for computed jumps and are restored
-   afterwards.
+   afterwards.) TBLPTR is only used by ct_select_comb_point (reading ROM comb tables, with a
+   C read to inform XC8 of TBLPTR/TABLAT use); all other VLI pointers are RAM pointers (see
+   load_curve() in uECC.c).
 
    Data addresses are loaded into the FSRs with movf/movwf through W, and the assembly doesn't use
    movff at all: movff has 12-bit addresses, which can't reach all of RAM or (for example on the
@@ -39,8 +38,8 @@
    Constant time: there are no branches or memory accesses that depend on the data, only on the
    (public) lengths. */
 
-/* S14_MAC / S14_MUL_LO for the safegcd inversion (uECC_SAFEGCD == 2; see uECC.c), at every
-   level: XC8 (without speed optimizations) compiles the default 16x16 multiplies to a
+/* S14_MAC / S14_MUL_LO for the safegcd inversion (uECC_SAFEGCD == 2; see modinv.inc), at level 0
+   (levels >= 1 use asm_pic18_safegcd.inc): XC8 (without speed optimizations) compiles the default 16x16 multiplies to a
    shift-and-add helper (__lmul / __wmul) whose time depends on the multiplier. These use only
    8x8 products, which XC8 compiles to the hardware multiplier (mulwf), so their time is fixed. */
 #if (uECC_SAFEGCD == 2) && (uECC_OPTIMIZATION_LEVEL == 0) && !defined(S14_MAC)
@@ -70,7 +69,7 @@ static uint16_t uECC_pic18_s14_mul_lo(uint16_t a, uint16_t b) {
 
 #define S14_MAC(acc, a, b) ((acc) += uECC_pic18_s14_mul((int16_t)(a), (int16_t)(b)))
 #define S14_MUL_LO(a, b) uECC_pic18_s14_mul_lo((uint16_t)(a), (uint16_t)(b))
-#endif /* (uECC_SAFEGCD == 2) && !defined(S14_MAC) */
+#endif /* (uECC_SAFEGCD == 2) && (uECC_OPTIMIZATION_LEVEL == 0) && !defined(S14_MAC) */
 
 /* (a < b) as 0 or 1 for the C code (Montgomery multiplication), without a branch: the borrow of
    a - b, taken from the high byte of the 16-bit difference. XC8 compiles the C comparison to
@@ -160,7 +159,7 @@ static volatile struct {
 #define uECC_PIC18_LEN   uECC_PIC18_G(22)  /* products in the current column */
 #define uECC_PIC18_DIAG  uECC_PIC18_G(23)  /* square: bit 0 set if the column has a square term */
 #define uECC_PIC18_SAVEBSR uECC_PIC18_G(24)
-#define uECC_PIC18_SAVEPCLATH uECC_PIC18_G(25)  /* level 3 and up */
+#define uECC_PIC18_SAVEPCLATH uECC_PIC18_G(25)  /* reserved / unused */
 #define uECC_PIC18_SAVEPCLATU uECC_PIC18_G(26)
 
 /* uECC_PIC18_ENTER, the first statement of each function, saves BSR and selects the bank of

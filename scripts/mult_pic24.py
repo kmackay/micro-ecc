@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generates asm_pic24_mult_square.inc: unrolled multiplication and squaring for the 16-bit PICs
 (PIC24, dsPIC30, dsPIC33; uECC_WORD_SIZE == 2) for 10, 12, 14 and 16 words, as XC16/XC-DSC inline
-assembly (used at uECC_OPTIMIZATION_LEVEL >= 3, see asm_pic24.inc).
+assembly (used with uECC_ASM_MULT_UNROLL: default L4+ single-curve / L5+ multi-curve, see asm_pic24.inc).
 Usage: mult_pic24.py <output file>"""
 import sys
 

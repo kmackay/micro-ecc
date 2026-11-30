@@ -7,7 +7,7 @@
    - uECC_vli_mult / uECC_vli_square (3, 4, 6 words)
    - uECC_vli_mont_redc / uECC_vli_mont_mult (4, 6 words for Brainpool curves)
    - Fused field mult/square and fast reduction for secp256r1 (Montgomery),
-     secp256k1 (Crandall), and native 64-bit fast reduction for secp384r1. */
+     secp256k1 (Crandall), and native 64-bit fast reduction for secp192r1 and secp384r1. */
 
 #ifndef _UECC_ASM_X64_H_
 #define _UECC_ASM_X64_H_

@@ -4,13 +4,15 @@
    scripts/mult_pic18.py; included by asm_pic18.inc (whose calling convention, register use and
    uECC_pic18_g fields this uses).
 
-   Levels 1-3: product scanning, one result byte per column. (C2:C1:C0) accumulates the column;
+   Looped (!uECC_ASM_MULT_UNROLL, default L1-L3 single-curve / L1-L4 multi-curve): product
+   scanning, one result byte per column. (C2:C1:C0) accumulates the column;
    one product (MAC) is W = *FSR0++, PRODH:PRODL = W * *FSR1--, then the 16-bit product is added
    into the accumulator: 8 cycles. The products of a column are a loop unrolled twice (9.5
-   cycles per product on average), or for the multiplication at level 3 and up a computed jump
-   into an unrolled block of MACs (8 cycles per product plus about 20 per column).
+   cycles per product on average).
 
-   Level 4: for the sizes of the enabled curves (20, 24, 28 and 32 bytes), one level of
+   Unrolled (uECC_ASM_MULT_UNROLL, default L4+ single-curve / L5+ multi-curve): for the sizes of
+   the enabled curves (20, 24, 28, and 32 bytes, plus 48-byte Karatsuba built on the 24-byte
+   kernel), one level of
    subtractive Karatsuba on k = num_words / 2 byte halves:
      A * B = L + 2^8k * (L + H - (A_l - A_h) * (B_l - B_h)) + 2^16k * H,
    where L = A_l * B_l and H = A_h * B_h, and the middle product is |A_l - A_h| * |B_l - B_h|
@@ -19,7 +21,7 @@
    every operand is reached with banked addressing and the column sums are accumulated directly
    in the leaf's output. Squaring is the same with a squaring leaf (the cross products summed
    once, doubled, then the squares added) and A^2 = L + 2^8k * (L + H - (A_l - A_h)^2) + 2^16k
-   * H. Other sizes (only possible through the uECC_ENABLE_VLI_API functions) use the level 3
+   * H. Other sizes (only possible through the uECC_ENABLE_VLI_API functions) use the looped
    code. The leaves are called with a call that XC8 doesn't know about (one more level of the
    hardware return stack).
 
@@ -39,15 +41,14 @@
     "movlw 0 \n" \
     "addwfc " a2 ",f,b \n"
 
-/* uECC_PIC18_LOOP2 = 0 selects the plain (not unrolled) loop at levels 1 and 2 (for
+/* uECC_PIC18_LOOP2 = 0 selects the plain (not unrolled) loop when !uECC_ASM_MULT_UNROLL (for
    measurements only). */
 #ifndef uECC_PIC18_LOOP2
     #define uECC_PIC18_LOOP2 1
 #endif
 
 /* W (>= 1) products into (a2:a1:a0), from FSR0 up and FSR1 down, as a loop: one MAC if W is
-   odd, then a loop of two MACs (9.5 cycles per product on average). The square always uses this:
-   its columns are short, and at all sizes it is a little faster than the computed jump below. */
+   odd, then a loop of two MACs (9.5 cycles per product on average). */
 #if uECC_PIC18_LOOP2
 #define uECC_PIC18_MACS_LOOP(label, a0, a1, a2) \
     "bcf status,0,c \n" \

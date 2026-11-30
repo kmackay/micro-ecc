@@ -6995,4 +6995,4 @@ static const uECC_word_t verify_G_brainpoolP384r1[] uECC_COMB_PROGMEM = {
 #endif /* uECC_USE_BRAINPOOL_MONT */
 #endif /* uECC_SUPPORTS_brainpoolP384r1 */
 
-#endif /* uECC_VERIFY_METHOD == 3 */
+#endif /* uECC_HAS_ECDSA && (uECC_VERIFY_METHOD == 3) */

@@ -13,12 +13,11 @@
  *   uECC_MSP430_SQUARE32_N: the products of x^2 written with D = 2 * x (see
  *     square32 in the generator), about half of those of a multiplication.
  * Software multiplication (constant-time shift and add):
- *   uECC_MSP430_SWMULT_N: subtractive Karatsuba,
+ *   uECC_MSP430_SWMULT_UNROLLED_N: subtractive Karatsuba,
  *     A * B = L + W^m (L + H - (-1)^s |A_l - A_h| |B_l - B_h|) + W^2m H,
- *     down to 2..4-word schoolbook leaves that multiply the whole left operand (in
- *     registers) by one bit of right[j] per step. Uses a stack frame per level.
- *   uECC_MSP430_SWMULT_UNROLLED_N: the same with the 16 bit steps of a leaf row unrolled
- *     (in a subroutine shared by the rows of the leaf).
+ *     down to 2..4-word schoolbook leaves with the 16 bit steps of a leaf row unrolled
+ *     (in a subroutine shared by the rows of the leaf). Uses a stack frame per level.
+ *   uECC_MSP430_SWSQUARE_UNROLLED_N: the corresponding Karatsuba squaring bodies.
  */
 
 #define uECC_MSP430_MULT_10 \

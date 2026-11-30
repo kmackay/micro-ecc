@@ -1,12 +1,12 @@
 /* Copyright 2026, Kenneth MacKay. Licensed under the BSD 2-clause license. */
 
 /* MSP430 / MSP430X hardware-multiplier (MPY16 / MPY32) matrix updates for the 14-bit safegcd
-   modular inversion (uECC_SAFEGCD == 2; see uECC_vli_modInv in uECC.c). Uses the signed
+   modular inversion (uECC_SAFEGCD == 2; see uECC_vli_modInv in modinv.inc). Uses the signed
    multiply-accumulate (MACS) register and disables interrupts once per matrix update instead
    of per limb product.
 
    Layout: de = { d[N], e[N], mod[N] } and fg = { f[N], g[N] } (signed 14-bit limbs,
-   N = S14_LIMBS_MAX = 19 or 28 with secp384r1, 38 or 56 bytes per array); t = { u, v, q, r }. Works on classic MSP430 and MSP430X, in both
+   N = S14_LIMBS_MAX = 19 or 28 with 384-bit curves, 38 or 56 bytes per array); t = { u, v, q, r }. Works on classic MSP430 and MSP430X, in both
    small and large memory models. */
 
 #ifndef _UECC_ASM_MSP430_SAFEGCD_H_

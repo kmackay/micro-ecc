@@ -496,7 +496,7 @@ uECC_NOINLINE static void fe25519_cswap(uint8_t *a, uint8_t *b, uint8_t swap) {
     );
 }
 #define asm_fe25519_cswap 1
-#endif /* !uECC_X25519_PTR_SWAP || uECC_X25519_COMB */
+#endif /* (uECC_SUPPORTS_x25519 && !uECC_X25519_PTR_SWAP) || uECC_X25519_COMB || uECC_SUPPORTS_ed25519 */
 
 #endif /* uECC_X25519_ASM_HELPERS */
 
@@ -1079,7 +1079,7 @@ uECC_NOINLINE static void fe25519_cswap(uint16_t *a, uint16_t *b, uint16_t swap)
     );
 }
 #define asm_fe25519_cswap 1
-#endif /* !uECC_X25519_PTR_SWAP || uECC_X25519_COMB */
+#endif /* (uECC_SUPPORTS_x25519 && !uECC_X25519_PTR_SWAP) || uECC_X25519_COMB || uECC_SUPPORTS_ed25519 */
 
 #if uECC_SUPPORTS_x25519
 /* fe25519_mul121665(r, a): r = (121665 * a) mod (2^256 - 38), constant time, aliasing-safe. */
@@ -1646,18 +1646,8 @@ uECC_NOINLINE static void fe25519_addsub(uint16_t *sum,
         "sbc r8 \n\t"
         "sbc r9 \n\t"
         "mov #0, r11 \n\t"
-        "rlc r11 \n\t"                  /* bit 0 = D1 (will shift later) -> actually build in order! */
-        /* Re-order cleanly: save fold_diff on r11? Better: do S1, S2, D1, D2 in order using r10=fold_sum!
-           Save D1 in bit 0 of r11? No, just do S1 -> r10_out, wait: r10 is needed for b[0]!
-           Hold fold_diff in r10? No, S1 consumes r10 first, then D1 consumes fold_diff before ring completes! */
-        /* Restart chunk 0 cleanly: r11 = fold_diff, r10 = fold_sum, use stack? No!
-           Just do S1 (consumes r10 -> r10 = S1), S2 (loads b0 into r4 after storing? Wait: r10 holds S1!).
-           Use r11 for carry ring: save fold_diff into r7..r9 FIRST (already done above!),
-           so r11 now holds D1 in bit 0, and we put S1, S2, D2 in order:
-           Actually we want ring order (bit3=S1, bit2=S2, bit1=D1, bit0=D2) on exit!
-           Let's shift them into r11 in exact order S1, S2, D1, D2:
-           Wait: D1 was already computed into C -> save D1 in bit 0 of r11? No, we need S1, S2 BEFORE D1! */
-        /* Store D1 temporarily in r11 (0 or 1); compute S1 into C, S2 into C, then pack (S1,S2,D1,D2)! */
+        "rlc r11 \n\t"                  /* r11 = D1 (0 or 1) */
+        /* Pack carry ring in r11 = (S1<<3 | S2<<2 | D1<<1 | D2): shift D1 to bit 1, then compute S1/S2/D2. */
         "rla r11 \n\t"                  /* r11 = D1 << 1 */
         "add r10, r4 \n\t"
         "adc r5 \n\t"

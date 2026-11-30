@@ -1,12 +1,12 @@
 /* Copyright 2026, Kenneth MacKay. Licensed under the BSD 2-clause license. */
 
 /* AVR hardware-multiplier (mul/muls/mulsu) matrix updates for the 14-bit
-   safegcd modular inversion (uECC_SAFEGCD == 2; see uECC_vli_modInv in uECC.c).
+   safegcd modular inversion (uECC_SAFEGCD == 2; see uECC_vli_modInv in modinv.inc).
    Both functions are strictly constant-time and keep the 32-bit accumulators
    (cd/ce or cf/cg) in registers r4..r11 across the entire limb loop.
 
    Layout: de = { d[N], e[N], mod[N] } and fg = { f[N], g[N] } (signed
-   14-bit limbs, N = S14_LIMBS_MAX = 19 or 28 with secp384r1, stride 38 or
+   14-bit limbs, N = S14_LIMBS_MAX = 19 or 28 with 384-bit curves, stride 38 or
    56 bytes); t = { u, v, q, r }. */
 
 #ifndef _UECC_ASM_AVR_SAFEGCD_H_

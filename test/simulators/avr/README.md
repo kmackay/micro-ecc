@@ -70,7 +70,9 @@ AVR_PROF=/tmp/avr.prof ./avr_prof_sim bench.bin
 
 ```bash
 # Check a specific function's byte-PC range [0x1200, 0x1800) for writes below SP
-# while interrupts are enabled, non-atomic SP updates, and reads of clobbered stack:
+# via indirect ST/STD (ISRVIOL, regardless of SREG.I; direct STS is unchecked),
+# reads of stack bytes invalidated while SREG.I=1 (RDVIOL), and non-atomic SP
+# updates (SPVIOL, checked globally across the whole program):
 ISR_LO=0x1200 ISR_HI=0x1800 ./avr_isr_sim bench.bin
 # Prints RDVIOL / ISRVIOL / SPVIOL lines and an exit summary:
 #   ISR_SUMMARY st_below_sp=0 nonatomic_sp=0 rd_invalid=0
@@ -80,7 +82,7 @@ ISR_LO=0x1200 ISR_HI=0x1800 ./avr_isr_sim bench.bin
 
 * **Flash:** 128K x 16-bit words (256 KB, `PC_MASK = 0x1FFFF`), loaded from offset 0 of the `.bin` file.
 * **Data space:** 64 KB flat SRAM (`SRAM_MASK = 0xFFFF`), zero-initialized except `UCSR0A` (`0x00C0`) = `0x20` (`UDRE0` always ready) and `SP` (`0x005D..0x005E`) = `0x21FF`.
-* **Test MMIO ports** (triggered by both direct `STS` and indirect `ST`/`STD` stores):
+* **Test MMIO ports** (triggered by direct `STS` on all three simulators, and also by indirect `ST`/`STD` on `avr_full_sim` and `avr_prof_sim`):
 
 | Address | Action on Write | Notes |
 |---|---|---|
@@ -104,6 +106,6 @@ ISR_LO=0x1200 ISR_HI=0x1800 ./avr_isr_sim bench.bin
 
 ## Verification
 
-Verified with two automated test suites:
-1. **`avr_cycle_test.py` (DS40002198 / DS40002211 table check):** **97/97 instruction & addressing-mode cases, 0 mismatches** across `avr_full_sim`, `avr_prof_sim`, and `avr_isr_sim` (after fixing an initial +1 cycle bug on `RCALL`/`ICALL`/`EICALL`, implementing `FMUL`/`FMULS`/`FMULSU` and `WDR`, adding `SRAM_MASK` bounds masking on `LDD`/`STD`/`RET`/`CALL`, and routing indirect `ST`/`STD` stores through the MMIO hook).
+Verified during development with two automated test suites (external validation harnesses not bundled in this directory):
+1. **`avr_cycle_test.py` (DS40002198 / DS40002211 table check):** **97/97 instruction & addressing-mode cases, 0 mismatches** across `avr_full_sim`, `avr_prof_sim`, and `avr_isr_sim` (after fixing an initial +1 cycle bug on `RCALL`/`ICALL`/`EICALL`, implementing `FMUL`/`FMULS`/`FMULSU` and `WDR`, adding `SRAM_MASK` bounds masking on `LDD`/`STD`/`RET`/`CALL`, and routing indirect `ST`/`STD` stores through the MMIO hook in `avr_full_sim`/`avr_prof_sim`).
 2. **`avr_diff_qemu.py` (differential test vs `qemu-system-avr -M mega2560`):** **Byte-identical output** (`ISA=38b04cca`, `UECC=1 HASH=092d3a8e`) covering ~3,000 directed edge-case ALU/logic/shift/rotate/`MUL`/`MULS`/`MULSU`/`FMUL`/`FMULS`/`FMULSU`/`ADIW`/`SBIW`/`LPM` flag+result checks and full `micro-ecc` `secp160r1` L4 keygen + ECDH + sign + verify.

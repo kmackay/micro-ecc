@@ -6,7 +6,7 @@
 #if (uECC_PLATFORM == uECC_arm_thumb)
 
 /* ============================================================================
- * Thumb-1 (ARMv6-M / Cortex-M0/M0+) Level 4 unrolled multiplication.
+ * Thumb-1 (ARMv6-M / Cortex-M0/M0+) unrolled multiplication (uECC_ASM_MULT_UNROLL, default L4+).
  *
  * muls only returns the low 32 bits, so each word is split into 16-bit halves:
  *   A = A_E + (A_O << 16),  B = B_E + (B_O << 16).
@@ -1983,7 +1983,7 @@
     "adcs  " #acc3 ", " #acc3 ", r11 \n\t" \
     "adc   " #acc0 ", r12, #0 \n\t"
 
-/* ---- Level 4 Standalone Multiplication Macros ---- */
+/* ---- Single-Size Standalone Multiplication Macros ---- */
 
 /* nw = 5: pass 1 with b[0..3], then a[0..4] * b[4] (b[4] in r14) is added
    straight into the register accumulator (no intermediate memory traffic). */
@@ -2123,8 +2123,8 @@
     M3_ROW_PASS2_MEM(r10, r7, r8, r9) \
     "stmia r0, {r7, r8, r9, r10} \n\t"
 
-/* ---- Level 3 Shared-Pass Multiplication Macro ---- */
-/* Level 3: a single macro for all sizes (num_words in r3, moved to r14). Shares
+/* ---- Multi-Size Shared-Pass Multiplication Macro ---- */
+/* Multi-size: a single macro for all sizes (num_words in r3, moved to r14). Shares
    pass 1 as far as possible, then branches to a size-specific tail. Every path
    ends at local label 1, which the caller defines. */
 #if uECC_ARM_NEED_5
@@ -2297,7 +2297,7 @@
     _M3_TAIL_5 \
     _M3_TAIL_6
 
-/* ---- Level 4 Standalone & Level 3 Shared-Prefix Squaring Macros ---- */
+/* ---- Single-Size Standalone & Multi-Size Shared-Prefix Squaring Macros ---- */
 
 /* Squaring step 1: load a[0..3] into r2-r5 and compute their off-diagonal
    products. Stores columns 1..3 to result[1..3] (result[0] is written later)
@@ -2595,7 +2595,7 @@
     "adc   r14, r14, r2 \n\t" \
     "stmia r0, {r6, r7, r8, r9, r10, r11, r12, r14} \n\t"
 
-/* Level 3: a single macro for all sizes (num_words in r2, kept on the stack).
+/* Multi-size: a single macro for all sizes (num_words in r2, kept on the stack).
    Shares step 1, the pass-1 rows and (for nw = 7, 8) the first doubling half.
    Every path ends at local label 1, which the caller defines. */
 #if uECC_ARM_NEED_5

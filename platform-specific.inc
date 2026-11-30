@@ -50,7 +50,7 @@ static int default_RNG(uint8_t *dest, unsigned size) {
     size_t left = size;
     while (left > 0) {
         ssize_t bytes_read = read(fd, ptr, left);
-        if (bytes_read <= 0) { // read failed
+        if (bytes_read <= 0) { /* read failed or EOF */
             close(fd);
             return 0;
         }
@@ -151,8 +151,9 @@ is also read for this when uECC_MSP430_HWMULT is defined explicitly. */
 hardware multiplier, since an interrupt handler that also uses the multiplier would corrupt
 the result. SR is saved and restored, so GIE returns to its previous state. This delays
 interrupts by up to one multiplication: for 256-bit curves on the classic CPU with MPY16, about
-3,500 cycles at optimization levels 3 and 4, and about 5,300 cycles at levels 1 and 2 (less with
-MPY32). Define it as 0 if no interrupt handler uses the multiplier (or if they save and restore
+3,500 cycles when unrolled (L4+ single-curve / L5+ multi-curve), and about 5,300 cycles when
+looped (L1-L3 single-curve / L1-L4 multi-curve; less with MPY32). Define it as 0 if no interrupt
+handler uses the multiplier (or if they save and restore
 its state). */
 #ifndef uECC_MSP430_DISABLE_INTERRUPTS
     #define uECC_MSP430_DISABLE_INTERRUPTS 1

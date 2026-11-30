@@ -3,10 +3,10 @@
 #ifndef _UECC_ASM_MSP430_H_
 #define _UECC_ASM_MSP430_H_
 
-/* Hardware multiplier selection (see uECC_MSP430_HWMULT in uECC.h): 32 uses the MPY32
+/* Hardware multiplier selection (see uECC_MSP430_HWMULT in platform-specific.inc): 32 uses the MPY32
    peripheral, 16 the MPY16 one (MPY32 has MPY16-compatible registers, so 32 implies 16),
    0 software multiplication. By default it is detected from the device header. */
-/* uECC_MSP430_HWMULT and <msp430.h> (if present) are detected earlier in uECC.c. */
+/* uECC_MSP430_HWMULT and <msp430.h> (if present) are detected in platform-specific.inc. */
 
 /* CPU variant: MSP430X (CPUX) instructions available, and the large memory model (20-bit
    pointers; data, stack and code may be above 64 KB). */
@@ -284,9 +284,10 @@ uECC_VLI_API uECC_word_t uECC_vli_isZero(const uECC_word_t *vli, wordcount_t num
 #endif /* uECC_MSP430_ASM_ISZERO */
 
 /* ---- Looped implementations ----
-   Add/sub/rshift are only used at level 1. Multiply/square are used at levels 1 and 2,
-   and at level 3 and up as the fallback for sizes without unrolled code (which only the
-   uECC_ENABLE_VLI_API functions use, e.g. 11 words for the secp160r1 order). */
+   Add/sub/rshift are used when !uECC_ASM_ADDSUB_UNROLL (L1 with HWMULT; L1-L3/L4 SW).
+   Multiply/square are used when !uECC_MSP430_DO_MULT_UNROLL (L1-L3 single-curve, L1-L4
+   multi-curve), and otherwise as the fallback for sizes without unrolled code (which only
+   the uECC_ENABLE_VLI_API functions use, e.g. 11 words for the secp160r1 order). */
 
 #define uECC_MSP430_DO_MULT_UNROLL \
     (uECC_ASM_MULT_UNROLL && !(uECC_ONLY_384 && (uECC_MSP430_HWMULT == 32) && !uECC_SQUARE_FUNC))
@@ -992,7 +993,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
 
 #if uECC_MSP430_ASM_MODADDSUB
 #if uECC_CONSTANT_TIME
-/* Constant-time unrolled modAdd and modSub at level 4 using bic (which preserves the carry
+/* Constant-time unrolled modAdd and modSub (uECC_ASM_MODADDSUB: L2+ HWMULT, L5/L6 SW) using bic (which preserves the carry
    flag C, so masked addc/subc needs zero carry save/restore). Uses the same computed-entry
    .rept chains as uECC_vli_add / uECC_vli_sub, in both small and large memory models. */
 #if !uECC_MSP430_LARGE
@@ -1212,7 +1213,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
 }
 #define asm_modSub 1
 #else /* !uECC_CONSTANT_TIME */
-/* Fast early-branching unrolled modAdd and modSub at level 4: Pass 2 is 4 bytes / 5 cycles
+/* Fast early-branching unrolled modAdd and modSub (uECC_ASM_MODADDSUB: L2+ HWMULT, L5/L6 SW): Pass 2 is 4 bytes / 5 cycles
    per word (direct @r15+ -> X(r12)) and skipped entirely when no reduction is needed. */
 #if !uECC_MSP430_LARGE
 #define uECC_MSP430_MOD_VT_CHAIN(op) \
@@ -1619,7 +1620,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 
 /* ---- safegcd helpers (from msp_mmod; used from level 1) ---- */
 
-/* S14_MAC / S14_SHR for the safegcd inversion (uECC_SAFEGCD == 2; see uECC.c):
+/* S14_MAC / S14_SHR for the safegcd inversion (uECC_SAFEGCD == 2; see modinv.inc):
    the C versions call slow libgcc helpers (and, without a multiplier, a
    variable-time software multiply). */
 #if (uECC_SAFEGCD == 2) && !defined(S14_MAC)

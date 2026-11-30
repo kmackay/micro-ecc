@@ -269,7 +269,7 @@ static void arm_mont_mult_8(uint32_t *result, const uint32_t *left,
     register uint32_t r3 __asm__("r3") = m0inv;
     __asm__ volatile (
         ".syntax unified \n\t"
-        /* Push [args_ptr, result_ptr, t8_slot] -> [sp,#0]=left, [sp,#4]=t8, [sp,#8]=result. */
+        /* Push {left, t8=0, result} -> [sp,#0]=left, [sp,#4]=t8, [sp,#8]=result. */
         "ldr   r4, [r0, #0] \n\t"
         "mov   r5, #0 \n\t"
         "ldr   r6, [r0, #4] \n\t"
