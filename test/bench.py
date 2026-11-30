@@ -24,7 +24,7 @@ from toolchains import (
 ALL_TARGETS = [
     "arm_m4", "arm_m3", "arm_m0", "avr",
     "msp430_mpy32", "msp430_sw",
-    "pic18", "pic24", "dspic33a", "mips", "rv32", "x64",
+    "pic18", "pic24", "dspic33a", "mips", "rv32", "rv64", "x64",
 ]
 
 ARCH_UNITS = {
@@ -39,6 +39,7 @@ ARCH_UNITS = {
     "dspic33a": "cycles",
     "mips": "insns",
     "rv32": "insns",
+    "rv64": "insns",
     "x64": "us",
 }
 
@@ -330,7 +331,7 @@ int main(void) {
 }
 """
 
-RV32_TPL = r"""
+RISCV_TPL = r"""
 #include <stdint.h>
 #include <stdio.h>
 #include "uECC.c"
@@ -594,20 +595,22 @@ def run_embedded(tc, tools, arch, tag, extra, curves, bench_curve, td):
             sign=marks[5] - marks[4], ver=marks[7] - marks[6],
         )
 
-    if arch == "rv32":
+    if arch in ("rv32", "rv64"):
         c = os.path.join(d, "b.c")
         with open(c, "w") as f:
-            f.write(RV32_TPL.replace("CURVE_FN", f"uECC_{bench_curve}").replace("IS_NON_P256", str(is_non_p256)))
+            f.write(RISCV_TPL.replace("CURVE_FN", f"uECC_{bench_curve}").replace("IS_NON_P256", str(is_non_p256)))
         obj = os.path.join(d, "uecc.o")
         elf = os.path.join(d, "b.elf")
-        fl = ["-march=rv32imac", "-mabi=ilp32", "-Os", "-std=gnu99", "-I", REPO_ROOT] + cf
+        mflags = ["-march=rv32imac", "-mabi=ilp32"] if arch == "rv32" else ["-march=rv64imac", "-mabi=lp64"]
+        qemu = tc.qemu_riscv32 if arch == "rv32" else tc.qemu_riscv64
+        fl = [*mflags, "-Os", "-std=gnu99", "-I", REPO_ROOT] + cf
         subprocess.check_call([tc.riscv_gcc, "-c", *fl, uecc_c, "-o", obj], stderr=subprocess.PIPE)
         sz = parse_gnu_size(tc.riscv_size, obj)
         subprocess.check_call([tc.riscv_gcc, *fl, c, "-o", elf], stderr=subprocess.PIPE)
         nm_out = subprocess.check_output([tc.riscv_nm, elf], text=True)
         mark_hex = next(p.split()[0] for p in nm_out.splitlines() if len(p.split()) == 3 and p.split()[2] == "mark")
         p = subprocess.Popen(
-            [tc.qemu_riscv32, "-d", "nochain,in_asm,exec", "-D", "/dev/stderr", elf],
+            [qemu, "-d", "nochain,in_asm,exec", "-D", "/dev/stderr", elf],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         )
         qc = subprocess.Popen([tools["qcount"], mark_hex], stdin=p.stderr, stdout=subprocess.PIPE, text=True)
@@ -617,7 +620,7 @@ def run_embedded(tc, tools, arch, tag, extra, curves, bench_curve, td):
         p.wait(timeout=30)
         marks = [int(x) for x in re.findall(r"@mark (\d+)", qout)]
         m = re.search(r"SE=(\d+) SK=(\d+) SS=(\d+) SV=(\d+) OK=(\d+)", pout)
-        assert m and m.group(5) == "1" and len(marks) == 8, f"RV32 {tag} fail: {pout} / {qout}"
+        assert m and m.group(5) == "1" and len(marks) == 8, f"{arch.upper()} {tag} fail: {pout} / {qout}"
         se, sk, ss, sv = int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4))
         return dict(
             text=sz["text"], sram=sz["data"] + sz["bss"],
@@ -709,7 +712,7 @@ def prepare_tools(tc, avail):
         needed.append("pic24sim")
     if "dspic33a" in avail_set:
         needed.append("pic33asim")
-    if avail_set & {"mips", "rv32"}:
+    if avail_set & {"mips", "rv32", "rv64"}:
         needed.append("qcount")
     for name in needed:
         tools[name] = tc.ensure_tool(name)

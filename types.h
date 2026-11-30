@@ -32,9 +32,9 @@
         #define uECC_PLATFORM uECC_x86
     #elif defined(__amd64__) || defined(_M_X64)
         #define uECC_PLATFORM uECC_x86_64
-    #elif defined(__riscv) && (__riscv_xlen == 64)
+    #elif defined(__riscv) && (__riscv_xlen == 64) /* 64-bit RISC-V (RV64IM asm when __riscv_mul) */
         #define uECC_PLATFORM uECC_riscv64
-    #elif defined(__riscv) && (__riscv_xlen == 32)
+    #elif defined(__riscv) && (__riscv_xlen == 32) /* 32-bit RISC-V (RV32IM asm when __riscv_mul && !__riscv_32e) */
         #define uECC_PLATFORM uECC_riscv32
     #else
         #define uECC_PLATFORM uECC_arch_other

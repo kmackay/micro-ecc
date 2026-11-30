@@ -199,6 +199,10 @@ uECC_MAYBE_UNUSED static uECC_word_t ct_eq_mask(uint8_t a, uint8_t b) {
     #include "asm_riscv32.inc"
 #endif
 
+#if uECC_IS_RISCV64_ASM
+    #include "asm_riscv64.inc"
+#endif
+
 #if (uECC_PLATFORM == uECC_x86_64) && uECC_HAVE_GNU_ASM && (uECC_WORD_SIZE == 8) && uECC_X64_ASM
     #include "asm_x64.inc"
 #endif

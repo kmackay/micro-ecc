@@ -8,8 +8,7 @@
 
    Constant time: loop counts and branches depend only on num_words (never on operand values).
    RISC-V has no carry flag, so carries/borrows are computed branchlessly with SLTU.
-   Fixed-register kernels (vli_mult_8, vli_mult_6, vli_square_8, vli_square_6, and
-   vli_mmod_fast_secp256r1) avoid s0/fp, sp, ra, gp, and tp so they work safely under both
+   Fixed-register kernels avoid s0/fp, sp, ra, gp, and tp so they work safely under both
    GCC and Clang with or without -fomit-frame-pointer. */
 
 #if (uECC_OPTIMIZATION_LEVEL >= 1)
@@ -906,14 +905,8 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 #define asm_square 1
 #endif /* uECC_SQUARE_FUNC */
 
-#if uECC_RV32_HAS_FAST_MULT
-#undef uECC_RV32_MUL0
-#undef uECC_RV32_MAC0
-#undef uECC_RV32_MAC
-#endif
-
 /* ============================================================================
-   secp256r1 96-bit block Montgomery reduction (zero multiplies, constant-time)
+   secp256r1 Montgomery reduction & fused CIOS multiply (zero multiplies, CT)
    ============================================================================ */
 
 #if uECC_SUPPORTS_secp256r1 && uECC_USE_P256_MONT && uECC_ASM_MMOD
@@ -933,14 +926,6 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
     "mv   t0, t1 \n\t" \
     "srai t1, t1, 31 \n\t"
 
-/* Constant-time conditional subtraction of p = (FF,FF,FF,0,0,0,1,FF) */
-#define uECC_RV32_SUB_P_WORD(dreg, rreg, preg) \
-    "sltu t3, " rreg ", " preg " \n\t" \
-    "sub  " dreg ", " rreg ", " preg " \n\t" \
-    "sltu t4, " dreg ", t1 \n\t" \
-    "sub  " dreg ", " dreg ", t1 \n\t" \
-    "or   t1, t3, t4 \n\t"
-
 #define uECC_RV32_SUB_P_ZERO(dreg, rreg) \
     "sltu t3, " rreg ", t1 \n\t" \
     "sub  " dreg ", " rreg ", t1 \n\t" \
@@ -951,6 +936,37 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
     "and  t3, t3, t1 \n\t" \
     "xor  t3, t3, " rreg " \n\t" \
     "sw   t3, " #off "(a0) \n\t"
+
+/* Constant-time conditional subtraction of p = (FF,FF,FF,0,0,0,1,FF) from
+   (topreg, s11, s10, s9, a7, a6, a5, a4, a3) and store to a0[0..7].
+   Exploits p_i = -1 => r_i - (2^32-1) - (1-c) = r_i + c - 2^32. */
+#define uECC_RV32_P256_SUB_SEL_STORE(topreg) \
+    "addi  s1, a3, 1 \n\t" \
+    "sltiu t1, s1, 1 \n\t" \
+    "add   s2, a4, t1 \n\t" \
+    "sltu  t1, s2, t1 \n\t" \
+    "add   s3, a5, t1 \n\t" \
+    "sltu  t1, s3, t1 \n\t" \
+    "xori  t1, t1, 1 \n\t" \
+    uECC_RV32_SUB_P_ZERO("s4", "a6") \
+    uECC_RV32_SUB_P_ZERO("s5", "a7") \
+    uECC_RV32_SUB_P_ZERO("s6", "s9") \
+    "addi  t3, t1, 1 \n\t" \
+    "sltu  t1, s10, t3 \n\t" \
+    "sub   s7, s10, t3 \n\t" \
+    "xori  t1, t1, 1 \n\t" \
+    "add   s8, s11, t1 \n\t" \
+    "sltu  t1, s8, t1 \n\t" \
+    "or    t1, t1, " topreg " \n\t" \
+    "sub   t1, zero, t1 \n\t" \
+    uECC_RV32_SEL_STORE("a3", "s1", 0) \
+    uECC_RV32_SEL_STORE("a4", "s2", 4) \
+    uECC_RV32_SEL_STORE("a5", "s3", 8) \
+    uECC_RV32_SEL_STORE("a6", "s4", 12) \
+    uECC_RV32_SEL_STORE("a7", "s5", 16) \
+    uECC_RV32_SEL_STORE("s9", "s6", 20) \
+    uECC_RV32_SEL_STORE("s10", "s7", 24) \
+    uECC_RV32_SEL_STORE("s11", "s8", 28)
 
 /* Computes result = product * 2^-256 mod p (secp256r1), zero multiplies, constant time. */
 uECC_NOINLINE
@@ -1049,48 +1065,254 @@ static void vli_mmod_fast_secp256r1(uECC_word_t *result, uECC_word_t *product) {
         uECC_RV32_ACC_ADD("s8")
         "mv   s11, t0 \n\t"         /* r7 = s11 */
         "mv   t0, t1 \n\t"          /* top = t0 */
-        /* d[0..7] (in s1..s8) = r[0..7] - p */
-        "li   t2, -1 \n\t"
-        "sltu t1, a3, t2 \n\t"
-        "sub  s1, a3, t2 \n\t"
-        uECC_RV32_SUB_P_WORD("s2", "a4", "t2")
-        uECC_RV32_SUB_P_WORD("s3", "a5", "t2")
-        uECC_RV32_SUB_P_ZERO("s4", "a6")
-        uECC_RV32_SUB_P_ZERO("s5", "a7")
-        uECC_RV32_SUB_P_ZERO("s6", "s9")
-        "li   t2, 1 \n\t"
-        uECC_RV32_SUB_P_WORD("s7", "s10", "t2")
-        "li   t2, -1 \n\t"
-        uECC_RV32_SUB_P_WORD("s8", "s11", "t2")
-        /* mask = -(top | (borrow ^ 1)) */
-        "xori t1, t1, 1 \n\t"
-        "or   t1, t1, t0 \n\t"
-        "sub  t1, zero, t1 \n\t"
-        uECC_RV32_SEL_STORE("a3", "s1", 0)
-        uECC_RV32_SEL_STORE("a4", "s2", 4)
-        uECC_RV32_SEL_STORE("a5", "s3", 8)
-        uECC_RV32_SEL_STORE("a6", "s4", 12)
-        uECC_RV32_SEL_STORE("a7", "s5", 16)
-        uECC_RV32_SEL_STORE("s9", "s6", 20)
-        uECC_RV32_SEL_STORE("s10", "s7", 24)
-        uECC_RV32_SEL_STORE("s11", "s8", 28)
+        uECC_RV32_P256_SUB_SEL_STORE("t0")
         : "+r" (a0), "+r" (a1)
         :
         : "a3", "a4", "a5", "a6", "a7",
-          "t0", "t1", "t2", "t3", "t4",
+          "t0", "t1", "t2", "t3",
           "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11",
           "memory"
     );
 }
 #define asm_mmod_fast_secp256r1 1
 
+#if uECC_RV32_P256_FUSED && uECC_RV32_MULT_8
+/* Zero-stack CIOS secp256r1 Montgomery multiply: result = left * right * 2^-256 mod p.
+   Since p = 2^256 - 2^224 + 2^192 + 2^96 - 1 == -1 (mod 2^32), each CIOS step uses
+   m = T[0] (held in t6) with zero extra multiplies, adding m * (2^224 - 2^192 + 2^160 + 2^64) after
+   shifting right by 32 bits. Alias-safe for any overlap between result, left, and right. */
+#define uECC_RV32_CIOS_P256_RED \
+    "add   a5, a5, t6 \n\t" \
+    "sltu  t1, a5, t6 \n\t" \
+    "add   a6, a6, t1 \n\t" \
+    "sltu  t1, a6, t1 \n\t" \
+    "add   a7, a7, t1 \n\t" \
+    "sltu  t1, a7, t1 \n\t" \
+    "add   s9, s9, t1 \n\t" \
+    "sltu  t1, s9, t1 \n\t" \
+    "add   s9, s9, t6 \n\t" \
+    "sltu  t4, s9, t6 \n\t" \
+    "or    t1, t1, t4 \n\t" \
+    "sltu  t4, s10, t6 \n\t" \
+    "sub   s10, s10, t6 \n\t" \
+    "add   s10, s10, t1 \n\t" \
+    "sltu  t1, s10, t1 \n\t" \
+    "sub   t6, t6, t4 \n\t" \
+    "add   s11, s11, t6 \n\t" \
+    "sltu  t4, s11, t6 \n\t" \
+    "add   s11, s11, t1 \n\t" \
+    "sltu  t1, s11, t1 \n\t" \
+    "or    t1, t1, t4 \n\t" \
+    "add   t5, t5, t1 \n\t"
+
+uECC_NOINLINE
+static void vli_field_mult_secp256r1(uECC_word_t *result,
+                                     const uECC_word_t *left,
+                                     const uECC_word_t *right) {
+    register uECC_word_t *a0 __asm__("a0") = result;
+    register const uECC_word_t *a1 __asm__("a1") = left;
+    register const uECC_word_t *a2 __asm__("a2") = right;
+    __asm__ volatile (
+        "lw    s1, 0(a2) \n\t"
+        "lw    s2, 4(a2) \n\t"
+        "lw    s3, 8(a2) \n\t"
+        "lw    s4, 12(a2) \n\t"
+        "lw    s5, 16(a2) \n\t"
+        "lw    s6, 20(a2) \n\t"
+        "lw    s7, 24(a2) \n\t"
+        "lw    s8, 28(a2) \n\t"
+        "addi  a2, a1, 32 \n\t"
+        /* Row 0 */
+        "lw    t0, 0(a1) \n\t"
+        "addi  a1, a1, 4 \n\t"
+        "mul   t6, t0, s1 \n\t"
+        "mulhu t1, t0, s1 \n\t"
+        uECC_RV32_MUL0("a3", "t0", "s2")
+        uECC_RV32_MUL0("a4", "t0", "s3")
+        uECC_RV32_MUL0("a5", "t0", "s4")
+        uECC_RV32_MUL0("a6", "t0", "s5")
+        uECC_RV32_MUL0("a7", "t0", "s6")
+        uECC_RV32_MUL0("s9", "t0", "s7")
+        uECC_RV32_MUL0("s10", "t0", "s8")
+        "mv    s11, t1 \n\t"
+        "li    t5, 0 \n\t"
+        uECC_RV32_CIOS_P256_RED
+        /* Rows 1..7 */
+        "1: \n\t"
+        "lw    t0, 0(a1) \n\t"
+        "addi  a1, a1, 4 \n\t"
+        uECC_RV32_MAC0("t6", "t0", "s1", "a3")
+        uECC_RV32_MAC("a3", "t1", "t0", "s2", "a4")
+        uECC_RV32_MAC("a4", "t1", "t0", "s3", "a5")
+        uECC_RV32_MAC("a5", "t1", "t0", "s4", "a6")
+        uECC_RV32_MAC("a6", "t1", "t0", "s5", "a7")
+        uECC_RV32_MAC("a7", "t1", "t0", "s6", "s9")
+        uECC_RV32_MAC("s9", "t1", "t0", "s7", "s10")
+        uECC_RV32_MAC("s10", "t1", "t0", "s8", "s11")
+        "add   s11, t5, t1 \n\t"
+        "sltu  t5, s11, t1 \n\t"
+        uECC_RV32_CIOS_P256_RED
+        "bne   a1, a2, 1b \n\t"
+        uECC_RV32_P256_SUB_SEL_STORE("t5")
+        : "+r" (a0), "+r" (a1), "+r" (a2)
+        :
+        : "a3", "a4", "a5", "a6", "a7",
+          "t0", "t1", "t2", "t3", "t4", "t5", "t6",
+          "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11",
+          "memory"
+    );
+}
+#define asm_field_mult_secp256r1 1
+#undef uECC_RV32_CIOS_P256_RED
+#endif /* uECC_RV32_P256_FUSED && uECC_RV32_MULT_8 */
+
 #undef uECC_RV32_ACC_ADD
 #undef uECC_RV32_ACC_SUB
 #undef uECC_RV32_ACC_SHIFT
-#undef uECC_RV32_SUB_P_WORD
 #undef uECC_RV32_SUB_P_ZERO
 #undef uECC_RV32_SEL_STORE
+#undef uECC_RV32_P256_SUB_SEL_STORE
 #endif /* uECC_SUPPORTS_secp256r1 && uECC_USE_P256_MONT && uECC_ASM_MMOD */
+
+#if uECC_RV32_HAS_FAST_MULT
+#undef uECC_RV32_MUL0
+#undef uECC_RV32_MAC0
+#undef uECC_RV32_MAC
+#endif
+
+/* ============================================================================
+   secp256k1 Crandall fast reduction (p = 2^256 - 2^32 - 977, constant-time)
+   ============================================================================ */
+
+#if uECC_SUPPORTS_secp256k1 && uECC_ASM_MMOD
+#define uECC_RV32_K256_COL(dst, off_lo, off_hi) \
+    "lw    t2, " #off_lo "(a1) \n\t" \
+    "lw    t3, " #off_hi "(a1) \n\t" \
+    "mul   t4, t3, s1 \n\t" \
+    "mulhu t5, t3, s1 \n\t" \
+    "add   t4, t4, t1 \n\t" \
+    "sltu  t6, t4, t1 \n\t" \
+    "add   t5, t5, t6 \n\t" \
+    "add   t4, t4, t2 \n\t" \
+    "sltu  t6, t4, t2 \n\t" \
+    "add   t5, t5, t6 \n\t" \
+    "add   " dst ", t4, t0 \n\t" \
+    "sltu  t6, " dst ", t0 \n\t" \
+    "add   t1, t5, t6 \n\t" \
+    "mv    t0, t3 \n\t"
+
+/* Computes result = product mod p (secp256k1) in registers using only 4 callee-saved regs
+   (s1, s9..s11). Alias-safe for result == product. */
+uECC_NOINLINE
+static void vli_mmod_fast_secp256k1(uECC_word_t *result, uECC_word_t *product) {
+    register uECC_word_t *a0 __asm__("a0") = result;
+    register uECC_word_t *a1 __asm__("a1") = product;
+    __asm__ volatile (
+        "li    s1, 977 \n\t"
+        /* Pass 1: (t1, a3..a7, s9..s11) = lo + hi * 977 + hi * 2^32 */
+        "lw    t2, 0(a1) \n\t"
+        "lw    t0, 32(a1) \n\t"
+        "mul   t4, t0, s1 \n\t"
+        "mulhu t1, t0, s1 \n\t"
+        "add   a3, t4, t2 \n\t"
+        "sltu  t6, a3, t2 \n\t"
+        "add   t1, t1, t6 \n\t"
+        uECC_RV32_K256_COL("a4",  4, 36)
+        uECC_RV32_K256_COL("a5",  8, 40)
+        uECC_RV32_K256_COL("a6", 12, 44)
+        uECC_RV32_K256_COL("a7", 16, 48)
+        uECC_RV32_K256_COL("s9", 20, 52)
+        uECC_RV32_K256_COL("s10", 24, 56)
+        uECC_RV32_K256_COL("s11", 28, 60)
+        /* 33-bit carry (t2, t1) = t1 + hi[7](t0); fold (t2*2^32 + t1) * (2^32 + 977) */
+        "add   t1, t1, t0 \n\t"
+        "sltu  t2, t1, t0 \n\t"
+        "mul   t3, t1, s1 \n\t"
+        "mulhu t4, t1, s1 \n\t"
+        "add   t4, t4, t1 \n\t"
+        "sltu  t5, t4, t1 \n\t"
+        "sub   t6, zero, t2 \n\t"
+        "and   t6, t6, s1 \n\t"
+        "add   t4, t4, t6 \n\t"
+        "sltu  t6, t4, t6 \n\t"
+        "add   t5, t5, t2 \n\t"
+        "add   t5, t5, t6 \n\t"
+        /* Pass 2: r += (t5, t4, t3) -> top carry in t0 (0 or 1) */
+        "add   a3, a3, t3 \n\t"
+        "sltu  t1, a3, t3 \n\t"
+        "add   a4, a4, t1 \n\t"
+        "sltu  t1, a4, t1 \n\t"
+        "add   a4, a4, t4 \n\t"
+        "sltu  t6, a4, t4 \n\t"
+        "or    t1, t1, t6 \n\t"
+        "add   a5, a5, t1 \n\t"
+        "sltu  t1, a5, t1 \n\t"
+        "add   a5, a5, t5 \n\t"
+        "sltu  t6, a5, t5 \n\t"
+        "or    t1, t1, t6 \n\t"
+        "add   a6, a6, t1 \n\t"
+        "sltu  t1, a6, t1 \n\t"
+        "add   a7, a7, t1 \n\t"
+        "sltu  t1, a7, t1 \n\t"
+        "add   s9, s9, t1 \n\t"
+        "sltu  t1, s9, t1 \n\t"
+        "add   s10, s10, t1 \n\t"
+        "sltu  t1, s10, t1 \n\t"
+        "add   s11, s11, t1 \n\t"
+        "sltu  t0, s11, t1 \n\t"
+        /* Pass 3: test r >= p via carry out of r + (2^32 + 977) */
+        "addi  t2, a3, 977 \n\t"
+        "sltiu t1, t2, 977 \n\t"
+        "addi  t1, t1, 1 \n\t"
+        "add   t2, a4, t1 \n\t"
+        "sltu  t1, t2, t1 \n\t"
+        "and   t2, a5, a6 \n\t"
+        "and   t2, t2, a7 \n\t"
+        "and   t2, t2, s9 \n\t"
+        "and   t2, t2, s10 \n\t"
+        "and   t2, t2, s11 \n\t"
+        "addi  t2, t2, 1 \n\t"
+        "sltiu t2, t2, 1 \n\t"
+        "and   t1, t1, t2 \n\t"
+        /* take = t0 | t1 (0 or 1); conditionally add take * (2^32 + 977) and store */
+        "or    t0, t0, t1 \n\t"
+        "sub   t1, zero, t0 \n\t"
+        "andi  t2, t1, 977 \n\t"
+        "add   a3, a3, t2 \n\t"
+        "sltu  t1, a3, t2 \n\t"
+        "sw    a3, 0(a0) \n\t"
+        "add   t1, t1, t0 \n\t"
+        "add   a4, a4, t1 \n\t"
+        "sltu  t1, a4, t1 \n\t"
+        "sw    a4, 4(a0) \n\t"
+        "add   a5, a5, t1 \n\t"
+        "sltu  t1, a5, t1 \n\t"
+        "sw    a5, 8(a0) \n\t"
+        "add   a6, a6, t1 \n\t"
+        "sltu  t1, a6, t1 \n\t"
+        "sw    a6, 12(a0) \n\t"
+        "add   a7, a7, t1 \n\t"
+        "sltu  t1, a7, t1 \n\t"
+        "sw    a7, 16(a0) \n\t"
+        "add   s9, s9, t1 \n\t"
+        "sltu  t1, s9, t1 \n\t"
+        "sw    s9, 20(a0) \n\t"
+        "add   s10, s10, t1 \n\t"
+        "sltu  t1, s10, t1 \n\t"
+        "sw    s10, 24(a0) \n\t"
+        "add   s11, s11, t1 \n\t"
+        "sw    s11, 28(a0) \n\t"
+        : "+r" (a0), "+r" (a1)
+        :
+        : "a3", "a4", "a5", "a6", "a7",
+          "t0", "t1", "t2", "t3", "t4", "t5", "t6",
+          "s1", "s9", "s10", "s11",
+          "memory"
+    );
+}
+#define asm_mmod_fast_secp256k1 1
+#undef uECC_RV32_K256_COL
+#endif /* uECC_SUPPORTS_secp256k1 && uECC_ASM_MMOD */
 
 /* ============================================================================
    Constant-time comb table selection (when uECC_COMB_SELECT_FAST >= 2)

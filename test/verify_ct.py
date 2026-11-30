@@ -23,7 +23,7 @@ from toolchains import (
 ALL_TARGETS = [
     "arm_m4", "arm_m3", "arm_m0", "avr",
     "msp430_mpy32", "msp430_sw",
-    "pic18", "pic24", "dspic33a", "mips", "rv32",
+    "pic18", "pic24", "dspic33a", "mips", "rv32", "rv64",
 ]
 
 CURVE_CONFIGS = {
@@ -279,7 +279,7 @@ def check_ct(tc, arch):
             return False, "xc32-nm not found"
         if not tc.host_cc:
             return False, "host C compiler not found (needed to build qcount)"
-    if arch == "rv32":
+    if arch in ("rv32", "rv64"):
         if not (tc.riscv_nm and os.path.isfile(tc.riscv_nm)):
             return False, "riscv*-nm not found"
         if not tc.host_cc:
@@ -639,7 +639,7 @@ int main(void) {
     return parse_marks(marks)
 
 
-def test_rv32(tc, tools, L, td):
+def test_riscv(tc, tools, arch, L, td):
     src = r"""
 #include <stdint.h>
 #include <stdio.h>
@@ -661,20 +661,22 @@ int main(void) {
     return ok ? 0 : 1;
 }
 """
-    d = os.path.join(td, f"rv32_L{L}")
+    d = os.path.join(td, f"{arch}_L{L}")
     os.makedirs(d, exist_ok=True)
     c = os.path.join(d, "t.c")
     elf = os.path.join(d, "t.elf")
     with open(c, "w") as f:
         f.write(src)
-    fl = ["-march=rv32imac", "-mabi=ilp32", "-Os", "-std=gnu99",
+    mflags = ["-march=rv32imac", "-mabi=ilp32"] if arch == "rv32" else ["-march=rv64imac", "-mabi=lp64"]
+    qemu = tc.qemu_riscv32 if arch == "rv32" else tc.qemu_riscv64
+    fl = [*mflags, "-Os", "-std=gnu99",
           "-I", REPO_ROOT, f"-DuECC_OPTIMIZATION_LEVEL={L}", *COMMON_FLAGS]
     subprocess.check_call([tc.riscv_gcc, *fl, c, "-o", elf],
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     nm_out = subprocess.check_output([tc.riscv_nm, elf], text=True)
     mark_hex = next(p.split()[0] for p in nm_out.splitlines() if len(p.split()) == 3 and p.split()[2] == "mark")
     p = subprocess.Popen(
-        [tc.qemu_riscv32, "-d", "nochain,in_asm,exec", "-D", "/dev/stderr", elf],
+        [qemu, "-d", "nochain,in_asm,exec", "-D", "/dev/stderr", elf],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
     )
     qc = subprocess.Popen([tools["qcount"], mark_hex], stdin=p.stderr, stdout=subprocess.PIPE, text=True)
@@ -682,10 +684,9 @@ int main(void) {
     qout, _ = qc.communicate(timeout=300)
     pout = p.stdout.read()
     p.wait(timeout=30)
-    assert "PASS=1" in pout, f"RV32 L{L} fail: {pout}"
+    assert "PASS=1" in pout, f"{arch.upper()} L{L} fail: {pout}"
     marks = [int(x) for x in re.findall(r"@mark (\d+)", qout)]
     return parse_marks(marks)
-
 
 def run_one(tc, tools, arch, L, td):
     if arch == "arm_m4":
@@ -708,8 +709,8 @@ def run_one(tc, tools, arch, L, td):
         return test_dspic33a(tc, tools, L, td)
     if arch == "mips":
         return test_mips(tc, tools, L, td)
-    if arch == "rv32":
-        return test_rv32(tc, tools, L, td)
+    if arch in ("rv32", "rv64"):
+        return test_riscv(tc, tools, arch, L, td)
     raise ValueError(arch)
 
 
@@ -727,7 +728,7 @@ def prepare_tools(tc, avail):
         needed.append("pic24sim")
     if "dspic33a" in avail_set:
         needed.append("pic33asim")
-    if avail_set & {"mips", "rv32"}:
+    if avail_set & {"mips", "rv32", "rv64"}:
         needed.append("qcount")
     for name in needed:
         tools[name] = tc.ensure_tool(name)

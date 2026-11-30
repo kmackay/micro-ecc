@@ -136,6 +136,8 @@ uECC_NOINLINE static void fe25519_canonical(uECC_word_t *a) {
 #elif (uECC_PLATFORM == uECC_pic18) || (uECC_PLATFORM == uECC_pic24) || \
       (uECC_PLATFORM == uECC_dspic33a) || (uECC_PLATFORM == uECC_mips)
     #include "asm_x25519_pic_mips.inc"
+#elif uECC_IS_RISCV32_ASM || uECC_IS_RISCV64_ASM
+    #include "asm_x25519_riscv.inc"
 #elif uECC_X25519_X64_ASM
     #include "asm_x25519_x64.inc"
 #endif
@@ -625,8 +627,9 @@ static void fe25519_mul_small(uint64_t *r, const uint64_t *a, uint64_t k) {
 
 #elif (uECC_WORD_SIZE == 8) && SUPPORTS_INT128 && (uECC_OPTIMIZATION_LEVEL >= 1)
 
-/* ---- Fast unrolled 4x64 uECC_dword_t kernels for 64-bit hosts (x86-64 / ARM64) ---- */
+/* ---- Fast unrolled 4x64 uECC_dword_t kernels for 64-bit targets (ARM64 / RV64 / x86-64 C fallback) ---- */
 
+#if !asm_fe25519_add
 uECC_NOINLINE static void fe25519_add(uint64_t *r, const uint64_t *a, const uint64_t *b) {
     uECC_dword_t t;
     uint64_t r0, r1, r2, r3, c;
@@ -645,6 +648,9 @@ uECC_NOINLINE static void fe25519_add(uint64_t *r, const uint64_t *a, const uint
     r[3] = r3;
 }
 
+#endif /* !asm_fe25519_add */
+
+#if !asm_fe25519_sub
 uECC_NOINLINE static void fe25519_sub(uint64_t *r, const uint64_t *a, const uint64_t *b) {
     uECC_dword_t t;
     uint64_t r0, r1, r2, r3, bw;
@@ -663,6 +669,9 @@ uECC_NOINLINE static void fe25519_sub(uint64_t *r, const uint64_t *a, const uint
     r[3] = r3;
 }
 
+#endif /* !asm_fe25519_sub */
+
+#if !asm_fe25519_mul
 uECC_NOINLINE static void fe25519_mul(uint64_t *r, const uint64_t *a, const uint64_t *b) {
     uint64_t a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3];
     uint64_t b0 = b[0], b1 = b[1], b2 = b[2], b3 = b[3];
@@ -705,6 +714,9 @@ uECC_NOINLINE static void fe25519_mul(uint64_t *r, const uint64_t *a, const uint
     r[3] = p3;
 }
 
+#endif /* !asm_fe25519_mul */
+
+#if !asm_fe25519_sq
 #if uECC_SQUARE_FUNC
 uECC_NOINLINE static void fe25519_sq(uint64_t *r, const uint64_t *a) {
     uint64_t a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3];
@@ -761,8 +773,9 @@ uECC_NOINLINE static void fe25519_sq(uint64_t *r, const uint64_t *a) {
     fe25519_mul(r, a, a);
 }
 #endif
+#endif /* !asm_fe25519_sq */
 
-#if uECC_SUPPORTS_x25519
+#if uECC_SUPPORTS_x25519 && !asm_fe25519_mul121665
 uECC_NOINLINE static void fe25519_mul_small(uint64_t *r, const uint64_t *a, uint32_t k) {
     uECC_dword_t t;
     uint64_t r0, r1, r2, r3;
@@ -782,7 +795,7 @@ uECC_NOINLINE static void fe25519_mul_small(uint64_t *r, const uint64_t *a, uint
 
 #define fe25519_mul121665(r, a) fe25519_mul_small((r), (a), 121665u)
 #define fe25519_mul9(r, a)      fe25519_mul_small((r), (a), 9u)
-#endif /* uECC_SUPPORTS_x25519 */
+#endif /* uECC_SUPPORTS_x25519 && !asm_fe25519_mul121665 */
 
 #else /* Non-64-bit-int128 path (all embedded architectures + L0 + no-int128) */
 

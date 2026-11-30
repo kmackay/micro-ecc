@@ -28,7 +28,7 @@ ALL_TARGETS = [
 PRIMARY_TARGETS = [
     "arm_m4", "arm_m3", "arm_m0", "arm32_umaal", "arm32_noumaal",
     "avr_m2560", "msp430_mpy32", "msp430_mpy16", "msp430_sw",
-    "pic18", "pic24", "dspic33a", "mips_mx", "rv32", "x64_gcc", "gen_w1", "gen_w2", "gen_w4",
+    "pic18", "pic24", "dspic33a", "mips_mx", "rv32", "rv64", "x64_gcc", "gen_w1", "gen_w2", "gen_w4",
 ]
 
 
