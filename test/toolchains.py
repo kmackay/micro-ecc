@@ -21,6 +21,9 @@ and can be overridden via environment variables:
   UECC_QEMU_SYSTEM_ARM       Path to qemu-system-arm
   UECC_QEMU_ARM              Path to qemu-arm
   UECC_QEMU_MIPSEL           Path to qemu-mipsel
+  UECC_RISCV_BIN             Directory containing riscv64-unknown-elf-gcc (or riscv32-unknown-elf-gcc)
+  UECC_QEMU_RISCV32          Path to qemu-riscv32
+  UECC_QEMU_RISCV64          Path to qemu-riscv64
   UECC_SIM_BUILD_DIR         Cache directory for auto-compiled simulators & qcount
 """
 import glob
@@ -246,9 +249,29 @@ class Toolchains:
             if os.path.isfile(cand):
                 self.pic33a_gld = cand
 
+        self.riscv64_bin = _dir_for_tool("UECC_RISCV_BIN", "riscv64-unknown-elf-gcc")
+        self.riscv32_bin = _dir_for_tool("UECC_RISCV_BIN", "riscv32-unknown-elf-gcc")
+        if self.riscv64_bin:
+            self.riscv_gcc = os.path.join(self.riscv64_bin, "riscv64-unknown-elf-gcc")
+            self.riscv_size = os.path.join(self.riscv64_bin, "riscv64-unknown-elf-size")
+            self.riscv_nm = os.path.join(self.riscv64_bin, "riscv64-unknown-elf-nm")
+            self.riscv_has_64 = True
+        elif self.riscv32_bin:
+            self.riscv_gcc = os.path.join(self.riscv32_bin, "riscv32-unknown-elf-gcc")
+            self.riscv_size = os.path.join(self.riscv32_bin, "riscv32-unknown-elf-size")
+            self.riscv_nm = os.path.join(self.riscv32_bin, "riscv32-unknown-elf-nm")
+            self.riscv_has_64 = False
+        else:
+            self.riscv_gcc = None
+            self.riscv_size = None
+            self.riscv_nm = None
+            self.riscv_has_64 = False
+
         self.qemu_system_arm = _which_or_env("UECC_QEMU_SYSTEM_ARM", ["qemu-system-arm"])
         self.qemu_arm = _which_or_env("UECC_QEMU_ARM", ["qemu-arm"])
         self.qemu_mipsel = _which_or_env("UECC_QEMU_MIPSEL", ["qemu-mipsel"])
+        self.qemu_riscv32 = _which_or_env("UECC_QEMU_RISCV32", ["qemu-riscv32"])
+        self.qemu_riscv64 = _which_or_env("UECC_QEMU_RISCV64", ["qemu-riscv64"])
 
         default_cache = os.path.join(tempfile.gettempdir(), f"uecc_sim_build_{os.getuid()}")
         self.sim_build_dir = os.path.expanduser(os.environ.get("UECC_SIM_BUILD_DIR", default_cache))
@@ -373,6 +396,10 @@ class Toolchains:
             return (True, "") if self.cxx else (False, "g++/clang++ not found")
         if arch == "arm32_qemu":
             return (True, "") if self.arm_linux_cc else (False, "arm-linux-gnueabi(hf)-gcc not found (set UECC_ARM_LINUX_CC)")
+        if arch == "rv32":
+            return (True, "") if self.riscv_gcc else (False, "riscv64/riscv32-unknown-elf-gcc not found (set PATH or UECC_RISCV_BIN)")
+        if arch == "rv64":
+            return (True, "") if (self.riscv_gcc and self.riscv_has_64) else (False, "riscv64-unknown-elf-gcc not found (set PATH or UECC_RISCV_BIN)")
         raise ValueError(f"Unknown arch: {arch}")
 
     def check_runtime(self, arch, need_timing=False):
@@ -420,6 +447,18 @@ class Toolchains:
                     return False, "xc32-size not found"
                 if not (self.xc32_nm and os.path.isfile(self.xc32_nm)):
                     return False, "xc32-nm not found"
+                if not self.host_cc:
+                    return False, "host C compiler not found (needed to build qcount)"
+            return True, ""
+        if arch in ("rv32", "rv64"):
+            qemu = self.qemu_riscv32 if arch == "rv32" else self.qemu_riscv64
+            if not qemu:
+                return False, f"qemu-riscv{'32' if arch == 'rv32' else '64'} not found"
+            if need_timing:
+                if not (self.riscv_size and os.path.isfile(self.riscv_size)):
+                    return False, "riscv*-size not found"
+                if not (self.riscv_nm and os.path.isfile(self.riscv_nm)):
+                    return False, "riscv*-nm not found"
                 if not self.host_cc:
                     return False, "host C compiler not found (needed to build qcount)"
             return True, ""

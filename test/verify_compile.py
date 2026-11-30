@@ -21,14 +21,14 @@ ALL_TARGETS = [
     "avr_m2560", "avr_m328p", "avr_attiny84",
     "msp430_mpy32", "msp430_mpy32_large", "msp430_mpy16", "msp430_sw",
     "pic18", "pic24", "dspic33ck", "dspic33a",
-    "mips_mx", "mips_mm",
+    "mips_mx", "mips_mm", "rv32", "rv64",
     "x64_gcc", "x64_clang", "x64_gxx", "gen_w1", "gen_w2", "gen_w4",
 ]
 
 PRIMARY_TARGETS = [
     "arm_m4", "arm_m3", "arm_m0", "arm32_umaal", "arm32_noumaal",
     "avr_m2560", "msp430_mpy32", "msp430_mpy16", "msp430_sw",
-    "pic18", "pic24", "dspic33a", "mips_mx", "x64_gcc", "gen_w1", "gen_w2", "gen_w4",
+    "pic18", "pic24", "dspic33a", "mips_mx", "rv32", "x64_gcc", "gen_w1", "gen_w2", "gen_w4",
 ]
 
 
@@ -77,6 +77,10 @@ def compile_cmd(tc, arch, extra, obj):
         cmd = [tc.xc32, "-c", "-mprocessor=32MX795F512L", f"-mdfp={tc.dfp_m32mx}", "-O2", "-std=gnu99", "-Wall", "-I", REPO_ROOT, *extra, src, "-o", obj]
     elif arch == "mips_mm":
         cmd = [tc.xc32, "-c", "-mprocessor=32MM0256GPM064", "-mmicromips", f"-mdfp={tc.dfp_m32mm}", "-O2", "-std=gnu99", "-Wall", "-I", REPO_ROOT, *extra, src, "-o", obj]
+    elif arch == "rv32":
+        cmd = [tc.riscv_gcc, "-c", "-march=rv32imac", "-mabi=ilp32", "-Os", "-std=gnu99", "-Wall", "-Wno-maybe-uninitialized", "-I", REPO_ROOT, *extra, src, "-o", obj]
+    elif arch == "rv64":
+        cmd = [tc.riscv_gcc, "-c", "-march=rv64imac", "-mabi=lp64", "-Os", "-std=gnu99", "-Wall", "-Wno-maybe-uninitialized", "-I", REPO_ROOT, *extra, src, "-o", obj]
     elif arch == "x64_gcc":
         cmd = [tc.gcc, "-c", "-O2", "-std=gnu99", "-Wall", "-Wextra", *gcc_no_mu, "-I", REPO_ROOT, *extra, src, "-o", obj]
     elif arch == "x64_clang":

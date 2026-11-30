@@ -19,7 +19,7 @@ static uint32_t ht_get(uint64_t k) {
 }
 
 int main(int argc, char **argv) {
-    uint32_t mark_pc = argc > 1 ? (uint32_t)strtoul(argv[1], NULL, 16) : 0;
+    uint64_t mark_pc = argc > 1 ? strtoull(argv[1], NULL, 16) : 0;
     static char buf[1024];
     int in_asm = 0;
     uint32_t cur_n = 0;
@@ -31,7 +31,7 @@ int main(int argc, char **argv) {
             uint64_t host = strtoull(p + 2, &p, 16);
             p = strchr(p, '/');
             if (!p) continue;
-            uint32_t pc = (uint32_t)strtoul(p + 1, NULL, 16);
+            uint64_t pc = strtoull(p + 1, NULL, 16);
             if (in_asm) { ht_put(host, cur_n); in_asm = 0; }
             if (pc == mark_pc) printf("@mark %llu\n", (unsigned long long)total);
             total += ht_get(host);

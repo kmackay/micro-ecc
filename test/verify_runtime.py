@@ -24,7 +24,7 @@ HOST_TARGETS = ["x64_gcc", "x64_clang", "x64_gxx", "gen_w1", "gen_w2", "gen_w4"]
 EMB_TARGETS = [
     "arm_m4", "arm_m3", "arm_m0", "arm32_qemu", "avr",
     "msp430_mpy32", "msp430_mpy32_large", "msp430_mpy16", "msp430_sw",
-    "pic18", "pic24", "dspic33a", "mips",
+    "pic18", "pic24", "dspic33a", "mips", "rv32", "rv64",
 ]
 ALL_TARGETS = HOST_TARGETS + EMB_TARGETS
 
@@ -842,6 +842,24 @@ def run_job(tc, tools, tag, arch, extra, curves, td):
             if r.returncode != 0:
                 return tag, f"BUILD FAIL: {r.stderr[:300]}"
             ro = subprocess.run([tc.qemu_mipsel, "-cpu", "4KEc", elf], capture_output=True, text=True, timeout=180)
+            if ro.returncode != 0 or "OK=1" not in ro.stdout:
+                return tag, f"RUN FAIL rc={ro.returncode} out={ro.stdout[:300]} err={ro.stderr[:200]}"
+            return tag, None
+
+        if arch in ("rv32", "rv64"):
+            c = os.path.join(d, "t.c")
+            elf = os.path.join(d, "t.elf")
+            with open(c, "w") as f:
+                f.write(HOST_TPL)
+            mflags = ["-march=rv32imac", "-mabi=ilp32"] if arch == "rv32" else ["-march=rv64imac", "-mabi=lp64"]
+            qemu = tc.qemu_riscv32 if arch == "rv32" else tc.qemu_riscv64
+            r = subprocess.run(
+                [tc.riscv_gcc, *mflags, "-Os", "-std=gnu99", "-I", REPO_ROOT, *cf, c, "-o", elf],
+                capture_output=True, text=True,
+            )
+            if r.returncode != 0:
+                return tag, f"BUILD FAIL: {r.stderr[:300]}"
+            ro = subprocess.run([qemu, elf], capture_output=True, text=True, timeout=180)
             if ro.returncode != 0 or "OK=1" not in ro.stdout:
                 return tag, f"RUN FAIL rc={ro.returncode} out={ro.stdout[:300]} err={ro.stderr[:200]}"
             return tag, None

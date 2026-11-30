@@ -68,10 +68,19 @@
 #define uECC_IS_ARM_THUMB \
     (uECC_HAVE_GNU_ASM && (uECC_PLATFORM == uECC_arm_thumb))
 #define uECC_IS_ARM (uECC_IS_ARM32_OR_THUMB2 || uECC_IS_ARM_THUMB)
+#if defined(__riscv_mul) && !defined(__riscv_32e)
+    #define uECC_RISCV32_HAVE_M 1
+#else
+    #define uECC_RISCV32_HAVE_M 0
+#endif
+#define uECC_IS_RISCV32_ASM \
+    ((uECC_PLATFORM == uECC_riscv32) && uECC_HAVE_GNU_ASM && (uECC_WORD_SIZE == 4) && \
+     uECC_RISCV32_HAVE_M)
 #define uECC_IS_GENERIC_C \
     ((uECC_PLATFORM == uECC_arch_other) || (uECC_PLATFORM == uECC_x86) || \
      (uECC_PLATFORM == uECC_x86_64) || (uECC_PLATFORM == uECC_arm64) || \
-     (uECC_PLATFORM == uECC_riscv32) || (uECC_PLATFORM == uECC_riscv64) || \
+     (uECC_PLATFORM == uECC_riscv64) || \
+     ((uECC_PLATFORM == uECC_riscv32) && !uECC_IS_RISCV32_ASM) || \
      (!uECC_HAVE_GNU_ASM && \
       ((uECC_PLATFORM == uECC_arm) || (uECC_PLATFORM == uECC_arm_thumb) || \
        (uECC_PLATFORM == uECC_arm_thumb2))))
@@ -117,7 +126,8 @@
     #elif (uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_msp430) || \
           (uECC_PLATFORM == uECC_pic24)
         #define uECC_ASM_MMOD (uECC_OPTIMIZATION_LEVEL >= 2)
-    #elif (uECC_PLATFORM == uECC_mips) || (uECC_PLATFORM == uECC_dspic33a)
+    #elif (uECC_PLATFORM == uECC_mips) || (uECC_PLATFORM == uECC_dspic33a) || \
+          uECC_IS_RISCV32_ASM
         #define uECC_ASM_MMOD 1
     #else
         #define uECC_ASM_MMOD 0
@@ -158,7 +168,7 @@
     #if (uECC_OPTIMIZATION_LEVEL == 0)
         #define uECC_ASM_MULT_UNROLL 0
     #elif uECC_IS_ARM32_OR_THUMB2 || (uECC_PLATFORM == uECC_mips) || \
-          (uECC_PLATFORM == uECC_dspic33a)
+          (uECC_PLATFORM == uECC_dspic33a) || uECC_IS_RISCV32_ASM
         #define uECC_ASM_MULT_UNROLL (uECC_OPTIMIZATION_LEVEL >= 2)
     #elif uECC_IS_ARM_THUMB || (uECC_PLATFORM == uECC_avr)
         #define uECC_ASM_MULT_UNROLL (uECC_OPTIMIZATION_LEVEL >= 4)
@@ -285,6 +295,8 @@
         #define uECC_SQUARE_FUNC (uECC_OPTIMIZATION_LEVEL >= (uECC_MULTI_CURVE ? 6 : 5))
     #elif (uECC_PLATFORM == uECC_mips)
         #define uECC_SQUARE_FUNC (uECC_OPTIMIZATION_LEVEL >= (uECC_MULTI_CURVE ? 6 : 4))
+    #elif uECC_IS_RISCV32_ASM
+        #define uECC_SQUARE_FUNC (uECC_OPTIMIZATION_LEVEL >= 4)
     #else
         #define uECC_SQUARE_FUNC (uECC_OPTIMIZATION_LEVEL >= 2)
     #endif
@@ -299,7 +311,8 @@
     #if (uECC_OPTIMIZATION_LEVEL == 0) || (uECC_ONLY_CURVE25519 && uECC_CONSTANT_TIME)
         #define uECC_SAFEGCD_VT 0
     #elif uECC_IS_ARM32_OR_THUMB2 || (uECC_PLATFORM == uECC_dspic33a) || \
-          (uECC_PLATFORM == uECC_mips) || (uECC_IS_GENERIC_C && (uECC_WORD_SIZE >= 4))
+          (uECC_PLATFORM == uECC_mips) || uECC_IS_RISCV32_ASM || \
+          (uECC_IS_GENERIC_C && (uECC_WORD_SIZE >= 4))
         #define uECC_SAFEGCD_VT (uECC_OPTIMIZATION_LEVEL >= 4)
     #elif uECC_IS_ARM_THUMB
         #define uECC_SAFEGCD_VT (uECC_OPTIMIZATION_LEVEL >= 5)
@@ -329,7 +342,8 @@
         #define uECC_SAFEGCD 0
     #elif uECC_ONLY_CURVE25519 && !uECC_ENABLE_VLI_API
         #if uECC_IS_ARM32_OR_THUMB2 || (uECC_PLATFORM == uECC_dspic33a) || \
-            (uECC_PLATFORM == uECC_mips) || (uECC_IS_GENERIC_C && (uECC_WORD_SIZE >= 4))
+            (uECC_PLATFORM == uECC_mips) || uECC_IS_RISCV32_ASM || \
+            (uECC_IS_GENERIC_C && (uECC_WORD_SIZE >= 4))
             #define uECC_SAFEGCD ((uECC_OPTIMIZATION_LEVEL >= 4) ? 1 : 0)
         #elif uECC_IS_ARM_THUMB || (uECC_PLATFORM == uECC_avr) || \
               (uECC_PLATFORM == uECC_msp430) || (uECC_PLATFORM == uECC_pic18) || \
@@ -345,7 +359,7 @@
             #define uECC_SAFEGCD 1
         #endif
     #else
-        #if uECC_IS_ARM32_OR_THUMB2 || (uECC_PLATFORM == uECC_dspic33a)
+        #if uECC_IS_ARM32_OR_THUMB2 || (uECC_PLATFORM == uECC_dspic33a) || uECC_IS_RISCV32_ASM
             #define uECC_SAFEGCD ((uECC_OPTIMIZATION_LEVEL >= 4) ? 1 : 0)
         #elif (uECC_PLATFORM == uECC_mips)
             #define uECC_SAFEGCD ((uECC_OPTIMIZATION_LEVEL >= 3) ? 1 : 0)
@@ -411,7 +425,7 @@
             ((uECC_IS_ARM32_OR_THUMB2 && uECC_ARM_USE_UMAAL) || \
              ((uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT != 0)) || \
              (uECC_PLATFORM == uECC_pic24) || (uECC_PLATFORM == uECC_dspic33a) || \
-             (uECC_PLATFORM == uECC_mips))
+             (uECC_PLATFORM == uECC_mips) || uECC_IS_RISCV32_ASM)
             #define uECC_FIXED_BASE_COMB 3
         #else
             #define uECC_FIXED_BASE_COMB 2
@@ -442,7 +456,7 @@
         #define uECC_COMB_TEETH 5
     #elif (uECC_FIXED_BASE_COMB >= 2) && (uECC_OPTIMIZATION_LEVEL == 5) && uECC_MULTI_CURVE && \
           ((uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_dspic33a) || \
-           (uECC_PLATFORM == uECC_mips) || uECC_IS_GENERIC_C)
+           (uECC_PLATFORM == uECC_mips) || uECC_IS_RISCV32_ASM || uECC_IS_GENERIC_C)
         #define uECC_COMB_TEETH 5
     #else
         #define uECC_COMB_TEETH 4
@@ -469,7 +483,7 @@
     #if (uECC_OPTIMIZATION_LEVEL <= 2)
         #define uECC_COMB_SELECT_FAST 0
     #elif uECC_IS_ARM32_OR_THUMB2 || (uECC_PLATFORM == uECC_msp430) || \
-          (uECC_PLATFORM == uECC_dspic33a)
+          (uECC_PLATFORM == uECC_dspic33a) || uECC_IS_RISCV32_ASM
         #define uECC_COMB_SELECT_FAST 2
     #elif uECC_IS_ARM_THUMB || (uECC_PLATFORM == uECC_mips)
         #define uECC_COMB_SELECT_FAST ((uECC_OPTIMIZATION_LEVEL >= 5) ? 2 : 1)
@@ -684,7 +698,7 @@
             #define uECC_VERIFY_NO_FINAL_INV (uECC_OPTIMIZATION_LEVEL >= (uECC_MULTI_CURVE ? 4 : 6))
         #endif
     #elif uECC_IS_ARM32_OR_THUMB2 || uECC_IS_ARM_THUMB || \
-          (uECC_PLATFORM == uECC_avr) || uECC_IS_GENERIC_C
+          (uECC_PLATFORM == uECC_avr) || uECC_IS_RISCV32_ASM || uECC_IS_GENERIC_C
         #define uECC_VERIFY_NO_FINAL_INV (uECC_OPTIMIZATION_LEVEL >= 5)
     #elif (uECC_PLATFORM == uECC_pic18)
         #define uECC_VERIFY_NO_FINAL_INV (uECC_OPTIMIZATION_LEVEL >= (uECC_MULTI_CURVE ? 6 : 5))
@@ -719,7 +733,7 @@
         #define uECC_MODN_MULT ((uECC_OPTIMIZATION_LEVEL >= (uECC_MULTI_CURVE ? 5 : 4)) ? 2 : 0)
     #elif (uECC_PLATFORM == uECC_dspic33a)
         #define uECC_MODN_MULT ((uECC_OPTIMIZATION_LEVEL >= 2) ? 2 : 0)
-    #elif (uECC_PLATFORM == uECC_mips)
+    #elif (uECC_PLATFORM == uECC_mips) || uECC_IS_RISCV32_ASM
         #define uECC_MODN_MULT ((uECC_OPTIMIZATION_LEVEL >= (uECC_MULTI_CURVE ? 5 : 2)) ? 2 : 0)
     #else
         #define uECC_MODN_MULT 2

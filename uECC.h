@@ -36,7 +36,11 @@ Possible values for uECC_PLATFORM are defined below: */
    XC-DSC compiler use the platform uECC_pic24, with assembly code (see README.md).
 
  * The dsPIC33A (32-bit DSC core) with Microchip's XC-DSC compiler uses the platform uECC_dspic33a,
-   with assembly code (see README.md). */
+   with assembly code (see README.md).
+
+ * 32-bit RISC-V (RV32IM/RV32IMC/RV32IMAC, 32 registers) with a GNU-compatible compiler uses
+   uECC_riscv32 with inline assembly (RV32E and M-less RV32I cores fall back to portable C).
+   64-bit RISC-V uses uECC_riscv64 (default uECC_WORD_SIZE == 8). */
 
 /* If desired, you can define uECC_WORD_SIZE as appropriate for your platform (1, 2, 4, or 8
 bytes). If uECC_WORD_SIZE is not explicitly defined then it will be automatically set based on
@@ -57,7 +61,7 @@ native width (see types.h). */
    uECC_sign* — including deterministic, recoverable, and SHA wrappers — plus uECC_x25519*
    and uECC_ed25519*_sign / key derivation) execute in constant time at optimization
    levels >= 1 on supported embedded architectures (ARM, AVR, MSP430, PIC18, PIC24/dsPIC,
-   dsPIC33A, MIPS32).
+   dsPIC33A, MIPS32, RISC-V RV32IM).
    Defaults to 0, where low-level primitives such as modular addition/subtraction and
    modular inversion use the fastest/smallest variable-time implementations where
    beneficial (high-level scalar multiplication avoids secret-dependent scalar-bit branches). */
@@ -77,8 +81,8 @@ Note that this will *only* work on native little-endian processors and it will t
 arrays passed into the public API as word arrays, therefore requiring the provided byte arrays
 to be word aligned on architectures whose instructions do not support unaligned accesses (for
 example, 2-byte aligned on MSP430, PIC24 and dsPIC, and 4-byte aligned on ARM, Thumb and
-Thumb-2 — including Cortex-M3/M4, where LDM/STM require 4-byte alignment — as well as MIPS
-and dsPIC33A).
+Thumb-2 — including Cortex-M3/M4, where LDM/STM require 4-byte alignment — as well as MIPS,
+dsPIC33A, and RISC-V).
 IMPORTANT: Keys and signatures generated with uECC_VLI_NATIVE_LITTLE_ENDIAN=1 are incompatible
 with keys and signatures generated with uECC_VLI_NATIVE_LITTLE_ENDIAN=0; all parties must use
 the same endianness. */

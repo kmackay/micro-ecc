@@ -23,7 +23,7 @@ from toolchains import (
 ALL_TARGETS = [
     "arm_m4", "arm_m3", "arm_m0", "avr",
     "msp430_mpy32", "msp430_sw",
-    "pic18", "pic24", "dspic33a", "mips",
+    "pic18", "pic24", "dspic33a", "mips", "rv32",
 ]
 
 CURVE_CONFIGS = {
@@ -277,6 +277,11 @@ def check_ct(tc, arch):
     if arch == "mips":
         if not (tc.xc32_nm and os.path.isfile(tc.xc32_nm)):
             return False, "xc32-nm not found"
+        if not tc.host_cc:
+            return False, "host C compiler not found (needed to build qcount)"
+    if arch == "rv32":
+        if not (tc.riscv_nm and os.path.isfile(tc.riscv_nm)):
+            return False, "riscv*-nm not found"
         if not tc.host_cc:
             return False, "host C compiler not found (needed to build qcount)"
     return True, ""
@@ -634,6 +639,54 @@ int main(void) {
     return parse_marks(marks)
 
 
+def test_rv32(tc, tools, L, td):
+    src = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include "uECC.c"
+volatile uint32_t mcnt;
+void __attribute__((noinline)) mark(void) { mcnt++; }
+""" + KEYS_BODY + r"""
+int main(void) {
+    uECC_Curve c = CT_CURVE(); uECC_set_rng(fixed_k_rng); load_static();
+    int ok = 1; unsigned i;
+    for (i = 0; i < 4; i++) {
+        load_priv(i);
+        mark(); ok &= uECC_shared_secret(pub2, priv, out, c); mark();
+        mark(); ok &= uECC_compute_public_key(priv, out, c); mark();
+        rng_idx = (i + 1) & 3;
+        mark(); ok &= uECC_sign(priv, hash, sizeof(hash), out, c); mark();
+    }
+    printf(ok ? "PASS=1\n" : "PASS=0\n");
+    return ok ? 0 : 1;
+}
+"""
+    d = os.path.join(td, f"rv32_L{L}")
+    os.makedirs(d, exist_ok=True)
+    c = os.path.join(d, "t.c")
+    elf = os.path.join(d, "t.elf")
+    with open(c, "w") as f:
+        f.write(src)
+    fl = ["-march=rv32imac", "-mabi=ilp32", "-Os", "-std=gnu99",
+          "-I", REPO_ROOT, f"-DuECC_OPTIMIZATION_LEVEL={L}", *COMMON_FLAGS]
+    subprocess.check_call([tc.riscv_gcc, *fl, c, "-o", elf],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    nm_out = subprocess.check_output([tc.riscv_nm, elf], text=True)
+    mark_hex = next(p.split()[0] for p in nm_out.splitlines() if len(p.split()) == 3 and p.split()[2] == "mark")
+    p = subprocess.Popen(
+        [tc.qemu_riscv32, "-d", "nochain,in_asm,exec", "-D", "/dev/stderr", elf],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
+    qc = subprocess.Popen([tools["qcount"], mark_hex], stdin=p.stderr, stdout=subprocess.PIPE, text=True)
+    p.stderr.close()
+    qout, _ = qc.communicate(timeout=300)
+    pout = p.stdout.read()
+    p.wait(timeout=30)
+    assert "PASS=1" in pout, f"RV32 L{L} fail: {pout}"
+    marks = [int(x) for x in re.findall(r"@mark (\d+)", qout)]
+    return parse_marks(marks)
+
+
 def run_one(tc, tools, arch, L, td):
     if arch == "arm_m4":
         return test_arm(tc, "cortex-m4", "mps2-an386", L, td)
@@ -655,6 +708,8 @@ def run_one(tc, tools, arch, L, td):
         return test_dspic33a(tc, tools, L, td)
     if arch == "mips":
         return test_mips(tc, tools, L, td)
+    if arch == "rv32":
+        return test_rv32(tc, tools, L, td)
     raise ValueError(arch)
 
 
@@ -672,7 +727,7 @@ def prepare_tools(tc, avail):
         needed.append("pic24sim")
     if "dspic33a" in avail_set:
         needed.append("pic33asim")
-    if "mips" in avail_set:
+    if avail_set & {"mips", "rv32"}:
         needed.append("qcount")
     for name in needed:
         tools[name] = tc.ensure_tool(name)

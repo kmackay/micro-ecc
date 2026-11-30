@@ -4,7 +4,7 @@ This directory contains:
 
 1. **Standalone C test programs** (`test_*.c`, `*_test_vectors.c`) for host or target execution.
 2. **Auto-detecting Python verification & benchmark scripts** (`verify_compile.py`, `verify_runtime.py`, `verify_ct.py`, `bench.py`) backed by shared toolchain discovery (`toolchains.py`).
-3. **Custom cycle-accurate simulators** in [`simulators/`](simulators/README.md) (`AVR`, `MSP430`/`MSP430X`, `PIC18`, `PIC24`/`dsPIC33`, `dsPIC33A`) and bare-metal/QEMU harnesses in `harness/` (`ARM Cortex-M`, `MIPS32`/`PIC32M`).
+3. **Custom cycle-accurate simulators** in [`simulators/`](simulators/README.md) (`AVR`, `MSP430`/`MSP430X`, `PIC18`, `PIC24`/`dsPIC33`, `dsPIC33A`) and bare-metal/QEMU harnesses in `harness/` (`ARM Cortex-M`, `MIPS32`/`PIC32M`, `RISC-V RV32`).
 
 Every Python script automatically detects which compilers, Microchip Device Family Packs (DFPs), and QEMU binaries are installed on your machine, builds any required bundled simulators on demand into a temporary cache directory, and runs only the available targets (printing a summary of skipped targets and what is needed to enable them).
 
@@ -37,7 +37,7 @@ Every Python script automatically detects which compilers, Microchip Device Fami
 ## Script Reference
 
 ### `test/verify_compile.py` — Compile & Preprocessor-Diagnostic Matrix
-Compiles `uECC.c` with strict warnings (`-Wall` on non-PIC18 targets, plus `-Wextra` and a strict `-std=c99 -Wall -Wextra -Wundef -Wconversion -Wsign-conversion` pass on host C compilers) across up to **24 targets** (`arm_m4`, `arm_m3`, `arm_m0`, `arm32_umaal`, `arm32_noumaal`, `avr_m2560`, `avr_m328p`, `avr_attiny84`, `msp430_mpy32`, `msp430_mpy32_large`, `msp430_mpy16`, `msp430_sw`, `pic18`, `pic24`, `dspic33ck`, `dspic33a`, `mips_mx`, `mips_mm`, `x64_gcc`, `x64_clang`, `x64_gxx`, `gen_w1`, `gen_w2`, `gen_w4`).
+Compiles `uECC.c` with strict warnings (`-Wall` on non-PIC18 targets, plus `-Wextra` and a strict `-std=c99 -Wall -Wextra -Wundef -Wconversion -Wsign-conversion` pass on host C compilers) across up to **26 targets** (`arm_m4`, `arm_m3`, `arm_m0`, `arm32_umaal`, `arm32_noumaal`, `avr_m2560`, `avr_m328p`, `avr_attiny84`, `msp430_mpy32`, `msp430_mpy32_large`, `msp430_mpy16`, `msp430_sw`, `pic18`, `pic24`, `dspic33ck`, `dspic33a`, `mips_mx`, `mips_mm`, `rv32`, `rv64`, `x64_gcc`, `x64_clang`, `x64_gxx`, `gen_w1`, `gen_w2`, `gen_w4`).
 
 Checks:
 * Optimization levels `L0..L6` on single-curve (`secp256r1`) and all-5-curve (`mc5`) builds.
@@ -49,21 +49,21 @@ Checks:
 Common flags: `--list`, `--arches a,b,...`, `--quick`, `-j N`.
 
 ### `test/verify_runtime.py` — Functional Runtime Verification
-Compiles and executes functional tests (`make_key`, `compute_public_key`, `valid_public_key`, ECDH + known P-256 test vector when `LE=0`, ECDSA Sign/Verify + tampered-hash rejection, point compression/decompression, and public VLI API when `uECC_ENABLE_VLI_API=1`) across up to **19 runnable targets** (host `gcc`/`clang`/`g++`, generic C `WORD_SIZE=1/2/4`, ARM Cortex-M0+/M3/M4 via `qemu-system-arm`, ARM32 via `qemu-arm`, AVR via `avr_full_sim`, MSP430/MSP430X via `msp430sim`, PIC18 via `pic18sim`, PIC24 via `pic24sim`, dsPIC33A via `pic33asim`, and MIPS32 via `qemu-mipsel`).
+Compiles and executes functional tests (`make_key`, `compute_public_key`, `valid_public_key`, ECDH + known P-256 test vector when `LE=0`, ECDSA Sign/Verify + tampered-hash rejection, point compression/decompression, and public VLI API when `uECC_ENABLE_VLI_API=1`) across up to **21 runnable targets** (host `gcc`/`clang`/`g++`, generic C `WORD_SIZE=1/2/4`, ARM Cortex-M0+/M3/M4 via `qemu-system-arm`, ARM32 via `qemu-arm`, AVR via `avr_full_sim`, MSP430/MSP430X via `msp430sim`, PIC18 via `pic18sim`, PIC24 via `pic24sim`, dsPIC33A via `pic33asim`, MIPS32 via `qemu-mipsel`, and RISC-V RV32/RV64 via `qemu-riscv32`/`qemu-riscv64`).
 
 Also builds and runs the standalone C test programs on the host compiler: the 10 core suites (`public_key_test_vectors.c`, `ecdsa_test_vectors.c`, `test_ecdh.c`, `test_ecdsa.c`, `test_rfc6979.c`, `test_compute.c`, `test_compress.c`, `test_recovery.c`, `test_x25519.c`, `test_ed25519.c`) across `L0..L6` (or `L2, L6` with `--quick`) plus all-8-curve, `CT=1` (`L3..L6`), recovery, X25519, and Ed25519 configurations, and `test_hash.c` / `test_point_add.c` at `L0, L2, L6` (plus `uECC_SHA_COMPACT=0..3`, recoverable, LE, and `uECC_RFC6979_CONFORMANT=0` variants for `test_hash.c`).
 
 Common flags: `--list`, `--arches a,b,...`, `--quick`, `--skip-upstream-tests`, `-j N`.
 
 ### `test/verify_ct.py` — Constant-Time 0-Spread Verification
-Compiles `uECC.c` with `-DuECC_CONSTANT_TIME=1` on `secp256r1`, `secp256k1`, `secp384r1`, `brainpoolP256r1`, `brainpoolP384r1`, `x25519`, or `ed25519` (`--curve`) and measures cycle or instruction counts across 4 contrasting secret keys/nonces (6 on `secp256r1`/`secp256k1`, including fixed-base comb `P == Q` collision scalars) on **ECDH**, **KeyGen**, and **ECDSA Sign** (or **X25519** ECDH/KeyGen, or **Ed25519** KeyGen/Sign) across up to **10 cycle/instruction-accurate targets** (`arm_m4`, `arm_m3`, `arm_m0`, `avr`, `msp430_mpy32`, `msp430_sw`, `pic18`, `pic24`, `dspic33a`, `mips`). Fails if any target/level has a non-zero timing spread across the secret inputs.
+Compiles `uECC.c` with `-DuECC_CONSTANT_TIME=1` on `secp256r1`, `secp256k1`, `secp384r1`, `brainpoolP256r1`, `brainpoolP384r1`, `x25519`, or `ed25519` (`--curve`) and measures cycle or instruction counts across 4 contrasting secret keys/nonces (6 on `secp256r1`/`secp256k1`, including fixed-base comb `P == Q` collision scalars) on **ECDH**, **KeyGen**, and **ECDSA Sign** (or **X25519** ECDH/KeyGen, or **Ed25519** KeyGen/Sign) across up to **11 cycle/instruction-accurate targets** (`arm_m4`, `arm_m3`, `arm_m0`, `avr`, `msp430_mpy32`, `msp430_sw`, `pic18`, `pic24`, `dspic33a`, `mips`, `rv32`). Fails if any target/level has a non-zero timing spread across the secret inputs.
 
 Common flags: `--list`, `--arches a,b,...`, `--curve secp256r1|secp256k1|secp384r1|brainpoolP256r1|brainpoolP384r1|x25519|ed25519`, `--levels 1,2,3,4,5` (default; pass `1,2,3,4,5,6` to include L6), `-j N`.
 
 ### `test/bench.py` — Code Size, RAM/Stack & Speed Benchmarker
-Benchmarks the **currently checked-out code** across up to **11 targets** (`arm_m4`, `arm_m3`, `arm_m0`, `avr`, `msp430_mpy32`, `msp430_sw`, `pic18`, `pic24`, `dspic33a`, `mips`, `x64`), measuring:
+Benchmarks the **currently checked-out code** across up to **12 targets** (`arm_m4`, `arm_m3`, `arm_m0`, `avr`, `msp430_mpy32`, `msp430_sw`, `pic18`, `pic24`, `dspic33a`, `mips`, `rv32`, `x64`), measuring:
 * Code size (`text` bytes), static RAM (`data + bss`), and per-operation peak stack watermarks (`SE`/`SK`/`SS`/`SV`, except PIC18 which uses XC8's compiled stack reported directly in static data space).
-* Execution speed for **ECDH**, **KeyGen** (`uECC_compute_public_key`), **ECDSA Sign**, and **ECDSA Verify** (hardware cycles on AVR/MSP430/PIC18/PIC24/dsPIC33A, QEMU `-icount shift=0` instruction count on ARM Cortex-M, `qcount` instruction count on MIPS32, and idle-CPU wall-clock microseconds on `x64`).
+* Execution speed for **ECDH**, **KeyGen** (`uECC_compute_public_key`), **ECDSA Sign**, and **ECDSA Verify** (hardware cycles on AVR/MSP430/PIC18/PIC24/dsPIC33A, QEMU `-icount shift=0` instruction count on ARM Cortex-M, `qcount` instruction count on MIPS32 and RISC-V RV32, and idle-CPU wall-clock microseconds on `x64`).
 * Code-size and total-time monotonicity across consecutive optimization levels (`L1..L6`; warns by default, exits non-zero with `--strict-monotonicity`).
 
 Examples:
@@ -105,6 +105,9 @@ Common flags: `--list`, `--arches a,b,...`, `--levels 1,2,3,4,5,6`, `--modes p25
 | `UECC_QEMU_SYSTEM_ARM` | Path to `qemu-system-arm` |
 | `UECC_QEMU_ARM` | Path to `qemu-arm` |
 | `UECC_QEMU_MIPSEL` | Path to `qemu-mipsel` |
+| `UECC_RISCV_BIN` | Directory containing `riscv64-unknown-elf-gcc` (or `riscv32-unknown-elf-gcc`) |
+| `UECC_QEMU_RISCV32` | Path to `qemu-riscv32` |
+| `UECC_QEMU_RISCV64` | Path to `qemu-riscv64` |
 | `UECC_SIM_BUILD_DIR` | Build cache directory for auto-compiled simulators and `qcount` (default: `$TMPDIR/uecc_sim_build_<uid>`) |
 
 If you explicitly pass `--arches <target>` for a target whose toolchain or emulator is missing, the script exits immediately with an explanation of what is missing. Without `--arches`, unavailable targets are skipped cleanly.
