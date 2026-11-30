@@ -1,5 +1,9 @@
 /* Copyright 2014, Kenneth MacKay. Licensed under the BSD 2-clause license. */
 
+/* Example showing how to plug an external SHA-256 implementation into uECC_HashContext
+   for uECC_sign_deterministic(). Note: micro-ecc also includes optional built-in SHA-256
+   (-DuECC_SUPPORTS_SHA256=1) with uECC_SHA256_HashContext_init() and uECC_sign_sha256(). */
+
 #include "uECC.h"
 
 #include <stdio.h>
@@ -40,7 +44,7 @@ static void finish_SHA256(const uECC_HashContext *base, uint8_t *hash_result) {
     SHA256_Final(hash_result, &context->ctx);
 }
 
-int main() {
+int main(void) {
     int i, c;
     uint8_t private[32] = {0};
     uint8_t public[64] = {0};
@@ -77,7 +81,7 @@ int main() {
             memcpy(hash, public, sizeof(hash));
 
             if (!uECC_sign_deterministic(private, hash, sizeof(hash), &ctx.uECC, sig, curves[c])) {
-                printf("uECC_sign() failed\n");
+                printf("uECC_sign_deterministic() failed\n");
                 return 1;
             }
 

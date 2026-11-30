@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
-"""Generate ed25519_verify_tables.inc: Ed25519 constants and odd-multiple Niels tables for B."""
+"""Generate ed25519_verify_tables.inc: Ed25519 constants and odd-multiple Niels tables for B.
+
+Usage: gen_ed25519_tables.py [output_file]"""
 import os
+import sys
 
 P = (1 << 255) - 19
 L = (1 << 252) + 27742317777372353535851937790883648493
@@ -130,7 +133,11 @@ out.append("#endif /* uECC_WORD_SIZE */")
 out.append("#endif /* _UECC_ED25519_VERIFY_TABLES_H_ */")
 out.append("")
 
-dest = os.path.join(os.environ["MAIN_REPO"], "ed25519_verify_tables.inc")
+if len(sys.argv) > 1:
+    dest = sys.argv[1]
+else:
+    repo = os.environ.get("MAIN_REPO", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    dest = os.path.join(repo, "ed25519_verify_tables.inc")
 with open(dest, "w") as f:
     f.write("\n".join(out))
 print(f"Generated {dest} ({len(out)} lines)")

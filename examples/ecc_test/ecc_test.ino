@@ -45,12 +45,18 @@ void loop() {
   uint8_t secret2[20];
 
   unsigned long a = millis();
-  uECC_make_key(public1, private1, curve);
+  if (!uECC_make_key(public1, private1, curve)) {
+    Serial.print("uECC_make_key() failed (1)\n");
+    return;
+  }
   unsigned long b = millis();
 
   Serial.print("Made key 1 in "); Serial.println(b-a);
   a = millis();
-  uECC_make_key(public2, private2, curve);
+  if (!uECC_make_key(public2, private2, curve)) {
+    Serial.print("uECC_make_key() failed (2)\n");
+    return;
+  }
   b = millis();
   Serial.print("Made key 2 in "); Serial.println(b-a);
 

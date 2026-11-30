@@ -105,7 +105,16 @@ static int check_edge_lengths(const char *label,
     return 1;
 }
 
-#if uECC_SUPPORTS_ECDSA
+#if uECC_SUPPORTS_ECDSA && \
+    (uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1 || uECC_SUPPORTS_secp224r1 || \
+     uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1 || uECC_SUPPORTS_secp384r1 || \
+     uECC_SUPPORTS_brainpoolP256r1 || uECC_SUPPORTS_brainpoolP384r1)
+#define TEST_HASH_HAS_WEIERSTRASS_ECDSA 1
+#else
+#define TEST_HASH_HAS_WEIERSTRASS_ECDSA 0
+#endif
+
+#if TEST_HASH_HAS_WEIERSTRASS_ECDSA
 #if uECC_VLI_NATIVE_LITTLE_ENDIAN
 static void reverse_bytes(uint8_t *buf, unsigned n) {
     unsigned i;
@@ -315,7 +324,7 @@ static int check_curve_wrappers(const char *name, uECC_Curve curve) {
 
     return 1;
 }
-#endif /* uECC_SUPPORTS_ECDSA */
+#endif /* TEST_HASH_HAS_WEIERSTRASS_ECDSA */
 #endif /* uECC_SUPPORTS_SHA256 || uECC_SUPPORTS_SHA512 */
 
 #if uECC_SUPPORTS_SHA256
@@ -586,7 +595,7 @@ int main(void) {
 #if uECC_SUPPORTS_SHA512
     ok &= test_sha512();
 #endif
-#if uECC_SUPPORTS_ECDSA && (uECC_SUPPORTS_SHA256 || uECC_SUPPORTS_SHA512)
+#if TEST_HASH_HAS_WEIERSTRASS_ECDSA && (uECC_SUPPORTS_SHA256 || uECC_SUPPORTS_SHA512)
 #if uECC_SUPPORTS_secp160r1
     ok &= check_curve_wrappers("secp160r1", uECC_secp160r1());
 #endif
@@ -611,7 +620,7 @@ int main(void) {
 #if uECC_SUPPORTS_brainpoolP384r1
     ok &= check_curve_wrappers("brainpoolP384r1", uECC_brainpoolP384r1());
 #endif
-#endif /* uECC_SUPPORTS_ECDSA && (uECC_SUPPORTS_SHA256 || uECC_SUPPORTS_SHA512) */
+#endif /* TEST_HASH_HAS_WEIERSTRASS_ECDSA && (uECC_SUPPORTS_SHA256 || uECC_SUPPORTS_SHA512) */
     if (!ok) {
         printf("Hash context tests FAILED\n");
         return 1;
