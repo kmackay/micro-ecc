@@ -13,6 +13,13 @@
 #define uECC_SUPPORTS_CURVE25519 ((uECC_SUPPORTS_x25519 != 0) || (uECC_SUPPORTS_ed25519 != 0))
 #define uECC_NUM_CURVES (uECC_NUM_WEIERSTRASS_CURVES + (uECC_SUPPORTS_x25519 != 0) + (uECC_SUPPORTS_ed25519 != 0))
 #define uECC_MULTI_CURVE (uECC_NUM_WEIERSTRASS_CURVES > 1)
+#define uECC_SINGLE_CURVE (uECC_HAS_WEIERSTRASS && !uECC_MULTI_CURVE)
+#define uECC_SUPPORTS_A_MINUS_3 \
+    ((uECC_SUPPORTS_secp160r1 != 0) || (uECC_SUPPORTS_secp192r1 != 0) || \
+     (uECC_SUPPORTS_secp224r1 != 0) || (uECC_SUPPORTS_secp256r1 != 0) || \
+     (uECC_SUPPORTS_secp384r1 != 0))
+#define uECC_NUM_DBL_VARIANTS \
+    (uECC_SUPPORTS_A_MINUS_3 + (uECC_SUPPORTS_secp256k1 != 0) + uECC_SUPPORTS_BRAINPOOL)
 #define uECC_ONLY_CURVE25519 (uECC_SUPPORTS_CURVE25519 && !uECC_HAS_WEIERSTRASS)
 #define uECC_ONLY_X25519 ((uECC_SUPPORTS_x25519 != 0) && !uECC_HAS_WEIERSTRASS && !(uECC_SUPPORTS_ed25519 != 0))
 
@@ -44,6 +51,7 @@
     !uECC_SUPPORTS_secp160r1 && !uECC_SUPPORTS_secp224r1 && \
     !uECC_SUPPORTS_secp256r1 && !uECC_SUPPORTS_secp256k1 && \
     !uECC_SUPPORTS_secp384r1 && !uECC_SUPPORTS_BRAINPOOL)
+#define uECC_ONLY_SECP224R1 (uECC_SUPPORTS_secp224r1 && !uECC_MULTI_CURVE)
 #define uECC_ONLY_SECP256R1 (uECC_SUPPORTS_secp256r1 && \
     !uECC_SUPPORTS_secp160r1 && !uECC_SUPPORTS_secp192r1 && \
     !uECC_SUPPORTS_secp224r1 && !uECC_SUPPORTS_secp256k1 && \
@@ -608,7 +616,7 @@
    uECC_verify() uses the secp256k1 GLV endomorphism to halve point doublings from 255 to 128:
    - With uECC_VERIFY_METHOD 0 or 1: 2x JSF (~320-425 B more RAM over MW=4).
    - With uECC_VERIFY_METHOD 2: 4x 4-bit wNAF (~260-325 B more RAM over MW=4).
-   - With uECC_VERIFY_METHOD 3: 4x wMOF (+0 B peak RAM over MW=4, ~36-40% faster than non-GLV
+   - With uECC_VERIFY_METHOD 3: 4x wMOF (+0 B peak RAM over MW=4, ~37-41% faster than non-GLV
      method 3 / ~47-55% faster than method 1).
    Enabled automatically at level 6 when uECC_HAS_ECDSA is enabled and secp256k1 is the only
    enabled Weierstrass curve; opt-in (0) when multiple Weierstrass curves are enabled. */
@@ -618,7 +626,7 @@
 
 /* uECC_SECP256K1_GLV_ECDH - If enabled (nonzero) and uECC_SUPPORTS_secp256k1 and
    uECC_MULT_WINDOW are enabled, uECC_shared_secret() on secp256k1 uses constant-time GLV
-   endomorphism decomposition (k = k1 + k2 * lambda mod n) to halve point doublings (~34-43%
+   endomorphism decomposition (k = k1 + k2 * lambda mod n) to halve point doublings (~36-43%
    faster secp256k1 ECDH, +28-80 B RAM over MW=4). Enabled automatically at level 6 when
    secp256k1 is the only enabled Weierstrass curve; opt-in (0) when multiple Weierstrass curves
    are enabled. */
@@ -727,8 +735,8 @@
    1 - full-width Montgomery multiplication on uECC_vli_mult() (3 multiplications), with
        1 / n mod R computed at run time.
    2 - same as 1, with 1 / n mod R precomputed per enabled curve (21-48 bytes ROM each).
-   On ARM/Thumb-2 with UMAAL, multi-curve builds already link uECC_vli_mult() so mode 2 costs
-   only +4 B (enabled at L3+); single-curve builds defer it to L6. Non-UMAAL ARM keeps 0. */
+   On ARM/Thumb-2 with UMAAL, multi-curve builds already link uECC_vli_mult() so mode 2 adds
+   0 B (enabled at L3+); single-curve builds defer it to L6. Non-UMAAL ARM keeps 0. */
 #ifndef uECC_MODN_MULT
     #if uECC_IS_ARM32_OR_THUMB2
         #if uECC_ARM_USE_UMAAL
@@ -1235,7 +1243,7 @@
     #if uECC_ONLY_SECP256R1 && !uECC_SUPPORTS_CURVE25519 && !uECC_ENABLE_VLI_API && \
         !uECC_X64_ASM && (uECC_PLATFORM == uECC_x86_64) && (uECC_WORD_SIZE == 8) && \
         uECC_HAVE_GNU_ASM && (uECC_OPTIMIZATION_LEVEL >= 1)
-        #warning "uECC_X64_ASM=0 is larger, uses more RAM, and is much slower than uECC_X64_ASM=1 for secp256r1 on x86-64"
+        #warning "uECC_X64_ASM=0 uses more RAM and is much slower than uECC_X64_ASM=1 for secp256r1 on x86-64"
     #endif
     #if uECC_IS_ARM32_OR_THUMB2 && uECC_ARM_USE_UMAAL && uECC_ASM_MULT_UNROLL && \
         uECC_SQUARE_FUNC && uECC_ONLY_SECP160R1 && !uECC_SUPPORTS_CURVE25519

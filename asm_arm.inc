@@ -1799,7 +1799,7 @@ static void ct_select_comb_point(uECC_word_t *out,
     uECC_word_t ny[uECC_MAX_WORDS];
     uECC_word_t masks[uECC_COMB_PTS];
     uECC_word_t nmask = (uECC_word_t)0 - (uECC_word_t)neg;
-    wordcount_t nw = curve->num_words;
+    wordcount_t nw = uECC_CURVE_NUM_WORDS(curve);
     unsigned nw_u = (unsigned)nw, n2 = 2u * nw_u, j;
     uint32_t stride = (uint32_t)n2 * 4u;
     uECC_word_t *oy = out + nw_u;
@@ -1879,7 +1879,7 @@ static void ct_select_comb_point(uECC_word_t *out,
     uECC_word_t ny[uECC_MAX_WORDS];
     uECC_word_t masks[uECC_COMB_PTS];
     uECC_word_t nmask = (uECC_word_t)0 - (uECC_word_t)neg;
-    wordcount_t nw = curve->num_words;
+    wordcount_t nw = uECC_CURVE_NUM_WORDS(curve);
     unsigned nw_u = (unsigned)nw, n2 = 2u * nw_u, j;
     uint32_t st = (uint32_t)n2 * 4u - 8u;
     uECC_word_t *oy = out + nw_u;

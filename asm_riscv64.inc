@@ -1241,7 +1241,7 @@ static void ct_select_comb_point(uECC_word_t *out,
                                  uECC_Curve curve) {
     uECC_word_t ny[uECC_MAX_WORDS];
     uECC_word_t nmask = (uECC_word_t)0 - (uECC_word_t)neg;
-    wordcount_t nw = curve->num_words;
+    wordcount_t nw = uECC_CURVE_NUM_WORDS(curve);
     unsigned nw_u = (unsigned)nw, n2 = 2u * nw_u, j;
     uint64_t st = (uint64_t)n2 * 8u;
     uECC_word_t *oy = out + nw_u;

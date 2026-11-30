@@ -12,17 +12,17 @@ The `L0`–`L6` ladder was restacked from a global Pareto sweep (`%ΔCode / %Avg
 
 1. **Monotonic size, speed, and RAM tiers:** Code size and overall speed improve strictly at every step `L1 -> L6` on all 13 targets. Peak RAM stays low at `L1`–`L3`, steps to medium at `L4`–`L5`, and reaches high RAM only at `L6` (zero mid-ladder RAM cliffs from `uECC_VERIFY_METHOD=2`).
 2. **Curve-aware defaults (`uECC_MULTI_CURVE`, `uECC_ONLY_SECP*`):** Multi-curve builds defer large per-size unrolled multiplication (`L4 -> L5` on MSP430, PIC18, and PIC24), cap the default fixed-base comb at 32 points (64-point `t5T4` is single-curve `L6` only), keep `secp256k1` GLV opt-in, and cap `msp430_sw` `mc5` `L6` at `uECC_VERIFY_G_WINDOW=4` so `uECC_CONSTANT_TIME=1` stays within MSP430F5529's 48 KB small-model ROM.
-3. **Even multiplicative step spacing:** Across those 10 embedded targets, geometric-mean Flash growth is ~`17.8%/step` (`secp256r1`) and ~`24.8%/step` (all 5 curves), with `uECC_OPTIMIZATION_LEVEL=2` kept as the backwards-compatible zero-table, minimal-RAM default.
+3. **Even multiplicative step spacing:** Across those 10 embedded targets, geometric-mean Flash growth is ~`19.4%/step` (`secp256r1`) and ~`24.8%/step` (all 5 curves), with `uECC_OPTIMIZATION_LEVEL=2` kept as the backwards-compatible zero-table, minimal-RAM default. Single-curve Weierstrass builds automatically specialize at compile time (`uECC_SINGLE_CURVE`: direct curve-parameter/reduction dispatch and constant curve dimensions, with zero function pointers in `struct uECC_Curve_t`), while all builds use direct `curve_id` dispatch for doubling/`x_side`/`mod_sqrt` so `--gc-sections` strips unused helpers and pull in zero `libc` `memset`/`memcpy` dependencies.
 
 | Level | Role | RAM Tier | Typical `secp256r1` Speed vs. L1 |
 | :---: | --- | --- | ---: |
 | **L0** | Pure C generic bit-by-bit reduction (no assembly) | Low | `0.01x–0.04x` |
 | **L1** | Minimal looped assembly + tiny zero-RAM PIC18 helpers (`cmp_unsafe`, `set`) | Lowest | `1.0x` |
-| **L2** *(default)* | Fast core assembly (`uECC_ASM_MMOD`), `P256_MONT` (except MSP430 SW), looped squaring, 0 comb tables | Lowest (`<= L1` on all 12 embedded/RISC-V) | `1.4x–6.2x` |
-| **L3** | 8-point signed fixed-base comb (`t4T1`) + fast comb selection (+ Cortex-M4 / RISC-V multi-curve fused P-256 & Cortex-M4 `mc` `MODN_MULT=2`) | Low (`-12..+106 B` vs. L2) | `2.2x–9.4x` |
-| **L4** | 16-point comb (`t4T2`), `SAFEGCD=1+VT` (32/64-bit), unrolled mult (`1c` + Thumb-1/AVR/MIPS `mc`), JSF verify (`VM=1`) on MSP430, `mc` PIC18/PIC24 & generic C | Low -> Medium | `2.8x–12.2x` |
-| **L5** | 32-point comb (`t4T4`/`t5T2`), wMOF verify (`VM=3`, `wG=4`, `wQ=4`), no-final-inversion (`uECC_ASM_MULT_UNROLL=1` enters here for `mc` MSP430/PIC18/PIC24) | Medium | `3.2x–13.7x` |
-| **L6** | `MULT_WINDOW=4`, wMOF `wG=5` (`wG=4` on `msp430_sw mc` and `k256` GLV), unrolled squaring, 64-point comb (`t5T4`, single-curve only), `secp256k1` GLV (`k256`-only) | High | `3.6x–15.3x` |
+| **L2** *(default)* | Fast core assembly (`uECC_ASM_MMOD`), `P256_MONT` (except MSP430 SW), looped squaring, 0 comb tables | Lowest (`<= L1` on 10/12 embedded/RISC-V) | `1.3x–6.3x` |
+| **L3** | 8-point signed fixed-base comb (`t4T1`) + fast comb selection (+ Cortex-M4 / RISC-V multi-curve fused P-256 & Cortex-M4 `mc` `MODN_MULT=2`) | Low (`-80..+102 B` vs. L2) | `2.2x–9.6x` |
+| **L4** | 16-point comb (`t4T2`), `SAFEGCD=1+VT` (32/64-bit), unrolled mult (`1c` + Thumb-1/AVR/MIPS `mc`), JSF verify (`VM=1`) on MSP430, `mc` PIC18/PIC24 & generic C | Low -> Medium | `2.8x–12.4x` |
+| **L5** | 32-point comb (`t4T4`/`t5T2`), wMOF verify (`VM=3`, `wG=4`, `wQ=4`), no-final-inversion (`uECC_ASM_MULT_UNROLL=1` enters here for `mc` MSP430/PIC18/PIC24) | Medium | `3.2x–14.0x` |
+| **L6** | `MULT_WINDOW=4`, wMOF `wG=5` (`wG=4` on `msp430_sw mc` and `k256` GLV), unrolled squaring, 64-point comb (`t5T4`, single-curve only), `secp256k1` GLV (`k256`-only) | High | `3.6x–15.5x` |
 
 ---
 
@@ -64,13 +64,13 @@ All `asm_*.inc`, `curve-specific.inc`, `modinv.inc`, and `uECC.c` checks are dec
 | `uECC_VERIFY_G_WINDOW` | `4`..`8` | `G` ROM table width for `uECC_VERIFY_METHOD=3` (`2^(W-2)` affine points per curve). Default `4` at `L <= 5` (and `L6` on `msp430_sw mc` and `k256` GLV), `5` at `L6` elsewhere; `6..8` are opt-in. |
 | `uECC_VERIFY_Q_WINDOW` | `3`..`5` | `Q` RAM table width for `uECC_VERIFY_METHOD=3` (`2^(W-2)-1` extra points on stack). Default `4` (`3` on PIC18 with 384-bit curves to stay within the 256 B RAM bank limit; `3` reduces RAM delta vs. `VM=0` to `-41..+80 B`). |
 | `uECC_VERIFY_NO_FINAL_INV` | `0`, `1` | Checks Jacobian `X == r*Z^2` (or `(r+n)*Z^2`) mod `p` directly in `uECC_verify()`, avoiding the final `1/Z` inversion. |
-| `uECC_MODN_MULT` | `0`, `1`, `2` | Montgomery mult mod `n`: `0` = word-serial C, `1` = full-width via `uECC_vli_mult()`, `2` = full-width with precomputed `1/n mod R` (`21–48 B` ROM/curve). On ARM UMAAL, `2` costs only `+4 B` in multi-curve builds (default `L >= 3`; `L >= 6` single-curve). Non-UMAAL ARM keeps `0`. |
+| `uECC_MODN_MULT` | `0`, `1`, `2` | Montgomery mult mod `n`: `0` = word-serial C, `1` = full-width via `uECC_vli_mult()`, `2` = full-width with precomputed `1/n mod R` (`21–48 B` ROM/curve). On ARM UMAAL, `2` adds `+0 B` in multi-curve builds (default `L >= 3`; `L >= 6` single-curve). Non-UMAAL ARM keeps `0`. |
 | `uECC_ARM_P256_FUSED_MULTICURVE` | `0`, `1` | Enables fused `secp256r1` Montgomery mult/square in multi-curve ARM UMAAL builds (default `L >= 3`). |
 | `uECC_ARM_P256_FUSED` | `0`, `1` | Enables fused `secp256r1` Montgomery mult/square (default at `L >= 2` when `uECC_ONLY_SECP256R1 || uECC_ARM_P256_FUSED_MULTICURVE`). |
 | `uECC_ARM_SECP256K1_FUSED` | `0`, `1` | Stackless ARM Cortex-M4 `UMAAL` fused `secp256k1` field multiply/square with inline Crandall `2^32 + 977` reduction (`-10–13%` time, `-68–76 B` RAM). Default `1` at `L >= 2` when `uECC_ONLY_SECP256K1`, `L >= 5` in multi-curve. |
 | `uECC_RV32_P256_FUSED`, `uECC_RV32_P256_FUSED_MULTICURVE` | `0`, `1` | Zero-stack RV32IM(C) CIOS fused `secp256r1` Montgomery multiply (`~6%` faster, `-76–80 B` RAM at `L2–L3`). Default `1` at `L >= 2` (`1c`) or `L >= 3` (`mc` via `_MULTICURVE`). |
 | `uECC_RV64_P256_FUSED`, `uECC_RV64_P256_FUSED_MULTICURVE` | `0`, `1` | Zero-stack RV64IM(C) fused `secp256r1` Montgomery multiply/square (20 muls / 14 muls). Default `1` at `L >= 2` (`1c`) or `L >= 3` (`mc` via `_MULTICURVE`). |
-| `uECC_X64_ASM` | `0`, `1` | x86-64 inline assembly (baseline `mulq`/`addq`/`adcq`/`cmov`, or `BMI2`+`ADX` `mulx`/`adcx`/`adox` when compiled with `-mbmi2 -madx`) for VLI, Montgomery, and curve-specific field kernels (`2.0x–4.4x` faster across all Weierstrass curves). Default `1` at `L >= 1` on `uECC_x86_64` (`uECC_WORD_SIZE == 8`, GNU asm). |
+| `uECC_X64_ASM` | `0`, `1` | x86-64 inline assembly (baseline `mulq`/`addq`/`adcq`/`cmov`, or `BMI2`+`ADX` `mulx`/`adcx`/`adox` when compiled with `-mbmi2 -madx`) for VLI, Montgomery, and curve-specific field kernels (`1.9x–4.1x` faster across all Weierstrass curves). Default `1` at `L >= 1` on `uECC_x86_64` (`uECC_WORD_SIZE == 8`, GNU asm). |
 | `uECC_X64_USE_ADX` | `0`, `1` | `BMI2`+`ADX` (`mulx`/`adcx`/`adox`) paths inside `uECC_X64_ASM` (`asm_x64.inc`). Enabled automatically when `uECC_X64_ASM=1` and `__BMI2__ && __ADX__` (e.g. `-mbmi2 -madx` or `-march=native` on Broadwell+). |
 | `uECC_SECP256K1_GLV` | `0`, `1` | `secp256k1` GLV endomorphism in `uECC_verify()`. Auto `1` at `L >= 6` when `uECC_ONLY_SECP256K1`; opt-in (`0`) otherwise. |
 | `uECC_SECP256K1_GLV_ECDH` | `0`, `1` | Constant-time `secp256k1` GLV endomorphism in `uECC_shared_secret()` (requires `uECC_MULT_WINDOW != 0`). Auto `1` at `L >= 6` when `uECC_ONLY_SECP256K1`; opt-in (`0`) otherwise. |
@@ -97,7 +97,7 @@ All `asm_*.inc`, `curve-specific.inc`, `modinv.inc`, and `uECC.c` checks are dec
 | `uECC_SUPPORT_ED25519_CONTEXT` | `0`, `1` | **Opt-in** (`0` by default) RFC 8032 `Ed25519ctx` and prehashed `Ed25519ph` (`uECC_ed25519ctx_sign/verify`, `uECC_ed25519ph_sign/verify`; `+276–1,076 B`). |
 | `uECC_ED25519_VERIFY_WB` | `2`, `4`, `5`, `6` | Precomputed odd-multiple ROM table width for `B` in Ed25519 on-the-fly wMOF verification: `2` = `{B}` (`96 B`, `L0–L2`), `4` = `{1..7}B` (`384 B`, `L3–L4`, `+0 B` RAM), `5` = `{1..15}B` (`768 B`, `L5`), `6` = `{1..31}B` (`1,536 B`, `L6`). |
 | `uECC_ED25519_VERIFY_WA` | `2`, `3`, `4` | On-stack odd-multiple cached table width for `-A` in Ed25519 verification: `2` = `{-A}` (`128 B` RAM, `L0–L3`), `3` = `{-A, -3A}` (`256 B`, `L4–L5`), `4` = `{-A..-7A}` (`512 B`, `L6`). |
-| `uECC_SUPPORTS_ECDSA` | `0`, `1` | Compiles in ECDSA signing, verification, and ECDSA curve tables (default `1`). Set `0` for ECDH-only builds to strip ECDSA code and `verify_G`/`n_inv` ROM (`-3.0` to `-9.2 KB` without `--gc-sections`, and `-0.8` to `-2.4 KB` extra at L6 even with `--gc-sections`). |
+| `uECC_SUPPORTS_ECDSA` | `0`, `1` | Compiles in ECDSA signing, verification, and ECDSA curve tables (default `1`). Set `0` for ECDH-only builds to strip ECDSA code and `verify_G`/`n_inv` ROM (`-2.3` to `-9.0 KB` without `--gc-sections`, and `-0.8` to `-2.4 KB` extra at L6 even with `--gc-sections`). |
 | `uECC_SUPPORTS_SHA256` | `0`, `1` | **Opt-in** (`0` by default) compact constant-time SHA-256 `uECC_HashContext` adapter (`uECC_SHA256_HashContext_init()`) and raw-message ECDSA helpers (`uECC_sign_sha256()`, `uECC_verify_sha256()`, plus recoverable/recovery variants; governed by `uECC_SHA_COMPACT`; `+1.04–2.67 KB` at `L2`). |
 | `uECC_SUPPORTS_SHA512` | `0`, `1` | **Opt-in** (`0` by default) constant-time SHA-512 `uECC_HashContext` adapter (`uECC_SHA512_HashContext_init()`) and raw-message ECDSA helpers (`uECC_sign_sha512()`, `uECC_verify_sha512()`, plus recoverable/recovery variants; governed by `uECC_SHA_COMPACT`; `+1.76–3.41 KB` standalone at `L2`, `+228–542 B` on embedded targets when sharing built-in SHA-512 with Ed25519). |
 
@@ -149,25 +149,25 @@ Measured delta on `secp256k1`-only **L6** (`uECC_MULT_WINDOW=4`, `uECC_VERIFY_ME
 
 | Target | L6 without GLV (Code / RAM) | L6 with GLV (Code / RAM) | ΔCode | ΔRAM | ECDH Speedup | Verify Speedup |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| ARM Cortex-M4 | 16,508 B / 1,332 B | 17,576 B / 1,380 B | `+1,068 B` (`+6.5%`) | `+48 B` | **+34.8%** | **+35.6%** |
-| ARM Cortex-M3 | 17,060 B / 1,408 B | 18,148 B / 1,456 B | `+1,088 B` (`+6.4%`) | `+48 B` | **+36.9%** | **+36.2%** |
-| ARM Cortex-M0+ | 16,684 B / 1,468 B | 17,760 B / 1,520 B | `+1,076 B` (`+6.4%`) | `+52 B` | **+39.5%** | **+37.8%** |
-| AVR (ATmega2560) | 35,130 B / 1,513 B | 38,150 B / 1,545 B | `+3,020 B` (`+8.6%`) | `+32 B` | **+39.5%** | **+38.3%** |
-| MSP430 (MPY32) | 22,794 B / 1,270 B | 24,388 B / 1,306 B | `+1,594 B` (`+7.0%`) | `+36 B` | **+38.7%** | **+38.4%** |
-| MSP430 (SW mult) | 22,520 B / 1,360 B | 24,144 B / 1,396 B | `+1,624 B` (`+7.2%`) | `+36 B` | **+42.1%** | **+39.5%** |
-| PIC18 (XC8) | 39,800 B / 2,194 B | 42,844 B / 2,258 B | `+3,044 B` (`+7.6%`) | `+64 B` | **+37.6%** | **+37.3%** |
-| 16-bit PIC (PIC24/dsPIC) | 35,289 B / 1,622 B | 37,569 B / 1,654 B | `+2,280 B` (`+6.5%`) | `+32 B` | **+38.9%** | **+37.9%** |
-| dsPIC33A (XC-DSC) | 33,068 B / 1,852 B | 36,708 B / 1,880 B | `+3,640 B` (`+11.0%`) | `+28 B` | **+40.9%** | **+39.8%** |
-| MIPS32 (PIC32, XC32) | 34,096 B / 1,688 B | 37,164 B / 1,744 B | `+3,068 B` (`+9.0%`) | `+56 B` | **+41.6%** | **+38.9%** |
-| RISC-V (RV32IMAC) | 20,368 B / 1,344 B | 21,924 B / 1,392 B | `+1,556 B` (`+7.6%`) | `+48 B` | **+42.5%** | **+40.8%** |
-| RISC-V (RV64IMAC) | 20,258 B / 1,416 B | 21,682 B / 1,496 B | `+1,424 B` (`+7.0%`) | `+80 B` | **+40.6%** | **+38.9%** |
+| ARM Cortex-M4 | 14,368 B / 1,276 B | 15,512 B / 1,324 B | `+1,144 B` (`+8.0%`) | `+48 B` | **+36.1%** | **+37.0%** |
+| ARM Cortex-M3 | 15,068 B / 1,344 B | 16,236 B / 1,392 B | `+1,168 B` (`+7.8%`) | `+48 B` | **+37.6%** | **+37.0%** |
+| ARM Cortex-M0+ | 14,460 B / 1,400 B | 15,556 B / 1,440 B | `+1,096 B` (`+7.6%`) | `+40 B` | **+39.8%** | **+38.2%** |
+| AVR (ATmega2560) | 31,436 B / 1,494 B | 34,558 B / 1,523 B | `+3,122 B` (`+9.9%`) | `+29 B` | **+39.8%** | **+38.2%** |
+| MSP430 (MPY32) | 20,322 B / 1,238 B | 22,000 B / 1,278 B | `+1,678 B` (`+8.3%`) | `+40 B` | **+39.6%** | **+38.6%** |
+| MSP430 (SW mult) | 20,136 B / 1,327 B | 21,792 B / 1,368 B | `+1,656 B` (`+8.2%`) | `+41 B` | **+42.2%** | **+39.5%** |
+| PIC18 (XC8) | 37,038 B / 2,147 B | 40,288 B / 2,209 B | `+3,250 B` (`+8.8%`) | `+62 B` | **+37.5%** | **+37.3%** |
+| 16-bit PIC (PIC24/dsPIC) | 30,630 B / 1,586 B | 33,009 B / 1,614 B | `+2,379 B` (`+7.8%`) | `+28 B` | **+39.2%** | **+38.0%** |
+| dsPIC33A (XC-DSC) | 25,640 B / 1,780 B | 29,312 B / 1,808 B | `+3,672 B` (`+14.3%`) | `+28 B` | **+41.7%** | **+40.0%** |
+| MIPS32 (PIC32, XC32) | 31,972 B / 1,504 B | 35,088 B / 1,560 B | `+3,116 B` (`+9.7%`) | `+56 B` | **+41.9%** | **+39.6%** |
+| RISC-V (RV32IMAC) | 17,758 B / 1,280 B | 19,310 B / 1,344 B | `+1,552 B` (`+8.7%`) | `+64 B` | **+42.7%** | **+41.0%** |
+| RISC-V (RV64IMAC) | 17,278 B / 1,304 B | 18,764 B / 1,384 B | `+1,486 B` (`+8.6%`) | `+80 B` | **+40.9%** | **+39.3%** |
 
 *Why GLV is opt-in in multi-curve builds:* Both the generic and GLV code paths remain linked (`+1.4..+3.9 KB` for `GLV_ECDH` alone) with zero benefit to the other four curves. Also note `GLV + VM=3 (wG=4)` adds **`-4..+1 B`** peak RAM over `MW=4` (`+71 B` on PIC18 compiled stack), compared to `+258..+324 B` for `GLV + VM=2` and `+317..+424 B` for `GLV + VM=1`.
 
 ### 4C. MSP430F5529 48 KB (`49,152 B`) Small-Model ROM Verification (`mc5` L6)
 
- * **MSP430 MPY32 `mc5` L6:** `42,122 B` (`CT=0`, `+7,030 B` headroom) / **`42,690 B`** (`CT=1`, `+6,462 B` headroom), peak RAM `1,276 B` (`CT=0`) / `1,274 B` (`CT=1`).
- * **MSP430 SW mult `mc5` L6:** `44,556 B` (`CT=0`, `+4,596 B` headroom) / **`46,610 B`** (`CT=1`, `+2,542 B` headroom), peak RAM `1,366 B`. (`msp430_sw mc5 L6` stays at `uECC_VERIFY_G_WINDOW=4` because `wG=5` overflows 48 KB when `CT=1`.)
+ * **MSP430 MPY32 `mc5` L6:** `42,036 B` (`CT=0`, `+7,116 B` headroom) / **`42,604 B`** (`CT=1`, `+6,548 B` headroom), peak RAM `1,276 B` (`CT=0`) / `1,274 B` (`CT=1`).
+ * **MSP430 SW mult `mc5` L6:** `44,472 B` (`CT=0`, `+4,680 B` headroom) / **`46,526 B`** (`CT=1`, `+2,626 B` headroom), peak RAM `1,366 B`. (`msp430_sw mc5 L6` stays at `uECC_VERIFY_G_WINDOW=4` because `wG=5` overflows 48 KB when `CT=1`.)
 
 ---
 
@@ -183,30 +183,30 @@ All measurements below were captured directly from `test/bench.py` with `uECC_CO
 
 | Level | Code | Step ΔCode | Peak RAM | ECDH (icount) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **L0** | 6,792 B | — | 948 B | 429.51M | 429.51M | 430.15M | 501.51M | 0.01x |
-| **L1** | 7,048 B | — | 840 B | 5.25M | 5.25M | 5.67M | 6.42M | **1.00x** |
-| **L2** *(default)* | 7,672 B | `+8.9%` | 776 B | 827K | 826K | 894K | 1.10M | **6.21x** |
-| **L3** | 9,360 B | `+22.0%` | 808 B | 828K | 341K | 407K | 1.10M | **9.44x** |
-| **L4** | 11,200 B | `+19.7%` | 840 B | 749K | 239K | 268K | 938K | **12.22x** |
-| **L5** | 13,176 B | `+17.6%` | 1,056 B | 749K | 214K | 243K | 724K | **13.73x** |
-| **L6** | 16,844 B | `+27.8%` | 1,376 B | 642K | 191K | 212K | 699K | **15.33x** |
+| **L0** | 5,424 B | — | 884 B | 296.67M | 296.65M | 297.15M | 346.43M | 0.02x |
+| **L1** | 5,792 B | — | 784 B | 5.19M | 5.19M | 5.48M | 6.26M | **1.00x** |
+| **L2** *(default)* | 6,548 B | `+13.1%` | 752 B | 808K | 806K | 867K | 1.05M | **6.28x** |
+| **L3** | 7,980 B | `+21.9%` | 728 B | 808K | 328K | 386K | 1.05M | **9.63x** |
+| **L4** | 9,744 B | `+22.1%` | 792 B | 733K | 230K | 256K | 900K | **12.43x** |
+| **L5** | 11,516 B | `+18.2%` | 976 B | 732K | 205K | 231K | 697K | **13.98x** |
+| **L6** | 14,996 B | `+30.2%` | 1,312 B | 624K | 186K | 205K | 675K | **15.49x** |
 
 **All 5 curves enabled (`mc5`, timed on `secp256r1`):**
 
 | Level | Code | Step ΔCode | Peak RAM | ECDH (icount) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **L0** | 8,376 B | — | 948 B | 429.51M | 429.51M | 430.15M | 501.52M | 0.02x |
-| **L1** | 9,452 B | — | 824 B | 7.06M | 7.05M | 7.64M | 8.64M | **1.00x** |
-| **L2** *(default)* | 12,360 B | `+30.8%` | 824 B | 953K | 952K | 1.02M | 1.26M | **7.29x** |
-| **L3** | 16,296 B | `+31.8%` | 816 B | 896K | 366K | 428K | 1.19M | **11.86x** |
-| **L4** | 20,604 B | `+26.4%` | 840 B | 809K | 253K | 275K | 1.00M | **15.53x** |
-| **L5** | 23,380 B | `+13.5%` | 1,060 B | 809K | 253K | 275K | 774K | **16.57x** |
-| **L6** | 29,520 B | `+26.3%` | 1,380 B | 690K | 223K | 245K | 752K | **18.45x** |
+| **L0** | 8,288 B | — | 948 B | 429.51M | 429.51M | 430.15M | 501.52M | 0.02x |
+| **L1** | 9,380 B | — | 824 B | 7.06M | 7.05M | 7.64M | 8.64M | **1.00x** |
+| **L2** *(default)* | 12,216 B | `+30.2%` | 824 B | 953K | 951K | 1.02M | 1.26M | **7.29x** |
+| **L3** | 16,120 B | `+32.0%` | 816 B | 892K | 365K | 427K | 1.18M | **11.89x** |
+| **L4** | 20,424 B | `+26.7%` | 840 B | 805K | 253K | 274K | 1000K | **15.59x** |
+| **L5** | 23,160 B | `+13.4%` | 1,056 B | 789K | 249K | 270K | 758K | **16.92x** |
+| **L6** | 29,316 B | `+26.6%` | 1,376 B | 675K | 219K | 241K | 736K | **18.83x** |
 
  * Single-word-size builds enable unrolled `add`/`sub`/`rshift1` at **L1**; multi-size builds enable them at **L2**.
- * Single-curve `secp256r1` uses fused Montgomery `mult`/`square` from **L2**; multi-curve builds enable `uECC_ARM_P256_FUSED_MULTICURVE=1` (`+480 B`) and `uECC_MODN_MULT=2` (`+4 B`, since `uECC_vli_mult` is already linked) at **L3**.
+ * Single-curve `secp256r1` uses fused Montgomery `mult`/`square` from **L2**; multi-curve builds enable `uECC_ARM_P256_FUSED_MULTICURVE=1` (`+468 B`) and `uECC_MODN_MULT=2` (`+0 B`, since `uECC_vli_mult` is already linked) at **L3**.
  * `secp160r1`-only builds keep `uECC_SQUARE_FUNC=0` (strictly lossy on 5x5 UMAAL — emits `#warning` if forced) and `uECC_MULT_WINDOW=0` at all levels.
- * `uECC_ARM_SECP256K1_FUSED=1` (`L2+` single-curve `secp256k1`, `L5+` multi-curve) fuses `UMAAL` multiplication/squaring with inline Crandall reduction, cutting `secp256k1` runtime by `10–13%` and peak RAM by `68–76 B` (single-curve `L6` with GLV reaches `415.9K` ECDH / `182.2K` KeyGen / `203.6K` Sign / `462.8K` Verify).
+ * `uECC_ARM_SECP256K1_FUSED=1` (`L2+` single-curve `secp256k1`, `L5+` multi-curve) fuses `UMAAL` multiplication/squaring with inline Crandall reduction, cutting `secp256k1` runtime by `10–13%` and peak RAM by `68–76 B` (single-curve `L6` with GLV reaches `399.4K` ECDH / `176.9K` KeyGen / `197.6K` Sign / `441.0K` Verify).
 
 ### ARM Cortex-M3
 
@@ -216,27 +216,27 @@ All measurements below were captured directly from `test/bench.py` with `uECC_CO
 
 | Level | Code | Step ΔCode | Peak RAM | ECDH (icount) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **L0** | 6,788 B | — | 948 B | 429.51M | 429.51M | 430.15M | 501.51M | 0.01x |
-| **L1** | 7,048 B | — | 840 B | 5.25M | 5.25M | 5.67M | 6.42M | **1.00x** |
-| **L2** *(default)* | 8,332 B | `+18.2%` | 772 B | 1.45M | 1.44M | 1.51M | 1.82M | **3.63x** |
-| **L3** | 10,016 B | `+20.2%` | 804 B | 1.45M | 548K | 613K | 1.82M | **5.80x** |
-| **L4** | 12,148 B | `+21.3%` | 840 B | 1.28M | 381K | 411K | 1.56M | **7.53x** |
-| **L5** | 14,360 B | `+18.2%` | 1,052 B | 1.28M | 329K | 358K | 1.19M | **8.64x** |
-| **L6** | 17,456 B | `+21.6%` | 1,372 B | 1.05M | 292K | 321K | 1.15M | **9.70x** |
+| **L0** | 5,420 B | — | 884 B | 296.67M | 296.65M | 297.15M | 346.43M | 0.02x |
+| **L1** | 5,792 B | — | 784 B | 5.19M | 5.19M | 5.48M | 6.26M | **1.00x** |
+| **L2** *(default)* | 7,208 B | `+24.4%` | 748 B | 1.43M | 1.43M | 1.49M | 1.77M | **3.62x** |
+| **L3** | 8,648 B | `+20.0%` | 724 B | 1.43M | 534K | 593K | 1.77M | **5.83x** |
+| **L4** | 10,712 B | `+23.9%` | 792 B | 1.27M | 372K | 398K | 1.52M | **7.54x** |
+| **L5** | 12,712 B | `+18.7%` | 972 B | 1.27M | 322K | 347K | 1.16M | **8.65x** |
+| **L6** | 15,596 B | `+22.7%` | 1,308 B | 1.03M | 287K | 312K | 1.13M | **9.71x** |
 
 **All 5 curves enabled (`mc5`, timed on `secp256r1`):**
 
 | Level | Code | Step ΔCode | Peak RAM | ECDH (icount) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **L0** | 8,372 B | — | 948 B | 429.51M | 429.51M | 430.15M | 501.52M | 0.02x |
-| **L1** | 9,452 B | — | 824 B | 7.06M | 7.05M | 7.64M | 8.64M | **1.00x** |
-| **L2** *(default)* | 13,336 B | `+41.1%` | 824 B | 1.53M | 1.53M | 1.60M | 1.93M | **4.61x** |
-| **L3** | 16,792 B | `+25.9%` | 856 B | 1.53M | 579K | 648K | 1.93M | **7.37x** |
-| **L4** | 21,124 B | `+25.8%` | 864 B | 1.37M | 403K | 432K | 1.66M | **9.56x** |
-| **L5** | 23,336 B | `+10.5%` | 1,096 B | 1.17M | 400K | 429K | 1.27M | **10.65x** |
-| **L6** | 29,260 B | `+25.4%` | 1,416 B | 1.12M | 344K | 373K | 1.23M | **11.69x** |
+| **L0** | 8,284 B | — | 948 B | 429.51M | 429.51M | 430.15M | 501.52M | 0.02x |
+| **L1** | 9,380 B | — | 824 B | 7.06M | 7.05M | 7.64M | 8.64M | **1.00x** |
+| **L2** *(default)* | 13,184 B | `+40.6%` | 824 B | 1.53M | 1.53M | 1.60M | 1.93M | **4.61x** |
+| **L3** | 16,620 B | `+26.1%` | 856 B | 1.53M | 579K | 648K | 1.93M | **7.37x** |
+| **L4** | 20,956 B | `+26.1%` | 864 B | 1.37M | 403K | 432K | 1.66M | **9.55x** |
+| **L5** | 23,176 B | `+10.6%` | 1,096 B | 1.18M | 400K | 429K | 1.27M | **10.65x** |
+| **L6** | 29,100 B | `+25.6%` | 1,416 B | 1.12M | 344K | 373K | 1.23M | **11.68x** |
 
- * Without `UMAAL`, `uECC_MODN_MULT` stays `0` at all levels (`+868 B` for `+0.5%` average gain).
+ * Without `UMAAL`, `uECC_MODN_MULT` stays `0` at all levels (`+888 B` for `+0.5%` average gain).
  * Multi-curve builds step through `uECC_MULT_WINDOW=3` at **L5** before `4` at **L6**; `secp160r1`-only builds keep `uECC_MULT_WINDOW=0`.
 
 ### ARM Cortex-M0+
@@ -247,25 +247,25 @@ All measurements below were captured directly from `test/bench.py` with `uECC_CO
 
 | Level | Code | Step ΔCode | Peak RAM | ECDH (icount) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **L0** | 6,968 B | — | 936 B | 522.06M | 522.04M | 522.85M | 609.58M | 0.02x |
-| **L1** | 7,172 B | — | 812 B | 9.45M | 9.45M | 10.00M | 11.48M | **1.00x** |
-| **L2** *(default)* | 7,744 B | `+8.0%` | 788 B | 7.09M | 7.09M | 7.21M | 8.21M | **1.36x** |
-| **L3** | 9,368 B | `+21.0%` | 868 B | 7.09M | 2.40M | 2.52M | 8.21M | **2.32x** |
-| **L4** | 11,224 B | `+19.8%` | 972 B | 4.56M | 1.32M | 1.42M | 5.40M | **3.87x** |
-| **L5** | 14,080 B | `+25.4%` | 1,204 B | 4.54M | 1.08M | 1.16M | 4.03M | **4.59x** |
-| **L6** | 17,120 B | `+21.6%` | 1,476 B | 3.54M | 961K | 1.04M | 3.91M | **5.21x** |
+| **L0** | 5,512 B | — | 880 B | 383.63M | 383.61M | 384.22M | 447.98M | 0.02x |
+| **L1** | 5,900 B | — | 776 B | 9.38M | 9.38M | 9.84M | 11.32M | **1.00x** |
+| **L2** *(default)* | 6,344 B | `+7.5%` | 756 B | 7.04M | 7.04M | 7.15M | 8.11M | **1.36x** |
+| **L3** | 7,684 B | `+21.1%` | 788 B | 7.04M | 2.37M | 2.48M | 8.11M | **2.32x** |
+| **L4** | 9,524 B | `+23.9%` | 872 B | 4.50M | 1.29M | 1.38M | 5.29M | **3.90x** |
+| **L5** | 12,072 B | `+26.8%` | 1,144 B | 4.47M | 1.06M | 1.14M | 3.95M | **4.62x** |
+| **L6** | 14,868 B | `+23.2%` | 1,408 B | 3.47M | 940K | 1.02M | 3.83M | **5.26x** |
 
 **All 5 curves enabled (`mc5`, timed on `secp256r1`):**
 
 | Level | Code | Step ΔCode | Peak RAM | ECDH (icount) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **L0** | 8,516 B | — | 936 B | 522.06M | 522.04M | 522.85M | 609.58M | 0.02x |
-| **L1** | 9,600 B | — | 812 B | 11.60M | 11.60M | 12.33M | 14.17M | **1.00x** |
-| **L2** *(default)* | 11,836 B | `+23.3%` | 788 B | 7.13M | 7.13M | 7.25M | 8.26M | **1.67x** |
-| **L3** | 15,244 B | `+28.8%` | 868 B | 7.13M | 2.42M | 2.54M | 8.26M | **2.84x** |
-| **L4** | 20,140 B | `+32.1%` | 964 B | 4.65M | 1.64M | 1.75M | 5.51M | **4.23x** |
-| **L5** | 24,720 B | `+22.7%` | 1,204 B | 4.62M | 1.31M | 1.39M | 4.11M | **5.11x** |
-| **L6** | 30,964 B | `+25.3%` | 1,484 B | 3.61M | 1.10M | 1.18M | 3.98M | **5.95x** |
+| **L0** | 8,456 B | — | 936 B | 522.07M | 522.05M | 522.86M | 609.59M | 0.02x |
+| **L1** | 9,556 B | — | 812 B | 11.60M | 11.60M | 12.33M | 14.17M | **1.00x** |
+| **L2** *(default)* | 11,688 B | `+22.3%` | 788 B | 7.13M | 7.13M | 7.25M | 8.26M | **1.67x** |
+| **L3** | 15,068 B | `+28.9%` | 868 B | 7.13M | 2.42M | 2.54M | 8.26M | **2.84x** |
+| **L4** | 19,964 B | `+32.5%` | 964 B | 4.65M | 1.65M | 1.75M | 5.51M | **4.22x** |
+| **L5** | 24,520 B | `+22.8%` | 1,204 B | 4.62M | 1.31M | 1.39M | 4.11M | **5.11x** |
+| **L6** | 30,768 B | `+25.5%` | 1,484 B | 3.61M | 1.10M | 1.18M | 3.98M | **5.95x** |
 
  * Requires `-fomit-frame-pointer` (enabled at `-O1`+).
  * Row-loop `uECC_SQUARE_FUNC=1` at **L2** is size-generic (`+208 B` even across all 5 curves). Karatsuba unrolled `mult` + `square` activate at **L4**.
@@ -279,25 +279,25 @@ All measurements below were captured directly from `test/bench.py` with `uECC_CO
 
 | Level | Code | Step ΔCode | Peak RAM | ECDH (cycles) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **L0** | 14,570 B | — | 1,019 B | 3483.62M | 3483.55M | 3488.60M | 4067.42M | 0.02x |
-| **L1** | 14,368 B | — | 946 B | 73.92M | 73.93M | 74.87M | 87.79M | **1.00x** |
-| **L2** *(default)* | 15,664 B | `+9.0%` | 910 B | 52.95M | 52.96M | 53.90M | 61.94M | **1.40x** |
-| **L3** | 18,334 B | `+17.0%` | 963 B | 52.95M | 18.01M | 18.95M | 61.94M | **2.38x** |
-| **L4** | 22,538 B | `+22.9%` | 1,043 B | 24.61M | 7.05M | 7.80M | 30.14M | **5.45x** |
-| **L5** | 27,860 B | `+23.6%` | 1,167 B | 22.33M | 5.53M | 6.27M | 20.27M | **6.92x** |
-| **L6** | 34,932 B | `+25.4%` | 1,518 B | 17.15M | 4.57M | 4.95M | 18.75M | **8.38x** |
+| **L0** | 11,136 B | — | 986 B | 2847.62M | 2847.53M | 2851.97M | 3324.82M | 0.03x |
+| **L1** | 11,342 B | — | 914 B | 72.41M | 72.43M | 73.35M | 86.00M | **1.00x** |
+| **L2** *(default)* | 14,458 B | `+27.5%` | 959 B | 52.86M | 52.86M | 53.79M | 61.80M | **1.37x** |
+| **L3** | 16,748 B | `+15.8%` | 1,048 B | 52.85M | 17.94M | 18.87M | 61.80M | **2.34x** |
+| **L4** | 19,200 B | `+14.6%` | 996 B | 24.59M | 7.03M | 7.77M | 30.12M | **5.35x** |
+| **L5** | 23,988 B | `+24.9%` | 1,140 B | 22.31M | 5.49M | 6.22M | 20.24M | **6.81x** |
+| **L6** | 31,268 B | `+30.3%` | 1,499 B | 16.98M | 4.55M | 4.92M | 18.68M | **8.26x** |
 
 **All 5 curves enabled (`mc5`, timed on `secp256r1`):**
 
 | Level | Code | Step ΔCode | Peak RAM | ECDH (cycles) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **L0** | 16,394 B | — | 1,699 B | 3483.63M | 3483.55M | 3488.60M | 4067.46M | 0.02x |
-| **L1** | 17,739 B | — | 1,715 B | 76.37M | 76.38M | 77.32M | 90.65M | **1.00x** |
-| **L2** *(default)* | 22,735 B | `+28.2%` | 1,607 B | 52.96M | 52.96M | 53.90M | 61.85M | **1.45x** |
-| **L3** | 27,157 B | `+19.5%` | 1,675 B | 52.95M | 18.01M | 18.95M | 61.85M | **2.46x** |
-| **L4** | 39,091 B | `+43.9%` | 1,750 B | 24.69M | 8.85M | 9.57M | 30.15M | **5.05x** |
-| **L5** | 50,499 B | `+29.2%` | 1,892 B | 24.35M | 5.70M | 6.09M | 22.48M | **6.81x** |
-| **L6** | 64,047 B | `+26.8%` | 2,238 B | 17.21M | 5.17M | 5.56M | 18.82M | **8.14x** |
+| **L0** | 16,228 B | — | 1,674 B | 3483.64M | 3483.56M | 3488.61M | 4067.47M | 0.02x |
+| **L1** | 17,655 B | — | 1,690 B | 76.37M | 76.38M | 77.32M | 90.65M | **1.00x** |
+| **L2** *(default)* | 22,453 B | `+27.2%` | 1,580 B | 52.96M | 52.96M | 53.90M | 61.85M | **1.45x** |
+| **L3** | 26,829 B | `+19.5%` | 1,648 B | 52.95M | 18.01M | 18.95M | 61.85M | **2.46x** |
+| **L4** | 38,763 B | `+44.5%` | 1,723 B | 24.69M | 8.85M | 9.57M | 30.14M | **5.05x** |
+| **L5** | 50,163 B | `+29.4%` | 1,867 B | 24.35M | 5.70M | 6.09M | 22.48M | **6.81x** |
+| **L6** | 63,853 B | `+27.3%` | 2,213 B | 17.21M | 5.17M | 5.56M | 18.82M | **8.14x** |
 
  * Requires `-O1` or higher. `uECC_SAFEGCD=1` is unsupported (`#error`); `uECC_P256_MONTGOMERY=1` without `uECC_ASM_MMOD` emits `#warning`.
  * `uECC_SQUARE_FUNC` is `1` at **L2–L3** (compact `+198 B` looped square), `0` at **L4** (when Karatsuba `mult` + unrolled `add`/`sub` enter), and `1` again at **L5** (`1c`) / **L6** (`mc`).
@@ -310,28 +310,28 @@ All measurements below were captured directly from `test/bench.py` with `uECC_CO
 
 | Level | Code | Step ΔCode | Peak RAM | ECDH (cycles) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **L0** | 9,064 B | — | 790 B | 2456.75M | 2456.70M | 2460.26M | 2868.89M | 0.01x |
-| **L1** | 9,306 B | — | 670 B | 28.06M | 28.05M | 28.45M | 33.12M | **1.00x** |
-| **L2** *(default)* | 10,166 B | `+9.2%` | 648 B | 11.33M | 11.33M | 11.60M | 13.56M | **2.46x** |
-| **L3** | 12,030 B | `+18.3%` | 668 B | 11.33M | 4.00M | 4.27M | 13.56M | **4.10x** |
-| **L4** | 15,174 B | `+26.1%` | 888 B | 9.55M | 2.75M | 3.01M | 9.47M | **5.61x** |
-| **L5** | 18,598 B | `+22.6%` | 926 B | 9.02M | 2.32M | 2.57M | 8.21M | **6.40x** |
-| **L6** | 23,490 B | `+26.3%` | 1,272 B | 7.26M | 1.96M | 2.18M | 7.87M | **7.42x** |
+| **L0** | 7,218 B | — | 774 B | 2326.48M | 2326.43M | 2329.81M | 2716.86M | 0.01x |
+| **L1** | 7,432 B | — | 664 B | 27.49M | 27.48M | 27.87M | 32.44M | **1.00x** |
+| **L2** *(default)* | 8,504 B | `+14.4%` | 636 B | 11.25M | 11.25M | 11.52M | 13.45M | **2.43x** |
+| **L3** | 10,198 B | `+19.9%` | 636 B | 11.26M | 3.98M | 4.24M | 13.45M | **4.04x** |
+| **L4** | 13,268 B | `+30.1%` | 854 B | 9.45M | 2.72M | 2.98M | 9.36M | **5.55x** |
+| **L5** | 16,482 B | `+24.2%` | 892 B | 8.93M | 2.29M | 2.54M | 8.12M | **6.34x** |
+| **L6** | 20,932 B | `+27.0%` | 1,240 B | 7.11M | 1.94M | 2.15M | 7.79M | **7.38x** |
 
 **All 5 curves enabled (`mc5`, timed on `secp256r1`):**
 
 | Level | Code | Step ΔCode | Peak RAM | ECDH (cycles) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **L0** | 10,934 B | — | 792 B | 2456.75M | 2456.70M | 2460.26M | 2868.90M | 0.01x |
-| **L1** | 12,480 B | — | 698 B | 31.56M | 31.55M | 31.95M | 37.20M | **1.00x** |
-| **L2** *(default)* | 14,932 B | `+19.6%` | 656 B | 11.55M | 11.54M | 11.83M | 13.81M | **2.72x** |
-| **L3** | 18,526 B | `+24.1%` | 670 B | 11.55M | 4.07M | 4.36M | 13.81M | **4.52x** |
-| **L4** | 21,250 B | `+14.7%` | 886 B | 11.55M | 3.28M | 3.56M | 11.40M | **5.27x** |
-| **L5** | 27,470 B | `+29.3%` | 890 B | 9.79M | 2.81M | 3.09M | 9.69M | **6.16x** |
-| **L6** | 42,122 B | `+53.3%` | 1,276 B | 7.41M | 2.24M | 2.46M | 8.03M | **7.75x** |
+| **L0** | 10,896 B | — | 792 B | 2456.76M | 2456.71M | 2460.27M | 2868.91M | 0.01x |
+| **L1** | 12,440 B | — | 698 B | 31.56M | 31.55M | 31.95M | 37.21M | **1.00x** |
+| **L2** *(default)* | 14,882 B | `+19.6%` | 656 B | 11.55M | 11.54M | 11.83M | 13.81M | **2.72x** |
+| **L3** | 18,460 B | `+24.0%` | 670 B | 11.55M | 4.07M | 4.36M | 13.81M | **4.52x** |
+| **L4** | 21,188 B | `+14.8%` | 884 B | 11.55M | 3.28M | 3.56M | 11.40M | **5.27x** |
+| **L5** | 27,408 B | `+29.4%` | 888 B | 9.79M | 2.81M | 3.09M | 9.69M | **6.16x** |
+| **L6** | 42,036 B | `+53.4%` | 1,276 B | 7.41M | 2.24M | 2.46M | 8.03M | **7.75x** |
 
  * Devices with 16-bit `MPY16` (`uECC_MSP430_HWMULT=16`) share the same `L0`–`L6` ladder.
- * Multi-curve builds defer unrolled MPY `mult` from **L4** to **L5** (with `uECC_SQUARE_FUNC=0`, cutting the jump to `+29.3%`), then enable unrolled `square` at **L6** (`42,122 B` `CT=0` / `42,690 B` `CT=1`, fitting inside 48 KB small-model ROM).
+ * Multi-curve builds defer unrolled MPY `mult` from **L4** to **L5** (with `uECC_SQUARE_FUNC=0`, cutting the jump to `+29.4%`), then enable unrolled `square` at **L6** (`42,036 B` `CT=0` / `42,604 B` `CT=1`, fitting inside 48 KB small-model ROM).
 
 ### MSP430 (SW mult)
 
@@ -341,28 +341,28 @@ All measurements below were captured directly from `test/bench.py` with `uECC_CO
 
 | Level | Code | Step ΔCode | Peak RAM | ECDH (cycles) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **L0** | 9,088 B | — | 790 B | 2860.79M | 2861.02M | 2864.80M | 3341.21M | 0.04x |
-| **L1** | 9,794 B | — | 670 B | 107.88M | 107.88M | 108.61M | 126.82M | **1.00x** |
-| **L2** *(default)* | 10,630 B | `+8.5%` | 650 B | 78.49M | 78.50M | 79.22M | 88.55M | **1.39x** |
-| **L3** | 12,724 B | `+19.7%` | 698 B | 78.49M | 25.19M | 25.92M | 88.55M | **2.44x** |
-| **L4** | 14,944 B | `+17.4%` | 1,012 B | 53.31M | 14.38M | 14.86M | 52.35M | **4.05x** |
-| **L5** | 19,050 B | `+27.5%` | 1,018 B | 48.04M | 10.44M | 10.91M | 42.03M | **5.14x** |
-| **L6** | 22,390 B | `+17.5%` | 1,362 B | 36.29M | 9.16M | 9.64M | 40.43M | **5.93x** |
+| **L0** | 7,234 B | — | 774 B | 2724.63M | 2724.63M | 2728.29M | 3181.87M | 0.04x |
+| **L1** | 7,884 B | — | 664 B | 107.31M | 107.31M | 108.01M | 126.14M | **1.00x** |
+| **L2** *(default)* | 8,728 B | `+10.7%` | 636 B | 78.38M | 78.38M | 79.08M | 88.39M | **1.38x** |
+| **L3** | 10,538 B | `+20.7%` | 662 B | 78.38M | 25.16M | 25.86M | 88.40M | **2.43x** |
+| **L4** | 12,784 B | `+21.3%` | 976 B | 53.18M | 14.35M | 14.82M | 52.22M | **4.04x** |
+| **L5** | 16,982 B | `+32.8%` | 982 B | 47.94M | 10.42M | 10.89M | 41.94M | **5.12x** |
+| **L6** | 19,974 B | `+17.6%` | 1,330 B | 36.15M | 9.13M | 9.61M | 40.35M | **5.92x** |
 
 **All 5 curves enabled (`mc5`, timed on `secp256r1`):**
 
 | Level | Code | Step ΔCode | Peak RAM | ECDH (cycles) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **L0** | 10,958 B | — | 792 B | 2860.79M | 2861.02M | 2864.80M | 3341.21M | 0.04x |
-| **L1** | 12,756 B | — | 696 B | 111.32M | 111.33M | 112.05M | 130.84M | **1.00x** |
-| **L2** *(default)* | 15,240 B | `+19.5%` | 650 B | 78.49M | 78.50M | 79.22M | 88.55M | **1.43x** |
-| **L3** | 19,014 B | `+24.8%` | 698 B | 78.49M | 25.19M | 25.92M | 88.55M | **2.52x** |
-| **L4** | 21,718 B | `+14.2%` | 888 B | 78.49M | 20.36M | 21.09M | 72.05M | **2.94x** |
-| **L5** | 29,652 B | `+36.5%` | 1,014 B | 53.49M | 14.43M | 14.92M | 52.26M | **4.17x** |
-| **L6** | 44,556 B | `+50.3%` | 1,366 B | 36.52M | 10.50M | 10.99M | 42.00M | **5.66x** |
+| **L0** | 10,920 B | — | 792 B | 2860.79M | 2861.02M | 2864.81M | 3341.22M | 0.04x |
+| **L1** | 12,718 B | — | 696 B | 111.32M | 111.33M | 112.05M | 130.84M | **1.00x** |
+| **L2** *(default)* | 15,202 B | `+19.5%` | 650 B | 78.49M | 78.50M | 79.22M | 88.55M | **1.43x** |
+| **L3** | 18,948 B | `+24.6%` | 698 B | 78.49M | 25.19M | 25.92M | 88.55M | **2.52x** |
+| **L4** | 21,652 B | `+14.3%` | 886 B | 78.49M | 20.36M | 21.09M | 72.05M | **2.94x** |
+| **L5** | 29,586 B | `+36.6%` | 1,012 B | 53.49M | 14.43M | 14.92M | 52.26M | **4.17x** |
+| **L6** | 44,472 B | `+50.3%` | 1,366 B | 36.52M | 10.50M | 10.99M | 42.00M | **5.66x** |
 
  * `uECC_P256_MONTGOMERY` is deferred until **L5** (`1c`) / **L6** (`mc`) because software multiplication dominates over Solinas vs. Montgomery reduction.
- * Multi-curve **L6** uses `uECC_VERIFY_G_WINDOW=4` so `uECC_CONSTANT_TIME=1` stays within MSP430F5529's 48 KB small-model ROM (`46,610 B`).
+ * Multi-curve **L6** uses `uECC_VERIFY_G_WINDOW=4` so `uECC_CONSTANT_TIME=1` stays within MSP430F5529's 48 KB small-model ROM (`46,526 B`).
 
 ### PIC18 (XC8)
 
@@ -372,25 +372,25 @@ All measurements below were captured directly from `test/bench.py` with `uECC_CO
 
 | Level | Code | Step ΔCode | Peak RAM | ECDH (cycles) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **L0** | 16,996 B | — | 1,525 B | 9789.49M | 9789.05M | 9803.71M | 11429.35M | 0.01x |
-| **L1** | 18,540 B | — | 1,500 B | 88.47M | 88.47M | 89.13M | 104.55M | **1.00x** |
-| **L2** *(default)* | 19,370 B | `+4.5%` | 1,494 B | 42.11M | 42.12M | 42.77M | 48.86M | **2.11x** |
-| **L3** | 22,620 B | `+16.8%` | 1,600 B | 42.11M | 14.21M | 14.85M | 48.86M | **3.60x** |
-| **L4** | 28,242 B | `+24.9%` | 1,801 B | 27.46M | 7.84M | 8.39M | 32.94M | **5.92x** |
-| **L5** | 35,484 B | `+25.6%` | 1,840 B | 24.32M | 5.79M | 6.35M | 21.58M | **7.84x** |
-| **L6** | 39,316 B | `+10.8%` | 2,226 B | 19.37M | 5.19M | 5.76M | 20.87M | **8.82x** |
+| **L0** | 14,560 B | — | 1,442 B | 9789.57M | 9789.13M | 9803.79M | 11429.44M | 0.01x |
+| **L1** | 15,938 B | — | 1,282 B | 88.35M | 88.35M | 89.01M | 104.40M | **1.00x** |
+| **L2** *(default)* | 16,854 B | `+5.7%` | 1,409 B | 41.99M | 41.99M | 42.64M | 48.70M | **2.11x** |
+| **L3** | 19,808 B | `+17.5%` | 1,511 B | 41.99M | 14.17M | 14.81M | 48.70M | **3.61x** |
+| **L4** | 25,638 B | `+29.4%` | 1,712 B | 27.33M | 7.81M | 8.36M | 32.79M | **5.93x** |
+| **L5** | 32,762 B | `+27.8%` | 1,758 B | 24.19M | 5.76M | 6.32M | 21.46M | **7.87x** |
+| **L6** | 36,526 B | `+11.5%` | 2,147 B | 19.26M | 5.16M | 5.73M | 20.75M | **8.85x** |
 
 **All 5 curves enabled (`mc5`, timed on `secp256r1`):**
 
 | Level | Code | Step ΔCode | Peak RAM | ECDH (cycles) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **L0** | 18,276 B | — | 1,553 B | 9789.49M | 9789.05M | 9803.71M | 11429.35M | 0.01x |
-| **L1** | 22,458 B | — | 1,543 B | 88.48M | 88.48M | 89.14M | 104.55M | **1.00x** |
-| **L2** *(default)* | 24,846 B | `+10.6%` | 1,528 B | 42.11M | 42.12M | 42.77M | 48.85M | **2.11x** |
-| **L3** | 29,876 B | `+20.2%` | 1,634 B | 42.11M | 14.21M | 14.85M | 48.85M | **3.60x** |
-| **L4** | 33,456 B | `+12.0%` | 1,754 B | 42.11M | 11.46M | 12.11M | 40.53M | **4.19x** |
-| **L5** | 50,588 B | `+51.2%` | 1,954 B | 27.51M | 7.86M | 8.41M | 27.81M | **6.16x** |
-| **L6** | 69,884 B | `+38.1%` | 2,288 B | 19.41M | 5.83M | 6.39M | 20.92M | **8.33x** |
+| **L0** | 18,034 B | — | 1,453 B | 9789.61M | 9789.17M | 9803.83M | 11429.49M | 0.01x |
+| **L1** | 22,190 B | — | 1,443 B | 88.48M | 88.48M | 89.14M | 104.55M | **1.00x** |
+| **L2** *(default)* | 24,420 B | `+10.0%` | 1,422 B | 42.12M | 42.12M | 42.77M | 48.85M | **2.11x** |
+| **L3** | 29,366 B | `+20.3%` | 1,528 B | 42.12M | 14.21M | 14.85M | 48.85M | **3.60x** |
+| **L4** | 32,938 B | `+12.2%` | 1,655 B | 42.12M | 11.46M | 12.11M | 40.53M | **4.19x** |
+| **L5** | 50,078 B | `+52.0%` | 1,854 B | 27.51M | 7.86M | 8.41M | 27.81M | **6.16x** |
+| **L6** | 69,370 B | `+38.5%` | 2,154 B | 19.41M | 5.83M | 6.39M | 20.92M | **8.33x** |
 
  * XC8 overlays non-overlapping compiled-stack frames statically. `p18_cmp` + `p18_set` (`+38..+40 B`) are enabled at **L1**; `p18_isZero` at **L2**; `p18_clear` at **L5** (`1c`) / **L6** (`mc`).
  * Multi-curve builds defer Karatsuba `kmult` (`uECC_ASM_MULT_UNROLL=1` and `uECC_ASM_MMOD=2`) from **L4** to **L5**.
@@ -403,25 +403,25 @@ All measurements below were captured directly from `test/bench.py` with `uECC_CO
 
 | Level | Code | Step ΔCode | Peak RAM | ECDH (cycles) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **L0** | 14,196 B | — | 1,198 B | 751.66M | 751.63M | 752.78M | 877.67M | 0.02x |
-| **L1** | 14,715 B | — | 1,072 B | 16.40M | 16.40M | 16.58M | 19.48M | **1.00x** |
-| **L2** *(default)* | 15,336 B | `+4.2%` | 1,058 B | 9.46M | 9.47M | 9.65M | 11.27M | **1.73x** |
-| **L3** | 17,973 B | `+17.2%` | 1,062 B | 9.46M | 3.33M | 3.52M | 11.27M | **2.89x** |
-| **L4** | 22,986 B | `+27.9%` | 1,070 B | 6.51M | 1.89M | 2.05M | 7.89M | **4.57x** |
-| **L5** | 30,030 B | `+30.6%` | 1,286 B | 5.80M | 1.48M | 1.58M | 5.20M | **5.93x** |
-| **L6** | 36,315 B | `+20.9%` | 1,622 B | 4.53M | 1.27M | 1.37M | 4.96M | **6.87x** |
+| **L0** | 10,689 B | — | 1,176 B | 567.46M | 567.43M | 568.37M | 662.62M | 0.03x |
+| **L1** | 11,106 B | — | 1,056 B | 16.25M | 16.25M | 16.42M | 19.29M | **1.00x** |
+| **L2** *(default)* | 11,787 B | `+6.1%` | 1,028 B | 9.41M | 9.42M | 9.59M | 11.20M | **1.72x** |
+| **L3** | 13,905 B | `+18.0%` | 1,020 B | 9.41M | 3.29M | 3.46M | 11.20M | **2.89x** |
+| **L4** | 19,587 B | `+40.9%` | 1,086 B | 6.42M | 1.84M | 1.99M | 7.77M | **4.62x** |
+| **L5** | 26,037 B | `+32.9%` | 1,246 B | 5.73M | 1.44M | 1.54M | 5.14M | **5.98x** |
+| **L6** | 31,764 B | `+22.0%` | 1,586 B | 4.44M | 1.26M | 1.36M | 4.91M | **6.89x** |
 
 **All 5 curves enabled (`mc5`, timed on `secp256r1`):**
 
 | Level | Code | Step ΔCode | Peak RAM | ECDH (cycles) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **L0** | 16,695 B | — | 1,198 B | 751.66M | 751.63M | 752.78M | 877.67M | 0.02x |
-| **L1** | 18,429 B | — | 1,080 B | 16.51M | 16.52M | 16.70M | 19.61M | **1.00x** |
-| **L2** *(default)* | 20,679 B | `+12.2%` | 1,060 B | 9.46M | 9.47M | 9.65M | 11.27M | **1.74x** |
-| **L3** | 26,028 B | `+25.9%` | 1,062 B | 9.46M | 3.33M | 3.52M | 11.27M | **2.91x** |
+| **L0** | 16,767 B | — | 1,198 B | 751.66M | 751.63M | 752.79M | 877.68M | 0.02x |
+| **L1** | 18,486 B | — | 1,080 B | 16.51M | 16.52M | 16.70M | 19.61M | **1.00x** |
+| **L2** *(default)* | 20,679 B | `+11.9%` | 1,060 B | 9.46M | 9.47M | 9.65M | 11.27M | **1.74x** |
+| **L3** | 26,025 B | `+25.9%` | 1,062 B | 9.46M | 3.33M | 3.52M | 11.27M | **2.91x** |
 | **L4** | 30,024 B | `+15.4%` | 1,252 B | 9.46M | 2.67M | 2.86M | 9.47M | **3.38x** |
-| **L5** | 42,738 B | `+42.3%` | 1,254 B | 6.51M | 1.89M | 2.05M | 6.67M | **4.80x** |
-| **L6** | 63,666 B | `+49.0%` | 1,622 B | 4.53M | 1.42M | 1.52M | 4.96M | **6.55x** |
+| **L5** | 42,747 B | `+42.4%` | 1,254 B | 6.51M | 1.89M | 2.05M | 6.67M | **4.80x** |
+| **L6** | 63,633 B | `+48.9%` | 1,622 B | 4.53M | 1.42M | 1.52M | 4.96M | **6.55x** |
 
  * Program memory is in XC16's 24-bit instruction-byte units (multiply by `2/3` for 16-bit instruction-word count). Multi-curve builds defer unrolled `mult`/`add`/`sub`/`modAdd`/`modSub` from **L4** to **L5**.
  * On dsPIC30F/33F/33E/33C parts (`__HAS_DSP__`), opt-in `-DuECC_PIC24_DSP=1` delivers `-38%..-56%` execution time and `-99..-4,281 B` smaller code on dsPIC33CK (non-reentrant, `64–68 B` static X/Y RAM for up to 256-bit curves, `96–100 B` with 384-bit curves).
@@ -434,25 +434,25 @@ All measurements below were captured directly from `test/bench.py` with `uECC_CO
 
 | Level | Code | Step ΔCode | Peak RAM | ECDH (cycles) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **L0** | 19,808 B | — | 1,436 B | 434.25M | 434.23M | 434.90M | 507.03M | 0.01x |
-| **L1** | 19,568 B | — | 1,228 B | 3.33M | 3.33M | 3.43M | 4.01M | **1.00x** |
-| **L2** *(default)* | 20,308 B | `+3.8%` | 1,228 B | 2.15M | 2.15M | 2.25M | 2.64M | **1.53x** |
-| **L3** | 23,520 B | `+15.8%` | 1,216 B | 2.16M | 793K | 885K | 2.64M | **2.49x** |
-| **L4** | 25,636 B | `+9.0%` | 1,336 B | 2.09M | 587K | 620K | 2.46M | **3.00x** |
-| **L5** | 28,896 B | `+12.7%` | 1,536 B | 2.02M | 500K | 534K | 1.85M | **3.51x** |
-| **L6** | 33,668 B | `+16.5%` | 1,864 B | 1.63M | 431K | 464K | 1.78M | **4.03x** |
+| **L0** | 15,024 B | — | 1,360 B | 304.58M | 304.57M | 305.06M | 355.64M | 0.01x |
+| **L1** | 14,944 B | — | 1,256 B | 3.30M | 3.29M | 3.38M | 3.97M | **1.00x** |
+| **L2** *(default)* | 15,896 B | `+6.4%` | 1,180 B | 2.09M | 2.09M | 2.17M | 2.55M | **1.57x** |
+| **L3** | 18,348 B | `+15.4%` | 1,156 B | 2.09M | 763K | 845K | 2.55M | **2.55x** |
+| **L4** | 20,512 B | `+11.8%` | 1,292 B | 2.04M | 569K | 601K | 2.40M | **3.05x** |
+| **L5** | 22,900 B | `+11.6%` | 1,456 B | 1.97M | 484K | 518K | 1.80M | **3.58x** |
+| **L6** | 26,348 B | `+15.1%` | 1,784 B | 1.57M | 418K | 450K | 1.73M | **4.11x** |
 
 **All 5 curves enabled (`mc5`, timed on `secp256r1`):**
 
 | Level | Code | Step ΔCode | Peak RAM | ECDH (cycles) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **L0** | 22,220 B | — | 1,436 B | 434.25M | 434.23M | 434.90M | 507.04M | 0.01x |
-| **L1** | 25,600 B | — | 1,228 B | 3.33M | 3.33M | 3.43M | 4.02M | **1.00x** |
-| **L2** *(default)* | 28,256 B | `+10.4%` | 1,228 B | 2.15M | 2.15M | 2.25M | 2.65M | **1.53x** |
-| **L3** | 33,552 B | `+18.7%` | 1,224 B | 2.15M | 795K | 887K | 2.65M | **2.48x** |
-| **L4** | 37,328 B | `+11.3%` | 1,344 B | 2.09M | 588K | 621K | 2.47M | **3.00x** |
-| **L5** | 44,040 B | `+18.0%` | 1,528 B | 2.09M | 502K | 536K | 1.94M | **3.44x** |
-| **L6** | 49,160 B | `+11.6%` | 1,860 B | 1.64M | 488K | 521K | 1.78M | **3.79x** |
+| **L0** | 22,276 B | — | 1,436 B | 434.25M | 434.24M | 434.90M | 507.04M | 0.01x |
+| **L1** | 25,660 B | — | 1,228 B | 3.33M | 3.33M | 3.43M | 4.02M | **1.00x** |
+| **L2** *(default)* | 28,316 B | `+10.4%` | 1,228 B | 2.15M | 2.15M | 2.25M | 2.65M | **1.53x** |
+| **L3** | 33,596 B | `+18.6%` | 1,220 B | 2.15M | 795K | 887K | 2.65M | **2.48x** |
+| **L4** | 37,360 B | `+11.2%` | 1,340 B | 2.09M | 588K | 621K | 2.47M | **3.00x** |
+| **L5** | 44,076 B | `+18.0%` | 1,528 B | 2.09M | 502K | 536K | 1.94M | **3.44x** |
+| **L6** | 49,200 B | `+11.6%` | 1,856 B | 1.64M | 488K | 521K | 1.78M | **3.79x** |
 
  * `uECC_ASM_MMOD=1` and `uECC_P256_MONTGOMERY=1` are active from **L1** (`+8 B` single-curve for `+16%` speed). Unrolled CT `modAdd`/`modSub` activates automatically at `L >= 2` when `uECC_CONSTANT_TIME=1`.
  * Opt-in `-DuECC_DSPIC33A_DSP=1` uses `MAC.L` (`-28%..-37%` time and `-596..-984 B` smaller in simulation); confirm on target silicon before production use.
@@ -466,24 +466,24 @@ All measurements below were captured directly from `test/bench.py` with `uECC_CO
 | Level | Code | Step ΔCode | Peak RAM | ECDH (insns) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | **L0** | *sim timeout* | — | — | — | — | — | — | — |
-| **L1** | 17,528 B | — | 896 B | 4.97M | 4.96M | 5.12M | 5.89M | **1.00x** |
-| **L2** *(default)* | 21,120 B | `+20.5%` | 896 B | 2.88M | 2.88M | 3.03M | 3.45M | **1.71x** |
-| **L3** | 25,184 B | `+19.2%` | 924 B | 2.78M | 909K | 955K | 3.13M | **3.15x** |
-| **L4** | 27,700 B | `+10.0%` | 976 B | 2.44M | 652K | 683K | 2.79M | **3.96x** |
-| **L5** | 31,164 B | `+12.5%` | 1,368 B | 2.44M | 563K | 595K | 2.15M | **4.54x** |
-| **L6** | 35,068 B | `+12.5%` | 1,688 B | 1.87M | 482K | 513K | 2.09M | **5.27x** |
+| **L1** | 18,104 B | — | 888 B | 4.89M | 4.88M | 5.04M | 5.79M | **1.00x** |
+| **L2** *(default)* | 19,312 B | `+6.7%` | 872 B | 2.78M | 2.78M | 2.93M | 3.33M | **1.74x** |
+| **L3** | 22,308 B | `+15.5%` | 916 B | 2.68M | 892K | 937K | 3.01M | **3.19x** |
+| **L4** | 25,532 B | `+14.5%` | 916 B | 2.32M | 633K | 663K | 2.65M | **4.05x** |
+| **L5** | 28,060 B | `+9.9%` | 1,216 B | 2.32M | 550K | 582K | 2.07M | **4.61x** |
+| **L6** | 32,656 B | `+16.4%` | 1,512 B | 1.82M | 472K | 502K | 2.01M | **5.32x** |
 
 **All 5 curves enabled (`mc5`, timed on `secp256r1`):**
 
 | Level | Code | Step ΔCode | Peak RAM | ECDH (insns) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | **L0** | *sim timeout* | — | — | — | — | — | — | — |
-| **L1** | 23,000 B | — | 896 B | 4.97M | 4.96M | 5.12M | 5.89M | **1.00x** |
-| **L2** *(default)* | 27,844 B | `+21.1%` | 864 B | 2.94M | 2.93M | 3.09M | 3.51M | **1.68x** |
-| **L3** | 33,308 B | `+19.6%` | 904 B | 2.83M | 927K | 978K | 3.20M | **3.09x** |
-| **L4** | 39,532 B | `+18.7%` | 916 B | 2.56M | 682K | 719K | 2.94M | **3.77x** |
-| **L5** | 47,996 B | `+21.4%` | 1,240 B | 2.51M | 562K | 594K | 2.22M | **4.47x** |
-| **L6** | 54,124 B | `+12.8%` | 1,696 B | 1.87M | 548K | 580K | 2.07M | **4.96x** |
+| **L1** | 22,888 B | — | 896 B | 4.97M | 4.96M | 5.12M | 5.89M | **1.00x** |
+| **L2** *(default)* | 27,552 B | `+20.4%` | 864 B | 2.94M | 2.93M | 3.09M | 3.51M | **1.68x** |
+| **L3** | 32,916 B | `+19.5%` | 912 B | 2.83M | 928K | 979K | 3.20M | **3.08x** |
+| **L4** | 39,128 B | `+18.9%` | 920 B | 2.56M | 683K | 719K | 2.94M | **3.77x** |
+| **L5** | 47,624 B | `+21.7%` | 1,232 B | 2.51M | 562K | 594K | 2.23M | **4.47x** |
+| **L6** | 53,780 B | `+12.9%` | 1,704 B | 1.87M | 548K | 579K | 2.07M | **4.96x** |
 
  * Constant-time `uECC_ASM_MMOD=1` is active from **L1**; scheduled constant-time assembly `uECC_SAFEGCD=1` enters at **L3** (`+VT` at **L4**). microMIPS (PIC32MM) code is ~25–30% smaller.
  * `uECC_VERIFY_NO_FINAL_INV` stays `0` on single-curve MIPS (`rA = 6.73`), enabled at **L6** in multi-curve builds.
@@ -497,27 +497,27 @@ All measurements below were captured directly from `test/bench.py` with `uECC_CO
 | Level | Code | Step ΔCode | Peak RAM | ECDH (insns) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | **L0** | *sim timeout* | — | — | — | — | — | — | — |
-| **L1** | 10,514 B | — | 800 B | 5.90M | 5.90M | 6.06M | 7.04M | **1.00x** |
-| **L2** *(default)* | 11,654 B | `+10.8%` | 756 B | 3.71M | 3.71M | 3.87M | 4.48M | **1.58x** |
-| **L3** | 13,588 B | `+16.6%` | 768 B | 3.71M | 1.33M | 1.48M | 4.48M | **2.60x** |
-| **L4** | 16,580 B | `+22.0%` | 920 B | 3.53M | 947K | 989K | 4.05M | **3.24x** |
-| **L5** | 18,846 B | `+13.7%` | 1,056 B | 3.53M | 825K | 870K | 3.12M | **3.70x** |
-| **L6** | 22,032 B | `+16.9%` | 1,344 B | 2.75M | 705K | 747K | 3.04M | **4.29x** |
+| **L1** | 8,966 B | — | 740 B | 5.79M | 5.78M | 5.93M | 6.89M | **1.00x** |
+| **L2** *(default)* | 10,212 B | `+13.9%` | 720 B | 3.66M | 3.66M | 3.80M | 4.39M | **1.57x** |
+| **L3** | 11,774 B | `+15.3%` | 720 B | 3.66M | 1.30M | 1.45M | 4.39M | **2.59x** |
+| **L4** | 14,564 B | `+23.7%` | 872 B | 3.48M | 934K | 975K | 3.99M | **3.23x** |
+| **L5** | 16,452 B | `+13.0%` | 984 B | 3.46M | 811K | 855K | 3.07M | **3.69x** |
+| **L6** | 19,416 B | `+18.0%` | 1,296 B | 2.70M | 693K | 735K | 2.98M | **4.27x** |
 
 **All 5 curves enabled (`mc5`, timed on `secp256r1`):**
 
 | Level | Code | Step ΔCode | Peak RAM | ECDH (insns) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | **L0** | *sim timeout* | — | — | — | — | — | — | — |
-| **L1** | 14,350 B | — | 800 B | 5.90M | 5.90M | 6.06M | 7.05M | **1.00x** |
-| **L2** *(default)* | 15,854 B | `+10.5%` | 832 B | 3.91M | 3.91M | 4.07M | 4.72M | **1.50x** |
-| **L3** | 20,416 B | `+28.8%` | 768 B | 3.73M | 1.34M | 1.50M | 4.51M | **2.58x** |
-| **L4** | 25,554 B | `+25.2%` | 936 B | 3.54M | 952K | 997K | 4.08M | **3.23x** |
-| **L5** | 31,914 B | `+24.9%` | 1,056 B | 3.54M | 809K | 853K | 3.14M | **3.73x** |
-| **L6** | 33,736 B | `+5.7%` | 1,344 B | 2.77M | 806K | 850K | 3.05M | **4.00x** |
+| **L1** | 14,306 B | — | 800 B | 5.90M | 5.90M | 6.06M | 7.05M | **1.00x** |
+| **L2** *(default)* | 15,776 B | `+10.3%` | 832 B | 3.91M | 3.91M | 4.07M | 4.72M | **1.50x** |
+| **L3** | 20,314 B | `+28.8%` | 768 B | 3.73M | 1.34M | 1.50M | 4.51M | **2.58x** |
+| **L4** | 25,452 B | `+25.3%` | 936 B | 3.54M | 951K | 997K | 4.08M | **3.23x** |
+| **L5** | 31,812 B | `+25.0%` | 1,056 B | 3.54M | 809K | 853K | 3.14M | **3.73x** |
+| **L6** | 33,636 B | `+5.7%` | 1,344 B | 2.77M | 806K | 850K | 3.05M | **4.00x** |
 
  * Requires the M extension (`__riscv_mul`) and 32 registers (RV32E and M-less RV32I cores fall back to portable C); does not require `-fomit-frame-pointer`.
- * Zero-stack CIOS fused `secp256r1` Montgomery multiply (`uECC_RV32_P256_FUSED=1`) activates at **L2** (`1c`) / **L3** (`mc`), cutting `secp256r1` runtime by `~6%` and peak RAM by `76–80 B` at `L2`–`L3`. Register-resident Crandall reduction for `secp256k1` (`L1+`) delivers `1.66M / 670K / 713K / 1.92M` at single-curve `L6` (with GLV).
+ * Zero-stack CIOS fused `secp256r1` Montgomery multiply (`uECC_RV32_P256_FUSED=1`) activates at **L2** (`1c`) / **L3** (`mc`), cutting `secp256r1` runtime by `~6%` and peak RAM by `76–80 B` at `L2`–`L3`. Register-resident Crandall reduction for `secp256k1` (`L1+`) delivers `1.62M / 655K / 697K / 1.87M` at single-curve `L6` (with GLV).
 
 ### RISC-V (RV64IMAC)
 
@@ -528,27 +528,27 @@ All measurements below were captured directly from `test/bench.py` with `uECC_CO
 | Level | Code | Step ΔCode | Peak RAM | ECDH (insns) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | **L0** | *sim timeout* | — | — | — | — | — | — | — |
-| **L1** | 10,614 B | — | 1,032 B | 2.08M | 2.08M | 2.17M | 2.51M | **1.00x** |
-| **L2** *(default)* | 11,532 B | `+8.6%` | 968 B | 1.53M | 1.53M | 1.62M | 1.87M | **1.35x** |
-| **L3** | 13,530 B | `+17.3%` | 968 B | 1.53M | 566K | 660K | 1.87M | **2.17x** |
-| **L4** | 15,936 B | `+17.8%` | 1,144 B | 1.44M | 394K | 425K | 1.64M | **2.78x** |
-| **L5** | 18,286 B | `+14.7%` | 1,176 B | 1.44M | 346K | 378K | 1.28M | **3.15x** |
-| **L6** | 21,664 B | `+18.5%` | 1,432 B | 1.13M | 301K | 332K | 1.24M | **3.60x** |
+| **L1** | 9,004 B | — | 920 B | 2.01M | 2.01M | 2.10M | 2.42M | **1.00x** |
+| **L2** *(default)* | 9,992 B | `+11.0%` | 872 B | 1.49M | 1.49M | 1.57M | 1.81M | **1.34x** |
+| **L3** | 11,624 B | `+16.3%` | 792 B | 1.49M | 544K | 630K | 1.81M | **2.17x** |
+| **L4** | 13,938 B | `+19.9%` | 968 B | 1.40M | 383K | 413K | 1.61M | **2.76x** |
+| **L5** | 15,844 B | `+13.7%` | 1,096 B | 1.39M | 333K | 365K | 1.24M | **3.15x** |
+| **L6** | 18,870 B | `+19.1%` | 1,320 B | 1.09M | 291K | 321K | 1.21M | **3.60x** |
 
 **All 5 curves enabled (`mc5`, timed on `secp256r1`):**
 
 | Level | Code | Step ΔCode | Peak RAM | ECDH (insns) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | **L0** | *sim timeout* | — | — | — | — | — | — | — |
-| **L1** | 13,998 B | — | 1,032 B | 2.08M | 2.08M | 2.18M | 2.52M | **1.00x** |
-| **L2** *(default)* | 14,732 B | `+5.2%` | 1,032 B | 1.68M | 1.68M | 1.77M | 2.05M | **1.23x** |
-| **L3** | 20,240 B | `+37.4%` | 968 B | 1.55M | 575K | 671K | 1.91M | **2.13x** |
-| **L4** | 25,756 B | `+27.3%` | 1,160 B | 1.46M | 401K | 433K | 1.68M | **2.73x** |
-| **L5** | 32,546 B | `+26.4%` | 1,192 B | 1.46M | 347K | 379K | 1.30M | **3.12x** |
-| **L6** | 34,626 B | `+6.4%` | 1,448 B | 1.15M | 345K | 377K | 1.27M | **3.34x** |
+| **L1** | 13,908 B | — | 1,032 B | 2.08M | 2.08M | 2.18M | 2.52M | **1.00x** |
+| **L2** *(default)* | 14,642 B | `+5.3%` | 1,032 B | 1.68M | 1.68M | 1.77M | 2.05M | **1.23x** |
+| **L3** | 20,120 B | `+37.4%` | 968 B | 1.55M | 575K | 670K | 1.91M | **2.13x** |
+| **L4** | 25,634 B | `+27.4%` | 1,160 B | 1.46M | 400K | 432K | 1.67M | **2.74x** |
+| **L5** | 32,418 B | `+26.5%` | 1,192 B | 1.46M | 346K | 378K | 1.30M | **3.13x** |
+| **L6** | 34,494 B | `+6.4%` | 1,448 B | 1.15M | 344K | 376K | 1.26M | **3.35x** |
 
  * Uses 64-bit limbs (`uECC_WORD_SIZE=8`) with `mul`/`mulhu` (`__riscv_mul`; M-less RV64I falls back to portable C) and does not require `-fomit-frame-pointer`.
- * Constant-time `uECC_P256_MONTGOMERY=1` is active from **L1**; zero-stack fused `secp256r1` Montgomery multiply/square (`uECC_RV64_P256_FUSED=1`) activates at **L2** (`1c`) / **L3** (`mc`). Fused 64-bit Crandall `secp256k1` kernels deliver `599K / 253K / 285K / 689K` at single-curve `L6` (with GLV).
+ * Constant-time `uECC_P256_MONTGOMERY=1` is active from **L1**; zero-stack fused `secp256r1` Montgomery multiply/square (`uECC_RV64_P256_FUSED=1`) activates at **L2** (`1c`) / **L3** (`mc`). Fused 64-bit Crandall `secp256k1` kernels deliver `575K / 242K / 274K / 668K` at single-curve `L6` (with GLV).
 
 ### x86-64 (`uECC_X64_ASM=1`)
 
@@ -558,28 +558,28 @@ All measurements below were captured directly from `test/bench.py` with `uECC_CO
 
 | Level | Code | Step ΔCode | Peak RAM | ECDH (us) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **L0** | 21,030 B | — | 1,584 B | 15149.8 us | 15144.9 us | 15270.2 us | 17688.1 us | 0.01x |
-| **L1** | 20,544 B | — | 1,312 B | 94.8 us | 94.3 us | 104.1 us | 113.2 us | **1.00x** |
-| **L2** *(default)* | 22,136 B | `+7.7%` | 1,468 B | 84.8 us | 84.5 us | 88.5 us | 103.0 us | **1.13x** |
-| **L3** | 24,824 B | `+12.1%` | 1,468 B | 85.7 us | 28.2 us | 31.6 us | 103.2 us | **1.91x** |
-| **L4** | 26,589 B | `+7.1%` | 1,488 B | 85.3 us | 22.2 us | 24.9 us | 84.5 us | **2.27x** |
-| **L5** | 31,271 B | `+17.6%` | 1,588 B | 67.0 us | 19.6 us | 22.3 us | 73.4 us | **2.65x** |
-| **L6** | 33,839 B | `+8.2%` | 1,896 B | 64.4 us | 17.4 us | 20.1 us | 71.4 us | **2.84x** |
+| **L0** | 17,706 B | — | 1,248 B | 14883.1 us | 14607.8 us | 14570.9 us | 16955.8 us | 0.01x |
+| **L1** | 19,028 B | — | 1,120 B | 87.0 us | 86.1 us | 94.4 us | 100.7 us | **1.00x** |
+| **L2** *(default)* | 20,463 B | `+7.5%` | 1,340 B | 77.6 us | 77.7 us | 81.0 us | 94.6 us | **1.11x** |
+| **L3** | 22,927 B | `+12.0%` | 1,252 B | 77.6 us | 27.6 us | 30.9 us | 94.4 us | **1.84x** |
+| **L4** | 24,801 B | `+8.2%` | 1,368 B | 78.0 us | 21.7 us | 24.2 us | 78.6 us | **2.17x** |
+| **L5** | 27,230 B | `+9.8%` | 1,468 B | 64.5 us | 18.8 us | 21.4 us | 68.5 us | **2.51x** |
+| **L6** | 29,886 B | `+9.8%` | 1,740 B | 61.2 us | 16.8 us | 19.3 us | 66.5 us | **2.71x** |
 
 **All 5 curves enabled (`mc5`, timed on `secp256r1`):**
 
 | Level | Code | Step ΔCode | Peak RAM | ECDH (us) | KeyGen | Sign | Verify | Speedup vs. L1 |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **L0** | 24,126 B | — | 2,352 B | 15128.5 us | 15120.2 us | 15153.3 us | 17715.1 us | 0.01x |
-| **L1** | 27,152 B | — | 2,176 B | 95.3 us | 95.1 us | 105.0 us | 115.2 us | **1.00x** |
-| **L2** *(default)* | 30,287 B | `+11.5%` | 2,364 B | 86.4 us | 86.3 us | 89.9 us | 103.5 us | **1.12x** |
-| **L3** | 34,831 B | `+15.0%` | 2,364 B | 86.2 us | 28.8 us | 32.3 us | 103.8 us | **1.91x** |
-| **L4** | 38,431 B | `+10.3%` | 2,416 B | 85.0 us | 22.5 us | 25.2 us | 85.1 us | **2.27x** |
-| **L5** | 47,297 B | `+23.1%` | 2,628 B | 67.9 us | 19.7 us | 22.3 us | 74.6 us | **2.65x** |
-| **L6** | 48,649 B | `+2.9%` | 2,920 B | 65.5 us | 19.7 us | 22.5 us | 73.0 us | **2.68x** |
+| **L0** | 25,762 B | — | 1,376 B | 15102.9 us | 15137.9 us | 15217.4 us | 17800.6 us | 0.01x |
+| **L1** | 27,450 B | — | 2,024 B | 94.5 us | 94.7 us | 103.4 us | 113.5 us | **1.00x** |
+| **L2** *(default)* | 31,050 B | `+13.1%` | 2,180 B | 86.1 us | 86.0 us | 90.3 us | 103.7 us | **1.11x** |
+| **L3** | 35,906 B | `+15.6%` | 2,204 B | 86.0 us | 28.7 us | 32.2 us | 103.8 us | **1.89x** |
+| **L4** | 39,446 B | `+9.9%` | 2,220 B | 85.4 us | 22.5 us | 25.2 us | 85.3 us | **2.25x** |
+| **L5** | 48,353 B | `+22.6%` | 2,468 B | 68.1 us | 19.4 us | 22.0 us | 75.6 us | **2.63x** |
+| **L6** | 49,713 B | `+2.8%` | 2,712 B | 65.7 us | 19.4 us | 22.1 us | 73.2 us | **2.67x** |
 
- * `uECC_X64_ASM=1` (active at `L >= 1`) is `2.0x–4.1x` faster than portable C (`uECC_X64_ASM=0`) while reducing both code size (`-0.4` to `-2.0 KB`) and stack usage (`-376` to `-424 B`).
- * Compiling with `-mbmi2 -madx` (or `-march=native` on Intel Broadwell+ / AMD Zen+) automatically enables `mulx`/`adcx`/`adox` paths for an additional `8–23%` speedup: at `L6`, `secp256r1` reaches `58.8 / 16.0 / 18.6 / 66.1 us` (`3.5x` vs. C), `secp256k1` `37.7 / 15.1 / 17.6 / 45.2 us` (`3.8x`), `secp384r1` `170.0 / 45.0 / 49.2 / 192.7 us` (`4.4x`), `brainpoolP256r1` `97.4 / 21.6 / 24.4 / 106.8 us` (`2.7x`), and `brainpoolP384r1` `255.4 / 59.9 / 64.2 / 277.2 us` (`2.9x`).
+ * `uECC_X64_ASM=1` (active at `L >= 1`) is `1.9x–3.7x` faster than portable C (`uECC_X64_ASM=0`) while reducing stack usage (`-60` to `-440 B`) and shrinking code on `secp256k1`, `secp384r1`, and `brainpoolP384r1` (`-1.2` to `-2.9 KB`).
+ * Compiling with `-mbmi2 -madx` (or `-march=native` on Intel Broadwell+ / AMD Zen+) automatically enables `mulx`/`adcx`/`adox` paths for an additional `8–29%` speedup: at `L6`, `secp256r1` reaches `56.4 / 15.5 / 17.9 / 62.6 us` (`2.5x` vs. C), `secp256k1` `36.1 / 14.6 / 17.1 / 41.4 us` (`2.9x`), `secp384r1` `162.2 / 43.6 / 47.5 / 182.5 us` (`4.1x`), `brainpoolP256r1` `87.6 / 20.3 / 22.8 / 94.7 us` (`2.4x`), and `brainpoolP384r1` `246.2 / 57.6 / 61.9 / 270.9 us` (`2.6x`).
  * Non-x86-64 generic C platforms (`uECC_arm64`, `uECC_x86`, M-less/RV32E `uECC_riscv32`, M-less `uECC_riscv64`, `uECC_arch_other`) share the same level ladder without `uECC_X64_ASM` (`uECC_SAFEGCD=1` requires `uECC_WORD_SIZE >= 4`). Even on host platforms, `uECC_VERIFY_METHOD=2` (`wNAF4`) is kept opt-in; **L5–L6** use `uECC_VERIFY_METHOD=3` (`wMOF`).
 
 ---

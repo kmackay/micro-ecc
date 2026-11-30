@@ -1443,7 +1443,7 @@ static void ct_select_comb_point(uECC_word_t *out,
                                  uint8_t idx,
                                  uint8_t neg,
                                  uECC_Curve curve) {
-    uint8_t nw = (uint8_t)curve->num_words;
+    uint8_t nw = (uint8_t)uECC_CURVE_NUM_WORDS(curve);
     uint8_t stride = (uint8_t)(2u * nw - 8u);
     const uECC_word_t *pp = curve->p;
     uint8_t m, mask, t, cnt;

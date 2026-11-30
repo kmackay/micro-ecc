@@ -704,7 +704,7 @@ static void ct_select_comb_point(uECC_word_t *out,
     uECC_pic18_g.result = (uint16_t)out;
     uECC_pic18_g.left = (uint16_t)tbl;
     uECC_pic18_g.right = (uint16_t)curve->p;
-    uECC_pic18_g.num = (uint8_t)curve->num_words;
+    uECC_pic18_g.num = (uint8_t)uECC_CURVE_NUM_WORDS(curve);
     uECC_pic18_g.scratch[8] = neg;
     uECC_pic18_g.scratch[11] = idx;
     uECC_pic18_g.scratch[13] = tbl[0]; /* inform XC8 of TBLPTR/TABLAT use */
