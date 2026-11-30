@@ -22,6 +22,8 @@ Possible values for uECC_PLATFORM are defined below: */
 #define uECC_pic24      10
 #define uECC_mips       11
 #define uECC_dspic33a   12
+#define uECC_riscv32    13
+#define uECC_riscv64    14
 
 /* Platform notes:
  * MSP430 and MSP430X (CPUX; small and large memory models, selected with the compiler

@@ -32,12 +32,16 @@
         #define uECC_PLATFORM uECC_x86
     #elif defined(__amd64__) || defined(_M_X64)
         #define uECC_PLATFORM uECC_x86_64
+    #elif defined(__riscv) && (__riscv_xlen == 64)
+        #define uECC_PLATFORM uECC_riscv64
+    #elif defined(__riscv) && (__riscv_xlen == 32)
+        #define uECC_PLATFORM uECC_riscv32
     #else
         #define uECC_PLATFORM uECC_arch_other
     #endif
 #endif
 
-#if (uECC_PLATFORM < uECC_arch_other) || (uECC_PLATFORM > uECC_dspic33a)
+#if (uECC_PLATFORM < uECC_arch_other) || (uECC_PLATFORM > uECC_riscv64)
     #error "Unsupported value for uECC_PLATFORM"
 #endif
 
@@ -60,7 +64,8 @@
         #define uECC_WORD_SIZE 1
     #elif (uECC_PLATFORM == uECC_msp430) || defined(__MSP430__) || (uECC_PLATFORM == uECC_pic24)
         #define uECC_WORD_SIZE 2
-    #elif (uECC_PLATFORM == uECC_x86_64 || uECC_PLATFORM == uECC_arm64)
+    #elif (uECC_PLATFORM == uECC_x86_64 || uECC_PLATFORM == uECC_arm64 || \
+           uECC_PLATFORM == uECC_riscv64)
         #define uECC_WORD_SIZE 8
     #else
         #define uECC_WORD_SIZE 4

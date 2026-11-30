@@ -308,6 +308,24 @@ uECC_MAYBE_UNUSED static uECC_word_t ct_eq_mask(uint8_t a, uint8_t b) {
     #define uECC_WORD_LT(a, b) ((a) < (b))
 #endif
 
+/* Branchless carry/borrow propagation in C VLI primitives avoids secret-dependent branches on
+   carry-flag-less targets without conditional moves (such as RISC-V) and simplifies 32/64-bit
+   codegen. Keep the compact single-comparison form at L0 with uECC_CONSTANT_TIME == 0 where
+   8/16-bit compilers (e.g. PIC18 XC8) otherwise incur significant L0 code/cycle overhead. */
+#ifndef uECC_BRANCHLESS_CARRY
+    #if uECC_CONSTANT_TIME || (uECC_OPTIMIZATION_LEVEL > 0)
+        #define uECC_BRANCHLESS_CARRY 1
+    #else
+        #define uECC_BRANCHLESS_CARRY 0
+    #endif
+#endif
+/* Force inlining of branchless muladd/mul2add so -Os does not spill r0/r1/r2 to the stack. */
+#if uECC_BRANCHLESS_CARRY
+    #define uECC_MULADD_QUAL uECC_MAYBE_UNUSED uECC_INLINE
+#else
+    #define uECC_MULADD_QUAL uECC_MAYBE_UNUSED static
+#endif
+
 #if default_RNG_defined
 static uECC_RNG_Function g_rng_function = &default_RNG;
 #else
@@ -476,11 +494,20 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
     uECC_word_t carry = 0;
     wordcount_t i;
     for (i = 0; i < num_words; ++i) {
+#if uECC_BRANCHLESS_CARRY
+        uECC_word_t l = left[i];
+        uECC_word_t sum1 = (uECC_word_t)(l + right[i]);
+        uECC_word_t sum2 = (uECC_word_t)(sum1 + carry);
+        carry = (uECC_word_t)((uECC_word_t)uECC_WORD_LT(sum1, l) |
+                              (uECC_word_t)uECC_WORD_LT(sum2, sum1));
+        result[i] = sum2;
+#else
         uECC_word_t sum = (uECC_word_t)(left[i] + right[i] + carry);
         if (sum != left[i]) {
             carry = (sum < left[i]);
         }
         result[i] = sum;
+#endif
     }
     return carry;
 }
@@ -495,11 +522,21 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
     uECC_word_t borrow = 0;
     wordcount_t i;
     for (i = 0; i < num_words; ++i) {
+#if uECC_BRANCHLESS_CARRY
+        uECC_word_t l = left[i];
+        uECC_word_t r = right[i];
+        uECC_word_t diff1 = (uECC_word_t)(l - r);
+        uECC_word_t diff2 = (uECC_word_t)(diff1 - borrow);
+        borrow = (uECC_word_t)((uECC_word_t)uECC_WORD_LT(l, r) |
+                               (uECC_word_t)uECC_WORD_LT(diff1, borrow));
+        result[i] = diff2;
+#else
         uECC_word_t diff = (uECC_word_t)(left[i] - right[i] - borrow);
         if (diff != left[i]) {
             borrow = (diff > left[i]);
         }
         result[i] = diff;
+#endif
     }
     return borrow;
 }
@@ -509,7 +546,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
     (uECC_SUPPORTS_secp256k1 && (uECC_OPTIMIZATION_LEVEL > 0) && (uECC_WORD_SIZE == 8)) || \
     (uECC_USE_MONT_REDC && !asm_mont_redc && (uECC_WORD_SIZE == 8) && !SUPPORTS_INT128)
 #if uECC_WORD_SIZE == 8 && !SUPPORTS_INT128
-uECC_MAYBE_UNUSED static void muladd(uECC_word_t a,
+uECC_MULADD_QUAL void muladd(uECC_word_t a,
                    uECC_word_t b,
                    uECC_word_t *r0,
                    uECC_word_t *r1,
@@ -524,33 +561,51 @@ uECC_MAYBE_UNUSED static void muladd(uECC_word_t a,
     uint64_t i2 = a1 * b0;
     uint64_t i3 = a1 * b1;
 
-    uint64_t p0, p1;
+    uint64_t p0, p1, lo, c0, hi1, c1, hi, c2;
 
     i2 += (i0 >> 32);
     i2 += i1;
-    if (i2 < i1) { /* overflow */
-        i3 += 0x100000000ull;
-    }
+    i3 += (uint64_t)uECC_WORD_LT(i2, i1) << 32; /* overflow */
 
     p0 = (i0 & 0xffffffffull) | (i2 << 32);
     p1 = i3 + (i2 >> 32);
 
-    *r0 += p0;
-    *r1 += (p1 + (*r0 < p0));
-    *r2 += ((*r1 < p1) || (*r1 == p1 && *r0 < p0));
+    lo = *r0 + p0;
+    c0 = (uint64_t)uECC_WORD_LT(lo, p0);
+    hi1 = *r1 + p1;
+    c1 = (uint64_t)uECC_WORD_LT(hi1, p1);
+    hi = hi1 + c0;
+    c2 = (uint64_t)uECC_WORD_LT(hi, hi1);
+    *r2 += c1 + c2;
+    *r1 = hi;
+    *r0 = lo;
 }
 #else
-uECC_MAYBE_UNUSED static void muladd(uECC_word_t a,
+uECC_MULADD_QUAL void muladd(uECC_word_t a,
                    uECC_word_t b,
                    uECC_word_t *r0,
                    uECC_word_t *r1,
                    uECC_word_t *r2) {
     uECC_dword_t p = uECC_MUL_WORD(a, b);
+#if uECC_BRANCHLESS_CARRY
+    uECC_word_t p0 = (uECC_word_t)p;
+    uECC_word_t p1 = (uECC_word_t)(p >> uECC_WORD_BITS);
+    uECC_word_t lo = (uECC_word_t)(*r0 + p0);
+    uECC_word_t c0 = (uECC_word_t)uECC_WORD_LT(lo, p0);
+    uECC_word_t hi1 = (uECC_word_t)(*r1 + p1);
+    uECC_word_t c1 = (uECC_word_t)uECC_WORD_LT(hi1, p1);
+    uECC_word_t hi = (uECC_word_t)(hi1 + c0);
+    uECC_word_t c2 = (uECC_word_t)uECC_WORD_LT(hi, hi1);
+    *r2 = (uECC_word_t)(*r2 + c1 + c2);
+    *r1 = hi;
+    *r0 = lo;
+#else
     uECC_dword_t r01 = (uECC_dword_t)(((uECC_dword_t)(*r1) << uECC_WORD_BITS) | *r0);
     r01 += p;
     *r2 = (uECC_word_t)(*r2 + (uECC_word_t)(r01 < p));
     *r1 = (uECC_word_t)(r01 >> uECC_WORD_BITS);
     *r0 = (uECC_word_t)r01;
+#endif
 }
 #endif
 #endif /* muladd needed */
@@ -619,7 +674,7 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
 
 #if !asm_square
 #if uECC_WORD_SIZE == 8 && !SUPPORTS_INT128
-uECC_MAYBE_UNUSED static void mul2add(uECC_word_t a,
+uECC_MULADD_QUAL void mul2add(uECC_word_t a,
                     uECC_word_t b,
                     uECC_word_t *r0,
                     uECC_word_t *r1,
@@ -634,13 +689,11 @@ uECC_MAYBE_UNUSED static void mul2add(uECC_word_t a,
     uint64_t i2 = a1 * b0;
     uint64_t i3 = a1 * b1;
 
-    uint64_t p0, p1;
+    uint64_t p0, p1, lo, c0, hi1, c1, hi, c2;
 
     i2 += (i0 >> 32);
     i2 += i1;
-    if (i2 < i1) { /* overflow */
-        i3 += 0x100000000ull;
-    }
+    i3 += (uint64_t)uECC_WORD_LT(i2, i1) << 32; /* overflow */
 
     p0 = (i0 & 0xffffffffull) | (i2 << 32);
     p1 = i3 + (i2 >> 32);
@@ -649,17 +702,40 @@ uECC_MAYBE_UNUSED static void mul2add(uECC_word_t a,
     p1 = (p1 << 1) | (p0 >> 63);
     p0 <<= 1;
 
-    *r0 += p0;
-    *r1 += (p1 + (*r0 < p0));
-    *r2 += ((*r1 < p1) || (*r1 == p1 && *r0 < p0));
+    lo = *r0 + p0;
+    c0 = (uint64_t)uECC_WORD_LT(lo, p0);
+    hi1 = *r1 + p1;
+    c1 = (uint64_t)uECC_WORD_LT(hi1, p1);
+    hi = hi1 + c0;
+    c2 = (uint64_t)uECC_WORD_LT(hi, hi1);
+    *r2 += c1 + c2;
+    *r1 = hi;
+    *r0 = lo;
 }
 #else
-uECC_MAYBE_UNUSED static void mul2add(uECC_word_t a,
+uECC_MULADD_QUAL void mul2add(uECC_word_t a,
                     uECC_word_t b,
                     uECC_word_t *r0,
                     uECC_word_t *r1,
                     uECC_word_t *r2) {
     uECC_dword_t p = uECC_MUL_WORD(a, b);
+#if uECC_BRANCHLESS_CARRY
+    uECC_word_t p0 = (uECC_word_t)p;
+    uECC_word_t p1 = (uECC_word_t)(p >> uECC_WORD_BITS);
+    uECC_word_t hi_carry = (uECC_word_t)(p1 >> (uECC_WORD_BITS - 1));
+    uECC_word_t lo, c0, hi1, c1, hi, c2;
+    p1 = (uECC_word_t)((p1 << 1) | (p0 >> (uECC_WORD_BITS - 1)));
+    p0 = (uECC_word_t)(p0 << 1);
+    lo = (uECC_word_t)(*r0 + p0);
+    c0 = (uECC_word_t)uECC_WORD_LT(lo, p0);
+    hi1 = (uECC_word_t)(*r1 + p1);
+    c1 = (uECC_word_t)uECC_WORD_LT(hi1, p1);
+    hi = (uECC_word_t)(hi1 + c0);
+    c2 = (uECC_word_t)uECC_WORD_LT(hi, hi1);
+    *r2 = (uECC_word_t)(*r2 + hi_carry + c1 + c2);
+    *r1 = hi;
+    *r0 = lo;
+#else
     uECC_dword_t r01 = (uECC_dword_t)(((uECC_dword_t)(*r1) << uECC_WORD_BITS) | *r0);
     *r2 = (uECC_word_t)(*r2 + (uECC_word_t)(p >> (uECC_WORD_BITS * 2 - 1)));
     p *= 2;
@@ -667,6 +743,7 @@ uECC_MAYBE_UNUSED static void mul2add(uECC_word_t a,
     *r2 = (uECC_word_t)(*r2 + (uECC_word_t)(r01 < p));
     *r1 = (uECC_word_t)(r01 >> uECC_WORD_BITS);
     *r0 = (uECC_word_t)r01;
+#endif
 }
 #endif
 
@@ -1056,11 +1133,21 @@ uECC_VLI_API void uECC_vli_mmod(uECC_word_t *result,
         uECC_word_t borrow = 0;
         wordcount_t i;
         for (i = 0; i < num_words * 2; ++i) {
+#if uECC_CONSTANT_TIME
+            uECC_word_t a = v[index][i];
+            uECC_word_t b = mod_multiple[i];
+            uECC_word_t diff1 = (uECC_word_t)(a - b);
+            uECC_word_t diff2 = (uECC_word_t)(diff1 - borrow);
+            borrow = (uECC_word_t)((uECC_word_t)uECC_WORD_LT(a, b) |
+                                   (uECC_word_t)uECC_WORD_LT(diff1, borrow));
+            v[1 - index][i] = diff2;
+#else
             uECC_word_t diff = (uECC_word_t)(v[index][i] - mod_multiple[i] - borrow);
             if (diff != v[index][i]) {
                 borrow = (diff > v[index][i]);
             }
             v[1 - index][i] = diff;
+#endif
         }
         index = !(index ^ borrow); /* Swap the index if there was no borrow */
         uECC_vli_rshift1(mod_multiple, num_words);

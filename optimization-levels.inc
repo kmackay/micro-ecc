@@ -71,6 +71,7 @@
 #define uECC_IS_GENERIC_C \
     ((uECC_PLATFORM == uECC_arch_other) || (uECC_PLATFORM == uECC_x86) || \
      (uECC_PLATFORM == uECC_x86_64) || (uECC_PLATFORM == uECC_arm64) || \
+     (uECC_PLATFORM == uECC_riscv32) || (uECC_PLATFORM == uECC_riscv64) || \
      (!uECC_HAVE_GNU_ASM && \
       ((uECC_PLATFORM == uECC_arm) || (uECC_PLATFORM == uECC_arm_thumb) || \
        (uECC_PLATFORM == uECC_arm_thumb2))))
