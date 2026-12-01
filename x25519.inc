@@ -2068,6 +2068,35 @@ static void fe25519_pow250m1(uECC_word_t *out250,
 
 #if uECC_X25519_USE_SAFEGCD
 
+#if uECC_PUB_INV_DISTINCT && uECC_SUPPORTS_ed25519
+/* pub == 0: strictly constant-time inversion for unblinded secret Z (X25519 / Ed25519 sign).
+   pub != 0: variable-time inversion for public inputs (Ed25519 verify / pubkey conversion). */
+uECC_NOINLINE static void fe25519_inv_internal(uECC_word_t *out,
+                                               const uECC_word_t *z,
+                                               int pub) {
+    uECC_word_t p[uECC_X25519_WORDS];
+    uECC_word_t zc[uECC_X25519_WORDS];
+    wordcount_t i;
+
+    /* Build p = 2^255 - 19 in RAM (0 bytes .rodata; safe on AVR/PIC18). */
+    p[0] = (uECC_word_t)(~((uECC_word_t)18u));
+    for (i = 1; i < uECC_X25519_WORDS - 1; ++i) {
+        p[i] = (uECC_word_t)(~((uECC_word_t)0u));
+    }
+    p[uECC_X25519_WORDS - 1] = (uECC_word_t)(HIGH_BIT_SET - 1u);
+
+    uECC_vli_set(zc, z, uECC_X25519_WORDS);
+    fe25519_canonical(zc);
+    if (pub) {
+        vli_modInv_pub(out, zc, p, uECC_X25519_WORDS);
+    } else {
+        uECC_vli_modInv(out, zc, p, uECC_X25519_WORDS);
+    }
+}
+#define fe25519_inv(out, z)     fe25519_inv_internal((out), (z), 0)
+#define fe25519_inv_pub(out, z) fe25519_inv_internal((out), (z), 1)
+#else
+/* Always constant-time: uECC_SAFEGCD_CT is forced to 1 whenever uECC_X25519_USE_SAFEGCD != 0. */
 uECC_NOINLINE static void fe25519_inv(uECC_word_t *out, const uECC_word_t *z) {
     uECC_word_t p[uECC_X25519_WORDS];
     uECC_word_t zc[uECC_X25519_WORDS];
@@ -2084,6 +2113,8 @@ uECC_NOINLINE static void fe25519_inv(uECC_word_t *out, const uECC_word_t *z) {
     fe25519_canonical(zc);
     uECC_vli_modInv(out, zc, p, uECC_X25519_WORDS);
 }
+#define fe25519_inv_pub fe25519_inv
+#endif
 
 #else /* Constant-time Fermat addition chain: z^(2^255 - 21) (254S + 11M) */
 
@@ -2095,6 +2126,7 @@ uECC_NOINLINE static void fe25519_inv(uECC_word_t *out, const uECC_word_t *z) {
     fe25519_sq_n(t2, t2, 5);
     fe25519_mul(out, t2, t0);        /* z^(2^255 - 21) */
 }
+#define fe25519_inv_pub fe25519_inv
 
 #endif /* uECC_X25519_USE_SAFEGCD */
 

@@ -124,7 +124,9 @@ void uECC_vli_modSquare(uECC_word_t *result,
 void uECC_vli_modSquare_fast(uECC_word_t *result, const uECC_word_t *left, uECC_Curve curve);
 
 /* Computes result = (1 / input) % mod. mod must be odd (num_words <= uECC_MAX_WORDS)
-   and input < mod. Produces 0 if input == 0. */
+   and input < mod. Produces 0 if input == 0.
+   Note: only guaranteed constant-time when compiled with uECC_CONSTANT_TIME != 0 (or
+   with uECC_SAFEGCD != 0 and uECC_SAFEGCD_VT == 0). */
 void uECC_vli_modInv(uECC_word_t *result,
                      const uECC_word_t *input,
                      const uECC_word_t *mod,
@@ -174,7 +176,9 @@ void uECC_point_add(uECC_word_t *result,
    that scalar must be uECC_curve_num_n_words(curve) words long (NOT uECC_curve_num_words(curve)).
    The edge-case scalars 1, n - 2, and n - 1 (where n is the curve order) are not supported
    when uECC_MULT_WINDOW is 0 (the Co-Z Montgomery ladder path) and will produce an all-zero
-   result. */
+   result. When uECC_CONSTANT_TIME is 0, an RNG must be set via uECC_set_rng() for random Z
+   blinding (otherwise produces an all-zero result); when uECC_CONSTANT_TIME is nonzero, an RNG
+   is optional and still used for Z blinding if set. */
 void uECC_point_mult(uECC_word_t *result,
                      const uECC_word_t *point,
                      const uECC_word_t *scalar,

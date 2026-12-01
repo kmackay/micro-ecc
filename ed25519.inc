@@ -325,6 +325,27 @@ static void ed25519_ge_to_cached(uECC_word_t *cached,
 }
 
 /* Encode projective Ed25519 point (X : Y : Z) to canonical 32-byte RFC 8032 format. */
+#if uECC_X25519_USE_SAFEGCD && uECC_PUB_INV_DISTINCT
+uECC_NOINLINE static void ed25519_ge_to_bytes_internal(uint8_t out[32],
+                                                       const uECC_word_t *X,
+                                                       const uECC_word_t *Y,
+                                                       const uECC_word_t *Z,
+                                                       int pub) {
+    uECC_word_t recip[uECC_X25519_WORDS];
+    uECC_word_t x[uECC_X25519_WORDS];
+    uECC_word_t y[uECC_X25519_WORDS];
+
+    fe25519_inv_internal(recip, Z, pub);
+    fe25519_mul(x, X, recip);
+    fe25519_mul(y, Y, recip);
+    fe25519_canonical(x);
+    fe25519_canonical(y);
+    fe25519_to_bytes(out, y);
+    out[31] |= (uint8_t)((x[0] & 1u) << 7);
+}
+#define ed25519_ge_to_bytes(out, X, Y, Z)     ed25519_ge_to_bytes_internal((out), (X), (Y), (Z), 0)
+#define ed25519_ge_to_bytes_pub(out, X, Y, Z) ed25519_ge_to_bytes_internal((out), (X), (Y), (Z), 1)
+#else
 uECC_NOINLINE static void ed25519_ge_to_bytes(uint8_t out[32],
                                               const uECC_word_t *X,
                                               const uECC_word_t *Y,
@@ -341,6 +362,8 @@ uECC_NOINLINE static void ed25519_ge_to_bytes(uint8_t out[32],
     fe25519_to_bytes(out, y);
     out[31] |= (uint8_t)((x[0] & 1u) << 7);
 }
+#define ed25519_ge_to_bytes_pub ed25519_ge_to_bytes
+#endif
 
 /* Strict RFC 8032 Section 5.1.3 point decoding: rejects y >= p, non-curve points,
    and non-canonical negative zero (x == 0 && sign == 1). Returns 1 on success. */
@@ -814,7 +837,7 @@ uECC_NOINLINE static int ed25519_verify_internal(const uint8_t *public_key,
 
     /* 4. Compute R' = [S]B - [k]A and compare canonical encoding against signature[0..31]. */
     ed25519_double_scalarmult_vartime(Rx, Ry, Rz, signature + 32, k_bytes, Ax, Ay, At);
-    ed25519_ge_to_bytes(R_check, Rx, Ry, Rz);
+    ed25519_ge_to_bytes_pub(R_check, Rx, Ry, Rz);
 
     for (i = 0; i < 32u; ++i) {
         diff |= (uint8_t)(R_check[i] ^ signature[i]);
@@ -985,7 +1008,7 @@ int uECC_ed25519_public_key_to_x25519(const uint8_t *ed25519_public_key,
     }
 
     /* 4. Birational map u = (1 + y) / (1 - y) mod (2^255 - 19). */
-    fe25519_inv(Lx, den);
+    fe25519_inv_pub(Lx, den);
     fe25519_mul(num, num, Lx);
     fe25519_canonical(num);
     fe25519_to_bytes(x25519_public_key, num);

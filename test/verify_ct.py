@@ -741,11 +741,18 @@ def main():
     ap.add_argument("--arches", help=f"Comma-separated subset of targets ({','.join(ALL_TARGETS)})")
     ap.add_argument("--curve", choices=sorted(CURVE_CONFIGS), default="secp256r1", help="Curve to verify (default: secp256r1)")
     ap.add_argument("--levels", default="1,2,3,4,5", help="Comma-separated optimization levels (default: 1,2,3,4,5)")
+    ap.add_argument("--ct0", action="store_true", help="Compile with uECC_CONSTANT_TIME=0 instead of 1")
+    ap.add_argument("--extra-flag", action="append", default=[], help="Extra compiler -D flag (repeatable; overrides matching -D)")
     ap.add_argument("-j", "--jobs", type=int, default=min(8, max(2, os.cpu_count() or 4)),
                     help="Max parallel jobs")
     args = ap.parse_args()
     global COMMON_FLAGS, KEYS_BODY
-    COMMON_FLAGS, KEYS_BODY = CURVE_CONFIGS[args.curve]
+    base_flags, KEYS_BODY = CURVE_CONFIGS[args.curve]
+    overrides = list(args.extra_flag)
+    if args.ct0:
+        overrides.append("-DuECC_CONSTANT_TIME=0")
+    ovr_keys = {f.split("=", 1)[0] for f in overrides if f.startswith("-D")}
+    COMMON_FLAGS = [f for f in base_flags if f.split("=", 1)[0] not in ovr_keys] + overrides
 
     tc = tc_mod.Toolchains()
     req = [a.strip() for a in args.arches.split(",") if a.strip()] if args.arches else None

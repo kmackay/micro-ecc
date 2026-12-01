@@ -3171,7 +3171,10 @@ static int EccPoint_mult_G(uECC_word_t *result,
                            uECC_Curve curve) {
     uECC_word_t *initial_Z = 0;
     (void)tmp2;
-    if (g_rng_function) {
+#if uECC_CONSTANT_TIME
+    if (g_rng_function)
+#endif
+    {
         if (!uECC_generate_random_int(tmp1, curve->p, uECC_CURVE_NUM_WORDS(curve))) {
             return 0;
         }
@@ -3188,7 +3191,10 @@ static int EccPoint_mult_G(uECC_word_t *result,
                            uECC_Curve curve) {
     uECC_word_t *initial_Z = 0;
     (void)tmp2;
-    if (g_rng_function) {
+#if uECC_CONSTANT_TIME
+    if (g_rng_function)
+#endif
+    {
         if (!uECC_generate_random_int(tmp1, curve->p, uECC_CURVE_NUM_WORDS(curve))) {
             return 0;
         }
@@ -3210,9 +3216,12 @@ uECC_INLINE int EccPoint_mult_G(uECC_word_t *result,
     uECC_word_t carry = regularize_k(scalar, tmp1, tmp2, curve);
 
     select_ptr(carry, tmp1, tmp2, &k_reg, &other);
-    /* If an RNG function was specified, try to get a random initial Z value to improve
-       protection against side-channel attacks. */
-    if (g_rng_function) {
+    /* Randomize initial Z for side-channel protection. Required when uECC_CONSTANT_TIME == 0
+       so variable-time field arithmetic and modular inversion never operate on unblinded Z. */
+#if uECC_CONSTANT_TIME
+    if (g_rng_function)
+#endif
+    {
         if (!uECC_generate_random_int(other, curve->p, uECC_CURVE_NUM_WORDS(curve))) {
             return 0;
         }
@@ -3381,14 +3390,18 @@ static void EccPoint_mult_glv(uECC_word_t *result,
                               uECC_Curve curve);
 #endif
 
-/* Constant-time variable-base multiplication point = scalar * point with random Z blinding. */
+/* Constant-time variable-base multiplication point = scalar * point with random Z blinding.
+   Random Z blinding is mandatory when uECC_CONSTANT_TIME == 0 (fails closed if no RNG is set). */
 #if uECC_MULT_WINDOW && uECC_USE_SECP256K1_GLV_ECDH && uECC_ONLY_SECP256K1
 static int EccPoint_mult_randomZ(uECC_word_t *point,
                                  uECC_word_t *scalar,
                                  uECC_Curve curve) {
     uECC_word_t tmp[uECC_MAX_WORDS];
     uECC_word_t *initial_Z = 0;
-    if (g_rng_function) {
+#if uECC_CONSTANT_TIME
+    if (g_rng_function)
+#endif
+    {
         if (!uECC_generate_random_int(tmp, curve->p, uECC_CURVE_NUM_WORDS(curve))) {
             return 0;
         }
@@ -3403,7 +3416,10 @@ static int EccPoint_mult_randomZ(uECC_word_t *point,
                                  uECC_Curve curve) {
     uECC_word_t tmp[uECC_MAX_WORDS];
     uECC_word_t *initial_Z = 0;
-    if (g_rng_function) {
+#if uECC_CONSTANT_TIME
+    if (g_rng_function)
+#endif
+    {
         if (!uECC_generate_random_int(tmp, curve->p, uECC_CURVE_NUM_WORDS(curve))) {
             return 0;
         }
@@ -3423,7 +3439,10 @@ static int EccPoint_mult_randomZ(uECC_word_t *point,
                                  uECC_Curve curve) {
     uECC_word_t tmp[uECC_MAX_WORDS];
     uECC_word_t *initial_Z = 0;
-    if (g_rng_function) {
+#if uECC_CONSTANT_TIME
+    if (g_rng_function)
+#endif
+    {
         if (!uECC_generate_random_int(tmp, curve->p, uECC_CURVE_NUM_WORDS(curve))) {
             return 0;
         }
@@ -3444,9 +3463,10 @@ static int EccPoint_mult_randomZ(uECC_word_t *point,
        attack to learn the number of leading zeros. */
     uECC_word_t carry = regularize_k(scalar, scalar, tmp, curve);
     select_ptr(carry, scalar, tmp, &k_reg, &other);
-    /* If an RNG function was specified, try to get a random initial Z value to improve
-       protection against side-channel attacks. */
-    if (g_rng_function) {
+#if uECC_CONSTANT_TIME
+    if (g_rng_function)
+#endif
+    {
         if (!uECC_generate_random_int(other, curve->p, uECC_CURVE_NUM_WORDS(curve))) {
             return 0;
         }
@@ -3748,12 +3768,15 @@ static int uECC_sign_with_k_internal(const uint8_t *private_key,
     }
 #endif
 
-    /* If an RNG function was specified, get a random number
-       to prevent side channel analysis of uECC_vli_modInv() on k. */
+    /* Blind k before uECC_vli_modInv() to prevent side-channel recovery of k.
+       Required when uECC_CONSTANT_TIME == 0 (fail closed if no RNG is set). */
+#if uECC_CONSTANT_TIME
     if (!g_rng_function) {
         uECC_vli_clear(tmp, num_n_words);
         tmp[0] = 1;
-    } else if (!uECC_generate_random_int(tmp, curve->n, num_n_words)) {
+    } else
+#endif
+    if (!uECC_generate_random_int(tmp, curve->n, num_n_words)) {
         return 0;
     }
 
@@ -3974,6 +3997,12 @@ int uECC_sign_deterministic(const uint8_t *private_key,
     uECC_word_t tries;
     unsigned i;
 
+#if !uECC_CONSTANT_TIME
+    if (!g_rng_function) {
+        return 0;
+    }
+#endif
+
     rfc6979_bits2octets(octets, message_hash, hash_size, curve);
 
     for (i = 0; i < hash_context->result_size; ++i) {
@@ -4060,6 +4089,13 @@ int uECC_sign_deterministic(const uint8_t *private_key,
     bitcount_t num_n_bits = uECC_CURVE_NUM_N_BITS(curve);
     uECC_word_t tries;
     unsigned i;
+
+#if !uECC_CONSTANT_TIME
+    if (!g_rng_function) {
+        return 0;
+    }
+#endif
+
     for (i = 0; i < hash_context->result_size; ++i) {
         V[i] = 0x01;
         K[i] = 0;
@@ -6003,15 +6039,29 @@ void uECC_point_mult(uECC_word_t *result,
                      const uECC_word_t *scalar,
                      uECC_Curve curve_in) {
     uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
+    uECC_word_t tmp[uECC_MAX_WORDS];
+    uECC_word_t *initial_Z = 0;
+#if uECC_CONSTANT_TIME
+    if (g_rng_function &&
+        uECC_generate_random_int(tmp, curve->p, uECC_CURVE_NUM_WORDS(curve))) {
+        initial_Z = tmp;
+    }
+#else
+    if (!uECC_generate_random_int(tmp, curve->p, uECC_CURVE_NUM_WORDS(curve))) {
+        uECC_vli_clear(result, (wordcount_t)(2 * uECC_CURVE_NUM_WORDS(curve)));
+        return;
+    }
+    initial_Z = tmp;
+#endif
 #if uECC_USE_MONT
     if (uECC_IS_MONT_CURVE(curve)) {
         mont_to_domain(result, point, curve);
         mont_to_domain(result + uECC_CURVE_NUM_WORDS(curve), point + uECC_CURVE_NUM_WORDS(curve), curve);
-        EccPoint_mult_windowed(result, result, scalar, 0, curve);
+        EccPoint_mult_windowed(result, result, scalar, initial_Z, curve);
         return;
     }
 #endif
-    EccPoint_mult_windowed(result, point, scalar, 0, curve);
+    EccPoint_mult_windowed(result, point, scalar, initial_Z, curve);
 }
 #else
 void uECC_point_mult(uECC_word_t *result,
@@ -6022,10 +6072,23 @@ void uECC_point_mult(uECC_word_t *result,
     uECC_word_t tmp1[uECC_MAX_WORDS];
     uECC_word_t tmp2[uECC_MAX_WORDS];
     uECC_word_t *k, *other;
+    uECC_word_t *initial_Z = 0;
     uECC_word_t carry = regularize_k(scalar, tmp1, tmp2, curve);
 
     select_ptr(carry, tmp1, tmp2, &k, &other);
-    EccPoint_mult(result, point, k, 0, uECC_CURVE_NUM_N_BITS(curve) + 1, curve);
+#if uECC_CONSTANT_TIME
+    if (g_rng_function &&
+        uECC_generate_random_int(other, curve->p, uECC_CURVE_NUM_WORDS(curve))) {
+        initial_Z = other;
+    }
+#else
+    if (!uECC_generate_random_int(other, curve->p, uECC_CURVE_NUM_WORDS(curve))) {
+        uECC_vli_clear(result, (wordcount_t)(2 * uECC_CURVE_NUM_WORDS(curve)));
+        return;
+    }
+    initial_Z = other;
+#endif
+    EccPoint_mult(result, point, k, initial_Z, uECC_CURVE_NUM_N_BITS(curve) + 1, curve);
 }
 #endif
 

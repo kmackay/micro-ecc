@@ -135,6 +135,7 @@ if(UECC_BUILD_TESTS)
             test_ecdh
             test_compute
             test_exact_buffers
+            test_rng_requirement
         )
         if(UECC_SUPPORTS_ECDSA)
             list(APPEND _uecc_tests

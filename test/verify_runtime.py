@@ -1155,6 +1155,17 @@ def main():
         for L in (0, 2, 4, 6):
             upstream_jobs.append(("test_ed25519.c", L, ed_only_flags, "_ed25519_only"))
             upstream_jobs.append(("test_ed25519.c", L, ed_full_flags, "_ed25519_full"))
+        upstream_jobs.append(("test_ed25519.c", 6, ed_only_flags + ("-DuECC_SAFEGCD_VT=1",), "_ed25519_vt"))
+        rng_req_flags = tuple(cdefs(ALL8) + [
+            "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1",
+            "-DuECC_ENABLE_VLI_API=1", "-DuECC_SUPPORTS_x25519=1", "-DuECC_SUPPORTS_ed25519=1",
+        ])
+        for L in (0, 2, 6):
+            upstream_jobs.append(("test_rng_requirement.c", L, rng_req_flags, "_rng_ct0"))
+        for L in (2, 6):
+            upstream_jobs.append(("test_rng_requirement.c", L, rng_req_flags + ("-DuECC_CONSTANT_TIME=1",), "_rng_ct1"))
+        upstream_jobs.append(("test_rng_requirement.c", 2, rng_req_flags + ("-DuECC_RFC6979_CONFORMANT=0",), "_rng_ct0_rfc0"))
+        upstream_jobs.append(("test_rng_requirement.c", 2, rng_req_flags + ("-DuECC_CONSTANT_TIME=1", "-DuECC_RFC6979_CONFORMANT=0"), "_rng_ct1_rfc0"))
         hash_flags = tuple(cdefs(ALL8) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1"])
         hash_rec_flags = tuple(cdefs(ALL8) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1"])
         hash_le_rec_flags = tuple(cdefs(ALL8) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])

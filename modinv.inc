@@ -3,8 +3,12 @@
     #undef uECC_SAFEGCD_VT
     #define uECC_SAFEGCD_VT 0
 #endif
-/* Constant-time safegcd needed for secret data? */
-#define uECC_SAFEGCD_CT (uECC_SAFEGCD && (uECC_CONSTANT_TIME || !uECC_SAFEGCD_VT))
+/* Constant-time safegcd needed for secret data?
+   Unblinded Curve25519/Ed25519 secret inversions always require constant-time safegcd
+   even when uECC_CONSTANT_TIME == 0 and uECC_SAFEGCD_VT == 1. */
+#define uECC_SAFEGCD_CT \
+    (uECC_SAFEGCD && (uECC_CONSTANT_TIME || !uECC_SAFEGCD_VT || \
+                      (uECC_SUPPORTS_CURVE25519 && uECC_X25519_USE_SAFEGCD)))
 /* Binary extended Euclid needed? */
 #define uECC_MODINV_BINARY (!uECC_SAFEGCD || uECC_MODINV_PUB_BINARY)
 
@@ -634,7 +638,7 @@ static s14_t s14_divsteps_var(s14_t eta, s14_ut f, s14_ut g, s14_trans *t) {
 #endif /* uECC_SAFEGCD_VT */
 
 #if !asm_s14_update
-/* With both the constant-time and the variable-time loop (uECC_CONSTANT_TIME with
+/* With both the constant-time and the variable-time loop (uECC_SAFEGCD_CT &&
    uECC_SAFEGCD_VT), the C matrix updates are inlined into each loop. */
 #if uECC_SAFEGCD_CT && uECC_SAFEGCD_VT && defined(__GNUC__) && !defined(S14_NO_FORCE_INLINE)
     #define S14_UPDATE_ATTR static __inline__ __attribute__((always_inline))

@@ -322,10 +322,10 @@
 /* uECC_SAFEGCD_VT - If nonzero (and uECC_SAFEGCD is 1 or 2), uses a variable-time safegcd
    variant ("divsteps_var" with early exit and shrinking f/g length) for inversions of public
    data (signature verification, window table normalization) and, when uECC_CONSTANT_TIME is 0,
-   for all inversions. Secret-data inversions remain strictly constant-time when
-   uECC_CONSTANT_TIME is 1. */
+   for RNG-blinded Weierstrass inversions. Unblinded secret-data inversions (X25519/Ed25519
+   and all secret inversions when uECC_CONSTANT_TIME is 1) always remain strictly constant-time. */
 #ifndef uECC_SAFEGCD_VT
-    #if (uECC_OPTIMIZATION_LEVEL == 0) || (uECC_ONLY_CURVE25519 && uECC_CONSTANT_TIME)
+    #if (uECC_OPTIMIZATION_LEVEL == 0) || uECC_ONLY_CURVE25519
         #define uECC_SAFEGCD_VT 0
     #elif uECC_IS_ARM32_OR_THUMB2 || (uECC_PLATFORM == uECC_dspic33a) || \
           (uECC_PLATFORM == uECC_mips) || uECC_IS_RISCV_ASM || \
@@ -339,9 +339,6 @@
         #define uECC_SAFEGCD_VT (uECC_OPTIMIZATION_LEVEL >= 6)
     #elif (uECC_PLATFORM == uECC_pic24)
         #define uECC_SAFEGCD_VT (uECC_OPTIMIZATION_LEVEL >= (uECC_MULTI_CURVE ? 6 : 5))
-    #elif uECC_ONLY_CURVE25519 && ((uECC_PLATFORM == uECC_pic18) || \
-          ((uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT == 0)))
-        #define uECC_SAFEGCD_VT (uECC_OPTIMIZATION_LEVEL >= 6)
     #else
         #define uECC_SAFEGCD_VT 0
     #endif
@@ -1110,8 +1107,9 @@
    L4+ for SAFEGCD=1, L6 for standalone SAFEGCD=2, and whenever shared with Weierstrass. */
 #ifndef uECC_X25519_USE_SAFEGCD
     #define uECC_X25519_USE_SAFEGCD \
-        (((uECC_SAFEGCD == 1) && (uECC_HAS_WEIERSTRASS || (uECC_OPTIMIZATION_LEVEL >= 4))) || \
-         ((uECC_SAFEGCD == 2) && (uECC_HAS_WEIERSTRASS || (uECC_OPTIMIZATION_LEVEL >= 6))))
+        (uECC_SUPPORTS_CURVE25519 && \
+         (((uECC_SAFEGCD == 1) && (uECC_HAS_WEIERSTRASS || (uECC_OPTIMIZATION_LEVEL >= 4))) || \
+          ((uECC_SAFEGCD == 2) && (uECC_HAS_WEIERSTRASS || (uECC_OPTIMIZATION_LEVEL >= 6)))))
 #endif
 
 /* uECC_ARM_SECP256K1_FUSED - Enables stackless ARM Cortex-M4 UMAAL fused secp256k1
@@ -1153,6 +1151,9 @@
 #endif
 #if uECC_X25519_USE_SAFEGCD && !uECC_SAFEGCD
     #error "uECC_X25519_USE_SAFEGCD=1 requires uECC_SAFEGCD=1 or 2"
+#endif
+#if uECC_SAFEGCD_VT && uECC_SAFEGCD && uECC_ONLY_CURVE25519 && !uECC_SUPPORTS_ed25519
+    #error "uECC_SAFEGCD_VT=1 cannot be used with standalone X25519 (all inversions operate on unblinded secret Z)"
 #endif
 #if uECC_SECP256K1_GLV_ECDH && uECC_SUPPORTS_secp256k1 && !uECC_MULT_WINDOW
     #error "uECC_SECP256K1_GLV_ECDH=1 requires uECC_MULT_WINDOW != 0"

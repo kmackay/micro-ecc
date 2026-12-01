@@ -62,10 +62,12 @@ native width (see types.h). */
    uECC_sign* — including deterministic, recoverable, and SHA wrappers — plus uECC_x25519*
    and uECC_ed25519*_sign / key derivation) execute in constant time at optimization
    levels >= 1 on supported embedded architectures (ARM, AVR, MSP430, PIC18, PIC24/dsPIC,
-   dsPIC33A, MIPS32, RISC-V RV32IM/RV64IM).
-   Defaults to 0, where low-level primitives such as modular addition/subtraction and
-   modular inversion use the fastest/smallest variable-time implementations where
-   beneficial (high-level scalar multiplication avoids secret-dependent scalar-bit branches). */
+   dsPIC33A, MIPS32, RISC-V RV32IM/RV64IM), without requiring an RNG for blinding.
+   Defaults to 0, where low-level Weierstrass primitives (modular addition/subtraction,
+   reduction, and modular inversion) may use faster/smaller variable-time implementations
+   protected by mandatory RNG blinding (projective Z and ECDSA k blinding; secret Weierstrass
+   operations fail closed if no RNG is set via uECC_set_rng()). Unblinded X25519/Ed25519
+   secret inversions always remain constant-time regardless of uECC_CONSTANT_TIME. */
 #ifndef uECC_CONSTANT_TIME
     #define uECC_CONSTANT_TIME 0
 #endif
@@ -237,9 +239,12 @@ A correctly functioning RNG function must be set (using uECC_set_rng()) before c
 uECC_make_key(), uECC_sign(), uECC_sign_recoverable(), uECC_x25519_make_key(),
 uECC_ed25519_make_key(), or uECC_generate_random_int().
 
-Setting a correctly functioning RNG function improves the resistance to side-channel attacks
-for uECC_shared_secret(), uECC_compute_public_key(), uECC_sign_deterministic*(),
-uECC_sign*_sha*(), and uECC_point_mult().
+When uECC_CONSTANT_TIME is 0 (the default), a correctly functioning RNG function is also
+REQUIRED for Weierstrass secret-key operations — uECC_shared_secret(),
+uECC_compute_public_key(), uECC_sign_deterministic*(), uECC_sign*_sha*(), and
+uECC_point_mult() — to blind projective Z and ECDSA k inversions; these functions fail closed
+if no RNG is set. When uECC_CONSTANT_TIME is nonzero, an RNG is optional for those functions
+and, if set, still applies random blinding for additional power/EM (DPA) resistance.
 
 A correct RNG function is set by default when building for Windows, Linux, macOS, other Unix
 systems, RIOT OS, or Nordic nRF52 (with nrf_crypto_rng). If you are building on another
@@ -254,7 +259,9 @@ Set the function that will be used to generate random bytes. The RNG function sh
 return 1 if the random data was generated, or 0 if the random data could not be generated.
 
 On platforms where there is no predefined RNG function (eg embedded platforms), this must
-be called before key-generation or randomized signing functions are used.
+be called before key-generation or randomized signing functions — and, when
+uECC_CONSTANT_TIME is 0, before any Weierstrass secret-key operation (uECC_shared_secret(),
+uECC_compute_public_key(), uECC_sign_deterministic*(), uECC_sign*_sha*(), uECC_point_mult()).
 
 On PIC18 with XC8, the RNG function should not have local variables of its own (it can call
 another function that does the work): XC8 v3.10 can place the local variables of a function that
@@ -321,6 +328,8 @@ Note: The edge-case scalars 1, n - 2, and n - 1 (where n is the curve order) are
 by the Co-Z Montgomery ladder path (used when uECC_MULT_WINDOW is 0, which depends on
 uECC_OPTIMIZATION_LEVEL) and will cause uECC_shared_secret() to fail (return 0).
 
+When uECC_CONSTANT_TIME is 0, an RNG must be set via uECC_set_rng() (returns 0 if unset).
+
 Returns 1 if the shared secret was generated successfully, 0 if an error occurred.
 */
 int uECC_shared_secret(const uint8_t *public_key,
@@ -386,6 +395,8 @@ supported by the Co-Z Montgomery ladder path (used when both uECC_FIXED_BASE_COM
 uECC_MULT_WINDOW == 0, i.e. uECC_OPTIMIZATION_LEVEL <= 2 by default) and will cause
 uECC_compute_public_key() to fail (return 0). uECC_make_key() retries automatically if an
 unsupported key is generated.
+
+When uECC_CONSTANT_TIME is 0, an RNG must be set via uECC_set_rng() (returns 0 if unset).
 
 Returns 1 if the key was computed successfully, 0 if an error occurred.
 */
@@ -530,8 +541,9 @@ void uECC_SHA512_HashContext_init(uECC_SHA512_HashContext *ctx);
 /* uECC_sign_deterministic() function.
 Generate an ECDSA signature for a given hash value, using a deterministic algorithm
 (RFC 6979 by default; define uECC_RFC6979_CONFORMANT=0 to restore the legacy non-conformant
-behavior). You do not need to set the RNG using uECC_set_rng() before calling this function;
-however, if the RNG is defined it will improve resistance to side-channel attacks.
+behavior). When uECC_CONSTANT_TIME is 0 (the default), an RNG must still be set via
+uECC_set_rng() for side-channel blinding (returns 0 if unset). When uECC_CONSTANT_TIME is
+nonzero, no RNG is required (if set, it still applies random blinding for DPA resistance).
 
 Usage: Compute a hash of the data you wish to sign (SHA-2 is recommended) and pass it to
 this function along with your private key and a hash context. Note that the message_hash
@@ -644,8 +656,10 @@ int uECC_recover_public_key(const uint8_t *message_hash,
 /* uECC_sign_sha256() function.
 Hash a raw message with SHA-256 and generate a deterministic ECDSA signature using
 uECC_sign_deterministic() (RFC 6979 by default) and the built-in SHA-256 hash context.
-You do not need to set up a uECC_HashContext or call uECC_set_rng() before calling this
-function (setting an RNG still improves resistance to side-channel attacks).
+You do not need to set up a uECC_HashContext before calling this function. When
+uECC_CONSTANT_TIME is 0 (the default), an RNG must still be set via uECC_set_rng() for
+side-channel blinding (returns 0 if unset); when uECC_CONSTANT_TIME is nonzero, no RNG is
+required (if set, it still applies random blinding for DPA resistance).
 
 Inputs:
     private_key  - Your private key (in standard or native little-endian format matching curve).
@@ -709,8 +723,10 @@ int uECC_recover_public_key_sha256(const uint8_t *message,
 /* uECC_sign_sha512() function.
 Hash a raw message with SHA-512 and generate a deterministic ECDSA signature using
 uECC_sign_deterministic() (RFC 6979 by default) and the built-in SHA-512 hash context.
-You do not need to set up a uECC_HashContext or call uECC_set_rng() before calling this
-function (setting an RNG still improves resistance to side-channel attacks).
+You do not need to set up a uECC_HashContext before calling this function. When
+uECC_CONSTANT_TIME is 0 (the default), an RNG must still be set via uECC_set_rng() for
+side-channel blinding (returns 0 if unset); when uECC_CONSTANT_TIME is nonzero, no RNG is
+required (if set, it still applies random blinding for DPA resistance).
 
 Inputs:
     private_key  - Your private key (in standard or native little-endian format matching curve).
