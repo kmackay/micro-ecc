@@ -130,7 +130,7 @@ ifeq ($(_UECC_HAS_WEIERSTRASS),1)
     TESTS += test_compress
   endif
   ifneq ($(filter-out 0,$(UECC_ENABLE_VLI_API)),)
-    TESTS += test_point_add
+    TESTS += test_point_add test_mmod_fast
   endif
 endif
 ifneq ($(filter-out 0,$(UECC_SUPPORTS_X25519)),)

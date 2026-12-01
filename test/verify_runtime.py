@@ -255,6 +255,14 @@ static int test_one_curve(uECC_Curve c, int curve_id) {
             uECC_point_add(b_pub2, b_pub1, G, c);
             if (!uECC_vli_equal(b_pub2, G, (wordcount_t)(2 * nw))) return 0;
         }
+        /* H1 regression: uECC_vli_mmod_fast(p) must return 0 (not p), and carry=1 with
+           folded sum >= p must reduce cleanly on secp160r1 and secp256k1. */
+        {
+            uECC_vli_clear(b_pub1, (wordcount_t)(2 * nw));
+            uECC_vli_set(b_pub1, p, nw);
+            uECC_vli_mmod_fast(b_sec2, b_pub1, c);
+            if (!uECC_vli_isZero(b_sec2, nw)) return 0;
+        }
         /* uECC_vli_mmod() with leading-zero words in mod (PR #182: word_shift > nw):
            test both bit_shift > 0 (with inter-word carry) and bit_shift == 0. */
         {
@@ -1174,6 +1182,12 @@ def main():
         for L in (0, 2, 6):
             upstream_jobs.append(("test_hash.c", L, hash_flags, "_hash_all8"))
             upstream_jobs.append(("test_point_add.c", L, ptadd_flags, "_ptadd_all8"))
+            upstream_jobs.append(("test_mmod_fast.c", L, ptadd_flags, "_mmod_all8"))
+        upstream_jobs.append((
+            "test_mmod_fast.c", 1,
+            tuple(cdefs(ALL5) + ["-DuECC_PLATFORM=0", "-DuECC_WORD_SIZE=4", "-DuECC_MMOD_COMPACT=1", "-DuECC_ASM_MMOD=0", "-DuECC_P256_MONTGOMERY=0", "-DuECC_ENABLE_VLI_API=1"]),
+            "_mmod_compact_w4",
+        ))
         upstream_jobs.append(("test_hash.c", 2, hash_rec_flags, "_hash_rec_all8"))
         upstream_jobs.append(("test_hash.c", 2, hash_le_rec_flags, "_hash_le_rec_all8"))
         upstream_jobs.append(("test_hash.c", 2, hash_rfc0_flags, "_hash_rfc0_le_all8"))

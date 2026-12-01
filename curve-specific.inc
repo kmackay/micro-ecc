@@ -1002,12 +1002,8 @@ static void vli_mmod_fast_secp160r1(uECC_word_t *result, uECC_word_t *product) {
     omega_mult_secp160r1(product, tmp + num_words_secp160r1); /* Rq*c */
     carry += uECC_vli_add(result, result, product, num_words_secp160r1); /* (C1, r) = r + Rq*c */
 
-    while (carry > 0) {
-        --carry;
-        uECC_vli_sub(result, result, CURVE_P(secp160r1), num_words_secp160r1);
-    }
-    if (uECC_vli_cmp_unsafe(result, CURVE_P(secp160r1), num_words_secp160r1) > 0) {
-        uECC_vli_sub(result, result, CURVE_P(secp160r1), num_words_secp160r1);
+    while (carry || uECC_vli_cmp_unsafe(CURVE_P(secp160r1), result, num_words_secp160r1) != 1) {
+        carry -= uECC_vli_sub(result, result, CURVE_P(secp160r1), num_words_secp160r1);
     }
 }
 static void omega_mult_secp160r1(uint32_t *result, const uint32_t *right) {
@@ -2278,12 +2274,8 @@ static void vli_mmod_fast_secp256k1(uECC_word_t *result, uECC_word_t *product) {
     omega_mult_secp256k1(product, tmp + num_words_secp256k1); /* Rq*c */
     carry += uECC_vli_add(result, result, product, num_words_secp256k1); /* (C1, r) = r + Rq*c */
 
-    while (carry > 0) {
-        --carry;
-        uECC_vli_sub(result, result, CURVE_P(secp256k1), num_words_secp256k1);
-    }
-    if (uECC_vli_cmp_unsafe(result, CURVE_P(secp256k1), num_words_secp256k1) > 0) {
-        uECC_vli_sub(result, result, CURVE_P(secp256k1), num_words_secp256k1);
+    while (carry || uECC_vli_cmp_unsafe(CURVE_P(secp256k1), result, num_words_secp256k1) != 1) {
+        carry -= uECC_vli_sub(result, result, CURVE_P(secp256k1), num_words_secp256k1);
     }
 }
 
