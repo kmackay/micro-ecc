@@ -61,24 +61,34 @@ Compiles `uECC.c` with `-DuECC_CONSTANT_TIME=1` on `secp256r1`, `secp256k1`, `se
 Common flags: `--list`, `--arches a,b,...`, `--curve secp256r1|secp256k1|secp384r1|brainpoolP256r1|brainpoolP384r1|x25519|ed25519`, `--levels 1,2,3,4,5` (default; pass `1,2,3,4,5,6` to include L6), `-j N`.
 
 ### `test/bench.py` — Code Size, RAM/Stack & Speed Benchmarker
-Benchmarks the **currently checked-out code** across up to **13 targets** (`arm_m4`, `arm_m3`, `arm_m0`, `avr`, `msp430_mpy32`, `msp430_sw`, `pic18`, `pic24`, `dspic33a`, `mips`, `rv32`, `rv64`, `x64`), measuring:
-* Code size (`text` bytes), static RAM (`data + bss`), and per-operation peak stack watermarks (`SE`/`SK`/`SS`/`SV`, except PIC18 which uses XC8's compiled stack reported directly in static data space).
-* Execution speed for **ECDH**, **KeyGen** (`uECC_compute_public_key`), **ECDSA Sign**, and **ECDSA Verify** (hardware cycles on AVR/MSP430/PIC18/PIC24/dsPIC33A, QEMU `-icount shift=0` instruction count on ARM Cortex-M, `qcount` instruction count on MIPS32 and RISC-V RV32/RV64, and idle-CPU wall-clock microseconds on `x64`).
+Benchmarks the **currently checked-out code** across up to **13 default targets** (`arm_m4`, `arm_m3`, `arm_m0`, `avr`, `msp430_mpy32`, `msp430_sw`, `pic18`, `pic24`, `dspic33a`, `mips`, `rv32`, `rv64`, `x64`) plus **2 optional target variants** (`msp430_mpy16`, `x64_adx` via `--include-variants` or `--arches`), measuring:
+* Code size (`text` bytes, or full-image program space on PIC18/PIC24/dsPIC33A), static RAM (`data + bss`), and per-operation peak stack watermarks (`SE`/`SK`/`SS`/`SV`, except PIC18 which uses XC8's compiled stack reported directly in static data space).
+* Execution speed for **Weierstrass** curves (`ECDH`, `KeyGen`, `Sign`, `Verify`; or `ECDH`/`KeyGen` with `p256_ecdh` / `uECC_SUPPORTS_ECDSA=0`), standalone **X25519** (`ECDH`, `KeyGen`), standalone **Ed25519** (`KeyGen`, `Sign(pk)`, `Verify` on a 32-byte message), and **`secp256k1` L6 GLV delta** (`k256_glv`) — reported in hardware cycles on AVR/MSP430/PIC18/PIC24/dsPIC33A, QEMU `-icount shift=0` instruction count on ARM Cortex-M, `qcount` instruction count on MIPS32 and RISC-V RV32/RV64, and idle-CPU wall-clock microseconds on `x64`/`x64_adx`.
 * Code-size and total-time monotonicity across consecutive optimization levels (`L1..L6`; warns by default, exits non-zero with `--strict-monotonicity`).
+* Ready-to-paste Markdown tables (`--markdown [FILE]`) matching `README.md` (size & speed overview) and `OPTIMIZATION.md` (§4B GLV delta, §5 per-architecture Weierstrass, §6 X25519, and §7 Ed25519), plus offline re-rendering from saved JSON (`--from-json FILE`).
+
+Supported `--modes`: `p256`, `mc5`, `p256_ecdh`, `secp160r1`, `secp192r1`, `secp224r1`, `secp256r1`, `secp256k1`, `secp384r1`, `brainpoolP256r1`, `brainpoolP384r1`, `x25519`, `ed25519`, `k256_glv`.
 
 Examples:
 ```bash
-# Benchmark all available targets at L1-L6 (p256 and mc5)
-./test/bench.py
+# Benchmark all default targets at L1-L6 (p256 and mc5) and emit README.md / OPTIMIZATION.md §5 tables
+./test/bench.py --json bench.json --markdown tables.md
 
-# Benchmark specific targets and levels, saving raw JSON
-./test/bench.py --arches arm_m4,avr,x64 --levels 1,2,5 --json bench.json
+# Regenerate OPTIMIZATION.md §6 (X25519) & §7 (Ed25519) tables across all 15 targets (L0-L6)
+./test/bench.py --include-variants --modes x25519,ed25519 --levels 0,1,2,3,4,5,6 --markdown c25519.md
 
-# Benchmark all 5 curves individually with constant-time enabled
+# Regenerate OPTIMIZATION.md §4B secp256k1 GLV delta table at L6
+./test/bench.py --modes k256_glv --markdown
+
+# Re-render Markdown tables from a previously saved --json file without re-running benchmarks
+./test/bench.py --from-json bench.json --markdown
+
+# Benchmark 384-bit / Brainpool or all 5 default curves individually with constant-time enabled
+./test/bench.py --arches arm_m4,avr,x64 --modes secp384r1,brainpoolP256r1,brainpoolP384r1 --levels 2,6 --markdown
 ./test/bench.py --modes p256 --all-curves --ct --levels 2,5
 ```
 
-Common flags: `--list`, `--arches a,b,...`, `--levels 1,2,3,4,5,6`, `--modes p256,mc5`, `--all-curves`, `--ct`, `--extra-flag=...`, `--no-monotonicity-check`, `--strict-monotonicity`, `--json FILE`, `-j N`.
+Common flags: `--list`, `--arches a,b,...`, `--include-variants`, `--levels 0..6`, `--modes ...`, `--all-curves`, `--ct`, `--extra-flag=...`, `--no-monotonicity-check`, `--strict-monotonicity`, `--json FILE`, `--from-json FILE`, `--markdown [FILE]`, `-j N`.
 
 ---
 
