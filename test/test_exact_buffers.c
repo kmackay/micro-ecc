@@ -174,7 +174,7 @@ static int test_curve(uECC_Curve c, const char *name) {
                 CHECK(0);
             }
             memset(wire, 0xCC, pub_sz);
-            uECC_decompress(comp, wire, c);
+            CHECK(uECC_decompress(comp, wire, c));
             CHECK(memcmp(pubc, wire, pub_sz) == 0);
         }
         CHECK(saw02 && saw03);

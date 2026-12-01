@@ -131,6 +131,13 @@ static int test_one_curve(uECC_Curve c, int curve_id) {
     if (!uECC_shared_secret(pub2, priv1, sec1, c)) return 0;
     if (!uECC_shared_secret(pub1, priv2, sec2, c)) return 0;
     if (!mem_eq(sec1, sec2, sec_sz)) return 0;
+    /* Invalid public key must fail shared_secret and wipe secret. */
+    {
+        for (i = 0; i < pub_sz; ++i) pubc[i] = 0;
+        for (i = 0; i < sec_sz; ++i) sec2[i] = 0xA5;
+        if (uECC_shared_secret(pubc, priv1, sec2, c)) return 0;
+        for (i = 0; i < sec_sz; ++i) if (sec2[i] != 0) return 0;
+    }
 
 #if uECC_SUPPORTS_secp256r1 && !uECC_VLI_NATIVE_LITTLE_ENDIAN
     if (curve_id == 1) {
@@ -175,6 +182,8 @@ static int test_one_curve(uECC_Curve c, int curve_id) {
         if (!uECC_sign(priv1, hash, sec_sz, sig, c)) return 0;
 #endif
         if (!uECC_verify(pub1, hash, sec_sz, sig, c)) return 0;
+        for (i = 0; i < pub_sz; ++i) pubc[i] = 0;
+        if (uECC_verify(pubc, hash, sec_sz, sig, c)) return 0;
         hash[0] ^= 0x01;
         if (uECC_verify(pub1, hash, sec_sz, sig, c)) return 0;
         hash[0] ^= 0x01;
@@ -218,8 +227,11 @@ static int test_one_curve(uECC_Curve c, int curve_id) {
 
 #if uECC_SUPPORT_COMPRESSED_POINT
     uECC_compress(pub1, b_comp, c);
-    uECC_decompress(b_comp, pubc, c);
+    if (!uECC_decompress(b_comp, pubc, c)) return 0;
     if (!mem_eq(pub1, pubc, pub_sz)) return 0;
+    b_comp[0] = 0x04;
+    if (uECC_decompress(b_comp, pubc, c)) return 0;
+    for (i = 0; i < pub_sz; ++i) if (pubc[i] != 0) return 0;
 #endif
 
 #if uECC_ENABLE_VLI_API
@@ -1183,6 +1195,10 @@ def main():
             upstream_jobs.append(("test_hash.c", L, hash_flags, "_hash_all8"))
             upstream_jobs.append(("test_point_add.c", L, ptadd_flags, "_ptadd_all8"))
             upstream_jobs.append(("test_mmod_fast.c", L, ptadd_flags, "_mmod_all8"))
+            upstream_jobs.append(("test_pubkey_validation.c", L, ptadd_flags, "_pkval_all8"))
+        upstream_jobs.append(("test_pubkey_validation.c", 2, ptadd_flags + ("-DuECC_CONSTANT_TIME=1",), "_pkval_ct1"))
+        upstream_jobs.append(("test_pubkey_validation.c", 2, ptadd_flags + ("-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1",), "_pkval_le"))
+        upstream_jobs.append(("test_pubkey_validation.c", 2, tuple(cdefs(ALL8) + ["-DuECC_SUPPORTS_ECDSA=0"]), "_pkval_ecdh_only"))
         upstream_jobs.append((
             "test_mmod_fast.c", 1,
             tuple(cdefs(ALL5) + ["-DuECC_PLATFORM=0", "-DuECC_WORD_SIZE=4", "-DuECC_MMOD_COMPACT=1", "-DuECC_ASM_MMOD=0", "-DuECC_P256_MONTGOMERY=0", "-DuECC_ENABLE_VLI_API=1"]),

@@ -592,11 +592,12 @@ uECC_MAYBE_UNUSED static cmpresult_t uECC_vli_cmp_unsafe(const uECC_word_t *left
 #endif /* !asm_cmp_unsafe */
 
 #if uECC_HAS_WEIERSTRASS || uECC_ENABLE_VLI_API
+#if uECC_HAS_ECDSA || uECC_ENABLE_VLI_API
 /* Constant-time comparison function - secure way to compare long integers */
 /* Returns one if left == right, zero otherwise. */
-uECC_VLI_API uECC_word_t uECC_vli_equal(const uECC_word_t *left,
-                                        const uECC_word_t *right,
-                                        wordcount_t num_words) {
+uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_equal(const uECC_word_t *left,
+                                                              const uECC_word_t *right,
+                                                              wordcount_t num_words) {
     uECC_word_t diff = 0;
     wordcount_t i;
     for (i = (wordcount_t)(num_words - 1); i >= 0; --i) {
@@ -604,6 +605,7 @@ uECC_VLI_API uECC_word_t uECC_vli_equal(const uECC_word_t *left,
     }
     return (diff == 0);
 }
+#endif
 
 uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
                                       const uECC_word_t *left,
@@ -1795,6 +1797,16 @@ static uECC_Curve load_curve(uECC_Curve curve) {
 #define uECC_LOAD_CURVE(curve) (curve)
 #endif
 #endif /* uECC_PLATFORM == uECC_pic18 */
+
+/* Compile-time constant pointer to the already-loaded curve for internal helpers called after
+   uECC_LOAD_CURVE(). On PIC18 every loaded curve resides in g_curve_ram, allowing XC8 to fold
+   curve->p / curve->b offsets to constant addresses even in multi-curve builds. */
+#if (uECC_PLATFORM == uECC_pic18)
+#define uECC_CONST_LOADED_CURVE 1
+#define uECC_LOADED_CURVE_PTR ((uECC_Curve)&g_curve_ram)
+#else
+#define uECC_CONST_LOADED_CURVE 0
+#endif
 
 /* Returns 1 if 'point' is the point at infinity, 0 otherwise. */
 #define EccPoint_isZero(point, curve) uECC_vli_isZero((point), (wordcount_t)(uECC_CURVE_NUM_WORDS(curve) * 2))
@@ -3477,6 +3489,132 @@ static int EccPoint_mult_randomZ(uECC_word_t *point,
 }
 #endif
 
+/* Computes result = x^3 + a*x + b (standard form in/out) for all supported Weierstrass curves.
+   On Montgomery curves, mx = x * R so MontMul(mx, x) = x^2 and MontMul(x^2 + a, mx) = x^3 + a*x
+   directly in standard form without converting 3, b, or the result through the Montgomery domain.
+   Caller must have already called uECC_LOAD_CURVE(). result must not overlap x. */
+#if uECC_CONST_LOADED_CURVE
+#define CURVE_X_SIDE(r, x, c) ((void)(c), curve_x_side_loaded((r), (x)))
+uECC_MAYBE_UNUSED static void curve_x_side_loaded(uECC_word_t *result,
+                                                  const uECC_word_t *x) {
+    #define curve uECC_LOADED_CURVE_PTR
+    wordcount_t num_words = uECC_CURVE_NUM_WORDS(curve);
+#else
+#define CURVE_X_SIDE(r, x, c) curve_x_side_loaded((r), (x), (c))
+uECC_MAYBE_UNUSED static void curve_x_side_loaded(uECC_word_t *result,
+                                                  const uECC_word_t *x,
+                                                  uECC_Curve curve) {
+    wordcount_t num_words = uECC_CURVE_NUM_WORDS(curve);
+#endif
+#if uECC_ALL_MONT_CURVES
+    {
+        uECC_word_t mx[uECC_MAX_WORDS];
+        mont_to_domain(mx, x, curve);
+        vli_field_mult(result, mx, x, curve); /* result = x^2 (standard form) */
+#elif uECC_USE_MONT
+    {
+        uECC_word_t mx[uECC_MAX_WORDS];
+        const uECC_word_t *x_mul = x;
+        if (uECC_IS_MONT_CURVE(curve)) {
+            mont_to_domain(mx, x, curve);
+            x_mul = mx;
+        }
+        vli_field_mult(result, x_mul, x, curve); /* result = x^2 (standard form) */
+#else
+    {
+        vli_field_mult(result, x, x, curve);     /* result = x^2 */
+#endif
+#if uECC_SUPPORTS_BRAINPOOL || uECC_SUPPORTS_A_MINUS_3
+        {
+            uECC_word_t a_val[uECC_MAX_WORDS];
+#if uECC_SUPPORTS_BRAINPOOL
+            if (uECC_IS_BRAINPOOL(curve)) {
+                mont_load_const(a_val, curve->a_coeff, num_words);
+#if uECC_USE_BRAINPOOL_MONT
+                vli_field_from_mont(a_val, curve);
+#endif
+                uECC_vli_modAdd(result, result, a_val, curve->p, num_words);
+            } else
+#endif
+#if uECC_SUPPORTS_A_MINUS_3
+            if (!uECC_IS_SECP256K1(curve)) {
+                uECC_vli_clear(a_val, num_words);
+                a_val[0] = 3;
+                uECC_vli_modSub(result, result, a_val, curve->p, num_words); /* x^2 - 3 */
+            }
+#else
+            { (void)a_val; }
+#endif
+        }
+#endif
+#if uECC_ALL_MONT_CURVES
+        vli_field_mult(result, result, mx, curve);    /* result = (x^2 + a) * x (standard form) */
+#elif uECC_USE_MONT
+        vli_field_mult(result, result, x_mul, curve); /* result = (x^2 + a) * x (standard form) */
+#else
+        vli_field_mult(result, result, x, curve);     /* result = (x^2 + a) * x */
+#endif
+    }
+    uECC_vli_modAdd(result, result, curve->b, curve->p, num_words); /* x^3 + a*x + b */
+#if uECC_CONST_LOADED_CURVE
+    #undef curve
+#endif
+}
+
+/* Internal point validation on an already-loaded curve (caller called uECC_LOAD_CURVE). */
+#if uECC_CONST_LOADED_CURVE
+#define VALID_POINT_LOADED(pt, c) ((void)(c), valid_point_internal((pt)))
+uECC_NOINLINE static uint8_t valid_point_internal(const uECC_word_t *point) {
+    #define curve uECC_LOADED_CURVE_PTR
+#else
+#define VALID_POINT_LOADED(pt, c) valid_point_internal((pt), (c))
+uECC_NOINLINE static uint8_t valid_point_internal(const uECC_word_t *point, uECC_Curve curve) {
+#endif
+    uECC_word_t tmp1[uECC_MAX_WORDS];
+    uECC_word_t tmp2[uECC_MAX_WORDS];
+    wordcount_t num_words = uECC_CURVE_NUM_WORDS(curve);
+    const uECC_word_t *coord = point;
+    uint8_t i;
+
+    /* x and y must be smaller than p. (Infinity (0, 0) also fails y^2 == x^3 + a*x + b
+       below because 0 < b < p for all supported short Weierstrass curves.) */
+    for (i = 0; ; ++i) {
+        if (uECC_vli_cmp_unsafe(curve->p, coord, num_words) != 1) {
+            return 0;
+        }
+        if (i) {
+            break;
+        }
+        coord += num_words;
+    }
+
+    /* Use vli_field_mult rather than vli_field_square to avoid inlining a separate square
+       implementation into point validation on code-size-constrained targets. */
+    vli_field_mult(tmp1, coord, coord, curve);
+    vli_field_to_mont(tmp1, curve);
+    CURVE_X_SIDE(tmp2, point, curve); /* tmp2 = x^3 + ax + b */
+
+    /* Make sure that y^2 == x^3 + ax + b */
+    return (uint8_t)(uECC_vli_cmp_unsafe(tmp1, tmp2, num_words) == 0);
+#if uECC_CONST_LOADED_CURVE
+    #undef curve
+#endif
+}
+
+#if uECC_ENABLE_VLI_API
+uECC_VLI_API int uECC_valid_point(const uECC_word_t *point, uECC_Curve curve_in) {
+    uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
+    return (int)VALID_POINT_LOADED(point, curve);
+}
+#endif
+
+int uECC_valid_public_key(const uint8_t *public_key, uECC_Curve curve_in) {
+    uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
+    uECC_DECL_POINT_BUF(_public, public_key);
+    uECC_LOAD_POINT(_public, public_key, curve);
+    return (int)VALID_POINT_LOADED(_public, curve);
+}
+
 int uECC_shared_secret(const uint8_t *public_key,
                        const uint8_t *private_key,
                        uint8_t *secret,
@@ -3486,16 +3624,23 @@ int uECC_shared_secret(const uint8_t *public_key,
     uECC_word_t _private[uECC_MAX_WORDS];
     wordcount_t num_words = uECC_CURVE_NUM_WORDS(curve);
     wordcount_t num_bytes = uECC_CURVE_NUM_BYTES(curve);
+    uint8_t ok = 0;
 
-    vli_fromBytes(_private, private_key, BITS_TO_BYTES(uECC_CURVE_NUM_N_BITS(curve)));
     vli_fromBytes(_public, public_key, num_bytes);
     vli_fromBytes(_public + num_words, public_key + num_bytes, num_bytes);
-
-    if (!EccPoint_mult_randomZ(_public, _private, curve)) {
-        return 0;
+    if (VALID_POINT_LOADED(_public, curve)) {
+        vli_fromBytes(_private, private_key, BITS_TO_BYTES(uECC_CURVE_NUM_N_BITS(curve)));
+        if (EccPoint_mult_randomZ(_public, _private, curve) &&
+                !EccPoint_isZero(_public, curve)) {
+            ok = 1;
+        }
+    }
+    /* Wipe secret on any failure path via the shared vli_toBytes writeback. */
+    if (!ok) {
+        uECC_vli_clear(_public, num_words);
     }
     vli_toBytes(secret, num_bytes, _public);
-    return !EccPoint_isZero(_public, curve);
+    return (int)ok;
 }
 
 #if uECC_SUPPORT_COMPRESSED_POINT
@@ -3512,57 +3657,41 @@ void uECC_compress(const uint8_t *public_key, uint8_t *compressed, uECC_Curve cu
 #endif
 }
 
-void uECC_decompress(const uint8_t *compressed, uint8_t *public_key, uECC_Curve curve_in) {
+int uECC_decompress(const uint8_t *compressed, uint8_t *public_key, uECC_Curve curve_in) {
     uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
     uECC_DECL_POINT_BUF(point, public_key);
-    uECC_word_t *y = point + uECC_CURVE_NUM_WORDS(curve);
+    wordcount_t num_words = uECC_CURVE_NUM_WORDS(curve);
+    wordcount_t num_bytes = uECC_CURVE_NUM_BYTES(curve);
+    uECC_word_t *y = point + num_words;
+    uint8_t ok = 0;
+
+    if (compressed[0] == 0x02u || compressed[0] == 0x03u) {
 #if uECC_LE_DIRECT
-    uECC_bcopy(public_key, compressed + 1, (unsigned)uECC_CURVE_NUM_BYTES(curve));
+        uECC_bcopy(public_key, compressed + 1, (unsigned)num_bytes);
 #else
-    vli_fromBytes(point, compressed + 1, uECC_CURVE_NUM_BYTES(curve));
+        vli_fromBytes(point, compressed + 1, num_bytes);
 #endif
-    curve_x_side(y, point, curve);
-    curve_mod_sqrt(y, curve);
-
-    if ((y[0] & 0x01) != (compressed[0] & 0x01)) {
-        uECC_vli_sub(y, curve->p, y, uECC_CURVE_NUM_WORDS(curve));
+        if (uECC_vli_cmp_unsafe(curve->p, point, num_words) == 1) {
+            CURVE_X_SIDE(y, point, curve);
+            curve_mod_sqrt(y, curve);
+            if ((y[0] & 0x01) != (compressed[0] & 0x01)) {
+                uECC_vli_sub(y, curve->p, y, num_words);
+            }
+            /* Validates y < p (rejects y == p from p - 0), y^2 == x^3 + ax + b, and y != 0
+               (all supported curves have odd prime order, so no point has y == 0). */
+            ok = VALID_POINT_LOADED(point, curve);
+        }
     }
-
+    /* Zero public_key on failure; clear each coordinate separately to stay within
+       asm_avr.inc's unrolled uECC_MAX_WORDS bound. */
+    if (!ok) {
+        uECC_vli_clear(point, num_words);
+        uECC_vli_clear(y, num_words);
+    }
     uECC_STORE_POINT_XY(public_key, point, y, curve);
+    return (int)ok;
 }
 #endif /* uECC_SUPPORT_COMPRESSED_POINT */
-
-uECC_VLI_API int uECC_valid_point(const uECC_word_t *point, uECC_Curve curve_in) {
-    uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
-    uECC_word_t tmp1[uECC_MAX_WORDS];
-    uECC_word_t tmp2[uECC_MAX_WORDS];
-    wordcount_t num_words = uECC_CURVE_NUM_WORDS(curve);
-
-    /* The point at infinity is invalid. */
-    if (EccPoint_isZero(point, curve)) {
-        return 0;
-    }
-
-    /* x and y must be smaller than p. */
-    if (uECC_vli_cmp_unsafe(curve->p, point, num_words) != 1 ||
-            uECC_vli_cmp_unsafe(curve->p, point + num_words, num_words) != 1) {
-        return 0;
-    }
-
-    vli_field_square(tmp1, point + num_words, curve);
-    vli_field_to_mont(tmp1, curve);
-    curve_x_side(tmp2, point, curve); /* tmp2 = x^3 + ax + b */
-
-    /* Make sure that y^2 == x^3 + ax + b */
-    return (int)(uECC_vli_equal(tmp1, tmp2, num_words));
-}
-
-int uECC_valid_public_key(const uint8_t *public_key, uECC_Curve curve_in) {
-    uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
-    uECC_DECL_POINT_BUF(_public, public_key);
-    uECC_LOAD_POINT(_public, public_key, curve);
-    return uECC_valid_point(_public, curve);
-}
 
 int uECC_compute_public_key(const uint8_t *private_key, uint8_t *public_key, uECC_Curve curve_in) {
     uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
@@ -5791,7 +5920,6 @@ int uECC_verify(const uint8_t *public_key,
     wordcount_t num_words = uECC_CURVE_NUM_WORDS(curve);
     wordcount_t num_n_words = (wordcount_t)BITS_TO_WORDS(uECC_CURVE_NUM_N_BITS(curve));
     uECC_DECL_VERIFY_PUB(_public, public_key);
-    uECC_LOAD_VERIFY_PUB(_public, public_key, num_words, curve);
 
     rx[num_n_words - 1] = 0;
     r[num_n_words - 1] = 0;
@@ -5808,6 +5936,11 @@ int uECC_verify(const uint8_t *public_key,
     /* r, s must be < n. */
     if (uECC_vli_cmp_unsafe(curve->n, r, num_n_words) != 1 ||
             uECC_vli_cmp_unsafe(curve->n, s, num_n_words) != 1) {
+        return 0;
+    }
+
+    uECC_LOAD_VERIFY_PUB(_public, public_key, num_words, curve);
+    if (!VALID_POINT_LOADED(_public, curve)) {
         return 0;
     }
 
@@ -5866,7 +5999,7 @@ int uECC_recover_public_key(const uint8_t *message_hash,
     }
 
     /* Compute y_R = sqrt(x_R^3 + a*x_R + b) mod p and verify quadratic residuosity. */
-    curve_x_side(rx, R, curve);
+    CURVE_X_SIDE(rx, R, curve);
     uECC_vli_set(R + num_words, rx, num_words);
     curve_mod_sqrt(R + num_words, curve);
     vli_field_square(z, R + num_words, curve);

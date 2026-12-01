@@ -119,7 +119,7 @@ endif
 
 TESTS :=
 ifeq ($(_UECC_HAS_WEIERSTRASS),1)
-  TESTS += public_key_test_vectors test_ecdh test_compute test_rng_requirement
+  TESTS += public_key_test_vectors test_ecdh test_compute test_rng_requirement test_pubkey_validation
   ifneq ($(UECC_SUPPORTS_ECDSA),0)
     TESTS += ecdsa_test_vectors test_ecdsa test_rfc6979
     ifneq ($(filter-out 0,$(UECC_SUPPORT_RECOVER_PUBKEY) $(UECC_SUPPORT_NORMALIZE_SIGNATURE)),)

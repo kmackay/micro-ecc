@@ -136,6 +136,7 @@ if(UECC_BUILD_TESTS)
             test_compute
             test_exact_buffers
             test_rng_requirement
+            test_pubkey_validation
         )
         if(UECC_SUPPORTS_ECDSA)
             list(APPEND _uecc_tests

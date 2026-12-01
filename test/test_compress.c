@@ -72,13 +72,19 @@ int main(void) {
 
             /* compress and decompress point */
             uECC_compress(public, compressed_point, curves[c]);
-            uECC_decompress(compressed_point, decompressed_point, curves[c]);
+            if (!uECC_decompress(compressed_point, decompressed_point, curves[c])) {
+                printf("uECC_decompress() failed on valid compressed point!\n");
+                vli_print("Original point =     ", public, sizeof(public));
+                vli_print("Compressed point =   ", compressed_point, sizeof(compressed_point));
+                return 1;
+            }
 
             if (memcmp(public, decompressed_point, sizeof(public)) != 0) {
                 printf("Original and decompressed points are not identical!\n");
                 vli_print("Original point =     ", public, sizeof(public));
                 vli_print("Compressed point =   ", compressed_point, sizeof(compressed_point));
                 vli_print("Decompressed point = ", decompressed_point, sizeof(decompressed_point));
+                return 1;
             }
         }
         printf("\n");

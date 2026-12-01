@@ -310,9 +310,9 @@ Returns 1 if the key pair was generated successfully, 0 if an error occurred.
 int uECC_make_key(uint8_t *public_key, uint8_t *private_key, uECC_Curve curve);
 
 /* uECC_shared_secret() function.
-Compute a shared secret given your secret key and someone else's public key. If the public key
-is not from a trusted source and has not been previously verified, you should verify it first
-using uECC_valid_public_key().
+Compute a shared secret given your secret key and someone else's public key. The remote public key
+is validated internally before scalar multiplication (rejecting infinity, out-of-range coordinates,
+and off-curve points). On any error, secret is zeroed and 0 is returned.
 Note: It is recommended that you hash the result of uECC_shared_secret() before using it for
 symmetric encryption or HMAC.
 
@@ -321,8 +321,9 @@ Inputs:
     private_key - Your private key.
 
 Outputs:
-    secret - Will be filled in with the shared secret value. Must be the same size as the
-             curve size; for example, if the curve is secp256r1, secret must be 32 bytes long.
+    secret - Will be filled in with the shared secret value (or zeroed on error). Must be the same
+             size as the curve size; for example, if the curve is secp256r1, secret must be 32
+             bytes long.
 
 Note: The edge-case scalars 1, n - 2, and n - 1 (where n is the curve order) are not supported
 by the Co-Z Montgomery ladder path (used when uECC_MULT_WINDOW is 0, which depends on
@@ -352,27 +353,29 @@ Outputs:
 void uECC_compress(const uint8_t *public_key, uint8_t *compressed, uECC_Curve curve);
 
 /* uECC_decompress() function.
-Decompress a compressed public key.
+Decompress and validate a compressed public key.
+
+Checks that compressed[0] is 0x02 or 0x03, that x < p, and that x^3 + a*x + b is a non-zero
+quadratic residue modulo p (rejecting off-curve / quadratic-twist inputs). On failure, public_key
+is zeroed and 0 is returned.
 
 Inputs:
     compressed - The compressed public key. Must be (curve size + 1) bytes long and start with
-                 0x02 or 0x03 (as produced by uECC_compress()). Passing an uncompressed key
-                 produces invalid output because uncompressed keys omit the 0x04 prefix and
-                 cannot be auto-detected.
+                 0x02 or 0x03 (as produced by uECC_compress()).
 
 Outputs:
-    public_key - Will be filled in with the decompressed public key.
+    public_key - Will be filled in with the decompressed public key (or zeroed on error).
+
+Returns 1 if decompression succeeded and the resulting point is valid, 0 otherwise.
 */
-void uECC_decompress(const uint8_t *compressed, uint8_t *public_key, uECC_Curve curve);
+int uECC_decompress(const uint8_t *compressed, uint8_t *public_key, uECC_Curve curve);
 #endif /* uECC_SUPPORT_COMPRESSED_POINT */
 
 /* uECC_valid_public_key() function.
-Check to see if a public key is valid.
+Check to see if a public key is valid (not infinity, 0 <= x, y < p, and y^2 == x^3 + a*x + b).
 
-Note that uECC_shared_secret() and uECC_verify() do NOT validate public keys internally.
-If a public key comes from an untrusted source and has not been previously verified, you
-should verify it with uECC_valid_public_key() before calling uECC_shared_secret() (to
-prevent invalid-curve attacks) or uECC_verify().
+Note that uECC_shared_secret(), uECC_verify(), and uECC_decompress() also validate public keys
+internally; uECC_valid_public_key() can be used for explicit upfront validation.
 
 Inputs:
     public_key - The public key to check.
@@ -606,7 +609,7 @@ int uECC_normalize_signature(uint8_t *signature,
 #endif /* uECC_SUPPORT_NORMALIZE_SIGNATURE */
 
 /* uECC_verify() function.
-Verify an ECDSA signature.
+Verify an ECDSA signature. Validates both the signature (1 <= r, s < n) and public_key internally.
 
 Usage: Compute the hash of the signed data using the same hash as the signer and
 pass it to this function along with the signer's public key and the signature values (r and s).
@@ -679,6 +682,7 @@ int uECC_sign_sha256(const uint8_t *private_key,
 
 /* uECC_verify_sha256() function.
 Hash a raw message with SHA-256 and verify an ECDSA signature against it.
+Validates both the signature (1 <= r, s < n) and public_key internally.
 
 Inputs:
     public_key   - The signer's public key.
@@ -746,6 +750,7 @@ int uECC_sign_sha512(const uint8_t *private_key,
 
 /* uECC_verify_sha512() function.
 Hash a raw message with SHA-512 and verify an ECDSA signature against it.
+Validates both the signature (1 <= r, s < n) and public_key internally.
 
 Inputs:
     public_key   - The signer's public key.

@@ -19,7 +19,7 @@ Features
 Usage Notes
 -----------
 ### Point Representation ###
-Compressed points are represented in the standard format as defined in http://www.secg.org/sec1-v2.pdf (`curve_size + 1` bytes starting with `0x02` or `0x03`); uncompressed points are represented in standard format, but without the `0x04` prefix. All functions except `uECC_decompress()` only accept uncompressed points, and `uECC_decompress()` only accepts compressed points (it cannot auto-detect prefixless uncompressed keys); use `uECC_compress()` and `uECC_decompress()` to convert between compressed and uncompressed point representations.
+Compressed points are represented in the standard format as defined in http://www.secg.org/sec1-v2.pdf (`curve_size + 1` bytes starting with `0x02` or `0x03`); uncompressed points are represented in standard format, but without the `0x04` prefix. All functions except `uECC_decompress()` only accept uncompressed points, and `uECC_decompress()` only accepts compressed points (validating the `0x02`/`0x03` prefix, `x < p`, and curve membership, returning `1` on success or zeroing `public_key` and returning `0` on failure); use `uECC_compress()` and `uECC_decompress()` to convert between compressed and uncompressed point representations. `uECC_shared_secret()` and `uECC_verify*()` also validate uncompressed public keys internally (and `uECC_shared_secret()` zeroes `secret` on error).
 
 Private keys are represented in the standard format (`ceil(num_n_bits / 8)` bytes: 21 bytes for `secp160r1`, matching curve size for all other curves). Note that `secp160r1` ECDSA signatures are 40 bytes (`20` bytes each for `r` and `s`, retrying if `s >= 2^160`; prepend a `0x00` byte to each component when interoperating with 42-byte `ceil(161/8)` libraries).
 

@@ -534,46 +534,6 @@ static void double_jacobian_default(uECC_word_t * X1,
 }
 #endif
 
-/* Computes result = x^3 + ax + b (standard form in/out). result must not overlap x. */
-static void x_side_default(uECC_word_t *result, const uECC_word_t *x, uECC_Curve curve) {
-    uECC_word_t _3[uECC_MAX_WORDS]; /* -a = 3 */
-    wordcount_t num_words = uECC_CURVE_NUM_WORDS(curve);
-
-#if uECC_USE_P256_MONT
-    if (uECC_IS_MONT_CURVE(curve)) {
-        uECC_word_t mx[num_words_secp256r1];
-        uECC_word_t tmp[num_words_secp256r1];
-#if uECC_USE_BRAINPOOL_MONT
-        mont_to_domain(mx, x, curve);
-        mont_load_const(tmp, curve->mont_one, num_words_secp256r1);
-#else
-        p256_to_mont(mx, x, curve);
-        p256_load_const(tmp, p256_mont_one, num_words_secp256r1);
-#endif
-        uECC_vli_modAdd(_3, tmp, tmp, curve->p, num_words_secp256r1);
-        uECC_vli_modAdd(_3, _3, tmp, curve->p, num_words_secp256r1); /* 3 * R */
-        vli_field_square(result, mx, curve);
-        uECC_vli_modSub(result, result, _3, curve->p, num_words_secp256r1);
-        vli_field_mult(result, result, mx, curve);
-#if uECC_USE_BRAINPOOL_MONT
-        mont_to_domain(tmp, curve->b, curve);
-        uECC_vli_modAdd(result, result, tmp, curve->p, num_words_secp256r1);
-        mont_from_domain(result, result, curve);
-#else
-        p256_to_mont(tmp, curve->b, curve);
-        uECC_vli_modAdd(result, result, tmp, curve->p, num_words_secp256r1);
-        p256_from_mont(result, result);
-#endif
-        return;
-    }
-#endif
-    uECC_vli_clear(_3, num_words);
-    _3[0] = 3;
-    vli_field_square(result, x, curve);                             /* r = x^2 */
-    uECC_vli_modSub(result, result, _3, curve->p, num_words);       /* r = x^2 - 3 */
-    vli_field_mult(result, result, x, curve);                       /* r = x^3 - 3x */
-    uECC_vli_modAdd(result, result, curve->b, curve->p, num_words); /* r = x^3 - 3x + b */
-}
 #endif /* uECC_SUPPORTS_secp... */
 
 #if uECC_SUPPORTS_BRAINPOOL
@@ -628,29 +588,6 @@ static void double_jacobian_generic_a(uECC_word_t * X1,
     uECC_vli_modSub(Y1, Y1, t2, p, num_words); /* Y3 = M * (S - X3) - 8*YYYY */
 }
 
-/* Computes result = x^3 + a*x + b (standard form in/out) for curves with general a.
-   result must not overlap x. */
-static void x_side_generic_a(uECC_word_t *result, const uECC_word_t *x, uECC_Curve curve) {
-    uECC_word_t a_val[uECC_MAX_WORDS];
-    wordcount_t num_words = uECC_CURVE_NUM_WORDS(curve);
-    mont_load_const(a_val, curve->a_coeff, num_words);
-#if uECC_USE_BRAINPOOL_MONT
-    {
-        uECC_word_t mx[uECC_MAX_WORDS];
-        mont_to_domain(mx, x, curve);
-        vli_field_square(result, mx, curve);
-        uECC_vli_modAdd(result, result, a_val, curve->p, num_words);
-        vli_field_mult(result, result, mx, curve);
-        mont_from_domain(result, result, curve);
-        uECC_vli_modAdd(result, result, curve->b, curve->p, num_words);
-    }
-#else
-    vli_field_square(result, x, curve);
-    uECC_vli_modAdd(result, result, a_val, curve->p, num_words);
-    vli_field_mult(result, result, x, curve);
-    uECC_vli_modAdd(result, result, curve->b, curve->p, num_words);
-#endif
-}
 #endif /* uECC_SUPPORTS_BRAINPOOL */
 
 #if uECC_NEED_MOD_SQRT
@@ -1453,123 +1390,110 @@ uECC_Curve uECC_secp224r1(void) { return &curve_secp224r1; }
 
 
 #if uECC_NEED_MOD_SQRT
-/* Routine 3.2.4 RS;  from http://www.nsa.gov/ia/_files/nist-routines.pdf */
-static void mod_sqrt_secp224r1_rs(uECC_word_t *d1,
-                                  uECC_word_t *e1,
-                                  uECC_word_t *f1,
-                                  const uECC_word_t *d0,
-                                  const uECC_word_t *e0,
-                                  const uECC_word_t *f0) {
-    uECC_word_t t[num_words_secp224r1];
-
-    vli_field_square(t, d0, CURVE_PTR(secp224r1));                    /* t <-- d0 ^ 2 */
-    vli_field_mult(e1, d0, e0, CURVE_PTR(secp224r1));                 /* e1 <-- d0 * e0 */
-    uECC_vli_modAdd(d1, t, f0, CURVE_P(secp224r1), num_words_secp224r1);  /* d1 <-- t  + f0 */
-    uECC_vli_modAdd(e1, e1, e1, CURVE_P(secp224r1), num_words_secp224r1); /* e1 <-- e1 + e1 */
-    vli_field_mult(f1, t, f0, CURVE_PTR(secp224r1));                  /* f1 <-- t  * f0 */
-    uECC_vli_modAdd(f1, f1, f1, CURVE_P(secp224r1), num_words_secp224r1); /* f1 <-- f1 + f1 */
-    uECC_vli_modAdd(f1, f1, f1, CURVE_P(secp224r1), num_words_secp224r1); /* f1 <-- f1 + f1 */
-}
-
-/* Routine 3.2.5 RSS;  from http://www.nsa.gov/ia/_files/nist-routines.pdf */
-static void mod_sqrt_secp224r1_rss(uECC_word_t *d1,
-                                   uECC_word_t *e1,
-                                   uECC_word_t *f1,
-                                   const uECC_word_t *d0,
-                                   const uECC_word_t *e0,
-                                   const uECC_word_t *f0,
-                                   const bitcount_t j) {
-    bitcount_t i;
-
-    uECC_vli_set(d1, d0, num_words_secp224r1); /* d1 <-- d0 */
-    uECC_vli_set(e1, e0, num_words_secp224r1); /* e1 <-- e0 */
-    uECC_vli_set(f1, f0, num_words_secp224r1); /* f1 <-- f0 */
-    for (i = 1; i <= j; i++) {
-        mod_sqrt_secp224r1_rs(d1, e1, f1, d1, e1, f1); /* RS (d1,e1,f1,d1,e1,f1) */
-    }
-}
-
-/* Routine 3.2.6 RM;  from http://www.nsa.gov/ia/_files/nist-routines.pdf */
-static void mod_sqrt_secp224r1_rm(uECC_word_t *d2,
-                                  uECC_word_t *e2,
-                                  uECC_word_t *f2,
-                                  const uECC_word_t *c,
-                                  const uECC_word_t *d0,
-                                  const uECC_word_t *e0,
-                                  const uECC_word_t *d1,
-                                  const uECC_word_t *e1) {
-    uECC_word_t t1[num_words_secp224r1];
-    uECC_word_t t2[num_words_secp224r1];
-
-    vli_field_mult(t1, e0, e1, CURVE_PTR(secp224r1)); /* t1 <-- e0 * e1 */
-    vli_field_mult(t1, t1, c, CURVE_PTR(secp224r1));  /* t1 <-- t1 * c */
-    /* t1 <-- p  - t1 */
-    uECC_vli_modSub(t1, CURVE_P(secp224r1), t1, CURVE_P(secp224r1), num_words_secp224r1);
-    vli_field_mult(t2, d0, d1, CURVE_PTR(secp224r1));                 /* t2 <-- d0 * d1 */
-    uECC_vli_modAdd(t2, t2, t1, CURVE_P(secp224r1), num_words_secp224r1); /* t2 <-- t2 + t1 */
-    vli_field_mult(t1, d0, e1, CURVE_PTR(secp224r1));                 /* t1 <-- d0 * e1 */
-    vli_field_mult(e2, d1, e0, CURVE_PTR(secp224r1));                 /* e2 <-- d1 * e0 */
-    uECC_vli_modAdd(e2, e2, t1, CURVE_P(secp224r1), num_words_secp224r1); /* e2 <-- e2 + t1 */
-    vli_field_square(f2, e2, CURVE_PTR(secp224r1));                   /* f2 <-- e2^2 */
-    vli_field_mult(f2, f2, c, CURVE_PTR(secp224r1));                  /* f2 <-- f2 * c */
-    /* f2 <-- p  - f2 */
-    uECC_vli_modSub(f2, CURVE_P(secp224r1), f2, CURVE_P(secp224r1), num_words_secp224r1);
-    uECC_vli_set(d2, t2, num_words_secp224r1); /* d2 <-- t2 */
-}
-
-/* Routine 3.2.7 RP;  from http://www.nsa.gov/ia/_files/nist-routines.pdf */
-static void mod_sqrt_secp224r1_rp(uECC_word_t *d1,
-                                  uECC_word_t *e1,
-                                  uECC_word_t *f1,
-                                  const uECC_word_t *c,
-                                  const uECC_word_t *r) {
+/* Constant-time conditional field multiply mod p224: if (mask == ~0), dst = dst * factor.
+   scratch must not alias dst or factor. */
+static void mod_sqrt_secp224r1_cmul(uECC_word_t *dst,
+                                    const uECC_word_t *factor,
+                                    uECC_word_t *scratch,
+                                    uECC_word_t mask) {
     wordcount_t i;
-    wordcount_t pow2i = 1;
-    uECC_word_t d0[num_words_secp224r1];
-    uECC_word_t e0[num_words_secp224r1]; /* e0 <-- 1 */
-    uECC_word_t f0[num_words_secp224r1];
-
-    uECC_vli_clear(e0, num_words_secp224r1);
-    e0[0] = 1;
-    uECC_vli_set(d0, r, num_words_secp224r1); /* d0 <-- r */
-    /* f0 <-- p  - c */
-    uECC_vli_modSub(f0, CURVE_P(secp224r1), c, CURVE_P(secp224r1), num_words_secp224r1);
-    for (i = 0; i <= 6; i++) {
-        mod_sqrt_secp224r1_rss(d1, e1, f1, d0, e0, f0, pow2i); /* RSS (d1,e1,f1,d0,e0,f0,2^i) */
-        mod_sqrt_secp224r1_rm(d1, e1, f1, c, d1, e1, d0, e0);  /* RM (d1,e1,f1,c,d1,e1,d0,e0) */
-        uECC_vli_set(d0, d1, num_words_secp224r1); /* d0 <-- d1 */
-        uECC_vli_set(e0, e1, num_words_secp224r1); /* e0 <-- e1 */
-        uECC_vli_set(f0, f1, num_words_secp224r1); /* f0 <-- f1 */
-        pow2i = (wordcount_t)(pow2i * 2);
+    vli_field_mult(scratch, dst, factor, CURVE_PTR(secp224r1));
+    for (i = 0; i < num_words_secp224r1; ++i) {
+        dst[i] ^= (dst[i] ^ scratch[i]) & mask;
     }
 }
 
-/* Compute a = sqrt(a) (mod curve_p). */
-/* Routine 3.2.8 mp_mod_sqrt_224; from http://www.nsa.gov/ia/_files/nist-routines.pdf */
+/* Computes result = base^(2^127 - 1) mod p224 (126 squarings, 12 multiplies).
+   result and scratch must not alias base or each other. */
+static void mod_sqrt_secp224r1_pow_2_127_m1(uECC_word_t *result,
+                                            const uECC_word_t *base,
+                                            uECC_word_t *scratch) {
+    bitcount_t step, k, n = 1;
+    uECC_vli_set(result, base, num_words_secp224r1);
+    for (step = 0; step < 6; ++step) {
+        uECC_vli_set(scratch, result, num_words_secp224r1);
+        for (k = 0; k < n; ++k) {
+            vli_field_square(scratch, scratch, CURVE_PTR(secp224r1));
+        }
+        vli_field_mult(result, scratch, result, CURVE_PTR(secp224r1)); /* 2^(2n) - 1 */
+        vli_field_square(result, result, CURVE_PTR(secp224r1));
+        vli_field_mult(result, result, base, CURVE_PTR(secp224r1));    /* 2^(2n+1) - 1 */
+        n = (bitcount_t)(2 * n + 1);
+    }
+}
+
+/* Compute a = sqrt(a) (mod p224) via deterministic, constant-time 2-level Tonelli-Shanks.
+   p224 - 1 = 2^96 * (2^128 - 1), and z = 11 is the smallest quadratic non-residue mod p224.
+   Succeeds for every quadratic residue a in [0, p224 - 1] (including 0, 1, and p224 - 1)
+   with zero input-dependent branches and no modular inversion. */
 uECC_NOINLINE static void mod_sqrt_secp224r1(uECC_word_t *a, uECC_Curve curve) {
-    bitcount_t i;
-    uECC_word_t e1[num_words_secp224r1];
-    uECC_word_t f1[num_words_secp224r1];
-    uECC_word_t d0[num_words_secp224r1];
-    uECC_word_t e0[num_words_secp224r1];
-    uECC_word_t f0[num_words_secp224r1];
-    uECC_word_t d1[num_words_secp224r1];
+    uECC_word_t t[num_words_secp224r1];
+    uECC_word_t c_cur[num_words_secp224r1];
+    uECC_word_t g_blk12[num_words_secp224r1];
+    uECC_word_t t_blk[num_words_secp224r1];
+    uECC_word_t g_blk[num_words_secp224r1];
+    uECC_word_t tmp[num_words_secp224r1];
+    bitcount_t pos, k, j;
     (void)curve; /* Required by the curve_mod_sqrt signature. */
 
-    /* s = a; using constant instead of random value */
-    mod_sqrt_secp224r1_rp(d0, e0, f0, a, a);           /* RP (d0, e0, f0, c, s) */
-    mod_sqrt_secp224r1_rs(d1, e1, f1, d0, e0, f0);     /* RS (d1, e1, f1, d0, e0, f0) */
-    for (i = 1; i <= 95; i++) {
-        uECC_vli_set(d0, d1, num_words_secp224r1);          /* d0 <-- d1 */
-        uECC_vli_set(e0, e1, num_words_secp224r1);          /* e0 <-- e1 */
-        uECC_vli_set(f0, f1, num_words_secp224r1);          /* f0 <-- f1 */
-        mod_sqrt_secp224r1_rs(d1, e1, f1, d0, e0, f0); /* RS (d1, e1, f1, d0, e0, f0) */
-        if (uECC_vli_isZero(d1, num_words_secp224r1)) {     /* if d1 == 0 */
-                break;
+    /* u = a^(2^127 - 1) in t_blk, r = u * a = a^(2^127) in a, t = r * u = a^(2^128 - 1). */
+    mod_sqrt_secp224r1_pow_2_127_m1(t_blk, a, tmp);
+    vli_field_mult(a, a, t_blk, CURVE_PTR(secp224r1));
+    vli_field_mult(t, a, t_blk, CURVE_PTR(secp224r1));
+
+    /* c_cur = 11^(2^128 - 1) mod p224 (primitive 2^96-th root of unity). */
+    uECC_vli_clear(t_blk, num_words_secp224r1);
+    t_blk[0] = 11;
+    mod_sqrt_secp224r1_pow_2_127_m1(c_cur, t_blk, tmp);
+    vli_field_square(c_cur, c_cur, CURVE_PTR(secp224r1));
+    vli_field_mult(c_cur, c_cur, t_blk, CURVE_PTR(secp224r1));
+
+    /* g_blk12 = c_cur^(2^84) (primitive 2^12-th root of unity). */
+    uECC_vli_set(g_blk12, c_cur, num_words_secp224r1);
+    for (k = 0; k < 84; ++k) {
+        vli_field_square(g_blk12, g_blk12, CURVE_PTR(secp224r1));
+    }
+
+    /* Solve t * (c_cur^2)^e == 1 in 8 blocks (7 x 12 bits + 1 x 11 bits = 95 bits). */
+    for (pos = 0; pos < 95; pos = (bitcount_t)(pos + 12)) {
+        bitcount_t w = (95 - pos >= 12) ? 12 : (bitcount_t)(95 - pos);
+        bitcount_t shift = (bitcount_t)((95 - pos) - w);
+
+        uECC_vli_set(t_blk, t, num_words_secp224r1);
+        for (k = 0; k < shift; ++k) {
+            vli_field_square(t_blk, t_blk, CURVE_PTR(secp224r1));
+        }
+        uECC_vli_set(g_blk, g_blk12, num_words_secp224r1);
+        if (w < 12) {
+            vli_field_square(g_blk, g_blk, CURVE_PTR(secp224r1));
+        }
+
+        for (j = 0; j < w; ++j) {
+            uECC_word_t diff, nonzero, mask;
+            wordcount_t wi;
+
+            uECC_vli_set(tmp, t_blk, num_words_secp224r1);
+            for (k = 0; k < w - 1 - j; ++k) {
+                vli_field_square(tmp, tmp, CURVE_PTR(secp224r1));
+            }
+
+            /* Constant-time mask = ~0 iff tmp != 1. */
+            diff = tmp[0] ^ (uECC_word_t)1;
+            for (wi = 1; wi < num_words_secp224r1; ++wi) {
+                diff |= tmp[wi];
+            }
+            nonzero = (uECC_word_t)((uECC_word_t)(diff | (uECC_word_t)((uECC_word_t)0 - diff))
+                                    >> (uECC_WORD_BITS - 1));
+            mask = (uECC_word_t)0 - nonzero;
+            uECC_BARRIER_R(mask);
+
+            mod_sqrt_secp224r1_cmul(t_blk, g_blk, tmp, mask);
+            mod_sqrt_secp224r1_cmul(a, c_cur, tmp, mask);
+            vli_field_square(c_cur, c_cur, CURVE_PTR(secp224r1));
+            mod_sqrt_secp224r1_cmul(t, c_cur, tmp, mask);
+            vli_field_square(g_blk, g_blk, CURVE_PTR(secp224r1));
         }
     }
-    uECC_vli_modInv(f1, e0, CURVE_P(secp224r1), num_words_secp224r1); /* f1 <-- 1 / e0 */
-    vli_field_mult(a, d0, f1, CURVE_PTR(secp224r1));              /* a  <-- d0 / e0 */
 }
 #endif /* uECC_NEED_MOD_SQRT */
 
@@ -2250,13 +2174,6 @@ static void double_jacobian_secp256k1(uECC_word_t * X1,
     uECC_vli_modSub(Y1, Y1, t5, curve->p, num_words_secp256k1); /* t2 = B * (A - x3) - y1^4 = y3 */
 }
 
-/* Computes result = x^3 + b. result must not overlap x. */
-static void x_side_secp256k1(uECC_word_t *result, const uECC_word_t *x, uECC_Curve curve) {
-    vli_field_square(result, x, curve);                                /* r = x^2 */
-    vli_field_mult(result, result, x, curve);                          /* r = x^3 */
-    uECC_vli_modAdd(result, result, curve->b, curve->p, num_words_secp256k1); /* r = x^3 + b */
-}
-
 #if uECC_MMOD_COMPACT && !uECC_ASM_MMOD && (uECC_WORD_SIZE == 4)
 /* Smaller, variable-time reduction (uECC_MMOD_COMPACT; level 1 on ARM). */
 static void omega_mult_secp256k1(uECC_word_t *result, const uECC_word_t *right);
@@ -2927,13 +2844,10 @@ static void vli_mmod_fast_brainpoolP384r1(uECC_word_t *result, uECC_word_t *prod
 #if (uECC_NUM_DBL_VARIANTS == 1)
     #if uECC_SUPPORTS_A_MINUS_3
         #define curve_double_jacobian double_jacobian_default
-        #define curve_x_side          x_side_default
     #elif uECC_SUPPORTS_secp256k1
         #define curve_double_jacobian double_jacobian_secp256k1
-        #define curve_x_side          x_side_secp256k1
     #else
         #define curve_double_jacobian double_jacobian_generic_a
-        #define curve_x_side          x_side_generic_a
     #endif
 #else
 uECC_NOINLINE static void curve_double_jacobian(uECC_word_t *X1,
@@ -2958,29 +2872,8 @@ uECC_NOINLINE static void curve_double_jacobian(uECC_word_t *X1,
     double_jacobian_default(X1, Y1, Z1, curve);
 #endif
 }
-
-uECC_NOINLINE uECC_MAYBE_UNUSED static void curve_x_side(uECC_word_t *result,
-                                           const uECC_word_t *x,
-                                           uECC_Curve curve) {
-#if uECC_SUPPORTS_secp256k1
-    if (uECC_IS_SECP256K1(curve)) {
-        x_side_secp256k1(result, x, curve);
-        return;
-    }
-#endif
-#if uECC_SUPPORTS_BRAINPOOL && uECC_SUPPORTS_A_MINUS_3
-    if (uECC_IS_BRAINPOOL(curve)) {
-        x_side_generic_a(result, x, curve);
-        return;
-    }
-    x_side_default(result, x, curve);
-#elif uECC_SUPPORTS_BRAINPOOL
-    x_side_generic_a(result, x, curve);
-#else
-    x_side_default(result, x, curve);
-#endif
-}
 #endif /* uECC_NUM_DBL_VARIANTS == 1 */
+
 
 #if uECC_NEED_MOD_SQRT
 #if uECC_SUPPORTS_secp224r1 && (uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1 || \

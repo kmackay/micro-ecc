@@ -170,7 +170,7 @@ static int test_weierstrass_curve(uECC_Curve c, const char *name) {
         uint8_t comp[65];
         uECC_compress(pub1, comp, c);
         memset(pub_chk, 0, sizeof(pub_chk));
-        uECC_decompress(comp, pub_chk, c);
+        CHECK(uECC_decompress(comp, pub_chk, c));
         CHECK(memcmp(pub1, pub_chk, (size_t)pub_sz) == 0);
     }
 #endif
