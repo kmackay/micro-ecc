@@ -134,6 +134,7 @@ if(UECC_BUILD_TESTS)
             public_key_test_vectors
             test_ecdh
             test_compute
+            test_exact_buffers
         )
         if(UECC_SUPPORTS_ECDSA)
             list(APPEND _uecc_tests

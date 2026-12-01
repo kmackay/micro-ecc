@@ -869,6 +869,24 @@ def run_job(tc, tools, tag, arch, extra, curves, td):
         return tag, f"EXCEPTION: {e}"
 
 
+def detect_host_sanitizers(tc):
+    """Return ASan+UBSan compiler flags if supported by tc.host_cc, else ()."""
+    if not tc.host_cc:
+        return ()
+    san_flags = ("-fsanitize=address,undefined", "-fno-sanitize-recover=all")
+    with tempfile.TemporaryDirectory(prefix="uecc_san_") as td:
+        src = os.path.join(td, "s.c")
+        exe = os.path.join(td, "s")
+        with open(src, "w") as f:
+            f.write("int main(void) { return 0; }\n")
+        r = subprocess.run([tc.host_cc, "-O1", "-g", *san_flags, src, "-o", exe],
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            return ()
+        r2 = subprocess.run([exe], capture_output=True, text=True, timeout=30)
+        return san_flags if r2.returncode == 0 else ()
+
+
 def run_upstream_test(tc, test_file, level, td, extra=(), suffix=""):
     tag = f"upstream_{os.path.splitext(test_file)[0]}_L{level}{suffix}"
     exe = os.path.join(td, tag)
@@ -1150,6 +1168,35 @@ def main():
         upstream_jobs.append(("test_hash.c", 2, hash_rfc0_flags, "_hash_rfc0_le_all8"))
         for sc in (0, 1, 2, 3):
             upstream_jobs.append(("test_hash.c", 2, hash_rec_flags + (f"-DuECC_SHA_COMPACT={sc}",), f"_hash_sc{sc}"))
+        # Exact-size buffer regression tests (with ASan+UBSan when supported by host_cc),
+        # targeting non-word-aligned curves (secp160r1, secp224r1) in NATIVE_LITTLE_ENDIAN mode.
+        san_flags = detect_host_sanitizers(tc)
+        exact_base = tuple(cdefs(ALL8) + [
+            "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1",
+            "-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1",
+        ]) + san_flags
+        for L in (2, 6):
+            upstream_jobs.append(("test_exact_buffers.c", L, exact_base, "_all8_be"))
+            upstream_jobs.append(("test_exact_buffers.c", L, exact_base + ("-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1",), "_all8_le"))
+            for ws in (1, 2, 4):
+                upstream_jobs.append((
+                    "test_exact_buffers.c", L,
+                    exact_base + ("-DuECC_PLATFORM=0", f"-DuECC_WORD_SIZE={ws}", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"),
+                    f"_w{ws}_le",
+                ))
+        upstream_jobs.append((
+            "test_exact_buffers.c", 2,
+            exact_base + ("-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_RFC6979_CONFORMANT=0"),
+            "_rfc0_le",
+        ))
+        for curve in ("secp160r1", "secp224r1"):
+            sc_flags = tuple(cdefs((curve,)) + ["-DuECC_CONSTANT_TIME=1", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"]) + san_flags
+            upstream_jobs.append(("test_exact_buffers.c", 6, sc_flags, f"_{curve}_ct1_le"))
+        upstream_jobs.append((
+            "test_exact_buffers.c", 6,
+            tuple(cdefs(("secp160r1",)) + ["-DuECC_PLATFORM=0", "-DuECC_WORD_SIZE=4", "-DuECC_CONSTANT_TIME=1", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"]) + san_flags,
+            "_secp160r1_w4_ct1_le",
+        ))
 
     total = len(jobs) + len(upstream_jobs)
     print(f"Running {len(jobs)} cross-arch runtime tests"

@@ -51,7 +51,7 @@ Common flags: `--list`, `--arches a,b,...`, `--quick`, `-j N`.
 ### `test/verify_runtime.py` — Functional Runtime Verification
 Compiles and executes functional tests (`make_key`, `compute_public_key`, `valid_public_key`, ECDH + known P-256 test vector when `LE=0`, ECDSA Sign/Verify + tampered-hash rejection, point compression/decompression, and public VLI API when `uECC_ENABLE_VLI_API=1`) across up to **21 runnable targets** (host `gcc`/`clang`/`g++`, generic C `WORD_SIZE=1/2/4`, ARM Cortex-M0+/M3/M4 via `qemu-system-arm`, ARM32 via `qemu-arm`, AVR via `avr_full_sim`, MSP430/MSP430X via `msp430sim`, PIC18 via `pic18sim`, PIC24 via `pic24sim`, dsPIC33A via `pic33asim`, MIPS32 via `qemu-mipsel`, and RISC-V RV32/RV64 via `qemu-riscv32`/`qemu-riscv64`).
 
-Also builds and runs the standalone C test programs on the host compiler: the 10 core suites (`public_key_test_vectors.c`, `ecdsa_test_vectors.c`, `test_ecdh.c`, `test_ecdsa.c`, `test_rfc6979.c`, `test_compute.c`, `test_compress.c`, `test_recovery.c`, `test_x25519.c`, `test_ed25519.c`) across `L0..L6` (or `L2, L6` with `--quick`) plus all-8-curve, `CT=1` (`L3..L6`), recovery, X25519, and Ed25519 configurations, and `test_hash.c` / `test_point_add.c` at `L0, L2, L6` (plus `uECC_SHA_COMPACT=0..3`, recoverable, LE, and `uECC_RFC6979_CONFORMANT=0` variants for `test_hash.c`).
+Also builds and runs the standalone C test programs on the host compiler: the 10 core suites (`public_key_test_vectors.c`, `ecdsa_test_vectors.c`, `test_ecdh.c`, `test_ecdsa.c`, `test_rfc6979.c`, `test_compute.c`, `test_compress.c`, `test_recovery.c`, `test_x25519.c`, `test_ed25519.c`) across `L0..L6` (or `L2, L6` with `--quick`) plus all-8-curve, `CT=1` (`L3..L6`), recovery, X25519, and Ed25519 configurations, and `test_hash.c` / `test_point_add.c` at `L0, L2, L6` (plus `uECC_SHA_COMPACT=0..3`, recoverable, LE, and `uECC_RFC6979_CONFORMANT=0` variants for `test_hash.c`), plus `test_exact_buffers.c` under ASan/UBSan (when supported by the host compiler) across `WORD_SIZE=1/2/4/8` in both big-endian and `uECC_VLI_NATIVE_LITTLE_ENDIAN=1` modes.
 
 Common flags: `--list`, `--arches a,b,...`, `--quick`, `--skip-upstream-tests`, `-j N`.
 
@@ -131,6 +131,7 @@ cc -O2 -I. -DuECC_SUPPORTS_x25519=1 uECC.c test/test_x25519.c -o test_x25519 && 
 cc -O2 -I. -DuECC_SUPPORTS_ed25519=1 -DuECC_SUPPORT_ED25519_CONTEXT=1 uECC.c test/test_ed25519.c -o test_ed25519 && ./test_ed25519
 cc -O2 -I. -DuECC_SUPPORTS_SHA256=1 -DuECC_SUPPORTS_SHA512=1 uECC.c test/test_hash.c -o test_hash && ./test_hash
 cc -O2 -I. -DuECC_ENABLE_VLI_API=1 uECC.c test/test_point_add.c -o test_point_add && ./test_point_add
+cc -O1 -g -fsanitize=address,undefined -I. -DuECC_VLI_NATIVE_LITTLE_ENDIAN=1 uECC.c test/test_exact_buffers.c -o test_exact_buffers && ./test_exact_buffers
 ```
 
 ---
