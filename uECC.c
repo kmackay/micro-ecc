@@ -71,6 +71,17 @@
 #define BITS_TO_WORDS(num_bits) (((num_bits) + ((uECC_WORD_SIZE * 8) - 1)) / (uECC_WORD_SIZE * 8))
 #define BITS_TO_BYTES(num_bits) (((num_bits) + 7) / 8)
 
+#if uECC_HAS_WEIERSTRASS || uECC_ENABLE_VLI_API || uECC_X25519_USE_SAFEGCD || uECC_SUPPORTS_ed25519
+/* Constant-time (v != 0) as 0 or 1. The barrier on neg prevents LLVM InstCombine from
+   recognizing (v | -v) >> (W - 1) and lowering it to a conditional branch on targets
+   without predicated instructions (such as ARM Thumb-1). */
+uECC_INLINE uECC_MAYBE_UNUSED uECC_word_t ct_is_nonzero_bit(uECC_word_t v) {
+    uECC_word_t neg = (uECC_word_t)((uECC_word_t)0 - v);
+    uECC_BARRIER_R(neg);
+    return (uECC_word_t)((uECC_word_t)(v | neg) >> (uECC_WORD_BITS - 1));
+}
+#endif
+
 #if uECC_USE_MONT_REDC
 #if (uECC_WORD_SIZE == 8)
     typedef uint64_t uECC_mont_inv_t;
@@ -279,7 +290,9 @@ static void uECC_bcopy(uint8_t *dst,
 /* Constant-time all-ones mask iff a == b (for small indices a, b in 0..15). */
 uECC_MAYBE_UNUSED static uECC_word_t ct_eq_mask(uint8_t a, uint8_t b) {
     uECC_word_t d = (uECC_word_t)(a ^ b);
-    uECC_word_t mask = (uECC_word_t)0 - (uECC_word_t)((uECC_word_t)(d - 1) >> (uECC_WORD_BITS - 1));
+    uECC_word_t mask;
+    uECC_BARRIER_R(d);
+    mask = (uECC_word_t)0 - (uECC_word_t)((uECC_word_t)(d - 1) >> (uECC_WORD_BITS - 1));
     uECC_BARRIER_G(mask);
     return mask;
 }
@@ -535,7 +548,7 @@ uECC_NOINLINE uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_isZero(con
     for (i = 0; i < num_words; ++i) {
         bits |= vli[i];
     }
-    bits = (uECC_word_t)(((uECC_word_t)(bits | (uECC_word_t)(0 - bits)) >> (uECC_WORD_BITS - 1)) ^ 1u);
+    bits = (uECC_word_t)(ct_is_nonzero_bit(bits) ^ 1u);
     uECC_BARRIER_R(bits);
     return bits;
 }
@@ -638,7 +651,7 @@ uECC_NOINLINE uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_equal(cons
     for (i = (wordcount_t)(num_words - 1); i >= 0; --i) {
         diff |= (left[i] ^ right[i]);
     }
-    diff = (uECC_word_t)(((uECC_word_t)(diff | (uECC_word_t)(0 - diff)) >> (uECC_WORD_BITS - 1)) ^ 1u);
+    diff = (uECC_word_t)(ct_is_nonzero_bit(diff) ^ 1u);
     uECC_BARRIER_R(diff);
     return diff;
 }
@@ -671,15 +684,15 @@ uECC_NOINLINE uECC_VLI_API cmpresult_t uECC_vli_cmp(const uECC_word_t *left,
                               (uECC_word_t)uECC_WORD_LT(d1, b));
             diff |= d2;
         }
-        neg = (uECC_word_t)((uECC_word_t)(b | (uECC_word_t)(0 - b)) >> (uECC_WORD_BITS - 1));
-        neq = (uECC_word_t)((uECC_word_t)(diff | (uECC_word_t)(0 - diff)) >> (uECC_WORD_BITS - 1));
+        neg = ct_is_nonzero_bit(b);
+        neq = ct_is_nonzero_bit(diff);
         uECC_BARRIER_R(neg);
         uECC_BARRIER_R(neq);
         return (cmpresult_t)((int)neq - (int)(neg << 1));
     }
 #endif
     borrow = uECC_vli_sub(tmp, left, right, num_words);
-    neg = (uECC_word_t)((uECC_word_t)(borrow | (uECC_word_t)(0 - borrow)) >> (uECC_WORD_BITS - 1));
+    neg = ct_is_nonzero_bit(borrow);
     equal = uECC_vli_isZero(tmp, num_words);
     neq = (uECC_word_t)(equal ^ 1u);
     uECC_BARRIER_R(neg);
@@ -2406,10 +2419,9 @@ static void EccPoint_mult(uECC_word_t * result,
 #if uECC_MULT_WINDOW || uECC_COMB_BRANCHLESS
 /* Constant-time all-ones mask iff v == 0. */
 uECC_INLINE uECC_word_t ct_is_zero_mask(uECC_word_t v) {
-    v = (uECC_word_t)((uECC_word_t)(v | (uECC_word_t)(0 - v)) >> (uECC_WORD_BITS - 1));
-    v = (uECC_word_t)0 - (uECC_word_t)(v ^ 1);
-    uECC_BARRIER_G(v);
-    return v;
+    uECC_word_t mask = (uECC_word_t)(ct_is_nonzero_bit(v) - (uECC_word_t)1u);
+    uECC_BARRIER_G(mask);
+    return mask;
 }
 
 #if (uECC_COMB_BRANCHLESS && (uECC_FIXED_BASE_COMB >= 2)) || uECC_USE_SECP256K1_GLV_ECDH || uECC_MULT_WINDOW

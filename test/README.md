@@ -45,7 +45,7 @@ Checks:
 * Feature toggles (`uECC_CONSTANT_TIME=1`, `uECC_VLI_NATIVE_LITTLE_ENDIAN=1`, `uECC_SUPPORT_COMPRESSED_POINT=0`, `uECC_SUPPORTS_ECDSA=0`, `uECC_SUPPORT_RECOVER_PUBKEY=1`, `uECC_SUPPORT_NORMALIZE_SIGNATURE=1`, `uECC_ENABLE_VLI_API=1`, `uECC_SUPPORTS_x25519=1`, `uECC_SUPPORTS_ed25519=1`, `uECC_SUPPORTS_SHA256=1`, `uECC_SUPPORTS_SHA512=1`, `uECC_SECP256K1_GLV=1`, `uECC_SECP256K1_GLV_ECDH=1`, `uECC_VERIFY_METHOD=0..3`).
 * Manual algorithmic overrides (`uECC_P256_MONTGOMERY`, `uECC_SQUARE_FUNC`, `uECC_SAFEGCD`, `uECC_FIXED_BASE_COMB`, `uECC_MULT_WINDOW`, `uECC_X25519_COMB`, `uECC_SHA_COMPACT`) and platform overrides (`uECC_ARM_USE_UMAAL=0`, `uECC_MSP430_DISABLE_INTERRUPTS=0`, `uECC_PIC18_LOOP2=0`).
 * All expected `#error` (58 explicit cases, 170 total checks including per-target override rejections) and `#warning` (54) preprocessor diagnostics.
-* Static/codegen regression checks: constant-time multiply routing and barrier checks, AVR 384-bit Karatsuba stack safety on non-MUL cores, absence of `eijmp` on >128 KB flash AVR targets, inline-assembly early-clobber (`&`) constraint and Clang `-O2` codegen audits, and ARMv4T/v5TE `UMULL` / interworking assembly checks.
+* Static/codegen regression checks: constant-time multiply routing and barrier checks, AVR 384-bit Karatsuba stack safety on non-MUL cores, absence of `eijmp` on >128 KB flash AVR targets, inline-assembly early-clobber (`&`) constraint and Clang `-O2` codegen audits, ARMv4T/v5TE `UMULL` / interworking assembly checks, and multi-optimization Clang (`-O1`, `-O2`, `-O3`, `-Os`, `-Oz`) constant-time codegen checks (AArch64 SafeGCD normalization, ARM Thumb-1 branchless masks/`uECC_WORD_LT`, and ARM/RISC-V Clang builds).
 
 Common flags: `--list`, `--arches a,b,...`, `--quick`, `-j N`.
 
@@ -57,9 +57,9 @@ Also builds and runs the standalone C test programs on the host compiler: the 10
 Common flags: `--list`, `--arches a,b,...`, `--quick`, `--skip-upstream-tests`, `-j N`.
 
 ### `test/verify_ct.py` — Constant-Time 0-Spread Verification
-Compiles `uECC.c` with `-DuECC_CONSTANT_TIME=1` on `secp256r1`, `secp256k1`, `secp384r1`, `brainpoolP256r1`, `brainpoolP384r1`, `x25519`, or `ed25519` (`--curve`) and measures cycle or instruction counts across 4 contrasting secret keys/nonces (6 on `secp256r1`/`secp256k1`, including fixed-base comb `P == Q` collision scalars) on **ECDH**, **KeyGen**, and **ECDSA Sign** (or **X25519** ECDH/KeyGen, or **Ed25519** KeyGen/Sign) across up to **12 cycle/instruction-accurate targets** (`arm_m4`, `arm_m3`, `arm_m0`, `avr`, `msp430_mpy32`, `msp430_sw`, `pic18`, `pic24`, `dspic33a`, `mips`, `rv32`, `rv64`). Fails if any target/level has a non-zero timing spread across the secret inputs.
+Compiles `uECC.c` with `-DuECC_CONSTANT_TIME=1` on `secp256r1`, `secp256k1`, `secp384r1`, `brainpoolP256r1`, `brainpoolP384r1`, `x25519`, or `ed25519` (`--curve`) and measures exact 1-cycle / 1-instruction counts across 4 contrasting secret keys/nonces (including fixed-base comb `P == Q` collision scalars on Weierstrass curves) on **ECDH**, **KeyGen**, and **ECDSA Sign** (or **X25519** ECDH/KeyGen/make_key, or **Ed25519** KeyGen/Sign) across up to **20 cycle/instruction-accurate targets** (`arm_m4`, `arm_m3`, `arm_m0`, `arm_m4_clang`, `arm_m3_clang`, `arm_m0_clang`, `avr`, `msp430_mpy32`, `msp430_sw`, `pic18`, `pic24`, `dspic33a`, `mips`, `rv32`, `rv64`, `rv32_clang`, `rv64_clang`, `x64_gcc`, `x64_clang`, `aarch64_clang`) and **all supported common compiler optimization settings** (`-O0`, `-O1`, `-O2`, `-O3`, `-Os`, `-Oz` per toolchain). Fails if any target/level/optimization setting has a non-zero timing spread across the secret inputs.
 
-Common flags: `--list`, `--arches a,b,...`, `--curve secp256r1|secp256k1|secp384r1|brainpoolP256r1|brainpoolP384r1|x25519|ed25519`, `--levels 1,2,3,4,5` (default; pass `1,2,3,4,5,6` to include L6), `-j N`.
+Common flags: `--list`, `--arches a,b,...`, `--curve secp256r1|secp256k1|secp384r1|brainpoolP256r1|brainpoolP384r1|x25519|ed25519`, `--levels 1,2,3,4,5,6` (default), `--cc-opts all|default|O1,O2,...` (default: `all`), `-j N`.
 
 ### `test/bench.py` — Code Size, RAM/Stack & Speed Benchmarker
 Benchmarks the **currently checked-out code** across up to **13 default targets** (`arm_m4`, `arm_m3`, `arm_m0`, `avr`, `msp430_mpy32`, `msp430_sw`, `pic18`, `pic24`, `dspic33a`, `mips`, `rv32`, `rv64`, `x64`) plus **2 optional target variants** (`msp430_mpy16`, `x64_adx` via `--include-variants` or `--arches`), measuring:
@@ -119,6 +119,9 @@ Common flags: `--list`, `--arches a,b,...`, `--include-variants`, `--levels 0..6
 | `UECC_RISCV_BIN` | Directory containing `riscv64-unknown-elf-gcc` (or `riscv32-unknown-elf-gcc`) |
 | `UECC_QEMU_RISCV32` | Path to `qemu-riscv32` |
 | `UECC_QEMU_RISCV64` | Path to `qemu-riscv64` |
+| `UECC_QEMU_X86_64` | Path to `qemu-x86_64` (for `x64_gcc` / `x64_clang` CT verification) |
+| `UECC_QEMU_AARCH64` | Path to `qemu-aarch64` (for `aarch64_clang` CT verification) |
+| `UECC_LLD` | Path to `ld.lld` (for freestanding `aarch64_clang` CT verification) |
 | `UECC_SIM_BUILD_DIR` | Build cache directory for auto-compiled simulators and `qcount` (default: `$TMPDIR/uecc_sim_build_<uid>`) |
 
 If you explicitly pass `--arches <target>` for a target whose toolchain or emulator is missing, the script exits immediately with an explanation of what is missing. Without `--arches`, unavailable targets are skipped cleanly.
@@ -154,4 +157,4 @@ cc -O1 -g -fsanitize=address,undefined -I. -DuECC_VLI_NATIVE_LITTLE_ENDIAN=1 uEC
 ## Simulators & Harnesses
 
 * **`test/simulators/`**: Cycle-accurate C simulators for **AVR**, **MSP430/MSP430X**, **PIC18**, **PIC24/dsPIC33**, and **dsPIC33A**. See [`test/simulators/README.md`](simulators/README.md) for usage instructions, build targets, and full verification results against official datasheets, QEMU, `msp430-elf-run`, and Microchip MPLAB X `mdb`.
-* **`test/harness/`**: Bare-metal linker scripts and helpers used by the ARM Cortex-M (`mps2.ld`) and MIPS32/PIC32M (`pic32_crt0.S`, `pic32_qemu.ld`), plus the QEMU instruction counter (`qcount.c`) shared by MIPS32 and RISC-V RV32/RV64 test and benchmark scripts.
+* **`test/harness/`**: Bare-metal linker scripts and helpers used by the ARM Cortex-M (`mps2.ld`) and MIPS32/PIC32M (`pic32_crt0.S`, `pic32_qemu.ld`), plus the QEMU 1-instruction counter (`qcount.c`) shared by MIPS32, RISC-V RV32/RV64, x86-64, and AArch64 test and benchmark scripts.

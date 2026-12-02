@@ -125,10 +125,9 @@ void uECC_secp256k1_reduce_tail(void) {
 /* Fused secp256k1 field multiplication: result = (left * right) mod p.
    5+3 UMAAL passes keeping hi[0..7] entirely in registers (zero 512-bit stack buffer). */
 __attribute__((naked, noinline))
-static void vli_field_mult_secp256k1(uint32_t *result,
-                                     const uint32_t *left,
-                                     const uint32_t *right) {
-    (void)result; (void)left; (void)right;
+static void vli_field_mult_secp256k1(uint32_t *result uECC_MAYBE_UNUSED,
+                                     const uint32_t *left uECC_MAYBE_UNUSED,
+                                     const uint32_t *right uECC_MAYBE_UNUSED) {
     __asm__ volatile (
         ".syntax unified \n\t"
         "push  {r0, r2, r4-r11, lr} \n\t"
@@ -251,9 +250,8 @@ static void vli_field_mult_secp256k1(uint32_t *result,
 /* Fused secp256k1 field squaring: result = (left^2) mod p.
    Computes lo[0..7] on stack and keeps hi[0..7] directly in registers. */
 __attribute__((naked, noinline))
-static void vli_field_square_secp256k1(uint32_t *result,
-                                       const uint32_t *left) {
-    (void)result; (void)left;
+static void vli_field_square_secp256k1(uint32_t *result uECC_MAYBE_UNUSED,
+                                       const uint32_t *left uECC_MAYBE_UNUSED) {
     __asm__ volatile (
         ".syntax unified \n\t"
         "push  {r0, r2, r4-r11, lr} \n\t"

@@ -57,6 +57,34 @@
     #define RESUME_SYNTAX ".syntax divided \n\t"
 #endif
 
+/* Branchless (a < b) as 0 or 1 for C carry/borrow propagation. On Thumb-1 (Cortex-M0/M0+),
+   Clang compiles plain C (a < b) into a conditional branch (cmp; blo; mov); on ARM/Thumb-2,
+   this also avoids conditional branches / IT blocks across all optimization levels. */
+static __inline__ __attribute__((always_inline)) uint32_t uECC_arm_lt(uint32_t a, uint32_t b) {
+    uint32_t r;
+    __asm__ (
+        ".syntax unified \n\t"
+        "subs %0, %1, %2 \n\t"         /* C = !borrow (0 if a < b, 1 if a >= b) */
+#if (uECC_PLATFORM == uECC_arm_thumb)
+        "sbcs %0, %0 \n\t"             /* r = -borrow (0xFFFFFFFF if a < b, 0 otherwise) */
+#else
+        "sbcs %0, %0, %0 \n\t"         /* r = -borrow (0xFFFFFFFF if a < b, 0 otherwise) */
+#endif
+        "lsrs %0, %0, #31 \n\t"        /* r = 1 if a < b, 0 otherwise */
+        RESUME_SYNTAX
+#if (uECC_PLATFORM == uECC_arm_thumb)
+        : "=l" (r)
+        : "l" (a), "l" (b)
+#else
+        : "=r" (r)
+        : "r" (a), "r" (b)
+#endif
+        : "cc"
+    );
+    return r;
+}
+#define uECC_WORD_LT(a, b) uECC_arm_lt((a), (b))
+
 #if (uECC_PLATFORM == uECC_arm_thumb) && uECC_CONSTANT_TIME
 /* Constant-time 32x32->64-bit unsigned multiply for Thumb-1. Avoids libgcc's
    __aeabi_lmul, which branches on the middle cross-product carry and does a

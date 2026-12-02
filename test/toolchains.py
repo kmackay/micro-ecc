@@ -24,6 +24,9 @@ and can be overridden via environment variables:
   UECC_RISCV_BIN             Directory containing riscv64-unknown-elf-gcc (or riscv32-unknown-elf-gcc)
   UECC_QEMU_RISCV32          Path to qemu-riscv32
   UECC_QEMU_RISCV64          Path to qemu-riscv64
+  UECC_QEMU_X86_64           Path to qemu-x86_64
+  UECC_QEMU_AARCH64          Path to qemu-aarch64
+  UECC_LLD                   Path to ld.lld (for freestanding AArch64 Clang tests)
   UECC_SIM_BUILD_DIR         Cache directory for auto-compiled simulators & qcount
 """
 import glob
@@ -190,6 +193,8 @@ class Toolchains:
         self.clang = _which_or_env("UECC_CLANG", ["clang"])
         self.cxx = _which_or_env("UECC_CXX", ["g++", "clang++"])
         self.host_size = shutil.which("size")
+        self.host_nm = shutil.which("nm")
+        self.lld = _which_or_env("UECC_LLD", ["ld.lld", "lld"])
 
         self.arm_bin = _dir_for_tool("UECC_ARM_BIN", "arm-none-eabi-gcc")
         self.arm_gcc = os.path.join(self.arm_bin, "arm-none-eabi-gcc") if self.arm_bin else None
@@ -277,6 +282,8 @@ class Toolchains:
         self.qemu_mipsel = _which_or_env("UECC_QEMU_MIPSEL", ["qemu-mipsel"])
         self.qemu_riscv32 = _which_or_env("UECC_QEMU_RISCV32", ["qemu-riscv32"])
         self.qemu_riscv64 = _which_or_env("UECC_QEMU_RISCV64", ["qemu-riscv64"])
+        self.qemu_x86_64 = _which_or_env("UECC_QEMU_X86_64", ["qemu-x86_64"])
+        self.qemu_aarch64 = _which_or_env("UECC_QEMU_AARCH64", ["qemu-aarch64"])
 
         default_cache = os.path.join(tempfile.gettempdir(), f"uecc_sim_build_{os.getuid()}")
         self.sim_build_dir = os.path.expanduser(os.environ.get("UECC_SIM_BUILD_DIR", default_cache))

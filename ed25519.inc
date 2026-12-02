@@ -41,7 +41,7 @@ uECC_NOINLINE static int fe25519_is_zero(const uECC_word_t *a) {
     for (i = 0; i < uECC_X25519_WORDS; ++i) {
         acc |= tmp[i];
     }
-    acc = (uECC_word_t)(((uECC_word_t)(acc | (uECC_word_t)(0 - acc)) >> (uECC_WORD_BITS - 1)) ^ 1u);
+    acc = (uECC_word_t)(ct_is_nonzero_bit(acc) ^ 1u);
     uECC_BARRIER_R(acc);
     return (int)acc;
 }

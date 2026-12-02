@@ -1688,8 +1688,7 @@ void uECC_fe25519_reduce_tail(void) {
 }
 
 __attribute__((naked, noinline))
-static void fe25519_mul(uint32_t *r, const uint32_t *a, const uint32_t *b) {
-    (void)r; (void)a; (void)b;
+static void fe25519_mul(uint32_t *r uECC_MAYBE_UNUSED, const uint32_t *a uECC_MAYBE_UNUSED, const uint32_t *b uECC_MAYBE_UNUSED) {
     __asm__ volatile (
         ".syntax unified \n\t"
         "push  {r0, r4-r11, lr} \n\t"
@@ -1705,8 +1704,7 @@ static void fe25519_mul(uint32_t *r, const uint32_t *a, const uint32_t *b) {
 
 #if uECC_SQUARE_FUNC
 __attribute__((naked, noinline))
-static void fe25519_sq(uint32_t *r, const uint32_t *a) {
-    (void)r; (void)a;
+static void fe25519_sq(uint32_t *r uECC_MAYBE_UNUSED, const uint32_t *a uECC_MAYBE_UNUSED) {
     __asm__ volatile (
         ".syntax unified \n\t"
         "push  {r0, r4-r11, lr} \n\t"

@@ -136,8 +136,7 @@ uECC_NOINLINE static void fe25519_addsub(uint32_t *sum,
    registers, followed by single-pass bit-255 + 38*hi folding (zero 512-bit
    stack buffer; only 36 bytes scratch). Aliasing-safe for r == a or r == b. */
 __attribute__((naked, noinline))
-static void fe25519_mul(uint32_t *r, const uint32_t *a, const uint32_t *b) {
-    (void)r; (void)a; (void)b;
+static void fe25519_mul(uint32_t *r uECC_MAYBE_UNUSED, const uint32_t *a uECC_MAYBE_UNUSED, const uint32_t *b uECC_MAYBE_UNUSED) {
     __asm__ volatile (
         ".syntax unified \n\t"
         "push  {r0, r2, r4-r11, lr} \n\t"
@@ -284,8 +283,7 @@ static void fe25519_mul(uint32_t *r, const uint32_t *a, const uint32_t *b) {
 /* Stackless-hi UMAAL fe25519_sq: keeps hi[0..7] directly in registers with
    single-pass bit-255 + 38*hi folding (only 32 bytes scratch). */
 __attribute__((naked, noinline))
-static void fe25519_sq(uint32_t *r, const uint32_t *a) {
-    (void)r; (void)a;
+static void fe25519_sq(uint32_t *r uECC_MAYBE_UNUSED, const uint32_t *a uECC_MAYBE_UNUSED) {
     __asm__ volatile (
         ".syntax unified \n\t"
         "push  {r0, r4-r11, lr} \n\t"
@@ -451,8 +449,7 @@ static void fe25519_sq(uint32_t *r, const uint32_t *a) {
 /* Fused non-UMAAL fe25519_mul: 4+4 schoolbook keeping hi[4..7] in registers
    (only 48 bytes scratch) + inline single-pass bit-255 umlal reduction. */
 __attribute__((naked, noinline))
-static void fe25519_mul(uint32_t *r, const uint32_t *a, const uint32_t *b) {
-    (void)r; (void)a; (void)b;
+static void fe25519_mul(uint32_t *r uECC_MAYBE_UNUSED, const uint32_t *a uECC_MAYBE_UNUSED, const uint32_t *b uECC_MAYBE_UNUSED) {
     __asm__ volatile (
         ".syntax unified \n\t"
         "push  {r0, r4-r11, lr} \n\t"
@@ -543,8 +540,7 @@ static void fe25519_mul(uint32_t *r, const uint32_t *a, const uint32_t *b) {
    {r6..r12, lr} (60 bytes scratch, zero store/reload of hi[0..7]) + inline
    single-pass bit-255 umlal reduction. 100% ARMv4T-legal operands. */
 __attribute__((naked, noinline))
-static void fe25519_sq(uint32_t *r, const uint32_t *a) {
-    (void)r; (void)a;
+static void fe25519_sq(uint32_t *r uECC_MAYBE_UNUSED, const uint32_t *a uECC_MAYBE_UNUSED) {
     __asm__ volatile (
         ".syntax unified \n\t"
         "push  {r0, r4-r11, lr} \n\t"

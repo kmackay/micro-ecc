@@ -781,6 +781,186 @@ def check_h12_earlyclobber():
                                      f"[k] and [idx] aliased in {s1} inside {fname}"))
     return errs
 
+
+
+def check_ct_codegen(tc, max_workers=8):
+    """Verify Clang CT codegen & compilation across all common -O settings (-O1..-Oz).
+
+    Covers:
+    - AArch64 SafeGCD s30_normalize() branchless mask regression (no tbz/tbnz #31 in uECC_vli_modInv)
+    - ARM Cortex-M0+ Thumb-1 branchless uECC_WORD_LT / ct_is_zero_mask / ct_eq_mask /
+      ct_is_nonzero_bit / MMOD_FINISH codegen (zero conditional branches) and no __aeabi_lmul
+    - ARM Cortex-M4 / M3 & RISC-V RV32 / RV64 Clang compilation with -Wall -Wextra (naked functions & asm)
+    """
+    if not tc.clang:
+        return []
+    clang = tc.clang
+    opts = ("-O1", "-O2", "-O3", "-Os", "-Oz")
+    all_curves = cdefs(ALL8) + [
+        "-DuECC_SUPPORTS_x25519=1", "-DuECC_SUPPORTS_ed25519=1",
+        "-DuECC_ENABLE_VLI_API=1", "-DuECC_CONSTANT_TIME=1",
+    ]
+    src_uecc = os.path.join(REPO_ROOT, "uECC.c")
+
+    def target_supported(tflags):
+        r = subprocess.run(
+            [clang, *tflags, "-x", "c", "-S", "-o", "-", "-"],
+            input="int uecc_probe(int x) { return x + 1; }\n",
+            capture_output=True, text=True,
+        )
+        return r.returncode == 0
+
+    tasks = []
+
+    # 1. AArch64 Clang: no tbz/tbnz #31 in uECC_vli_modInv across -O1..-Oz (SafeGCD normalization).
+    a64_flags = ["--target=aarch64-linux-gnu", "-ffreestanding",
+                 "-U__linux__", "-Uunix", "-U__unix__", "-U__unix"]
+    if target_supported(a64_flags):
+        def _check_a64(opt):
+            tag = f"ct_codegen_a64_{opt.lstrip('-')}"
+            r = subprocess.run(
+                [clang, *a64_flags, opt, "-Wall", "-Wextra", "-S",
+                 "-I", REPO_ROOT, "-DuECC_OPTIMIZATION_LEVEL=6", *all_curves,
+                 src_uecc, "-o", "-"],
+                capture_output=True, text=True,
+            )
+            if r.returncode != 0:
+                return tag, f"COMPILE FAIL: {(r.stderr or r.stdout)[:300]}"
+            w = filter_warnings(r.stderr)
+            if w:
+                return tag, f"WARNING: {' | '.join(w[:4])}"
+            m = re.search(r"^uECC_vli_modInv:(.*?)^\.Lfunc_end", r.stdout, re.S | re.M)
+            if not m:
+                return tag, "could not locate uECC_vli_modInv in AArch64 asm"
+            bad = [ln.strip() for ln in m.group(1).splitlines()
+                   if re.search(r"\btbn?z\b.*#31\b", ln)]
+            if bad:
+                return tag, f"secret-sign branch in uECC_vli_modInv: {bad[:3]}"
+            return tag, None
+        for opt in opts:
+            tasks.append((_check_a64, (opt,)))
+
+    # 2. ARM Cortex-M0+ Thumb-1 Clang: zero conditional branches in CT primitives & no __aeabi_lmul.
+    m0_flags = ["--target=arm-none-eabi", "-mcpu=cortex-m0plus", "-mthumb", "-ffreestanding"]
+    if target_supported(m0_flags):
+        thumb_cond_br = re.compile(r"^\s+b(eq|ne|lo|hs|hi|ls|lt|ge|gt|le|cs|cc|mi|pl|vs|vc)\b")
+        probe_src = (
+            "#define uECC_CONSTANT_TIME 1\n"
+            "#define uECC_OPTIMIZATION_LEVEL 6\n"
+            "#define uECC_ASM_MMOD 0\n"
+            "#define uECC_SUPPORTS_secp160r1 0\n"
+            "#define uECC_SUPPORTS_secp192r1 0\n"
+            "#define uECC_SUPPORTS_secp224r1 0\n"
+            "#define uECC_SUPPORTS_secp256r1 0\n"
+            "#define uECC_SUPPORTS_secp256k1 1\n"
+            "#define uECC_SUPPORTS_secp384r1 0\n"
+            "#define uECC_SUPPORTS_brainpoolP256r1 0\n"
+            "#define uECC_SUPPORTS_brainpoolP384r1 0\n"
+            "#define uECC_SUPPORTS_x25519 1\n"
+            "#define uECC_SUPPORTS_ed25519 1\n"
+            '#include "uECC.c"\n'
+            "uECC_word_t ct_probe_word_lt(uECC_word_t a, uECC_word_t b) { return (uECC_word_t)uECC_WORD_LT(a, b); }\n"
+            "uECC_word_t ct_probe_is_nonzero(uECC_word_t v) { return ct_is_nonzero_bit(v); }\n"
+            "uECC_word_t ct_probe_is_zero_mask(uECC_word_t v) { return ct_is_zero_mask(v); }\n"
+            "uECC_word_t ct_probe_eq_mask(uint8_t a, uint8_t b) { return ct_eq_mask(a, b); }\n"
+            "int32_t ct_probe_mmod_u(int32_t t_) {\n"
+            "    uint32_t tu_ = (uint32_t)t_;\n"
+            "    uint32_t neg_ = (uint32_t)0 - tu_;\n"
+            "    uECC_BARRIER_R(neg_);\n"
+            "    int32_t u_ = (int32_t)(((tu_ | neg_) >> 31) - 1u);\n"
+            "    uECC_BARRIER_G(u_);\n"
+            "    return u_;\n"
+            "}\n"
+        )
+        probe_fns = (
+            "ct_probe_word_lt", "ct_probe_is_nonzero",
+            "ct_probe_is_zero_mask", "ct_probe_eq_mask", "ct_probe_mmod_u",
+        )
+        def _check_m0(opt):
+            tag = f"ct_codegen_m0_{opt.lstrip('-')}"
+            # 2a. Branchless CT primitives check
+            r = subprocess.run(
+                [clang, *m0_flags, opt, "-Wall", "-Wextra", "-S",
+                 "-I", REPO_ROOT, "-x", "c", "-o", "-", "-"],
+                input=probe_src, capture_output=True, text=True,
+            )
+            if r.returncode != 0:
+                return tag, f"PROBE COMPILE FAIL: {(r.stderr or r.stdout)[:300]}"
+            w = filter_warnings(r.stderr)
+            if w:
+                return tag, f"PROBE WARNING: {' | '.join(w[:4])}"
+            for fn in probe_fns:
+                m = re.search(rf"^{fn}:(.*?)^\.Lfunc_end", r.stdout, re.S | re.M)
+                if not m:
+                    return tag, f"could not locate {fn} in Thumb-1 asm"
+                br = [ln.strip() for ln in m.group(1).splitlines() if thumb_cond_br.match(ln)]
+                if br:
+                    return tag, f"branch emitted in {fn} at {opt}: {br[:3]}"
+            # 2b. Full all-curve L2 & L6 compile + no __aeabi_lmul / __muldi3 + no blo/bhs in fe25519_mul9
+            for L in (2, 6):
+                r2 = subprocess.run(
+                    [clang, *m0_flags, opt, "-Wall", "-Wextra", "-S",
+                     "-I", REPO_ROOT, f"-DuECC_OPTIMIZATION_LEVEL={L}", *all_curves,
+                     src_uecc, "-o", "-"],
+                    capture_output=True, text=True,
+                )
+                if r2.returncode != 0:
+                    return tag, f"L{L} COMPILE FAIL: {(r2.stderr or r2.stdout)[:300]}"
+                w2 = filter_warnings(r2.stderr)
+                if w2:
+                    return tag, f"L{L} WARNING: {' | '.join(w2[:4])}"
+                if "__aeabi_lmul" in r2.stdout or "__muldi3" in r2.stdout:
+                    return tag, f"L{L} emitted forbidden 64-bit libgcc multiply helper at {opt}"
+                m_mul9 = re.search(r"^fe25519_mul9:(.*?)^\.Lfunc_end", r2.stdout, re.S | re.M)
+                if m_mul9:
+                    bad_lt = [ln.strip() for ln in m_mul9.group(1).splitlines()
+                              if re.match(r"^\s+b(lo|hs|hi|ls|cs|cc)\b", ln)]
+                    if bad_lt:
+                        return tag, f"L{L} fe25519_mul9 emitted carry branch at {opt}: {bad_lt[:3]}"
+            return tag, None
+        for opt in opts:
+            tasks.append((_check_m0, (opt,)))
+
+    # 3. ARM Cortex-M4 / M3 and RISC-V RV32 / RV64 Clang compile checks across -O1..-Oz.
+    clang_targets = [
+        ("m4", ["--target=arm-none-eabi", "-mcpu=cortex-m4", "-mthumb", "-ffreestanding"], (2, 6)),
+        ("m3", ["--target=arm-none-eabi", "-mcpu=cortex-m3", "-mthumb", "-ffreestanding"], (2, 6)),
+        ("rv32", ["--target=riscv32-unknown-elf", "-march=rv32imac", "-mabi=ilp32", "-ffreestanding"], (6,)),
+        ("rv64", ["--target=riscv64-unknown-elf", "-march=rv64imac", "-mabi=lp64", "-ffreestanding"], (6,)),
+    ]
+    for name, tflags, levels in clang_targets:
+        if not target_supported(tflags):
+            continue
+        def _check_compile(name, tflags, L, opt):
+            tag = f"ct_clang_{name}_L{L}_{opt.lstrip('-')}"
+            r = subprocess.run(
+                [clang, *tflags, opt, "-Wall", "-Wextra", "-c",
+                 "-I", REPO_ROOT, f"-DuECC_OPTIMIZATION_LEVEL={L}", *all_curves,
+                 src_uecc, "-o", os.devnull],
+                capture_output=True, text=True,
+            )
+            if r.returncode != 0:
+                return tag, f"COMPILE FAIL: {(r.stderr or r.stdout)[:300]}"
+            w = filter_warnings(r.stderr)
+            if w:
+                return tag, f"WARNING: {' | '.join(w[:4])}"
+            return tag, None
+        for L in levels:
+            for opt in opts:
+                tasks.append((_check_compile, (name, tflags, L, opt)))
+
+    if not tasks:
+        return []
+    errs = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as ex:
+        futs = [ex.submit(fn, *fargs) for fn, fargs in tasks]
+        for f in concurrent.futures.as_completed(futs):
+            tag, err = f.result()
+            if err:
+                errs.append((tag, err))
+    return errs
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--list", action="store_true", help="List detected/skipped targets and exit")
@@ -818,7 +998,12 @@ def main():
         fails.append((tag, err))
         print(f"FAIL {tag}: {err}")
 
-    total = len(jobs) + 1
+    ct_errs = check_ct_codegen(tc, max_workers=args.jobs)
+    for tag, err in ct_errs:
+        fails.append((tag, err))
+        print(f"FAIL {tag}: {err}")
+
+    total = len(jobs) + 2
     print(f"\nSUMMARY: {total - len(fails)}/{total} passed, {len(fails)} failed.")
     if fails:
         sys.exit(1)

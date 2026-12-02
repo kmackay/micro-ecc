@@ -633,10 +633,14 @@ static void mod_sqrt_default(uECC_word_t *a, uECC_Curve curve) {
     int32_t c2_ = fold((r), (int64_t)(c)); \
     int32_t s_ = c2_ | 1; \
     int32_t k_, t_, u_; \
+    uint32_t tu_, neg_; \
     uECC_BARRIER_G(s_); \
     k_ = fold((r), s_); \
     t_ = c2_ | k_; \
-    u_ = (int32_t)(((uint32_t)(t_ | -t_) >> 31) - 1); \
+    tu_ = (uint32_t)t_; \
+    neg_ = (uint32_t)0 - tu_; \
+    uECC_BARRIER_R(neg_); \
+    u_ = (int32_t)(((tu_ | neg_) >> 31) - 1u); \
     uECC_BARRIER_G(u_); \
     fold((r), u_); \
 } while (0)
@@ -1495,8 +1499,7 @@ uECC_NOINLINE static void mod_sqrt_secp224r1(uECC_word_t *a, uECC_Curve curve) {
             for (wi = 1; wi < num_words_secp224r1; ++wi) {
                 diff |= tmp[wi];
             }
-            nonzero = (uECC_word_t)((uECC_word_t)(diff | (uECC_word_t)((uECC_word_t)0 - diff))
-                                    >> (uECC_WORD_BITS - 1));
+            nonzero = ct_is_nonzero_bit(diff);
             mask = (uECC_word_t)0 - nonzero;
             uECC_BARRIER_R(mask);
 
