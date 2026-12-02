@@ -1941,8 +1941,9 @@ static uECC_word_t vli_bit(const uECC_word_t *vli, bitcount_t bit) {
 }
 
 #if !uECC_MULT_WINDOW
+#if uECC_PTR_SWAP
 /* Sets *out0 = (condition ? val0 : val1) and *out1 to the other one. condition must be 0
-   or 1. */
+   or 1. Used on cacheless MCUs where pointer XOR swaps cannot leak via data caches. */
 static void select_ptr(uECC_word_t condition,
                        uECC_word_t *val0,
                        uECC_word_t *val1,
@@ -1958,6 +1959,23 @@ static void select_ptr(uECC_word_t condition,
     *out0 = (uECC_word_t *)(b ^ x);
     *out1 = (uECC_word_t *)(a ^ x);
 }
+#else /* !uECC_PTR_SWAP */
+/* Constant-time word-level conditional swap of num_words words between a and b.
+   swap must be 0 or 1. Avoids secret-dependent pointer/address patterns on cached CPUs. */
+uECC_NOINLINE static void ct_cswap(uECC_word_t *a,
+                                   uECC_word_t *b,
+                                   uECC_word_t swap,
+                                   wordcount_t num_words) {
+    uECC_word_t mask = (uECC_word_t)((uECC_word_t)0 - swap);
+    wordcount_t i;
+    uECC_BARRIER_G(mask);
+    for (i = 0; i < num_words; ++i) {
+        uECC_word_t t = (uECC_word_t)((a[i] ^ b[i]) & mask);
+        a[i] = (uECC_word_t)(a[i] ^ t);
+        b[i] = (uECC_word_t)(b[i] ^ t);
+    }
+}
+#endif /* uECC_PTR_SWAP */
 
 /* result may overlap point. */
 static void EccPoint_mult(uECC_word_t * result,
@@ -1967,32 +1985,60 @@ static void EccPoint_mult(uECC_word_t * result,
                           bitcount_t num_bits,
                           uECC_Curve curve) {
     /* R0 and R1 */
+#if uECC_PTR_SWAP
     uECC_word_t Rx[2][uECC_MAX_WORDS];
     uECC_word_t Ry[2][uECC_MAX_WORDS];
+    uECC_word_t *x0, *x1, *y0, *y1;
+#else
+    /* Store each point contiguously as (X || Y) so one ct_cswap swaps both coordinates. */
+    uECC_word_t R0[2 * uECC_MAX_WORDS];
+    uECC_word_t R1[2 * uECC_MAX_WORDS];
+    uECC_word_t swap = 0;
+#endif
     uECC_word_t z[uECC_MAX_WORDS];
     uECC_word_t sub[uECC_MAX_WORDS];
     bitcount_t i;
     uECC_word_t b;
     wordcount_t num_words = uECC_CURVE_NUM_WORDS(curve);
-    uECC_word_t *x0, *x1, *y0, *y1;
+#if !uECC_PTR_SWAP
+    wordcount_t point_words = (wordcount_t)(2 * num_words);
+    uECC_word_t *x0 = R0;
+    uECC_word_t *y0 = R0 + num_words;
+    uECC_word_t *x1 = R1;
+    uECC_word_t *y1 = R1 + num_words;
+#endif
 
+#if uECC_PTR_SWAP
     vli_field_point_to_internal(Rx[1], Ry[1], point, curve);
-
     XYcZ_initial_double(Rx[1], Ry[1], Rx[0], Ry[0], initial_Z, curve);
     uECC_vli_modSub(sub, Rx[0], Rx[1], curve->p, num_words);
+#else
+    vli_field_point_to_internal(x1, y1, point, curve);
+    XYcZ_initial_double(x1, y1, x0, y0, initial_Z, curve);
+    uECC_vli_modSub(sub, x0, x1, curve->p, num_words);
+#endif
 
     /* (x0, y0) = R[b] and (x1, y1) = R[1 - b], where b is the current scalar bit. */
     for (i = num_bits - 2; i > 0; --i) {
         b = vli_bit(scalar, i);
+#if uECC_PTR_SWAP
         select_ptr(b, Rx[1], Rx[0], &x0, &x1);
         select_ptr(b, Ry[1], Ry[0], &y0, &y1);
+#else
+        ct_cswap(R0, R1, (uECC_word_t)(swap ^ b), point_words);
+        swap = b;
+#endif
         XYcZ_addC(x0, y0, x1, y1, sub, curve);
         XYcZ_add(x1, y1, x0, y0, sub, curve);
     }
 
     b = vli_bit(scalar, 0);
+#if uECC_PTR_SWAP
     select_ptr(b, Rx[1], Rx[0], &x0, &x1);
     select_ptr(b, Ry[1], Ry[0], &y0, &y1);
+#else
+    ct_cswap(R0, R1, (uECC_word_t)(swap ^ b), point_words);
+#endif
     XYcZ_addC(x0, y0, x1, y1, sub, curve);
 
     /* Find final 1/Z value. */
@@ -2005,19 +2051,32 @@ static void EccPoint_mult(uECC_word_t * result,
                y0 = s * yP * Z'^3 (s = 2*b - 1), y0^2 = b_curve * Z'^6, so
                s * D = s * (y1^2 - y0^2 - x1^3) = -3 * s * x1 * Z'^4;
                with Z_final = -x1 * Z', 1/Z_final = 3 * y0 / (s * D * yP). */
-            uECC_word_t *d0, *d1;
             uECC_vli_modAdd(sub, y1, y0, curve->p, num_words); /* y1 + y0 */
             uECC_vli_modSub(z, y1, y0, curve->p, num_words);   /* y1 - y0 */
             vli_field_mult(sub, sub, z, curve);                /* y1^2 - y0^2 */
             vli_field_square(z, x1, curve);                    /* x1^2 */
             vli_field_mult(z, z, x1, curve);                   /* x1^3 */
-            select_ptr(b, sub, z, &d0, &d1);
-            uECC_vli_modSub(sub, d0, d1, curve->p, num_words); /* s * (y1^2 - y0^2 - x1^3) */
+#if uECC_PTR_SWAP
+            {
+                uECC_word_t *d0, *d1;
+                select_ptr(b, sub, z, &d0, &d1);
+                uECC_vli_modSub(sub, d0, d1, curve->p, num_words); /* s * (y1^2 - y0^2 - x1^3) */
+            }
+#else
+            ct_cswap(sub, z, (uECC_word_t)(b ^ 1u), num_words);
+            uECC_vli_modSub(sub, sub, z, curve->p, num_words); /* s * (y1^2 - y0^2 - x1^3) */
+#endif
             vli_field_mult(z, sub, point + num_words, curve);  /* s * D * yP */
         } else {
+#if uECC_PTR_SWAP
             uECC_vli_modSub(z, Rx[1], Rx[0], curve->p, num_words); /* X1 - X0 */
-            vli_field_mult(z, z, y0, curve);                       /* Yb * (X1 - X0) */
-            vli_field_mult(z, z, point, curve);                    /* xP * Yb * (X1 - X0) */
+#else
+            uECC_vli_modSub(z, x1, x0, curve->p, num_words);   /* X_{1-b} - X_b */
+            uECC_vli_modSub(sub, x0, x1, curve->p, num_words); /* X_b - X_{1-b} */
+            ct_cswap(z, sub, b, num_words);                    /* X_true[1] - X_true[0] */
+#endif
+            vli_field_mult(z, z, y0, curve);                   /* Yb * (X1 - X0) */
+            vli_field_mult(z, z, point, curve);                /* xP * Yb * (X1 - X0) */
         }
         uECC_vli_modInv(z, z, curve->p, num_words);
         if (x_is_zero) {
@@ -2040,7 +2099,13 @@ static void EccPoint_mult(uECC_word_t * result,
 #endif
     }
 #else
+#if uECC_PTR_SWAP
     uECC_vli_modSub(z, Rx[1], Rx[0], curve->p, num_words); /* X1 - X0 */
+#else
+    uECC_vli_modSub(z, x1, x0, curve->p, num_words);   /* X_{1-b} - X_b */
+    uECC_vli_modSub(sub, x0, x1, curve->p, num_words); /* X_b - X_{1-b} */
+    ct_cswap(z, sub, b, num_words);                    /* X_true[1] - X_true[0] */
+#endif
     vli_field_mult(z, z, y0, curve);                /* Yb * (X1 - X0) */
     vli_field_mult(z, z, point, curve);             /* xP * Yb * (X1 - X0) */
     uECC_vli_modInv(z, z, curve->p, num_words);     /* 1 / (xP * Yb * (X1 - X0)) */
@@ -2056,9 +2121,14 @@ static void EccPoint_mult(uECC_word_t * result,
     /* End 1/Z calculation */
 
     XYcZ_add(x1, y1, x0, y0, sub, curve);
+#if uECC_PTR_SWAP
     apply_z(Rx[0], Ry[0], z, curve);
-
     vli_field_point_from_internal(result, Rx[0], Ry[0], curve);
+#else
+    ct_cswap(R0, R1, b, point_words);
+    apply_z(x0, y0, z, curve);
+    vli_field_point_from_internal(result, x0, y0, curve);
+#endif
 }
 #endif /* !uECC_MULT_WINDOW */
 
@@ -3142,6 +3212,10 @@ static uECC_word_t regularize_k(const uECC_word_t * const k,
         carry |= vli_bit(k0, num_n_bits);
     }
     uECC_vli_add(k1, k0, curve->n, num_n_words);
+#if !uECC_PTR_SWAP
+    /* Place the regularized scalar in k0 (leaving k1 free for initial_Z) without secret pointers. */
+    ct_cswap(k0, k1, (uECC_word_t)(carry ^ 1u), num_n_words);
+#endif
     return carry;
 }
 #endif /* !uECC_MULT_WINDOW */
@@ -3225,9 +3299,14 @@ uECC_INLINE int EccPoint_mult_G(uECC_word_t *result,
     uECC_word_t *initial_Z = 0;
     /* Regularize the bitcount for the scalar so that attackers cannot use a side channel
        attack to learn the number of leading zeros. */
+#if uECC_PTR_SWAP
     uECC_word_t carry = regularize_k(scalar, tmp1, tmp2, curve);
-
     select_ptr(carry, tmp1, tmp2, &k_reg, &other);
+#else
+    (void)regularize_k(scalar, tmp1, tmp2, curve);
+    k_reg = tmp1;
+    other = tmp2;
+#endif
     /* Randomize initial Z for side-channel protection. Required when uECC_CONSTANT_TIME == 0
        so variable-time field arithmetic and modular inversion never operate on unblinded Z. */
 #if uECC_CONSTANT_TIME
@@ -3473,8 +3552,14 @@ static int EccPoint_mult_randomZ(uECC_word_t *point,
     uECC_word_t *initial_Z = 0;
     /* Regularize the bitcount for the private key so that attackers cannot use a side channel
        attack to learn the number of leading zeros. */
+#if uECC_PTR_SWAP
     uECC_word_t carry = regularize_k(scalar, scalar, tmp, curve);
     select_ptr(carry, scalar, tmp, &k_reg, &other);
+#else
+    (void)regularize_k(scalar, scalar, tmp, curve);
+    k_reg = scalar;
+    other = tmp;
+#endif
 #if uECC_CONSTANT_TIME
     if (g_rng_function)
 #endif
@@ -6206,9 +6291,14 @@ void uECC_point_mult(uECC_word_t *result,
     uECC_word_t tmp2[uECC_MAX_WORDS];
     uECC_word_t *k, *other;
     uECC_word_t *initial_Z = 0;
+#if uECC_PTR_SWAP
     uECC_word_t carry = regularize_k(scalar, tmp1, tmp2, curve);
-
     select_ptr(carry, tmp1, tmp2, &k, &other);
+#else
+    (void)regularize_k(scalar, tmp1, tmp2, curve);
+    k = tmp1;
+    other = tmp2;
+#endif
 #if uECC_CONSTANT_TIME
     if (g_rng_function &&
         uECC_generate_random_int(other, curve->p, uECC_CURVE_NUM_WORDS(curve))) {

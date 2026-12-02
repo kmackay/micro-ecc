@@ -432,6 +432,11 @@ def build_jobs(avail, quick=False):
     add("clean_p18_sha256_L6", "pic18", cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_OPTIMIZATION_LEVEL=6"], "clean")
     add("clean_m4_sha_c3", "arm_m4", cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_OPTIMIZATION_LEVEL=2"], "clean")
     add("clean_x64_sha256_c3", "x64_gcc", cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA_COMPACT=3"], "clean")
+    # Confirm uECC_PTR_SWAP=0 / 1 explicit overrides compile cleanly on MCUs and cached CPUs
+    add("clean_m4_ptrswap0_p256", "arm_m4", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1", "-DuECC_PTR_SWAP=0"], "clean")
+    add("clean_m4_ptrswap0_x25519", "arm_m4", cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=4", "-DuECC_CONSTANT_TIME=1", "-DuECC_PTR_SWAP=0"], "clean")
+    add("clean_x64_ptrswap1_p256", "x64_gcc", cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1", "-DuECC_PTR_SWAP=1"], "clean")
+    add("clean_gen1_ptrswap0_all5", "gen_w1", cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1", "-DuECC_PTR_SWAP=0"], "clean")
 
     # 7. Expected #warning diagnostics (strictly-lossy combinations)
     warn_cases = [

@@ -1110,6 +1110,10 @@ def build_jobs(avail, quick=False):
     add("rt_m4_noumaal_bp_L6", "arm_m4", ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ARM_USE_UMAAL=0"], ("brainpoolP256r1", "brainpoolP384r1"))
     add("rt_msp_large_bp_L2", "msp430_mpy32_large", ["-DuECC_OPTIMIZATION_LEVEL=2"], ("brainpoolP256r1", "brainpoolP384r1"))
     add("rt_p18_loop2_0_L2", "pic18", ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_PIC18_LOOP2=0"], ("secp256r1",))
+    add("rt_m4_ptrswap0_L2", "arm_m4", ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1", "-DuECC_PTR_SWAP=0"], ALL5)
+    add("rt_m4_ptrswap0_x25519_L4", "arm_m4", ["-DuECC_OPTIMIZATION_LEVEL=4", "-DuECC_CONSTANT_TIME=1", "-DuECC_SUPPORTS_x25519=1", "-DuECC_PTR_SWAP=0"], ())
+    if pair_host:
+        add("rt_host_ptrswap1_L2", pair_host, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1", "-DuECC_PTR_SWAP=1"], ALL5)
     return jobs
 
 
