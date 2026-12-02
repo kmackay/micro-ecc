@@ -24,6 +24,14 @@
     #define ARM_S30_M1   "#76"   /* 8 * 9 + 4 */
 #endif
 
+#if (__ARM_ARCH >= 5) || (uECC_PLATFORM == uECC_arm_thumb2)
+#define ARM_S30_RET_DE "pop {r4-r11, pc} \n\t"
+#define ARM_S30_RET_FG "pop {r4-r9, pc} \n\t"
+#else
+#define ARM_S30_RET_DE "pop {r4-r11, lr} \n\t" "bx lr \n\t"
+#define ARM_S30_RET_FG "pop {r4-r9, lr} \n\t" "bx lr \n\t"
+#endif
+
 /* Arithmetic shift of the signed 64-bit value hi:lo right by 30. */
 #define S30_SHR30(lo, hi) \
     "lsr " lo ", " lo ", #30 \n\t" \
@@ -94,7 +102,7 @@ static void s30_update_de_asm(int32_t *de uECC_MAYBE_UNUSED, const int32_t *t uE
         /* Top limbs get the remaining signed carries. */
         "str r8, [r0] \n\t"                    /* d[len - 1] */
         "str r1, [r0, " ARM_S30_E0 "] \n\t"               /* e[len - 1] */
-        "pop {r4-r11, pc} \n\t"
+        ARM_S30_RET_DE
         RESUME_SYNTAX
     );
 }
@@ -136,7 +144,7 @@ static void s30_update_fg_asm(int32_t *fg uECC_MAYBE_UNUSED, const int32_t *t uE
         "bne 1b \n\t"
         "str r8, [r0] \n\t"                    /* f[len - 1] */
         "str r1, [r0, " ARM_S30_E0 "] \n\t"               /* g[len - 1] */
-        "pop {r4-r9, pc} \n\t"
+        ARM_S30_RET_FG
         RESUME_SYNTAX
     );
 }
@@ -147,6 +155,8 @@ static void s30_update_fg_asm(int32_t *fg uECC_MAYBE_UNUSED, const int32_t *t uE
 #undef ARM_S30_E1
 #undef ARM_S30_M0
 #undef ARM_S30_M1
+#undef ARM_S30_RET_DE
+#undef ARM_S30_RET_FG
 
 #define asm_s30_update 1
 

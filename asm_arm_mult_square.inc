@@ -2347,8 +2347,9 @@
     "adcs  r10, r10, r1 \n\t" \
     "adc   r11, r11, #0 \n\t" \
     /* result[0] = lo(a0^2); reload columns 1..3 and double columns 1..8 (top carry in r1). */ \
-    "umull r6, r2, r2, r2 \n\t" \
+    "umull r6, r1, r2, r2 \n\t" \
     "str   r6, [r0, #-16] \n\t" \
+    "mov   r2, r1 \n\t" \
     "ldmdb r0!, {r6, r12, r14} \n\t" \
     "movs  r1, #0 \n\t" \
     "adds  r6, r6, r6 \n\t" \
@@ -2362,16 +2363,17 @@
     "adc   r1, r1, #0 \n\t" \
     /* Add the diagonal squares a[0..4]^2. */ \
     "adds  r6, r6, r2 \n\t" \
-    "umull r2, r3, r3, r3 \n\t" \
+    "str   r6, [r0], #4 \n\t" \
+    "umull r2, r6, r3, r3 \n\t" \
     "adcs  r12, r12, r2 \n\t" \
-    "adcs  r14, r14, r3 \n\t" \
-    "stmia r0!, {r6, r12, r14} \n\t" \
-    "umull r2, r4, r4, r4 \n\t" \
+    "adcs  r14, r14, r6 \n\t" \
+    "stmia r0!, {r12, r14} \n\t" \
+    "umull r2, r6, r4, r4 \n\t" \
     "adcs  r7, r7, r2 \n\t" \
-    "adcs  r8, r8, r4 \n\t" \
-    "umull r2, r5, r5, r5 \n\t" \
+    "adcs  r8, r8, r6 \n\t" \
+    "umull r2, r6, r5, r5 \n\t" \
     "adcs  r9, r9, r2 \n\t" \
-    "adcs  r10, r10, r5 \n\t" \
+    "adcs  r10, r10, r6 \n\t" \
     "pop   {r3} \n\t" \
     "umull r2, r12, r3, r3 \n\t" \
     "adcs  r11, r11, r2 \n\t" \
@@ -2405,11 +2407,11 @@
     "mov   r2, #0 \n\t" \
     "adc   r2, r2, #0 \n\t" \
     "adds  r6, r6, r14 \n\t" \
-    "umull r3, r14, r3, r3 \n\t" \
-    "adcs  r7, r7, r3 \n\t" \
+    "umull r1, r14, r3, r3 \n\t" \
+    "adcs  r7, r7, r1 \n\t" \
     "adcs  r8, r8, r14 \n\t" \
-    "umull r4, r14, r4, r4 \n\t" \
-    "adcs  r9, r9, r4 \n\t" \
+    "umull r1, r14, r4, r4 \n\t" \
+    "adcs  r9, r9, r1 \n\t" \
     "adcs  r10, r10, r14 \n\t" \
     "adc   r2, r2, #0 \n\t" \
     "stmia r0!, {r6, r7, r8, r9, r10} \n\t" \
@@ -2459,10 +2461,9 @@
     "sub   r0, r0, #28 \n\t" \
     "sub   r1, r1, #28 \n\t" \
     "ldmia r1!, {r2, r3, r4, r5} \n\t" \
-    "add   r14, r0, #4 \n\t" \
-    "ldmia r14, {r6, r7, r8, r9, r10, r11, r12} \n\t" \
-    "umull r2, r14, r2, r2 \n\t" \
-    "str   r2, [r0], #4 \n\t" \
+    "umull r6, r14, r2, r2 \n\t" \
+    "str   r6, [r0], #4 \n\t" \
+    "ldmia r0, {r6, r7, r8, r9, r10, r11, r12} \n\t" \
     "adds  r6, r6, r6 \n\t" \
     "adcs  r7, r7, r7 \n\t" \
     "adcs  r8, r8, r8 \n\t" \
@@ -2473,22 +2474,23 @@
     "mov   r2, #0 \n\t" \
     "adc   r2, r2, #0 \n\t" \
     "adds  r6, r6, r14 \n\t" \
-    "umull r3, r14, r3, r3 \n\t" \
-    "adcs  r7, r7, r3 \n\t" \
+    "str   r6, [r0], #4 \n\t" \
+    "umull r6, r14, r3, r3 \n\t" \
+    "adcs  r7, r7, r6 \n\t" \
     "adcs  r8, r8, r14 \n\t" \
-    "umull r4, r14, r4, r4 \n\t" \
-    "adcs  r9, r9, r4 \n\t" \
+    "umull r6, r14, r4, r4 \n\t" \
+    "adcs  r9, r9, r6 \n\t" \
     "adcs  r10, r10, r14 \n\t" \
-    "umull r5, r14, r5, r5 \n\t" \
-    "adcs  r11, r11, r5 \n\t" \
+    "umull r6, r14, r5, r5 \n\t" \
+    "adcs  r11, r11, r6 \n\t" \
     "adcs  r12, r12, r14 \n\t" \
     "adc   r2, r2, #0 \n\t" \
-    "stmia r0!, {r6, r7, r8, r9, r10, r11, r12} \n\t" \
+    "stmia r0!, {r7, r8, r9, r10, r11, r12} \n\t" \
     /* result[8..13]: double columns 8..12 and add a[4..6]^2 plus the carry. */ \
     "ldmia r1, {r1, r3, r4} \n\t" \
     "ldmia r0, {r6, r7, r8, r9, r10} \n\t" \
-    "umull r1, r14, r1, r1 \n\t" \
-    "add   r1, r1, r2 \n\t" \
+    "umull r5, r14, r1, r1 \n\t" \
+    "add   r5, r5, r2 \n\t" \
     "adds  r6, r6, r6 \n\t" \
     "adcs  r7, r7, r7 \n\t" \
     "adcs  r8, r8, r8 \n\t" \
@@ -2496,13 +2498,13 @@
     "adcs  r10, r10, r10 \n\t" \
     "mov   r2, #0 \n\t" \
     "adc   r2, r2, #0 \n\t" \
-    "adds  r6, r6, r1 \n\t" \
+    "adds  r6, r6, r5 \n\t" \
     "adcs  r7, r7, r14 \n\t" \
-    "umull r3, r14, r3, r3 \n\t" \
-    "adcs  r8, r8, r3 \n\t" \
+    "umull r1, r14, r3, r3 \n\t" \
+    "adcs  r8, r8, r1 \n\t" \
     "adcs  r9, r9, r14 \n\t" \
-    "umull r4, r11, r4, r4 \n\t" \
-    "adcs  r10, r10, r4 \n\t" \
+    "umull r1, r11, r4, r4 \n\t" \
+    "adcs  r10, r10, r1 \n\t" \
     "adc   r11, r11, r2 \n\t" \
     "stmia r0, {r6, r7, r8, r9, r10, r11} \n\t"
 
@@ -2543,10 +2545,9 @@
     "sub   r0, r0, #36 \n\t" \
     "sub   r1, r1, #32 \n\t" \
     "ldmia r1!, {r2, r3, r4, r5} \n\t" \
-    "add   r14, r0, #4 \n\t" \
-    "ldmia r14, {r6, r7, r8, r9, r10, r11, r12} \n\t" \
-    "umull r2, r14, r2, r2 \n\t" \
-    "str   r2, [r0], #4 \n\t" \
+    "umull r6, r14, r2, r2 \n\t" \
+    "str   r6, [r0], #4 \n\t" \
+    "ldmia r0, {r6, r7, r8, r9, r10, r11, r12} \n\t" \
     "adds  r6, r6, r6 \n\t" \
     "adcs  r7, r7, r7 \n\t" \
     "adcs  r8, r8, r8 \n\t" \
@@ -2557,22 +2558,23 @@
     "mov   r2, #0 \n\t" \
     "adc   r2, r2, #0 \n\t" \
     "adds  r6, r6, r14 \n\t" \
-    "umull r3, r14, r3, r3 \n\t" \
-    "adcs  r7, r7, r3 \n\t" \
+    "str   r6, [r0], #4 \n\t" \
+    "umull r6, r14, r3, r3 \n\t" \
+    "adcs  r7, r7, r6 \n\t" \
     "adcs  r8, r8, r14 \n\t" \
-    "umull r4, r14, r4, r4 \n\t" \
-    "adcs  r9, r9, r4 \n\t" \
+    "umull r6, r14, r4, r4 \n\t" \
+    "adcs  r9, r9, r6 \n\t" \
     "adcs  r10, r10, r14 \n\t" \
-    "umull r5, r14, r5, r5 \n\t" \
-    "adcs  r11, r11, r5 \n\t" \
+    "umull r6, r14, r5, r5 \n\t" \
+    "adcs  r11, r11, r6 \n\t" \
     "adcs  r12, r12, r14 \n\t" \
     "adc   r2, r2, #0 \n\t" \
-    "stmia r0!, {r6, r7, r8, r9, r10, r11, r12} \n\t" \
+    "stmia r0!, {r7, r8, r9, r10, r11, r12} \n\t" \
     /* result[8..15]: double columns 8..14 and add a[4..7]^2 plus the carry. */ \
     "ldmia r1, {r1, r3, r4, r5} \n\t" \
+    "umull r6, r14, r1, r1 \n\t" \
+    "add   r1, r6, r2 \n\t" \
     "ldmia r0, {r6, r7, r8, r9, r10, r11, r12} \n\t" \
-    "umull r1, r14, r1, r1 \n\t" \
-    "add   r1, r1, r2 \n\t" \
     "adds  r6, r6, r6 \n\t" \
     "adcs  r7, r7, r7 \n\t" \
     "adcs  r8, r8, r8 \n\t" \
@@ -2584,14 +2586,14 @@
     "adc   r2, r2, #0 \n\t" \
     "adds  r6, r6, r1 \n\t" \
     "adcs  r7, r7, r14 \n\t" \
-    "umull r3, r14, r3, r3 \n\t" \
-    "adcs  r8, r8, r3 \n\t" \
+    "umull r1, r14, r3, r3 \n\t" \
+    "adcs  r8, r8, r1 \n\t" \
     "adcs  r9, r9, r14 \n\t" \
-    "umull r4, r14, r4, r4 \n\t" \
-    "adcs  r10, r10, r4 \n\t" \
+    "umull r1, r14, r4, r4 \n\t" \
+    "adcs  r10, r10, r1 \n\t" \
     "adcs  r11, r11, r14 \n\t" \
-    "umull r5, r14, r5, r5 \n\t" \
-    "adcs  r12, r12, r5 \n\t" \
+    "umull r1, r14, r5, r5 \n\t" \
+    "adcs  r12, r12, r1 \n\t" \
     "adc   r14, r14, r2 \n\t" \
     "stmia r0, {r6, r7, r8, r9, r10, r11, r12, r14} \n\t"
 
@@ -2619,8 +2621,9 @@
     "adcs  r9, r9, r14 \n\t" \
     "adcs  r10, r10, r1 \n\t" \
     "adc   r11, r11, #0 \n\t" \
-    "umull r6, r2, r2, r2 \n\t" \
+    "umull r6, r1, r2, r2 \n\t" \
     "str   r6, [r0, #-16] \n\t" \
+    "mov   r2, r1 \n\t" \
     "ldmdb r0!, {r6, r12, r14} \n\t" \
     "movs  r1, #0 \n\t" \
     "adds  r6, r6, r6 \n\t" \
@@ -2633,16 +2636,17 @@
     "adcs  r11, r11, r11 \n\t" \
     "adc   r1, r1, #0 \n\t" \
     "adds  r6, r6, r2 \n\t" \
-    "umull r2, r3, r3, r3 \n\t" \
+    "str   r6, [r0], #4 \n\t" \
+    "umull r2, r6, r3, r3 \n\t" \
     "adcs  r12, r12, r2 \n\t" \
-    "adcs  r14, r14, r3 \n\t" \
-    "stmia r0!, {r6, r12, r14} \n\t" \
-    "umull r2, r4, r4, r4 \n\t" \
+    "adcs  r14, r14, r6 \n\t" \
+    "stmia r0!, {r12, r14} \n\t" \
+    "umull r2, r6, r4, r4 \n\t" \
     "adcs  r7, r7, r2 \n\t" \
-    "adcs  r8, r8, r4 \n\t" \
-    "umull r2, r5, r5, r5 \n\t" \
+    "adcs  r8, r8, r6 \n\t" \
+    "umull r2, r6, r5, r5 \n\t" \
     "adcs  r9, r9, r2 \n\t" \
-    "adcs  r10, r10, r5 \n\t" \
+    "adcs  r10, r10, r6 \n\t" \
     "pop   {r3} \n\t" \
     "umull r2, r12, r3, r3 \n\t" \
     "adcs  r11, r11, r2 \n\t" \
@@ -2682,11 +2686,11 @@
     "mov   r2, #0 \n\t" \
     "adc   r2, r2, #0 \n\t" \
     "adds  r6, r6, r14 \n\t" \
-    "umull r3, r14, r3, r3 \n\t" \
-    "adcs  r7, r7, r3 \n\t" \
+    "umull r1, r14, r3, r3 \n\t" \
+    "adcs  r7, r7, r1 \n\t" \
     "adcs  r8, r8, r14 \n\t" \
-    "umull r4, r14, r4, r4 \n\t" \
-    "adcs  r9, r9, r4 \n\t" \
+    "umull r1, r14, r4, r4 \n\t" \
+    "adcs  r9, r9, r1 \n\t" \
     "adcs  r10, r10, r14 \n\t" \
     "adc   r2, r2, #0 \n\t" \
     "stmia r0!, {r6, r7, r8, r9, r10} \n\t" \
@@ -2765,9 +2769,9 @@
     #define _S3_NW8_BOT \
     /* nw = 8: result[8..15]. */ \
     "ldmia r1, {r1, r3, r4, r5} \n\t" \
+    "umull r6, r14, r1, r1 \n\t" \
+    "add   r1, r6, r2 \n\t" \
     "ldmia r0, {r6, r7, r8, r9, r10, r11, r12} \n\t" \
-    "umull r1, r14, r1, r1 \n\t" \
-    "add   r1, r1, r2 \n\t" \
     "adds  r6, r6, r6 \n\t" \
     "adcs  r7, r7, r7 \n\t" \
     "adcs  r8, r8, r8 \n\t" \
@@ -2779,14 +2783,14 @@
     "adc   r2, r2, #0 \n\t" \
     "adds  r6, r6, r1 \n\t" \
     "adcs  r7, r7, r14 \n\t" \
-    "umull r3, r14, r3, r3 \n\t" \
-    "adcs  r8, r8, r3 \n\t" \
+    "umull r1, r14, r3, r3 \n\t" \
+    "adcs  r8, r8, r1 \n\t" \
     "adcs  r9, r9, r14 \n\t" \
-    "umull r4, r14, r4, r4 \n\t" \
-    "adcs  r10, r10, r4 \n\t" \
+    "umull r1, r14, r4, r4 \n\t" \
+    "adcs  r10, r10, r1 \n\t" \
     "adcs  r11, r11, r14 \n\t" \
-    "umull r5, r14, r5, r5 \n\t" \
-    "adcs  r12, r12, r5 \n\t" \
+    "umull r1, r14, r5, r5 \n\t" \
+    "adcs  r12, r12, r1 \n\t" \
     "adc   r14, r14, r2 \n\t" \
     "stmia r0, {r6, r7, r8, r9, r10, r11, r12, r14} \n\t" \
     "b     1f \n\t"
@@ -2817,8 +2821,8 @@
     /* nw = 7: result[8..13]. */ \
     "ldmia r1, {r1, r3, r4} \n\t" \
     "ldmia r0, {r6, r7, r8, r9, r10} \n\t" \
-    "umull r1, r14, r1, r1 \n\t" \
-    "add   r1, r1, r2 \n\t" \
+    "umull r5, r14, r1, r1 \n\t" \
+    "add   r5, r5, r2 \n\t" \
     "adds  r6, r6, r6 \n\t" \
     "adcs  r7, r7, r7 \n\t" \
     "adcs  r8, r8, r8 \n\t" \
@@ -2826,13 +2830,13 @@
     "adcs  r10, r10, r10 \n\t" \
     "mov   r2, #0 \n\t" \
     "adc   r2, r2, #0 \n\t" \
-    "adds  r6, r6, r1 \n\t" \
+    "adds  r6, r6, r5 \n\t" \
     "adcs  r7, r7, r14 \n\t" \
-    "umull r3, r14, r3, r3 \n\t" \
-    "adcs  r8, r8, r3 \n\t" \
+    "umull r1, r14, r3, r3 \n\t" \
+    "adcs  r8, r8, r1 \n\t" \
     "adcs  r9, r9, r14 \n\t" \
-    "umull r4, r11, r4, r4 \n\t" \
-    "adcs  r10, r10, r4 \n\t" \
+    "umull r1, r11, r4, r4 \n\t" \
+    "adcs  r10, r10, r1 \n\t" \
     "adc   r11, r11, r2 \n\t" \
     "stmia r0, {r6, r7, r8, r9, r10, r11} \n\t" \
     "b     1f \n\t"
@@ -2848,10 +2852,9 @@
     _S3_LBL_78 \
     /* nw = 7, 8: result[0..7] = 2 * columns 1..7 + a[0..3]^2; carry in r2. */ \
     "ldmia r1!, {r2, r3, r4, r5} \n\t" \
-    "add   r14, r0, #4 \n\t" \
-    "ldmia r14, {r6, r7, r8, r9, r10, r11, r12} \n\t" \
-    "umull r2, r14, r2, r2 \n\t" \
-    "str   r2, [r0], #4 \n\t" \
+    "umull r6, r14, r2, r2 \n\t" \
+    "str   r6, [r0], #4 \n\t" \
+    "ldmia r0, {r6, r7, r8, r9, r10, r11, r12} \n\t" \
     "adds  r6, r6, r6 \n\t" \
     "adcs  r7, r7, r7 \n\t" \
     "adcs  r8, r8, r8 \n\t" \
@@ -2862,17 +2865,18 @@
     "mov   r2, #0 \n\t" \
     "adc   r2, r2, #0 \n\t" \
     "adds  r6, r6, r14 \n\t" \
-    "umull r3, r14, r3, r3 \n\t" \
-    "adcs  r7, r7, r3 \n\t" \
+    "str   r6, [r0], #4 \n\t" \
+    "umull r6, r14, r3, r3 \n\t" \
+    "adcs  r7, r7, r6 \n\t" \
     "adcs  r8, r8, r14 \n\t" \
-    "umull r4, r14, r4, r4 \n\t" \
-    "adcs  r9, r9, r4 \n\t" \
+    "umull r6, r14, r4, r4 \n\t" \
+    "adcs  r9, r9, r6 \n\t" \
     "adcs  r10, r10, r14 \n\t" \
-    "umull r5, r14, r5, r5 \n\t" \
-    "adcs  r11, r11, r5 \n\t" \
+    "umull r6, r14, r5, r5 \n\t" \
+    "adcs  r11, r11, r6 \n\t" \
     "adcs  r12, r12, r14 \n\t" \
     "adc   r2, r2, #0 \n\t" \
-    "stmia r0!, {r6, r7, r8, r9, r10, r11, r12} \n\t" \
+    "stmia r0!, {r7, r8, r9, r10, r11, r12} \n\t" \
     "pop   {r14} \n\t" \
     _S3_CMP_79 \
     _S3_NW8_BOT \

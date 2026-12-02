@@ -195,6 +195,7 @@ class Toolchains:
         self.arm_gcc = os.path.join(self.arm_bin, "arm-none-eabi-gcc") if self.arm_bin else None
         self.arm_size = os.path.join(self.arm_bin, "arm-none-eabi-size") if self.arm_bin else None
         self.arm_nm = os.path.join(self.arm_bin, "arm-none-eabi-nm") if self.arm_bin else None
+        self.arm_objdump = os.path.join(self.arm_bin, "arm-none-eabi-objdump") if self.arm_bin else None
         self.arm_linux_cc = _which_or_env(
             "UECC_ARM_LINUX_CC",
             ["arm-linux-gnueabi-gcc", "arm-linux-gnueabihf-gcc", "arm-unknown-linux-gnueabi-gcc"],

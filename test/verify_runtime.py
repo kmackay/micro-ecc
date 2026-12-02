@@ -1331,6 +1331,22 @@ def build_jobs(avail, quick=False):
         add(f"rt_{a}_h12_p224_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1", "-DuECC_ENABLE_VLI_API=1"], ("secp224r1",))
     add("rt_mspsw_h12_sq0_L1", "msp430_sw", ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_SQUARE_FUNC=0", "-DuECC_CONSTANT_TIME=1", "-DuECC_ENABLE_VLI_API=1"], ("secp256r1",))
     add("rt_mspsw_h12_sq1_L2", "msp430_sw", ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SQUARE_FUNC=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_ENABLE_VLI_API=1"], ("secp256r1",))
+    # H13 regression: ARMv4T & ARMv5TE non-UMAAL UMULL (looped mult/square, FAST_SQUARE_ASM_5..8,
+    # multi-size _S3_TAIL_5..8, X25519 non-UMAAL reduce_tail) & ARMv4T SafeGCD return, plus Cortex-M3 single-curve square.
+    add("rt_arm32_h13_v4t_L1", "arm32_qemu", ["-march=armv4t", "-Wa,--fatal-warnings", "-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_SQUARE_FUNC=1", "-DuECC_ENABLE_VLI_API=1"], ALL5)
+    for cname, cs in (("p160", ("secp160r1",)), ("p192", ("secp192r1",)),
+                      ("p224", ("secp224r1",)), ("p256", ("secp256r1",))):
+        add(f"rt_arm32_h13_v4t_{cname}_L6", "arm32_qemu",
+            ["-march=armv4t", "-Wa,--fatal-warnings", "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SQUARE_FUNC=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_ENABLE_VLI_API=1"], cs)
+    add("rt_arm32_h13_v4t_mc5_L6", "arm32_qemu",
+        ["-march=armv4t", "-Wa,--fatal-warnings", "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SQUARE_FUNC=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_ENABLE_VLI_API=1"], ALL5)
+    add("rt_arm32_h13_v4t_x25519_fused", "arm32_qemu",
+        ["-march=armv4t", "-Wa,--fatal-warnings", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_x25519=1", "-DuECC_X25519_FUSED_MUL=0", "-DuECC_X25519_ARM_FUSED=1", "-DuECC_SQUARE_FUNC=1"], ())
+    add("rt_arm32_h13_v5te_all8_L6", "arm32_qemu",
+        ["-march=armv5te", "-Wa,--fatal-warnings", "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SQUARE_FUNC=1", "-DuECC_SUPPORTS_x25519=1", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_ENABLE_VLI_API=1"], ALL8)
+    for cname, cs in (("p160", ("secp160r1",)), ("p192", ("secp192r1",)), ("p224", ("secp224r1",))):
+        add(f"rt_m3_h13_{cname}_sq1_L6", "arm_m3",
+            ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SQUARE_FUNC=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_ENABLE_VLI_API=1"], cs)
     return jobs
 
 

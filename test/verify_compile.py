@@ -9,6 +9,7 @@ import argparse
 import concurrent.futures
 import fnmatch
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -49,7 +50,7 @@ def compile_cmd(tc, arch, extra, obj):
     elif arch == "arm32_umaal":
         cmd = [tc.arm_gcc, "-c", "-march=armv7-a", "-marm", "-Os", "-Wall", "-I", REPO_ROOT, *extra, src, "-o", obj]
     elif arch == "arm32_noumaal":
-        cmd = [tc.arm_gcc, "-c", "-mcpu=arm926ej-s", "-marm", "-Os", "-Wall", "-I", REPO_ROOT, *extra, src, "-o", obj]
+        cmd = [tc.arm_gcc, "-c", "-mcpu=arm926ej-s", "-marm", "-Os", "-Wall", "-Wa,--fatal-warnings", "-I", REPO_ROOT, *extra, src, "-o", obj]
     elif arch == "avr_m2560":
         env = tc.avr_env()
         cmd = [tc.avr_gcc, "-c", "-mmcu=atmega2560", "-Os", "-std=gnu99", "-Wall", "-I", REPO_ROOT, *extra, src, "-o", obj]
@@ -104,7 +105,7 @@ def filter_warnings(comb):
     lines = []
     for line in comb.splitlines():
         ll = line.lower()
-        if "warning:" in ll or "warning (" in ll:
+        if "warning:" in ll or "warning (" in ll or "assembler messages:" in ll:
             if any(x in ll for x in ("license", "free mode", "advisory", "extended pointer", "eds")):
                 continue
             lines.append(line.strip())
@@ -146,6 +147,8 @@ def check_forbidden_insns(tc, arch, obj, forbid_insns):
         return None
     if arch.startswith("avr"):
         od, env = tc.avr_objdump, tc.avr_env()
+    elif arch.startswith("arm"):
+        od, env = tc.arm_objdump, None
     else:
         return None
     if not (od and os.path.isfile(od)):
@@ -157,9 +160,14 @@ def check_forbidden_insns(tc, arch, obj, forbid_insns):
     for line in r.stdout.splitlines():
         parts = line.split("\t")
         if len(parts) >= 3:
-            mnem = parts[2].split()[0]
-            if mnem in forbid_insns:
-                found.append(mnem)
+            insn = " ".join(parts[2:]).strip()
+            mnem = insn.split()[0]
+            for pat in forbid_insns:
+                if pat.startswith("re:"):
+                    if re.search(pat[3:], insn):
+                        found.append(insn)
+                elif mnem == pat:
+                    found.append(mnem)
     if found:
         return f"FORBIDDEN INSTRUCTIONS: {', '.join(sorted(set(found)))}"
     return None
@@ -545,6 +553,33 @@ def build_jobs(avail, quick=False):
     add("h10_m2560_p160_L6", "avr_m2560", cdefs(("secp160r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6"], "clean", (), ("eijmp",))
     add("h10_m2560_p256_vli_L6", "avr_m2560", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ENABLE_VLI_API=1"], "clean", (), ("eijmp",))
     add("h10_m328p_all5_vli_L6", "avr_m328p", cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ENABLE_VLI_API=1"], "clean")
+
+    # H13 regression: ARMv4T (arm7tdmi) & ARMv5TE (arm926ej-s) must assemble cleanly with
+    # -Wa,--fatal-warnings (no UNPREDICTABLE UMULL RdLo/RdHi == Rm) and ARMv4T must never
+    # emit pop {..., pc} / ldmfd sp!, {..., pc} (breaks Thumb interworking).
+    arm4t_no_pop_pc = (r"re:(?:pop|ldm\w*\s+sp!).*\bpc\b",)
+    for L in (1, 2, 6):
+        add(f"h13_arm7tdmi_all8_L{L}", "arm32_noumaal",
+            ["-mcpu=arm7tdmi"] + cdefs(ALL8) + [
+                f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_SQUARE_FUNC=1",
+                "-DuECC_ENABLE_VLI_API=1", "-DuECC_SUPPORTS_x25519=1", "-DuECC_SUPPORTS_ed25519=1",
+            ], "clean", (), arm4t_no_pop_pc)
+    for cname, cs in (("p160", ("secp160r1",)), ("p192", ("secp192r1",)),
+                      ("p224", ("secp224r1",)), ("p256", ("secp256r1",))):
+        add(f"h13_arm7tdmi_{cname}_L6", "arm32_noumaal",
+            ["-mcpu=arm7tdmi"] + cdefs(cs) + [
+                "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SQUARE_FUNC=1", "-DuECC_CONSTANT_TIME=1",
+            ], "clean", (), arm4t_no_pop_pc)
+    add("h13_arm7tdmi_x25519_fused", "arm32_noumaal",
+        ["-mcpu=arm7tdmi"] + cdefs(()) + [
+            "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_x25519=1",
+            "-DuECC_X25519_FUSED_MUL=0", "-DuECC_X25519_ARM_FUSED=1", "-DuECC_SQUARE_FUNC=1",
+        ], "ok_any_warn", (), arm4t_no_pop_pc)
+    add("h13_arm7tdmi_p256_x25519_L6", "arm32_noumaal",
+        ["-mcpu=arm7tdmi"] + cdefs(("secp256r1",)) + [
+            "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_x25519=1",
+            "-DuECC_SQUARE_FUNC=1", "-DuECC_CONSTANT_TIME=1",
+        ], "clean", (), arm4t_no_pop_pc)
 
     # 7. Expected #warning diagnostics (strictly-lossy combinations)
     warn_cases = [

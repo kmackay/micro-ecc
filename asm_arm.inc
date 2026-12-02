@@ -1544,7 +1544,7 @@ uECC_VLI_API void uECC_vli_mult(
     uint32_t c2 = 0;
     uint32_t k = 0;
     uint32_t i;
-    uint32_t t0, t1;
+    uint32_t t0, t1, t2;
 
     __asm__ volatile (
         ".syntax unified \n\t"
@@ -1563,9 +1563,9 @@ uECC_VLI_API void uECC_vli_mult(
         "ldr %[t1], [%[right], %[t0]] \n\t" /* t1 = right[k - i] */
         "ldr %[t0], [%[left], %[i]] \n\t"   /* t0 = left[i] */
 
-        "umull %[t0], %[t1], %[t0], %[t1] \n\t" /* (t0, t1) = left[i] * right[k - i] */
+        "umull %[t2], %[t1], %[t0], %[t1] \n\t" /* (t2, t1) = left[i] * right[k - i] */
 
-        "adds %[c0], %[c0], %[t0] \n\t" /* add low word to c0 */
+        "adds %[c0], %[c0], %[t2] \n\t" /* add low word to c0 */
         "adcs %[c1], %[c1], %[t1] \n\t" /* add high word to c1, including carry */
         "adcs %[c2], %[c2], #0 \n\t"    /* add carry to c2 */
 
@@ -1591,7 +1591,7 @@ uECC_VLI_API void uECC_vli_mult(
         "str %[c0], [%[result], %[k]] \n\t" /* result[num_words * 2 - 1] = c0 */
         RESUME_SYNTAX
         : [c0] "+&r" (c0), [c1] "+&r" (c1), [c2] "+&r" (c2),
-          [k] "+&r" (k), [i] "=&r" (i), [t0] "=&r" (t0), [t1] "=&r" (t1)
+          [k] "+&r" (k), [i] "=&r" (i), [t0] "=&r" (t0), [t1] "=&r" (t1), [t2] "=&r" (t2)
         : [result] "r" (result), [left] "r" (left), [right] "r" (right),
           [last_word] "r" ((num_words - 1) * 4)
         : "cc", "memory"
@@ -1728,7 +1728,7 @@ uECC_VLI_API void uECC_vli_square(
     uint32_t c2 = 0;
     uint32_t k = 0;
     uint32_t i, tt;
-    uint32_t t0, t1;
+    uint32_t t0, t1, t2;
 
     __asm__ volatile (
         ".syntax unified \n\t"
@@ -1747,16 +1747,16 @@ uECC_VLI_API void uECC_vli_square(
         "ldr %[t1], [%[left], %[tt]] \n\t" /* t1 = left[k - i] */
         "ldr %[t0], [%[left], %[i]] \n\t"  /* t0 = left[i] */
 
-        "umull %[t0], %[t1], %[t0], %[t1] \n\t" /* (t0, t1) = left[i] * right[k - i] */
+        "umull %[t2], %[t1], %[t0], %[t1] \n\t" /* (t2, t1) = left[i] * left[k - i] */
 
         "cmp %[i], %[tt] \n\t"      /* (i < k - i) ? */
         "bge 4f \n\t"               /*   if i >= k - i, skip */
-        "adds %[c0], %[c0], %[t0] \n\t" /* add low word to c0 */
+        "adds %[c0], %[c0], %[t2] \n\t" /* add low word to c0 */
         "adcs %[c1], %[c1], %[t1] \n\t" /* add high word to c1, including carry */
         "adcs %[c2], %[c2], #0 \n\t"    /* add carry to c2 */
 
         "4: \n\t"
-        "adds %[c0], %[c0], %[t0] \n\t" /* add low word to c0 */
+        "adds %[c0], %[c0], %[t2] \n\t" /* add low word to c0 */
         "adcs %[c1], %[c1], %[t1] \n\t" /* add high word to c1, including carry */
         "adcs %[c2], %[c2], #0 \n\t"    /* add carry to c2 */
 
@@ -1783,7 +1783,7 @@ uECC_VLI_API void uECC_vli_square(
         "str %[c0], [%[result], %[k]] \n\t" /* result[num_words * 2 - 1] = c0 */
         RESUME_SYNTAX
         : [c0] "+&r" (c0), [c1] "+&r" (c1), [c2] "+&r" (c2),
-          [k] "+&r" (k), [i] "=&r" (i), [tt] "=&r" (tt), [t0] "=&r" (t0), [t1] "=&r" (t1)
+          [k] "+&r" (k), [i] "=&r" (i), [tt] "=&r" (tt), [t0] "=&r" (t0), [t1] "=&r" (t1), [t2] "=&r" (t2)
         : [result] "r" (result), [left] "r" (left), [last_word] "r" ((num_words - 1) * 4)
         : "cc", "memory"
     );
