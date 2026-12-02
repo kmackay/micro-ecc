@@ -64,6 +64,13 @@ native width (see types.h). */
    architectures (ARM, AVR, MSP430, PIC18, PIC24/dsPIC, dsPIC33A, MIPS32, RISC-V RV32IM/RV64IM),
    without requiring an RNG for blinding. Requires uECC_OPTIMIZATION_LEVEL >= 1 (level 0 with
    uECC_CONSTANT_TIME=1 emits a compile-time #error).
+   Hardware multiplier caveat: uECC_CONSTANT_TIME=1 assumes fixed-latency multiply instructions
+   on the target core (true on Cortex-M0/M0+/M4/M7/M33, AVR, MSP430, PIC18, PIC24/dsPIC,
+   dsPIC33A, MIPS32 with uECC's M4K padding, x86-64, and fixed-latency RISC-V M cores). Cores
+   with operand-dependent early-out hardware multipliers — specifically ARM Cortex-M3
+   (UMULL/UMLAL/SMULL/SMLAL, 3-5 cycles), legacy ARMv4T/v5TE, and area-optimized RISC-V cores
+   without Zkt / fixed-latency M — can exhibit microarchitectural multiply timing variation even
+   with uECC_CONSTANT_TIME=1.
    Defaults to 0, where low-level Weierstrass primitives (modular addition/subtraction,
    reduction, and modular inversion) may use faster/smaller variable-time implementations
    protected by mandatory RNG blinding (projective Z and ECDSA k blinding; secret Weierstrass
