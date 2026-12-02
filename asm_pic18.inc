@@ -166,6 +166,11 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return 0;
+    }
+#endif
     __asm(uECC_PIC18_ENTER);
     uECC_pic18_g.result = (uint16_t)result;
     uECC_pic18_g.left = (uint16_t)left;
@@ -209,6 +214,11 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return 0;
+    }
+#endif
     __asm(uECC_PIC18_ENTER);
     uECC_pic18_g.result = (uint16_t)result;
     uECC_pic18_g.left = (uint16_t)left;
@@ -251,6 +261,11 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 
 /* Computes vli = vli >> 1, from the top byte down. 4 cycles per byte. */
 uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return;
+    }
+#endif
     __asm(uECC_PIC18_ENTER);
     uECC_pic18_g.left = (uint16_t)vli;
     uECC_pic18_g.num = (uint8_t)num_words;
@@ -281,6 +296,11 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
 #if uECC_PIC18_ASM_SET
 /* Sets dest = src. 5 cycles per byte. */
 uECC_VLI_API void uECC_vli_set(uECC_word_t *dest, const uECC_word_t *src, wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return;
+    }
+#endif
     __asm(uECC_PIC18_ENTER);
     uECC_pic18_g.result = (uint16_t)dest;
     uECC_pic18_g.left = (uint16_t)src;
@@ -311,6 +331,11 @@ uECC_VLI_API void uECC_vli_set(uECC_word_t *dest, const uECC_word_t *src, wordco
 #if uECC_PIC18_ASM_CLEAR
 /* Sets vli = 0. 4 cycles per byte. */
 uECC_VLI_API void uECC_vli_clear(uECC_word_t *vli, wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return;
+    }
+#endif
     __asm(uECC_PIC18_ENTER);
     uECC_pic18_g.left = (uint16_t)vli;
     uECC_pic18_g.num = (uint8_t)num_words;
@@ -336,6 +361,11 @@ uECC_VLI_API void uECC_vli_clear(uECC_word_t *vli, wordcount_t num_words) {
 #if uECC_PIC18_ASM_ISZERO
 /* Returns 1 if vli == 0, 0 otherwise (constant time). 5 cycles per byte. */
 uECC_VLI_API uECC_word_t uECC_vli_isZero(const uECC_word_t *vli, wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return 1;
+    }
+#endif
     __asm(uECC_PIC18_ENTER);
     uECC_pic18_g.left = (uint16_t)vli;
     uECC_pic18_g.num = (uint8_t)num_words;
@@ -497,6 +527,11 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#endif
     __asm(uECC_PIC18_ENTER);
     uECC_PIC18_STORE_MODARGS();
     uECC_PIC18_USES_REGS();
@@ -582,6 +617,11 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#endif
     __asm(uECC_PIC18_ENTER);
     uECC_PIC18_STORE_MODARGS();
     uECC_PIC18_USES_REGS();

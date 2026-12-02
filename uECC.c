@@ -545,12 +545,22 @@ uECC_NOINLINE uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_isZero(con
 #if uECC_HAS_WEIERSTRASS || uECC_ENABLE_VLI_API
 /* Returns nonzero if bit 'bit' of vli is set. */
 uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_testBit(const uECC_word_t *vli, bitcount_t bit) {
+#if uECC_ENABLE_VLI_API
+    if (bit < 0) {
+        return 0;
+    }
+#endif
     return (vli[bit >> uECC_WORD_BITS_SHIFT] & ((uECC_word_t)1 << (bit & uECC_WORD_BITS_MASK)));
 }
 
 /* Counts the number of words in vli. */
 static wordcount_t vli_numDigits(const uECC_word_t *vli, const wordcount_t max_words) {
     wordcount_t i;
+#if uECC_ENABLE_VLI_API
+    if (max_words <= 0) {
+        return 0;
+    }
+#endif
     /* Search from the end until we find a non-zero digit.
        We do it in reverse because we expect that most digits will be nonzero. */
     for (i = (wordcount_t)(max_words - 1); i >= 0 && vli[i] == 0; --i) {
@@ -595,7 +605,12 @@ uECC_MAYBE_UNUSED static cmpresult_t uECC_vli_cmp_unsafe(const uECC_word_t *left
                                                          const uECC_word_t *right,
                                                          wordcount_t num_words) {
     wordcount_t i;
-    for (i = num_words - 1; i >= 0; --i) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return 0;
+    }
+#endif
+    for (i = (wordcount_t)(num_words - 1); i >= 0; --i) {
         if (left[i] > right[i]) {
             return 1;
         } else if (left[i] < right[i]) {
@@ -615,6 +630,11 @@ uECC_NOINLINE uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_equal(cons
                                                               wordcount_t num_words) {
     uECC_word_t diff = 0;
     wordcount_t i;
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return 1;
+    }
+#endif
     for (i = (wordcount_t)(num_words - 1); i >= 0; --i) {
         diff |= (left[i] ^ right[i]);
     }
@@ -634,10 +654,34 @@ uECC_NOINLINE uECC_VLI_API cmpresult_t uECC_vli_cmp(const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
     uECC_word_t tmp[uECC_MAX_WORDS];
-    uECC_word_t borrow = uECC_vli_sub(tmp, left, right, num_words);
-    uECC_word_t neg = (uECC_word_t)((uECC_word_t)(borrow | (uECC_word_t)(0 - borrow)) >> (uECC_WORD_BITS - 1));
-    uECC_word_t equal = uECC_vli_isZero(tmp, num_words);
-    uECC_word_t neq = (uECC_word_t)(equal ^ 1u);
+    uECC_word_t borrow, neg, equal, neq;
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return 0;
+    }
+    if (num_words > uECC_MAX_WORDS) {
+        uECC_word_t b = 0, diff = 0;
+        wordcount_t i;
+        for (i = 0; i < num_words; ++i) {
+            uECC_word_t l = left[i];
+            uECC_word_t r = right[i];
+            uECC_word_t d1 = (uECC_word_t)(l - r);
+            uECC_word_t d2 = (uECC_word_t)(d1 - b);
+            b = (uECC_word_t)((uECC_word_t)uECC_WORD_LT(l, r) |
+                              (uECC_word_t)uECC_WORD_LT(d1, b));
+            diff |= d2;
+        }
+        neg = (uECC_word_t)((uECC_word_t)(b | (uECC_word_t)(0 - b)) >> (uECC_WORD_BITS - 1));
+        neq = (uECC_word_t)((uECC_word_t)(diff | (uECC_word_t)(0 - diff)) >> (uECC_WORD_BITS - 1));
+        uECC_BARRIER_R(neg);
+        uECC_BARRIER_R(neq);
+        return (cmpresult_t)((int)neq - (int)(neg << 1));
+    }
+#endif
+    borrow = uECC_vli_sub(tmp, left, right, num_words);
+    neg = (uECC_word_t)((uECC_word_t)(borrow | (uECC_word_t)(0 - borrow)) >> (uECC_WORD_BITS - 1));
+    equal = uECC_vli_isZero(tmp, num_words);
+    neq = (uECC_word_t)(equal ^ 1u);
     uECC_BARRIER_R(neg);
     uECC_BARRIER_R(neq);
     return (cmpresult_t)((int)neq - (int)(neg << 1));
@@ -649,6 +693,11 @@ uECC_NOINLINE uECC_VLI_API cmpresult_t uECC_vli_cmp(const uECC_word_t *left,
 uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
     uECC_word_t *end = vli;
     uECC_word_t carry = 0;
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return;
+    }
+#endif
 
     vli += num_words;
     while (vli-- > end) {
@@ -798,7 +847,14 @@ uECC_C_MULT_FN(uECC_word_t *result,
     uECC_word_t r0 = 0;
     uECC_word_t r1 = 0;
     uECC_word_t r2 = 0;
+#if uECC_ENABLE_VLI_API
+    int i, k;
+    if (num_words <= 0) {
+        return;
+    }
+#else
     wordcount_t i, k;
+#endif
 
     /* Compute each digit of result in sequence, maintaining the carries. */
     for (k = 0; k < num_words; ++k) {
@@ -811,7 +867,7 @@ uECC_C_MULT_FN(uECC_word_t *result,
         r2 = 0;
     }
     for (k = num_words; k < num_words * 2 - 1; ++k) {
-        for (i = (wordcount_t)((k + 1) - num_words); i < num_words; ++i) {
+        for (i = (k + 1) - num_words; i < num_words; ++i) {
             muladd(left[i], right[k - i], &r0, &r1, &r2);
         }
         result[k] = r0;
@@ -933,12 +989,23 @@ uECC_C_SQUARE_FN(uECC_word_t *result,
     uECC_word_t r0 = 0;
     uECC_word_t r1 = 0;
     uECC_word_t r2 = 0;
-
+#if uECC_ENABLE_VLI_API
+    int i, k;
+    if (num_words <= 0) {
+        return;
+    }
+#else
     wordcount_t i, k;
+#endif
 
     for (k = 0; k < num_words * 2 - 1; ++k) {
-        uECC_word_t min = (uECC_word_t)(k < num_words ? 0 : (k + 1) - num_words);
-        for (i = (wordcount_t)min; i <= k && i <= k - i; ++i) {
+#if uECC_ENABLE_VLI_API
+        int min = (k < num_words ? 0 : (k + 1) - num_words);
+        for (i = min; i <= k && i <= k - i; ++i) {
+#else
+        wordcount_t min = (wordcount_t)(k < num_words ? 0 : (k + 1) - num_words);
+        for (i = min; i <= k && i <= k - i; ++i) {
+#endif
             if (i < k-i) {
                 mul2add(left[i], left[k - i], &r0, &r1, &r2);
             } else {
@@ -1208,28 +1275,46 @@ static void uECC_vli_mont_mult(uECC_word_t *result,
    Assumes that left < mod and right < mod, and that result does not overlap mod. */
 #if !asm_modAdd
 #if uECC_CONSTANT_TIME
+#if uECC_ENABLE_VLI_API
+uECC_NOINLINE
+#endif
 uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
     uECC_word_t tmp[uECC_MAX_WORDS];
-    uECC_word_t carry = uECC_vli_add(result, left, right, num_words);
-    uECC_word_t borrow = uECC_vli_sub(tmp, result, mod, num_words);
-    uECC_word_t mask = (uECC_word_t)0 - (uECC_word_t)(carry | (borrow ^ 1));
+    uECC_word_t carry, borrow, mask;
     wordcount_t i;
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#endif
+    carry = uECC_vli_add(result, left, right, num_words);
+    borrow = uECC_vli_sub(tmp, result, mod, num_words);
+    mask = (uECC_word_t)0 - (uECC_word_t)(carry | (borrow ^ 1));
     uECC_BARRIER_R(mask);
     for (i = 0; i < num_words; ++i) {
         result[i] ^= (result[i] ^ tmp[i]) & mask;
     }
 }
 #else
+#if uECC_ENABLE_VLI_API
+uECC_NOINLINE
+#endif
 uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
-    uECC_word_t carry = uECC_vli_add(result, left, right, num_words);
+    uECC_word_t carry;
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#endif
+    carry = uECC_vli_add(result, left, right, num_words);
     if (carry || uECC_vli_cmp_unsafe(mod, result, num_words) != 1) {
         /* result >= mod (result = mod + remainder), so subtract mod to get remainder. */
         uECC_vli_sub(result, result, mod, num_words);
@@ -1242,15 +1327,24 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
    Assumes that left < mod and right < mod, and that result does not overlap mod. */
 #if !asm_modSub
 #if uECC_CONSTANT_TIME
+#if uECC_ENABLE_VLI_API
+uECC_NOINLINE
+#endif
 uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
     uECC_word_t tmp[uECC_MAX_WORDS];
-    uECC_word_t borrow = uECC_vli_sub(result, left, right, num_words);
-    uECC_word_t mask = (uECC_word_t)0 - borrow;
+    uECC_word_t borrow, mask;
     wordcount_t i;
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#endif
+    borrow = uECC_vli_sub(result, left, right, num_words);
+    mask = (uECC_word_t)0 - borrow;
     uECC_vli_add(tmp, result, mod, num_words);
     uECC_BARRIER_R(mask);
     for (i = 0; i < num_words; ++i) {
@@ -1258,12 +1352,21 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
     }
 }
 #else
+#if uECC_ENABLE_VLI_API
+uECC_NOINLINE
+#endif
 uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
-    uECC_word_t l_borrow = uECC_vli_sub(result, left, right, num_words);
+    uECC_word_t l_borrow;
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#endif
+    l_borrow = uECC_vli_sub(result, left, right, num_words);
     if (l_borrow) {
         /* In this case, result == -diff == (max int) + 1 - diff. Since -x % d == d - x,
            we can get the correct result from result + mod (with overflow). */
@@ -1285,15 +1388,35 @@ uECC_VLI_API void uECC_vli_mmod(uECC_word_t *result,
                                 wordcount_t num_words) {
     uECC_word_t mod_multiple[2 * uECC_MAX_WORDS];
     uECC_word_t tmp[2 * uECC_MAX_WORDS];
-    uECC_word_t *v[2] = {tmp, product};
+    uECC_word_t *v[2];
     uECC_word_t index;
+    bitcount_t mod_bits;
+    bitcount_t shift;
+    wordcount_t word_shift;
+    wordcount_t bit_shift;
+    wordcount_t count;
+    uECC_word_t carry = 0;
+
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#endif
+    v[0] = tmp;
+    v[1] = product;
+    mod_bits = uECC_vli_numBits(mod, num_words);
+#if uECC_ENABLE_VLI_API
+    if (mod_bits == 0) {
+        uECC_vli_clear(result, num_words);
+        return;
+    }
+#endif
 
     /* Shift mod so its highest set bit is at the maximum position. */
-    bitcount_t shift = (bitcount_t)(num_words * 2 * uECC_WORD_BITS) - uECC_vli_numBits(mod, num_words);
-    wordcount_t word_shift = (wordcount_t)(shift / uECC_WORD_BITS);
-    wordcount_t bit_shift = (wordcount_t)(shift % uECC_WORD_BITS);
-    wordcount_t count = (wordcount_t)(num_words * 2 - word_shift);
-    uECC_word_t carry = 0;
+    shift = (bitcount_t)(num_words * 2 * uECC_WORD_BITS) - mod_bits;
+    word_shift = (wordcount_t)(shift / uECC_WORD_BITS);
+    bit_shift = (wordcount_t)(shift % uECC_WORD_BITS);
+    count = (wordcount_t)(num_words * 2 - word_shift);
     uECC_vli_clear(mod_multiple, word_shift);
     if (bit_shift > 0) {
         for (index = 0; index < (uECC_word_t)count; ++index) {
@@ -1622,6 +1745,11 @@ uECC_VLI_API void uECC_vli_modMult(uECC_word_t *result,
                                    const uECC_word_t *mod,
                                    wordcount_t num_words) {
     uECC_word_t product[2 * uECC_MAX_WORDS];
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#endif
     uECC_vli_mult(product, left, right, num_words);
     uECC_vli_mmod(result, product, mod, num_words);
 }
@@ -1689,6 +1817,11 @@ uECC_VLI_API void uECC_vli_modSquare(uECC_word_t *result,
                                      const uECC_word_t *mod,
                                      wordcount_t num_words) {
     uECC_word_t product[2 * uECC_MAX_WORDS];
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#endif
     uECC_vli_square(product, left, num_words);
     uECC_vli_mmod(result, product, mod, num_words);
 }
@@ -3252,17 +3385,43 @@ uECC_VLI_API int uECC_generate_random_int(uECC_word_t *random,
                                           wordcount_t num_words) {
     uECC_word_t mask = (uECC_word_t)-1;
     uECC_word_t tries;
-    bitcount_t num_bits = uECC_vli_numBits(top, num_words);
+    bitcount_t num_bits;
+#if uECC_ENABLE_VLI_API
+    wordcount_t top_words;
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return 0;
+    }
+#endif
 
     if (!g_rng_function) {
         return 0;
     }
 
+    num_bits = uECC_vli_numBits(top, num_words);
+#if uECC_ENABLE_VLI_API
+    if (num_bits <= 1) {
+        return 0;
+    }
+    top_words = (wordcount_t)BITS_TO_WORDS(num_bits);
+#endif
+
     for (tries = 0; tries < uECC_RNG_MAX_TRIES; ++tries) {
+#if uECC_ENABLE_VLI_API
+        if (!g_rng_function((uint8_t *)random, (unsigned)(top_words * uECC_WORD_SIZE))) {
+            return 0;
+        }
+        if (top_words < num_words) {
+            uECC_vli_clear(random + top_words, (wordcount_t)(num_words - top_words));
+        }
+        random[top_words - 1] &=
+            mask >> ((bitcount_t)(top_words * uECC_WORD_BITS - num_bits));
+#else
         if (!g_rng_function((uint8_t *)random, (unsigned)(num_words * uECC_WORD_SIZE))) {
             return 0;
         }
-        random[num_words - 1] &= mask >> ((bitcount_t)(num_words * uECC_WORD_SIZE * 8 - num_bits));
+        random[num_words - 1] &=
+            mask >> ((bitcount_t)(num_words * uECC_WORD_BITS - num_bits));
+#endif
         if (!uECC_vli_isZero(random, num_words) &&
                 uECC_vli_cmp(top, random, num_words) == 1) {
             return 1;
@@ -3377,7 +3536,7 @@ static uECC_word_t EccPoint_compute_public_key(uECC_word_t *result,
 uECC_VLI_API void uECC_vli_nativeToBytes(uint8_t *bytes,
                                          int num_bytes,
                                          const uint8_t *native) {
-    wordcount_t i;
+    int i;
     for (i = 0; i < num_bytes; ++i) {
         bytes[i] = native[(num_bytes - 1) - i];
     }
@@ -3405,7 +3564,23 @@ uECC_VLI_API void uECC_vli_bytesToNative(uECC_word_t *native,
                                          const uint8_t *bytes,
                                          int num_bytes) {
     int i;
-    uECC_vli_clear(native, (wordcount_t)((num_bytes + (uECC_WORD_SIZE - 1)) / uECC_WORD_SIZE));
+    int num_words;
+#if uECC_ENABLE_VLI_API
+    if (num_bytes <= 0) {
+        return;
+    }
+#endif
+    num_words = (num_bytes + (uECC_WORD_SIZE - 1)) / uECC_WORD_SIZE;
+#if uECC_ENABLE_VLI_API
+    if (num_words > 127) {
+        for (i = 0; i < num_words; ++i) {
+            native[i] = 0;
+        }
+    } else
+#endif
+    {
+        uECC_vli_clear(native, (wordcount_t)num_words);
+    }
     for (i = 0; i < num_bytes; ++i) {
         unsigned b = (unsigned)(num_bytes - 1 - i);
         native[b / uECC_WORD_SIZE] |=

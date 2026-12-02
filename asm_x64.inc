@@ -240,11 +240,19 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 
 #if uECC_HAS_WEIERSTRASS || uECC_ENABLE_VLI_API
 
+#if uECC_ENABLE_VLI_API
+uECC_NOINLINE
+#endif
 uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
                                                         const uECC_word_t *left,
                                                         const uECC_word_t *right,
                                                         const uECC_word_t *mod,
                                                         wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#endif
 #if uECC_X64_NEED_4
     if (num_words == 4) {
         uint64_t s0 = left[0], s1 = left[1], s2 = left[2], s3 = left[3];
@@ -381,11 +389,19 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
 }
 #define asm_modAdd 1
 
+#if uECC_ENABLE_VLI_API
+uECC_NOINLINE
+#endif
 uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
                                                         const uECC_word_t *left,
                                                         const uECC_word_t *right,
                                                         const uECC_word_t *mod,
                                                         wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#endif
 #if uECC_X64_NEED_4
     if (num_words == 4) {
         uint64_t s0 = left[0], s1 = left[1], s2 = left[2], s3 = left[3];
@@ -1223,7 +1239,12 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
     }
 #endif
     {
-        wordcount_t i, j;
+        int i, j;
+#if uECC_ENABLE_VLI_API
+        if (num_words <= 0) {
+            return;
+        }
+#endif
         for (i = 0; i < num_words * 2; ++i) {
             result[i] = 0;
         }

@@ -61,6 +61,12 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return 0;
+    }
+#endif
+    {
     register uECC_word_t *w0 __asm__("w0") = result;
     register const uECC_word_t *w1 __asm__("w1") = left;
     register const uECC_word_t *w2 __asm__("w2") = right;
@@ -79,6 +85,7 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
         : "w4", "cc", "memory"
     );
     return (uECC_word_t)(uintptr_t)w0;
+    }
 }
 #define asm_add 1
 
@@ -88,6 +95,12 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return 0;
+    }
+#endif
+    {
     register uECC_word_t *w0 __asm__("w0") = result;
     register const uECC_word_t *w1 __asm__("w1") = left;
     register const uECC_word_t *w2 __asm__("w2") = right;
@@ -108,12 +121,19 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
         : "w4", "cc", "memory"
     );
     return (uECC_word_t)(uintptr_t)w0;
+    }
 }
 #define asm_sub 1
 
 /* Computes vli = vli >> 1, from the top word down with the carry chain (RRC). */
 __attribute__((noinline))
 uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return;
+    }
+#endif
+    {
     register uECC_word_t *w0 __asm__("w0") = vli;
     register uint32_t w1 __asm__("w1") = (uint32_t)(uint8_t)num_words;
     __asm__ volatile (
@@ -131,6 +151,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
         :
         : "w2", "cc", "memory"
     );
+    }
 }
 #define asm_rshift1 1
 
@@ -145,6 +166,12 @@ uECC_DSPIC33A_LOOPED_MULT(uECC_word_t *result,
                            const uECC_word_t *left,
                            const uECC_word_t *right,
                            wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return;
+    }
+#endif
+    {
     register uECC_word_t *w0 __asm__("w0") = result;
     register const uECC_word_t *w1 __asm__("w1") = left;
     register const uECC_word_t *w2 __asm__("w2") = right;
@@ -199,6 +226,7 @@ uECC_DSPIC33A_LOOPED_MULT(uECC_word_t *result,
         :
         : "w4", "w5", "w6", "w7", "w8", "w9", "w10", "w11", "w12", "w13", "cc", "memory"
     );
+    }
 }
 #if !uECC_DSPIC33A_DO_MULT_UNROLL
 #define asm_mult 1
@@ -213,6 +241,12 @@ uECC_DSPIC33A_LOOPED_MOD(modAdd)(uECC_word_t *result,
                              const uECC_word_t *right,
                              const uECC_word_t *mod,
                              wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#endif
+    {
     register uECC_word_t *w0 __asm__("w0") = result;
     register const uECC_word_t *w1 __asm__("w1") = left;
     register const uECC_word_t *w2 __asm__("w2") = right;
@@ -292,6 +326,7 @@ uECC_DSPIC33A_LOOPED_MOD(modAdd)(uECC_word_t *result,
         : "w5", "w6", "w7", "cc", "memory"
     );
 #endif
+    }
 }
 #if !uECC_DSPIC33A_MODADDSUB
 #define asm_modAdd 1
@@ -305,6 +340,12 @@ uECC_DSPIC33A_LOOPED_MOD(modSub)(uECC_word_t *result,
                              const uECC_word_t *right,
                              const uECC_word_t *mod,
                              wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#endif
+    {
     register uECC_word_t *w0 __asm__("w0") = result;
     register const uECC_word_t *w1 __asm__("w1") = left;
     register const uECC_word_t *w2 __asm__("w2") = right;
@@ -362,6 +403,7 @@ uECC_DSPIC33A_LOOPED_MOD(modSub)(uECC_word_t *result,
         : "w5", "w6", "w7", "cc", "memory"
     );
 #endif
+    }
 }
 #if !uECC_DSPIC33A_MODADDSUB
 #define asm_modSub 1

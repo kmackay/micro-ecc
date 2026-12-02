@@ -14,6 +14,68 @@
     #define uECC_ENABLE_VLI_API 0
 #endif
 
+/* Maximum number of uECC_word_t elements required for any enabled curve (accounting
+   for curve->n where larger than curve->p, e.g., secp160r1).
+   Public VLI functions that allocate fixed-size internal scratch (uECC_vli_modAdd,
+   uECC_vli_modSub, uECC_vli_mmod, uECC_vli_modMult, uECC_vli_modSquare,
+   uECC_vli_modInv, and uECC_generate_random_int) require 1 <= num_words <= uECC_MAX_WORDS
+   and safely no-op (or return 0) when num_words is out of range. Functions without
+   fixed-size internal scratch (uECC_vli_clear, isZero, set, equal, cmp, rshift1, add,
+   sub, mult, square) accept any num_words >= 1 (except uECC_vli_mult/square on PIC24
+   looped DSP, which require num_words <= uECC_MAX_WORDS) and safely no-op (or return
+   0 / 1) when num_words <= 0. */
+#ifndef uECC_MAX_WORDS
+    #if (uECC_WORD_SIZE == 1)
+        #if uECC_SUPPORTS_secp384r1 || uECC_SUPPORTS_brainpoolP384r1
+            #define uECC_MAX_WORDS 48
+        #elif uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1 ||               uECC_SUPPORTS_brainpoolP256r1 || uECC_SUPPORTS_x25519 || uECC_SUPPORTS_ed25519
+            #define uECC_MAX_WORDS 32
+        #elif uECC_SUPPORTS_secp224r1
+            #define uECC_MAX_WORDS 28
+        #elif uECC_SUPPORTS_secp192r1
+            #define uECC_MAX_WORDS 24
+        #elif uECC_SUPPORTS_secp160r1
+            #define uECC_MAX_WORDS 21 /* Due to the size of curve->n. */
+        #endif
+    #elif (uECC_WORD_SIZE == 2)
+        #if uECC_SUPPORTS_secp384r1 || uECC_SUPPORTS_brainpoolP384r1
+            #define uECC_MAX_WORDS 24
+        #elif uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1 ||               uECC_SUPPORTS_brainpoolP256r1 || uECC_SUPPORTS_x25519 || uECC_SUPPORTS_ed25519
+            #define uECC_MAX_WORDS 16
+        #elif uECC_SUPPORTS_secp224r1
+            #define uECC_MAX_WORDS 14
+        #elif uECC_SUPPORTS_secp192r1
+            #define uECC_MAX_WORDS 12
+        #elif uECC_SUPPORTS_secp160r1
+            #define uECC_MAX_WORDS 12 /* Due to the size of curve->n. */
+        #endif
+    #elif (uECC_WORD_SIZE == 4)
+        #if uECC_SUPPORTS_secp384r1 || uECC_SUPPORTS_brainpoolP384r1
+            #define uECC_MAX_WORDS 12
+        #elif uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1 ||               uECC_SUPPORTS_brainpoolP256r1 || uECC_SUPPORTS_x25519 || uECC_SUPPORTS_ed25519
+            #define uECC_MAX_WORDS 8
+        #elif uECC_SUPPORTS_secp224r1
+            #define uECC_MAX_WORDS 7
+        #elif uECC_SUPPORTS_secp192r1
+            #define uECC_MAX_WORDS 6
+        #elif uECC_SUPPORTS_secp160r1
+            #define uECC_MAX_WORDS 6 /* Due to the size of curve->n. */
+        #endif
+    #elif (uECC_WORD_SIZE == 8)
+        #if uECC_SUPPORTS_secp384r1 || uECC_SUPPORTS_brainpoolP384r1
+            #define uECC_MAX_WORDS 6
+        #elif uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1 ||               uECC_SUPPORTS_brainpoolP256r1 || uECC_SUPPORTS_x25519 || uECC_SUPPORTS_ed25519
+            #define uECC_MAX_WORDS 4
+        #elif uECC_SUPPORTS_secp224r1
+            #define uECC_MAX_WORDS 4
+        #elif uECC_SUPPORTS_secp192r1
+            #define uECC_MAX_WORDS 3
+        #elif uECC_SUPPORTS_secp160r1
+            #define uECC_MAX_WORDS 3
+        #endif
+    #endif
+#endif /* uECC_MAX_WORDS */
+
 #ifdef __cplusplus
 extern "C"
 {

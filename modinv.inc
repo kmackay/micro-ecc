@@ -329,8 +329,11 @@ static uint32_t s30_setup(int32_t *de,
     return inv;
 }
 
-/* Enough 30-bit limbs for the modulus plus 2 bits of sign / range headroom. */
-#define S30_LEN(num_words) ((wordcount_t)((num_words * uECC_WORD_BITS + 2 + 29) / 30))
+/* Enough 30-bit limbs for the modulus plus 2 bits of sign / range headroom.
+   Clamped to at least 2 so s30_setup's m[1] read and asm updates (which require
+   len >= 2) are valid even for tiny public-VLI sizes. */
+#define S30_LEN_RAW(num_words) ((wordcount_t)(((num_words) * uECC_WORD_BITS + 2 + 29) / 30))
+#define S30_LEN(num_words) ((S30_LEN_RAW(num_words) < 2) ? (wordcount_t)2 : S30_LEN_RAW(num_words))
 
 #if asm_s30_update
 #define S30_UPDATE(de, fg, t, inv, len, len_fg) do { \
@@ -423,8 +426,19 @@ uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
     int32_t de[3 * S30_LIMBS_MAX], fg[2 * S30_LIMBS_MAX];
-    const wordcount_t len = S30_LEN(num_words);
-    const uint32_t inv = s30_setup(de, fg, input, mod, num_words, len);
+    wordcount_t len;
+    uint32_t inv;
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+    if (!(mod[0] & 1)) {
+        uECC_vli_clear(result, num_words);
+        return;
+    }
+#endif
+    len = S30_LEN(num_words);
+    inv = s30_setup(de, fg, input, mod, num_words, len);
 #if uECC_SAFEGCD_VT
     int32_t sign = s30_loop_vt(de, fg, inv, len);
 #else
@@ -778,7 +792,10 @@ static uint16_t s14_setup(s14_t *de,
 
     vli_to_s14(m, mod, num_words, len);
     /* inv = 1 / mod (mod 2^16), by Newton iteration (valid to 3 bits initially). */
-    m0 = (uint16_t)(VLI_BYTE(mod, 0) | ((uint16_t)VLI_BYTE(mod, 1) << 8));
+    m0 = (uint16_t)VLI_BYTE(mod, 0);
+    if ((unsigned)num_words * uECC_WORD_SIZE >= 2u) {
+        m0 |= (uint16_t)((uint16_t)VLI_BYTE(mod, 1) << 8);
+    }
     inv = m0;
     /* (0u + x): unsigned products, even where uint16_t promotes to int. */
     inv = (uint16_t)((0u + inv) * (uint16_t)(2u - (0u + m0) * inv));
@@ -918,9 +935,21 @@ uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
     s14_t de[3 * S14_LIMBS_MAX], fg[2 * S14_LIMBS_MAX];
-    const unsigned bits = (unsigned)num_words * uECC_WORD_BITS;
-    const wordcount_t len = (wordcount_t)(bits / 14u + 1u);
-    const uint16_t inv = s14_setup(de, fg, input, mod, num_words, len);
+    unsigned bits;
+    wordcount_t len;
+    uint16_t inv;
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+    if (!(mod[0] & 1)) {
+        uECC_vli_clear(result, num_words);
+        return;
+    }
+#endif
+    bits = (unsigned)num_words * uECC_WORD_BITS;
+    len = (wordcount_t)(bits / 14u + 1u);
+    inv = s14_setup(de, fg, input, mod, num_words, len);
 #if uECC_SAFEGCD_VT
     s14_t sign = s14_loop_vt(de, fg, inv, len);
 #else
@@ -963,6 +992,15 @@ uECC_MAYBE_UNUSED static void vli_modInv_binary(uECC_word_t *result,
     uECC_word_t a[uECC_MAX_WORDS], b[uECC_MAX_WORDS], u[uECC_MAX_WORDS], v[uECC_MAX_WORDS];
     cmpresult_t cmpResult;
 
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+    if (!(mod[0] & 1)) {
+        uECC_vli_clear(result, num_words);
+        return;
+    }
+#endif
     if (uECC_vli_isZero(input, num_words)) {
         uECC_vli_clear(result, num_words);
         return;
@@ -1008,6 +1046,15 @@ uECC_VLI_API void uECC_vli_modInv(uECC_word_t *result,
                                   const uECC_word_t *input,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+    if (!(mod[0] & 1)) {
+        uECC_vli_clear(result, num_words);
+        return;
+    }
+#endif
     vli_modInv_ct(result, input, mod, num_words);
 }
 #endif

@@ -42,6 +42,74 @@ static void arm_vli_modSub_12(uECC_word_t *result,
 }
 #endif /* uECC_ARM_NEED_12 */
 
+#if uECC_ENABLE_VLI_API
+static void arm_vli_modAdd_generic(uECC_word_t *result,
+                                   const uECC_word_t *left,
+                                   const uECC_word_t *right,
+                                   const uECC_word_t *mod,
+                                   wordcount_t num_words) {
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#if uECC_CONSTANT_TIME
+    {
+        uECC_word_t tmp[uECC_MAX_WORDS];
+        uECC_word_t carry = uECC_vli_add(result, left, right, num_words);
+        uECC_word_t borrow = uECC_vli_sub(tmp, result, mod, num_words);
+        uECC_word_t mask = (uECC_word_t)0 - (uECC_word_t)(carry | (borrow ^ 1u));
+        wordcount_t i;
+        uECC_BARRIER_G(mask);
+        for (i = 0; i < num_words; ++i) {
+            result[i] ^= (result[i] ^ tmp[i]) & mask;
+        }
+    }
+#else
+    {
+        uECC_word_t carry = uECC_vli_add(result, left, right, num_words);
+        if (!carry) {
+            wordcount_t i;
+            for (i = (wordcount_t)(num_words - 1); i >= 0; --i) {
+                if (result[i] < mod[i]) {
+                    return;
+                }
+                if (result[i] > mod[i]) {
+                    break;
+                }
+            }
+        }
+        uECC_vli_sub(result, result, mod, num_words);
+    }
+#endif
+}
+
+static void arm_vli_modSub_generic(uECC_word_t *result,
+                                   const uECC_word_t *left,
+                                   const uECC_word_t *right,
+                                   const uECC_word_t *mod,
+                                   wordcount_t num_words) {
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#if uECC_CONSTANT_TIME
+    {
+        uECC_word_t tmp[uECC_MAX_WORDS];
+        uECC_word_t borrow = uECC_vli_sub(result, left, right, num_words);
+        uECC_word_t mask = (uECC_word_t)0 - borrow;
+        wordcount_t i;
+        uECC_vli_add(tmp, result, mod, num_words);
+        uECC_BARRIER_G(mask);
+        for (i = 0; i < num_words; ++i) {
+            result[i] ^= (result[i] ^ tmp[i]) & mask;
+        }
+    }
+#else
+    if (uECC_vli_sub(result, left, right, num_words)) {
+        uECC_vli_add(result, result, mod, num_words);
+    }
+#endif
+}
+#endif /* uECC_ENABLE_VLI_API */
+
 #if uECC_CONSTANT_TIME
 /* Computes result = (left + right) % mod in constant time: result = left +
    right, then result -= mod, then mod is added back if the sum was < mod (the
@@ -60,243 +128,248 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
         return;
     }
 #endif
-    register uECC_word_t *r0 __asm__("r0") = result;
-    register const uECC_word_t *r1 __asm__("r1") = left;
-    register const uECC_word_t *r2 __asm__("r2") = right;
-    register const uECC_word_t *r3 __asm__("r3") = mod;
-#if uECC_ARM_NEED_8
-#if (uECC_MIN_WORDS < 8)
-    if (num_words == 8)
-#endif
     {
-        __asm__ volatile (
-            ".syntax unified \n\t"
-            /* result = left + right, in r4..r11. Low 4 words first. */
-            "ldmia r1!, {r4, r5, r6, r7} \n\t"
-            "ldmia r2!, {r8, r9, r10, r11} \n\t"
-            "adds r4, r4, r8 \n\t"
-            "adcs r5, r5, r9 \n\t"
-            "adcs r6, r6, r10 \n\t"
-            "adcs r7, r7, r11 \n\t"
-            /* Upper words. Temps reuse registers that are no longer needed. */
-            "ldmia r1, {r8, r9, r10, r11} \n\t"
-            "ldmia r2, {r1, r2, r12, lr} \n\t"
-            "adcs r8, r8, r1 \n\t"
-            "adcs r9, r9, r2 \n\t"
-            "adcs r10, r10, r12 \n\t"
-            "adcs r11, r11, lr \n\t"
-            "sbc r12, r12, r12 \n\t"  /* c = carry - 1 (0 if the add carried). */
-            /* result -= mod. */
-            "ldmia r3!, {r1, r2, lr} \n\t"
-            "subs r4, r4, r1 \n\t"
-            "sbcs r5, r5, r2 \n\t"
-            "sbcs r6, r6, lr \n\t"
-            "ldmia r3!, {r1, r2, lr} \n\t"
-            "sbcs r7, r7, r1 \n\t"
-            "sbcs r8, r8, r2 \n\t"
-            "sbcs r9, r9, lr \n\t"
-            "ldmia r3!, {r1, r2} \n\t"
-            "sbcs r10, r10, r1 \n\t"
-            "sbcs r11, r11, r2 \n\t"
-            "sbc r1, r1, r1 \n\t"  /* b = -borrow. */
-            "and r1, r1, r12 \n\t"  /* Add mod back iff borrow and no carry. */
-            "sub r3, r3, #32 \n\t"  /* Rewind r3 to mod. */
-            /* result += mod & b (ldm / and leave the carry intact). */
-            "ldmia r3!, {r2, lr} \n\t"
-            "and r2, r2, r1 \n\t"
-            "and lr, lr, r1 \n\t"
-            "adds r4, r4, r2 \n\t"
-            "adcs r5, r5, lr \n\t"
-            "ldmia r3!, {r2, lr} \n\t"
-            "and r2, r2, r1 \n\t"
-            "and lr, lr, r1 \n\t"
-            "adcs r6, r6, r2 \n\t"
-            "adcs r7, r7, lr \n\t"
-            "ldmia r3!, {r2, lr} \n\t"
-            "and r2, r2, r1 \n\t"
-            "and lr, lr, r1 \n\t"
-            "adcs r8, r8, r2 \n\t"
-            "adcs r9, r9, lr \n\t"
-            "ldmia r3!, {r2, lr} \n\t"
-            "and r2, r2, r1 \n\t"
-            "and lr, lr, r1 \n\t"
-            "adcs r10, r10, r2 \n\t"
-            "adcs r11, r11, lr \n\t"
-            "stmia r0, {r4, r5, r6, r7, r8, r9, r10, r11} \n\t"
-            RESUME_SYNTAX
-            : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
-            :
-            : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
-        );
-        return;
-    }
+        register uECC_word_t *r0 __asm__("r0") = result;
+        register const uECC_word_t *r1 __asm__("r1") = left;
+        register const uECC_word_t *r2 __asm__("r2") = right;
+        register const uECC_word_t *r3 __asm__("r3") = mod;
+#if uECC_ARM_NEED_8
+#if (uECC_MIN_WORDS < 8) || uECC_ENABLE_VLI_API
+        if (num_words == 8)
+#endif
+        {
+            __asm__ volatile (
+                ".syntax unified \n\t"
+                /* result = left + right, in r4..r11. Low 4 words first. */
+                "ldmia r1!, {r4, r5, r6, r7} \n\t"
+                "ldmia r2!, {r8, r9, r10, r11} \n\t"
+                "adds r4, r4, r8 \n\t"
+                "adcs r5, r5, r9 \n\t"
+                "adcs r6, r6, r10 \n\t"
+                "adcs r7, r7, r11 \n\t"
+                /* Upper words. Temps reuse registers that are no longer needed. */
+                "ldmia r1, {r8, r9, r10, r11} \n\t"
+                "ldmia r2, {r1, r2, r12, lr} \n\t"
+                "adcs r8, r8, r1 \n\t"
+                "adcs r9, r9, r2 \n\t"
+                "adcs r10, r10, r12 \n\t"
+                "adcs r11, r11, lr \n\t"
+                "sbc r12, r12, r12 \n\t"  /* c = carry - 1 (0 if the add carried). */
+                /* result -= mod. */
+                "ldmia r3!, {r1, r2, lr} \n\t"
+                "subs r4, r4, r1 \n\t"
+                "sbcs r5, r5, r2 \n\t"
+                "sbcs r6, r6, lr \n\t"
+                "ldmia r3!, {r1, r2, lr} \n\t"
+                "sbcs r7, r7, r1 \n\t"
+                "sbcs r8, r8, r2 \n\t"
+                "sbcs r9, r9, lr \n\t"
+                "ldmia r3!, {r1, r2} \n\t"
+                "sbcs r10, r10, r1 \n\t"
+                "sbcs r11, r11, r2 \n\t"
+                "sbc r1, r1, r1 \n\t"  /* b = -borrow. */
+                "and r1, r1, r12 \n\t"  /* Add mod back iff borrow and no carry. */
+                "sub r3, r3, #32 \n\t"  /* Rewind r3 to mod. */
+                /* result += mod & b (ldm / and leave the carry intact). */
+                "ldmia r3!, {r2, lr} \n\t"
+                "and r2, r2, r1 \n\t"
+                "and lr, lr, r1 \n\t"
+                "adds r4, r4, r2 \n\t"
+                "adcs r5, r5, lr \n\t"
+                "ldmia r3!, {r2, lr} \n\t"
+                "and r2, r2, r1 \n\t"
+                "and lr, lr, r1 \n\t"
+                "adcs r6, r6, r2 \n\t"
+                "adcs r7, r7, lr \n\t"
+                "ldmia r3!, {r2, lr} \n\t"
+                "and r2, r2, r1 \n\t"
+                "and lr, lr, r1 \n\t"
+                "adcs r8, r8, r2 \n\t"
+                "adcs r9, r9, lr \n\t"
+                "ldmia r3!, {r2, lr} \n\t"
+                "and r2, r2, r1 \n\t"
+                "and lr, lr, r1 \n\t"
+                "adcs r10, r10, r2 \n\t"
+                "adcs r11, r11, lr \n\t"
+                "stmia r0, {r4, r5, r6, r7, r8, r9, r10, r11} \n\t"
+                RESUME_SYNTAX
+                : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
+                :
+                : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
+            );
+            return;
+        }
 #endif
 #if uECC_ARM_NEED_7
-#if (uECC_MIN_WORDS < 7)
-    if (num_words == 7)
+#if (uECC_MIN_WORDS < 7) || uECC_ENABLE_VLI_API
+        if (num_words == 7)
 #endif
-    {
-        __asm__ volatile (
-            ".syntax unified \n\t"
-            /* result = left + right, in r4..r10. Low 4 words first. */
-            "ldmia r1!, {r4, r5, r6, r7} \n\t"
-            "ldmia r2!, {r8, r9, r10, r11} \n\t"
-            "adds r4, r4, r8 \n\t"
-            "adcs r5, r5, r9 \n\t"
-            "adcs r6, r6, r10 \n\t"
-            "adcs r7, r7, r11 \n\t"
-            /* Upper words. Temps reuse registers that are no longer needed. */
-            "ldmia r1, {r8, r9, r10} \n\t"
-            "ldmia r2, {r11, r12, lr} \n\t"
-            "adcs r8, r8, r11 \n\t"
-            "adcs r9, r9, r12 \n\t"
-            "adcs r10, r10, lr \n\t"
-            "sbc r12, r12, r12 \n\t"  /* c = carry - 1 (0 if the add carried). */
-            /* result -= mod. */
-            "ldmia r3!, {r1, r2, r11, lr} \n\t"
-            "subs r4, r4, r1 \n\t"
-            "sbcs r5, r5, r2 \n\t"
-            "sbcs r6, r6, r11 \n\t"
-            "sbcs r7, r7, lr \n\t"
-            "ldmia r3!, {r1, r2, lr} \n\t"
-            "sbcs r8, r8, r1 \n\t"
-            "sbcs r9, r9, r2 \n\t"
-            "sbcs r10, r10, lr \n\t"
-            "sbc r1, r1, r1 \n\t"  /* b = -borrow. */
-            "and r1, r1, r12 \n\t"  /* Add mod back iff borrow and no carry. */
-            "sub r3, r3, #28 \n\t"  /* Rewind r3 to mod. */
-            /* result += mod & b (ldm / and leave the carry intact). */
-            "ldmia r3!, {r2, r11, lr} \n\t"
-            "and r2, r2, r1 \n\t"
-            "and r11, r11, r1 \n\t"
-            "and lr, lr, r1 \n\t"
-            "adds r4, r4, r2 \n\t"
-            "adcs r5, r5, r11 \n\t"
-            "adcs r6, r6, lr \n\t"
-            "ldmia r3!, {r2, r11, lr} \n\t"
-            "and r2, r2, r1 \n\t"
-            "and r11, r11, r1 \n\t"
-            "and lr, lr, r1 \n\t"
-            "adcs r7, r7, r2 \n\t"
-            "adcs r8, r8, r11 \n\t"
-            "adcs r9, r9, lr \n\t"
-            "ldr r2, [r3], #4 \n\t"
-            "and r2, r2, r1 \n\t"
-            "adcs r10, r10, r2 \n\t"
-            "stmia r0, {r4, r5, r6, r7, r8, r9, r10} \n\t"
-            RESUME_SYNTAX
-            : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
-            :
-            : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
-        );
-        return;
-    }
+        {
+            __asm__ volatile (
+                ".syntax unified \n\t"
+                /* result = left + right, in r4..r10. Low 4 words first. */
+                "ldmia r1!, {r4, r5, r6, r7} \n\t"
+                "ldmia r2!, {r8, r9, r10, r11} \n\t"
+                "adds r4, r4, r8 \n\t"
+                "adcs r5, r5, r9 \n\t"
+                "adcs r6, r6, r10 \n\t"
+                "adcs r7, r7, r11 \n\t"
+                /* Upper words. Temps reuse registers that are no longer needed. */
+                "ldmia r1, {r8, r9, r10} \n\t"
+                "ldmia r2, {r11, r12, lr} \n\t"
+                "adcs r8, r8, r11 \n\t"
+                "adcs r9, r9, r12 \n\t"
+                "adcs r10, r10, lr \n\t"
+                "sbc r12, r12, r12 \n\t"  /* c = carry - 1 (0 if the add carried). */
+                /* result -= mod. */
+                "ldmia r3!, {r1, r2, r11, lr} \n\t"
+                "subs r4, r4, r1 \n\t"
+                "sbcs r5, r5, r2 \n\t"
+                "sbcs r6, r6, r11 \n\t"
+                "sbcs r7, r7, lr \n\t"
+                "ldmia r3!, {r1, r2, lr} \n\t"
+                "sbcs r8, r8, r1 \n\t"
+                "sbcs r9, r9, r2 \n\t"
+                "sbcs r10, r10, lr \n\t"
+                "sbc r1, r1, r1 \n\t"  /* b = -borrow. */
+                "and r1, r1, r12 \n\t"  /* Add mod back iff borrow and no carry. */
+                "sub r3, r3, #28 \n\t"  /* Rewind r3 to mod. */
+                /* result += mod & b (ldm / and leave the carry intact). */
+                "ldmia r3!, {r2, r11, lr} \n\t"
+                "and r2, r2, r1 \n\t"
+                "and r11, r11, r1 \n\t"
+                "and lr, lr, r1 \n\t"
+                "adds r4, r4, r2 \n\t"
+                "adcs r5, r5, r11 \n\t"
+                "adcs r6, r6, lr \n\t"
+                "ldmia r3!, {r2, r11, lr} \n\t"
+                "and r2, r2, r1 \n\t"
+                "and r11, r11, r1 \n\t"
+                "and lr, lr, r1 \n\t"
+                "adcs r7, r7, r2 \n\t"
+                "adcs r8, r8, r11 \n\t"
+                "adcs r9, r9, lr \n\t"
+                "ldr r2, [r3], #4 \n\t"
+                "and r2, r2, r1 \n\t"
+                "adcs r10, r10, r2 \n\t"
+                "stmia r0, {r4, r5, r6, r7, r8, r9, r10} \n\t"
+                RESUME_SYNTAX
+                : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
+                :
+                : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
+            );
+            return;
+        }
 #endif
 #if uECC_ARM_NEED_6
-#if (uECC_MIN_WORDS < 6)
-    if (num_words == 6)
+#if (uECC_MIN_WORDS < 6) || uECC_ENABLE_VLI_API
+        if (num_words == 6)
 #endif
-    {
-        __asm__ volatile (
-            ".syntax unified \n\t"
-            /* result = left + right, in r4..r9. Low 4 words first. */
-            "ldmia r1!, {r4, r5, r6, r7} \n\t"
-            "ldmia r2!, {r8, r9, r10, r11} \n\t"
-            "adds r4, r4, r8 \n\t"
-            "adcs r5, r5, r9 \n\t"
-            "adcs r6, r6, r10 \n\t"
-            "adcs r7, r7, r11 \n\t"
-            /* Upper words. Temps reuse registers that are no longer needed. */
-            "ldmia r1, {r8, r9} \n\t"
-            "ldmia r2, {r10, r11} \n\t"
-            "adcs r8, r8, r10 \n\t"
-            "adcs r9, r9, r11 \n\t"
-            "sbc r12, r12, r12 \n\t"  /* c = carry - 1 (0 if the add carried). */
-            /* result -= mod. */
-            "ldmia r3!, {r1, r2, r10, r11, lr} \n\t"
-            "subs r4, r4, r1 \n\t"
-            "sbcs r5, r5, r2 \n\t"
-            "sbcs r6, r6, r10 \n\t"
-            "sbcs r7, r7, r11 \n\t"
-            "sbcs r8, r8, lr \n\t"
-            "ldr r1, [r3], #4 \n\t"
-            "sbcs r9, r9, r1 \n\t"
-            "sbc r1, r1, r1 \n\t"  /* b = -borrow. */
-            "and r1, r1, r12 \n\t"  /* Add mod back iff borrow and no carry. */
-            "sub r3, r3, #24 \n\t"  /* Rewind r3 to mod. */
-            /* result += mod & b (ldm / and leave the carry intact). */
-            "ldmia r3!, {r2, r10, r11, lr} \n\t"
-            "and r2, r2, r1 \n\t"
-            "and r10, r10, r1 \n\t"
-            "and r11, r11, r1 \n\t"
-            "and lr, lr, r1 \n\t"
-            "adds r4, r4, r2 \n\t"
-            "adcs r5, r5, r10 \n\t"
-            "adcs r6, r6, r11 \n\t"
-            "adcs r7, r7, lr \n\t"
-            "ldmia r3!, {r2, lr} \n\t"
-            "and r2, r2, r1 \n\t"
-            "and lr, lr, r1 \n\t"
-            "adcs r8, r8, r2 \n\t"
-            "adcs r9, r9, lr \n\t"
-            "stmia r0, {r4, r5, r6, r7, r8, r9} \n\t"
-            RESUME_SYNTAX
-            : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
-            :
-            : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
-        );
-        return;
-    }
+        {
+            __asm__ volatile (
+                ".syntax unified \n\t"
+                /* result = left + right, in r4..r9. Low 4 words first. */
+                "ldmia r1!, {r4, r5, r6, r7} \n\t"
+                "ldmia r2!, {r8, r9, r10, r11} \n\t"
+                "adds r4, r4, r8 \n\t"
+                "adcs r5, r5, r9 \n\t"
+                "adcs r6, r6, r10 \n\t"
+                "adcs r7, r7, r11 \n\t"
+                /* Upper words. Temps reuse registers that are no longer needed. */
+                "ldmia r1, {r8, r9} \n\t"
+                "ldmia r2, {r10, r11} \n\t"
+                "adcs r8, r8, r10 \n\t"
+                "adcs r9, r9, r11 \n\t"
+                "sbc r12, r12, r12 \n\t"  /* c = carry - 1 (0 if the add carried). */
+                /* result -= mod. */
+                "ldmia r3!, {r1, r2, r10, r11, lr} \n\t"
+                "subs r4, r4, r1 \n\t"
+                "sbcs r5, r5, r2 \n\t"
+                "sbcs r6, r6, r10 \n\t"
+                "sbcs r7, r7, r11 \n\t"
+                "sbcs r8, r8, lr \n\t"
+                "ldr r1, [r3], #4 \n\t"
+                "sbcs r9, r9, r1 \n\t"
+                "sbc r1, r1, r1 \n\t"  /* b = -borrow. */
+                "and r1, r1, r12 \n\t"  /* Add mod back iff borrow and no carry. */
+                "sub r3, r3, #24 \n\t"  /* Rewind r3 to mod. */
+                /* result += mod & b (ldm / and leave the carry intact). */
+                "ldmia r3!, {r2, r10, r11, lr} \n\t"
+                "and r2, r2, r1 \n\t"
+                "and r10, r10, r1 \n\t"
+                "and r11, r11, r1 \n\t"
+                "and lr, lr, r1 \n\t"
+                "adds r4, r4, r2 \n\t"
+                "adcs r5, r5, r10 \n\t"
+                "adcs r6, r6, r11 \n\t"
+                "adcs r7, r7, lr \n\t"
+                "ldmia r3!, {r2, lr} \n\t"
+                "and r2, r2, r1 \n\t"
+                "and lr, lr, r1 \n\t"
+                "adcs r8, r8, r2 \n\t"
+                "adcs r9, r9, lr \n\t"
+                "stmia r0, {r4, r5, r6, r7, r8, r9} \n\t"
+                RESUME_SYNTAX
+                : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
+                :
+                : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
+            );
+            return;
+        }
 #endif
 #if uECC_ARM_NEED_5
-#if (uECC_MIN_WORDS < 5)
-    if (num_words == 5)
+#if (uECC_MIN_WORDS < 5) || uECC_ENABLE_VLI_API
+        if (num_words == 5)
 #endif
-    {
-        __asm__ volatile (
-            ".syntax unified \n\t"
-            /* result = left + right, in r4..r8. Low 4 words first. */
-            "ldmia r1!, {r4, r5, r6, r7} \n\t"
-            "ldmia r2!, {r8, r9, r10, r11} \n\t"
-            "adds r4, r4, r8 \n\t"
-            "adcs r5, r5, r9 \n\t"
-            "adcs r6, r6, r10 \n\t"
-            "adcs r7, r7, r11 \n\t"
-            /* Upper words. Temps reuse registers that are no longer needed. */
-            "ldr r8, [r1] \n\t"
-            "ldr r9, [r2] \n\t"
-            "adcs r8, r8, r9 \n\t"
-            "sbc r12, r12, r12 \n\t"  /* c = carry - 1 (0 if the add carried). */
-            /* result -= mod. */
-            "ldmia r3!, {r1, r2, r9, r10, lr} \n\t"
-            "subs r4, r4, r1 \n\t"
-            "sbcs r5, r5, r2 \n\t"
-            "sbcs r6, r6, r9 \n\t"
-            "sbcs r7, r7, r10 \n\t"
-            "sbcs r8, r8, lr \n\t"
-            "sbc r1, r1, r1 \n\t"  /* b = -borrow. */
-            "and r1, r1, r12 \n\t"  /* Add mod back iff borrow and no carry. */
-            "sub r3, r3, #20 \n\t"  /* Rewind r3 to mod. */
-            /* result += mod & b (ldm / and leave the carry intact). */
-            "ldmia r3!, {r2, r9, r10, r11, lr} \n\t"
-            "and r2, r2, r1 \n\t"
-            "and r9, r9, r1 \n\t"
-            "and r10, r10, r1 \n\t"
-            "and r11, r11, r1 \n\t"
-            "and lr, lr, r1 \n\t"
-            "adds r4, r4, r2 \n\t"
-            "adcs r5, r5, r9 \n\t"
-            "adcs r6, r6, r10 \n\t"
-            "adcs r7, r7, r11 \n\t"
-            "adcs r8, r8, lr \n\t"
-            "stmia r0, {r4, r5, r6, r7, r8} \n\t"
-            RESUME_SYNTAX
-            : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
-            :
-            : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
-        );
-        return;
+        {
+            __asm__ volatile (
+                ".syntax unified \n\t"
+                /* result = left + right, in r4..r8. Low 4 words first. */
+                "ldmia r1!, {r4, r5, r6, r7} \n\t"
+                "ldmia r2!, {r8, r9, r10, r11} \n\t"
+                "adds r4, r4, r8 \n\t"
+                "adcs r5, r5, r9 \n\t"
+                "adcs r6, r6, r10 \n\t"
+                "adcs r7, r7, r11 \n\t"
+                /* Upper words. Temps reuse registers that are no longer needed. */
+                "ldr r8, [r1] \n\t"
+                "ldr r9, [r2] \n\t"
+                "adcs r8, r8, r9 \n\t"
+                "sbc r12, r12, r12 \n\t"  /* c = carry - 1 (0 if the add carried). */
+                /* result -= mod. */
+                "ldmia r3!, {r1, r2, r9, r10, lr} \n\t"
+                "subs r4, r4, r1 \n\t"
+                "sbcs r5, r5, r2 \n\t"
+                "sbcs r6, r6, r9 \n\t"
+                "sbcs r7, r7, r10 \n\t"
+                "sbcs r8, r8, lr \n\t"
+                "sbc r1, r1, r1 \n\t"  /* b = -borrow. */
+                "and r1, r1, r12 \n\t"  /* Add mod back iff borrow and no carry. */
+                "sub r3, r3, #20 \n\t"  /* Rewind r3 to mod. */
+                /* result += mod & b (ldm / and leave the carry intact). */
+                "ldmia r3!, {r2, r9, r10, r11, lr} \n\t"
+                "and r2, r2, r1 \n\t"
+                "and r9, r9, r1 \n\t"
+                "and r10, r10, r1 \n\t"
+                "and r11, r11, r1 \n\t"
+                "and lr, lr, r1 \n\t"
+                "adds r4, r4, r2 \n\t"
+                "adcs r5, r5, r9 \n\t"
+                "adcs r6, r6, r10 \n\t"
+                "adcs r7, r7, r11 \n\t"
+                "adcs r8, r8, lr \n\t"
+                "stmia r0, {r4, r5, r6, r7, r8} \n\t"
+                RESUME_SYNTAX
+                : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
+                :
+                : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
+            );
+            return;
+        }
+#endif
     }
+#if uECC_ENABLE_VLI_API
+    arm_vli_modAdd_generic(result, left, right, mod, num_words);
 #endif
 }
 #define asm_modAdd 1
@@ -317,191 +390,196 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
         return;
     }
 #endif
-    register uECC_word_t *r0 __asm__("r0") = result;
-    register const uECC_word_t *r1 __asm__("r1") = left;
-    register const uECC_word_t *r2 __asm__("r2") = right;
-    register const uECC_word_t *r3 __asm__("r3") = mod;
-#if uECC_ARM_NEED_8
-#if (uECC_MIN_WORDS < 8)
-    if (num_words == 8)
-#endif
     {
-        __asm__ volatile (
-            ".syntax unified \n\t"
-            /* result = left - right, in r4..r11. Low 4 words first. */
-            "ldmia r1!, {r4, r5, r6, r7} \n\t"
-            "ldmia r2!, {r8, r9, r10, r11} \n\t"
-            "subs r4, r4, r8 \n\t"
-            "sbcs r5, r5, r9 \n\t"
-            "sbcs r6, r6, r10 \n\t"
-            "sbcs r7, r7, r11 \n\t"
-            /* Upper words. Temps reuse registers that are no longer needed. */
-            "ldmia r1, {r8, r9, r10, r11} \n\t"
-            "ldmia r2, {r1, r2, r12, lr} \n\t"
-            "sbcs r8, r8, r1 \n\t"
-            "sbcs r9, r9, r2 \n\t"
-            "sbcs r10, r10, r12 \n\t"
-            "sbcs r11, r11, lr \n\t"
-            "sbc r12, r12, r12 \n\t"  /* m = -borrow. */
-            /* result += mod & m (ldm / and leave the carry intact). */
-            "ldmia r3!, {r1, r2, lr} \n\t"
-            "and r1, r1, r12 \n\t"
-            "and r2, r2, r12 \n\t"
-            "and lr, lr, r12 \n\t"
-            "adds r4, r4, r1 \n\t"
-            "adcs r5, r5, r2 \n\t"
-            "adcs r6, r6, lr \n\t"
-            "ldmia r3!, {r1, r2, lr} \n\t"
-            "and r1, r1, r12 \n\t"
-            "and r2, r2, r12 \n\t"
-            "and lr, lr, r12 \n\t"
-            "adcs r7, r7, r1 \n\t"
-            "adcs r8, r8, r2 \n\t"
-            "adcs r9, r9, lr \n\t"
-            "ldmia r3!, {r1, r2} \n\t"
-            "and r1, r1, r12 \n\t"
-            "and r2, r2, r12 \n\t"
-            "adcs r10, r10, r1 \n\t"
-            "adcs r11, r11, r2 \n\t"
-            "stmia r0, {r4, r5, r6, r7, r8, r9, r10, r11} \n\t"
-            RESUME_SYNTAX
-            : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
-            :
-            : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
-        );
-        return;
-    }
+        register uECC_word_t *r0 __asm__("r0") = result;
+        register const uECC_word_t *r1 __asm__("r1") = left;
+        register const uECC_word_t *r2 __asm__("r2") = right;
+        register const uECC_word_t *r3 __asm__("r3") = mod;
+#if uECC_ARM_NEED_8
+#if (uECC_MIN_WORDS < 8) || uECC_ENABLE_VLI_API
+        if (num_words == 8)
+#endif
+        {
+            __asm__ volatile (
+                ".syntax unified \n\t"
+                /* result = left - right, in r4..r11. Low 4 words first. */
+                "ldmia r1!, {r4, r5, r6, r7} \n\t"
+                "ldmia r2!, {r8, r9, r10, r11} \n\t"
+                "subs r4, r4, r8 \n\t"
+                "sbcs r5, r5, r9 \n\t"
+                "sbcs r6, r6, r10 \n\t"
+                "sbcs r7, r7, r11 \n\t"
+                /* Upper words. Temps reuse registers that are no longer needed. */
+                "ldmia r1, {r8, r9, r10, r11} \n\t"
+                "ldmia r2, {r1, r2, r12, lr} \n\t"
+                "sbcs r8, r8, r1 \n\t"
+                "sbcs r9, r9, r2 \n\t"
+                "sbcs r10, r10, r12 \n\t"
+                "sbcs r11, r11, lr \n\t"
+                "sbc r12, r12, r12 \n\t"  /* m = -borrow. */
+                /* result += mod & m (ldm / and leave the carry intact). */
+                "ldmia r3!, {r1, r2, lr} \n\t"
+                "and r1, r1, r12 \n\t"
+                "and r2, r2, r12 \n\t"
+                "and lr, lr, r12 \n\t"
+                "adds r4, r4, r1 \n\t"
+                "adcs r5, r5, r2 \n\t"
+                "adcs r6, r6, lr \n\t"
+                "ldmia r3!, {r1, r2, lr} \n\t"
+                "and r1, r1, r12 \n\t"
+                "and r2, r2, r12 \n\t"
+                "and lr, lr, r12 \n\t"
+                "adcs r7, r7, r1 \n\t"
+                "adcs r8, r8, r2 \n\t"
+                "adcs r9, r9, lr \n\t"
+                "ldmia r3!, {r1, r2} \n\t"
+                "and r1, r1, r12 \n\t"
+                "and r2, r2, r12 \n\t"
+                "adcs r10, r10, r1 \n\t"
+                "adcs r11, r11, r2 \n\t"
+                "stmia r0, {r4, r5, r6, r7, r8, r9, r10, r11} \n\t"
+                RESUME_SYNTAX
+                : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
+                :
+                : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
+            );
+            return;
+        }
 #endif
 #if uECC_ARM_NEED_7
-#if (uECC_MIN_WORDS < 7)
-    if (num_words == 7)
+#if (uECC_MIN_WORDS < 7) || uECC_ENABLE_VLI_API
+        if (num_words == 7)
 #endif
-    {
-        __asm__ volatile (
-            ".syntax unified \n\t"
-            /* result = left - right, in r4..r10. Low 4 words first. */
-            "ldmia r1!, {r4, r5, r6, r7} \n\t"
-            "ldmia r2!, {r8, r9, r10, r11} \n\t"
-            "subs r4, r4, r8 \n\t"
-            "sbcs r5, r5, r9 \n\t"
-            "sbcs r6, r6, r10 \n\t"
-            "sbcs r7, r7, r11 \n\t"
-            /* Upper words. Temps reuse registers that are no longer needed. */
-            "ldmia r1, {r8, r9, r10} \n\t"
-            "ldmia r2, {r11, r12, lr} \n\t"
-            "sbcs r8, r8, r11 \n\t"
-            "sbcs r9, r9, r12 \n\t"
-            "sbcs r10, r10, lr \n\t"
-            "sbc r12, r12, r12 \n\t"  /* m = -borrow. */
-            /* result += mod & m (ldm / and leave the carry intact). */
-            "ldmia r3!, {r1, r2, r11, lr} \n\t"
-            "and r1, r1, r12 \n\t"
-            "and r2, r2, r12 \n\t"
-            "and r11, r11, r12 \n\t"
-            "and lr, lr, r12 \n\t"
-            "adds r4, r4, r1 \n\t"
-            "adcs r5, r5, r2 \n\t"
-            "adcs r6, r6, r11 \n\t"
-            "adcs r7, r7, lr \n\t"
-            "ldmia r3!, {r1, r2, lr} \n\t"
-            "and r1, r1, r12 \n\t"
-            "and r2, r2, r12 \n\t"
-            "and lr, lr, r12 \n\t"
-            "adcs r8, r8, r1 \n\t"
-            "adcs r9, r9, r2 \n\t"
-            "adcs r10, r10, lr \n\t"
-            "stmia r0, {r4, r5, r6, r7, r8, r9, r10} \n\t"
-            RESUME_SYNTAX
-            : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
-            :
-            : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
-        );
-        return;
-    }
+        {
+            __asm__ volatile (
+                ".syntax unified \n\t"
+                /* result = left - right, in r4..r10. Low 4 words first. */
+                "ldmia r1!, {r4, r5, r6, r7} \n\t"
+                "ldmia r2!, {r8, r9, r10, r11} \n\t"
+                "subs r4, r4, r8 \n\t"
+                "sbcs r5, r5, r9 \n\t"
+                "sbcs r6, r6, r10 \n\t"
+                "sbcs r7, r7, r11 \n\t"
+                /* Upper words. Temps reuse registers that are no longer needed. */
+                "ldmia r1, {r8, r9, r10} \n\t"
+                "ldmia r2, {r11, r12, lr} \n\t"
+                "sbcs r8, r8, r11 \n\t"
+                "sbcs r9, r9, r12 \n\t"
+                "sbcs r10, r10, lr \n\t"
+                "sbc r12, r12, r12 \n\t"  /* m = -borrow. */
+                /* result += mod & m (ldm / and leave the carry intact). */
+                "ldmia r3!, {r1, r2, r11, lr} \n\t"
+                "and r1, r1, r12 \n\t"
+                "and r2, r2, r12 \n\t"
+                "and r11, r11, r12 \n\t"
+                "and lr, lr, r12 \n\t"
+                "adds r4, r4, r1 \n\t"
+                "adcs r5, r5, r2 \n\t"
+                "adcs r6, r6, r11 \n\t"
+                "adcs r7, r7, lr \n\t"
+                "ldmia r3!, {r1, r2, lr} \n\t"
+                "and r1, r1, r12 \n\t"
+                "and r2, r2, r12 \n\t"
+                "and lr, lr, r12 \n\t"
+                "adcs r8, r8, r1 \n\t"
+                "adcs r9, r9, r2 \n\t"
+                "adcs r10, r10, lr \n\t"
+                "stmia r0, {r4, r5, r6, r7, r8, r9, r10} \n\t"
+                RESUME_SYNTAX
+                : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
+                :
+                : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
+            );
+            return;
+        }
 #endif
 #if uECC_ARM_NEED_6
-#if (uECC_MIN_WORDS < 6)
-    if (num_words == 6)
+#if (uECC_MIN_WORDS < 6) || uECC_ENABLE_VLI_API
+        if (num_words == 6)
 #endif
-    {
-        __asm__ volatile (
-            ".syntax unified \n\t"
-            /* result = left - right, in r4..r9. Low 4 words first. */
-            "ldmia r1!, {r4, r5, r6, r7} \n\t"
-            "ldmia r2!, {r8, r9, r10, r11} \n\t"
-            "subs r4, r4, r8 \n\t"
-            "sbcs r5, r5, r9 \n\t"
-            "sbcs r6, r6, r10 \n\t"
-            "sbcs r7, r7, r11 \n\t"
-            /* Upper words. Temps reuse registers that are no longer needed. */
-            "ldmia r1, {r8, r9} \n\t"
-            "ldmia r2, {r10, r11} \n\t"
-            "sbcs r8, r8, r10 \n\t"
-            "sbcs r9, r9, r11 \n\t"
-            "sbc r12, r12, r12 \n\t"  /* m = -borrow. */
-            /* result += mod & m (ldm / and leave the carry intact). */
-            "ldmia r3!, {r1, r2, r10, r11, lr} \n\t"
-            "and r1, r1, r12 \n\t"
-            "and r2, r2, r12 \n\t"
-            "and r10, r10, r12 \n\t"
-            "and r11, r11, r12 \n\t"
-            "and lr, lr, r12 \n\t"
-            "adds r4, r4, r1 \n\t"
-            "adcs r5, r5, r2 \n\t"
-            "adcs r6, r6, r10 \n\t"
-            "adcs r7, r7, r11 \n\t"
-            "adcs r8, r8, lr \n\t"
-            "ldr r1, [r3], #4 \n\t"
-            "and r1, r1, r12 \n\t"
-            "adcs r9, r9, r1 \n\t"
-            "stmia r0, {r4, r5, r6, r7, r8, r9} \n\t"
-            RESUME_SYNTAX
-            : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
-            :
-            : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
-        );
-        return;
-    }
+        {
+            __asm__ volatile (
+                ".syntax unified \n\t"
+                /* result = left - right, in r4..r9. Low 4 words first. */
+                "ldmia r1!, {r4, r5, r6, r7} \n\t"
+                "ldmia r2!, {r8, r9, r10, r11} \n\t"
+                "subs r4, r4, r8 \n\t"
+                "sbcs r5, r5, r9 \n\t"
+                "sbcs r6, r6, r10 \n\t"
+                "sbcs r7, r7, r11 \n\t"
+                /* Upper words. Temps reuse registers that are no longer needed. */
+                "ldmia r1, {r8, r9} \n\t"
+                "ldmia r2, {r10, r11} \n\t"
+                "sbcs r8, r8, r10 \n\t"
+                "sbcs r9, r9, r11 \n\t"
+                "sbc r12, r12, r12 \n\t"  /* m = -borrow. */
+                /* result += mod & m (ldm / and leave the carry intact). */
+                "ldmia r3!, {r1, r2, r10, r11, lr} \n\t"
+                "and r1, r1, r12 \n\t"
+                "and r2, r2, r12 \n\t"
+                "and r10, r10, r12 \n\t"
+                "and r11, r11, r12 \n\t"
+                "and lr, lr, r12 \n\t"
+                "adds r4, r4, r1 \n\t"
+                "adcs r5, r5, r2 \n\t"
+                "adcs r6, r6, r10 \n\t"
+                "adcs r7, r7, r11 \n\t"
+                "adcs r8, r8, lr \n\t"
+                "ldr r1, [r3], #4 \n\t"
+                "and r1, r1, r12 \n\t"
+                "adcs r9, r9, r1 \n\t"
+                "stmia r0, {r4, r5, r6, r7, r8, r9} \n\t"
+                RESUME_SYNTAX
+                : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
+                :
+                : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
+            );
+            return;
+        }
 #endif
 #if uECC_ARM_NEED_5
-#if (uECC_MIN_WORDS < 5)
-    if (num_words == 5)
+#if (uECC_MIN_WORDS < 5) || uECC_ENABLE_VLI_API
+        if (num_words == 5)
 #endif
-    {
-        __asm__ volatile (
-            ".syntax unified \n\t"
-            /* result = left - right, in r4..r8. Low 4 words first. */
-            "ldmia r1!, {r4, r5, r6, r7} \n\t"
-            "ldmia r2!, {r8, r9, r10, r11} \n\t"
-            "subs r4, r4, r8 \n\t"
-            "sbcs r5, r5, r9 \n\t"
-            "sbcs r6, r6, r10 \n\t"
-            "sbcs r7, r7, r11 \n\t"
-            /* Upper words. Temps reuse registers that are no longer needed. */
-            "ldr r8, [r1] \n\t"
-            "ldr r9, [r2] \n\t"
-            "sbcs r8, r8, r9 \n\t"
-            "sbc r12, r12, r12 \n\t"  /* m = -borrow. */
-            /* result += mod & m (ldm / and leave the carry intact). */
-            "ldmia r3!, {r1, r2, r9, r10, lr} \n\t"
-            "and r1, r1, r12 \n\t"
-            "and r2, r2, r12 \n\t"
-            "and r9, r9, r12 \n\t"
-            "and r10, r10, r12 \n\t"
-            "and lr, lr, r12 \n\t"
-            "adds r4, r4, r1 \n\t"
-            "adcs r5, r5, r2 \n\t"
-            "adcs r6, r6, r9 \n\t"
-            "adcs r7, r7, r10 \n\t"
-            "adcs r8, r8, lr \n\t"
-            "stmia r0, {r4, r5, r6, r7, r8} \n\t"
-            RESUME_SYNTAX
-            : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
-            :
-            : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
-        );
-        return;
+        {
+            __asm__ volatile (
+                ".syntax unified \n\t"
+                /* result = left - right, in r4..r8. Low 4 words first. */
+                "ldmia r1!, {r4, r5, r6, r7} \n\t"
+                "ldmia r2!, {r8, r9, r10, r11} \n\t"
+                "subs r4, r4, r8 \n\t"
+                "sbcs r5, r5, r9 \n\t"
+                "sbcs r6, r6, r10 \n\t"
+                "sbcs r7, r7, r11 \n\t"
+                /* Upper words. Temps reuse registers that are no longer needed. */
+                "ldr r8, [r1] \n\t"
+                "ldr r9, [r2] \n\t"
+                "sbcs r8, r8, r9 \n\t"
+                "sbc r12, r12, r12 \n\t"  /* m = -borrow. */
+                /* result += mod & m (ldm / and leave the carry intact). */
+                "ldmia r3!, {r1, r2, r9, r10, lr} \n\t"
+                "and r1, r1, r12 \n\t"
+                "and r2, r2, r12 \n\t"
+                "and r9, r9, r12 \n\t"
+                "and r10, r10, r12 \n\t"
+                "and lr, lr, r12 \n\t"
+                "adds r4, r4, r1 \n\t"
+                "adcs r5, r5, r2 \n\t"
+                "adcs r6, r6, r9 \n\t"
+                "adcs r7, r7, r10 \n\t"
+                "adcs r8, r8, lr \n\t"
+                "stmia r0, {r4, r5, r6, r7, r8} \n\t"
+                RESUME_SYNTAX
+                : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
+                :
+                : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
+            );
+            return;
+        }
+#endif
     }
+#if uECC_ENABLE_VLI_API
+    arm_vli_modSub_generic(result, left, right, mod, num_words);
 #endif
 }
 #define asm_modSub 1
@@ -521,221 +599,226 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
         return;
     }
 #endif
-    register uECC_word_t *r0 __asm__("r0") = result;
-    register const uECC_word_t *r1 __asm__("r1") = left;
-    register const uECC_word_t *r2 __asm__("r2") = right;
-    register const uECC_word_t *r3 __asm__("r3") = mod;
-#if uECC_ARM_NEED_8
-#if (uECC_MIN_WORDS < 8)
-    if (num_words == 8)
-#endif
     {
-        __asm__ volatile (
-            ".syntax unified \n\t"
-            /* result = left + right, in r4..r11. Low 4 words first. */
-            "ldmia r1!, {r4, r5, r6, r7} \n\t"
-            "ldmia r2!, {r8, r9, r10, r11} \n\t"
-            "adds r4, r4, r8 \n\t"
-            "adcs r5, r5, r9 \n\t"
-            "adcs r6, r6, r10 \n\t"
-            "adcs r7, r7, r11 \n\t"
-            /* Upper words. Temps reuse registers that are no longer needed. */
-            "ldmia r1, {r8, r9, r10, r11} \n\t"
-            "ldmia r2, {r1, r2, r12, lr} \n\t"
-            "adcs r8, r8, r1 \n\t"
-            "adcs r9, r9, r2 \n\t"
-            "adcs r10, r10, r12 \n\t"
-            "adcs r11, r11, lr \n\t"
-            "sbc r12, r12, r12 \n\t"  /* c = carry - 1 (0 if the add carried). */
-            /* result -= mod. */
-            "ldmia r3!, {r1, r2, lr} \n\t"
-            "subs r4, r4, r1 \n\t"
-            "sbcs r5, r5, r2 \n\t"
-            "sbcs r6, r6, lr \n\t"
-            "ldmia r3!, {r1, r2, lr} \n\t"
-            "sbcs r7, r7, r1 \n\t"
-            "sbcs r8, r8, r2 \n\t"
-            "sbcs r9, r9, lr \n\t"
-            "ldmia r3!, {r1, r2} \n\t"
-            "sbcs r10, r10, r1 \n\t"
-            "sbcs r11, r11, r2 \n\t"
-            "bcs 1f \n\t"  /* No borrow (sum >= mod): done. */
-            "cmp r12, #0 \n\t"  /* Did the add carry (sum >= 2^(32*n) > mod)? */
-            "beq 1f \n\t"  /* Carried: result = sum - mod is already reduced. */
-            "sub r3, r3, #32 \n\t"  /* Rewind r3 to mod. */
-            /* result += mod (ldm leaves carry intact). */
-            "ldmia r3!, {r1, r2, r12, lr} \n\t"
-            "adds r4, r4, r1 \n\t"
-            "adcs r5, r5, r2 \n\t"
-            "adcs r6, r6, r12 \n\t"
-            "adcs r7, r7, lr \n\t"
-            "ldmia r3!, {r1, r2, r12, lr} \n\t"
-            "adcs r8, r8, r1 \n\t"
-            "adcs r9, r9, r2 \n\t"
-            "adcs r10, r10, r12 \n\t"
-            "adcs r11, r11, lr \n\t"
-            "1: \n\t"
-            "stmia r0, {r4, r5, r6, r7, r8, r9, r10, r11} \n\t"
-            RESUME_SYNTAX
-            : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
-            :
-            : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
-        );
-        return;
-    }
+        register uECC_word_t *r0 __asm__("r0") = result;
+        register const uECC_word_t *r1 __asm__("r1") = left;
+        register const uECC_word_t *r2 __asm__("r2") = right;
+        register const uECC_word_t *r3 __asm__("r3") = mod;
+#if uECC_ARM_NEED_8
+#if (uECC_MIN_WORDS < 8) || uECC_ENABLE_VLI_API
+        if (num_words == 8)
+#endif
+        {
+            __asm__ volatile (
+                ".syntax unified \n\t"
+                /* result = left + right, in r4..r11. Low 4 words first. */
+                "ldmia r1!, {r4, r5, r6, r7} \n\t"
+                "ldmia r2!, {r8, r9, r10, r11} \n\t"
+                "adds r4, r4, r8 \n\t"
+                "adcs r5, r5, r9 \n\t"
+                "adcs r6, r6, r10 \n\t"
+                "adcs r7, r7, r11 \n\t"
+                /* Upper words. Temps reuse registers that are no longer needed. */
+                "ldmia r1, {r8, r9, r10, r11} \n\t"
+                "ldmia r2, {r1, r2, r12, lr} \n\t"
+                "adcs r8, r8, r1 \n\t"
+                "adcs r9, r9, r2 \n\t"
+                "adcs r10, r10, r12 \n\t"
+                "adcs r11, r11, lr \n\t"
+                "sbc r12, r12, r12 \n\t"  /* c = carry - 1 (0 if the add carried). */
+                /* result -= mod. */
+                "ldmia r3!, {r1, r2, lr} \n\t"
+                "subs r4, r4, r1 \n\t"
+                "sbcs r5, r5, r2 \n\t"
+                "sbcs r6, r6, lr \n\t"
+                "ldmia r3!, {r1, r2, lr} \n\t"
+                "sbcs r7, r7, r1 \n\t"
+                "sbcs r8, r8, r2 \n\t"
+                "sbcs r9, r9, lr \n\t"
+                "ldmia r3!, {r1, r2} \n\t"
+                "sbcs r10, r10, r1 \n\t"
+                "sbcs r11, r11, r2 \n\t"
+                "bcs 1f \n\t"  /* No borrow (sum >= mod): done. */
+                "cmp r12, #0 \n\t"  /* Did the add carry (sum >= 2^(32*n) > mod)? */
+                "beq 1f \n\t"  /* Carried: result = sum - mod is already reduced. */
+                "sub r3, r3, #32 \n\t"  /* Rewind r3 to mod. */
+                /* result += mod (ldm leaves carry intact). */
+                "ldmia r3!, {r1, r2, r12, lr} \n\t"
+                "adds r4, r4, r1 \n\t"
+                "adcs r5, r5, r2 \n\t"
+                "adcs r6, r6, r12 \n\t"
+                "adcs r7, r7, lr \n\t"
+                "ldmia r3!, {r1, r2, r12, lr} \n\t"
+                "adcs r8, r8, r1 \n\t"
+                "adcs r9, r9, r2 \n\t"
+                "adcs r10, r10, r12 \n\t"
+                "adcs r11, r11, lr \n\t"
+                "1: \n\t"
+                "stmia r0, {r4, r5, r6, r7, r8, r9, r10, r11} \n\t"
+                RESUME_SYNTAX
+                : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
+                :
+                : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
+            );
+            return;
+        }
 #endif
 #if uECC_ARM_NEED_7
-#if (uECC_MIN_WORDS < 7)
-    if (num_words == 7)
+#if (uECC_MIN_WORDS < 7) || uECC_ENABLE_VLI_API
+        if (num_words == 7)
 #endif
-    {
-        __asm__ volatile (
-            ".syntax unified \n\t"
-            /* result = left + right, in r4..r10. Low 4 words first. */
-            "ldmia r1!, {r4, r5, r6, r7} \n\t"
-            "ldmia r2!, {r8, r9, r10, r11} \n\t"
-            "adds r4, r4, r8 \n\t"
-            "adcs r5, r5, r9 \n\t"
-            "adcs r6, r6, r10 \n\t"
-            "adcs r7, r7, r11 \n\t"
-            /* Upper words. Temps reuse registers that are no longer needed. */
-            "ldmia r1, {r8, r9, r10} \n\t"
-            "ldmia r2, {r11, r12, lr} \n\t"
-            "adcs r8, r8, r11 \n\t"
-            "adcs r9, r9, r12 \n\t"
-            "adcs r10, r10, lr \n\t"
-            "sbc r12, r12, r12 \n\t"  /* c = carry - 1 (0 if the add carried). */
-            /* result -= mod. */
-            "ldmia r3!, {r1, r2, r11, lr} \n\t"
-            "subs r4, r4, r1 \n\t"
-            "sbcs r5, r5, r2 \n\t"
-            "sbcs r6, r6, r11 \n\t"
-            "sbcs r7, r7, lr \n\t"
-            "ldmia r3!, {r1, r2, lr} \n\t"
-            "sbcs r8, r8, r1 \n\t"
-            "sbcs r9, r9, r2 \n\t"
-            "sbcs r10, r10, lr \n\t"
-            "bcs 1f \n\t"  /* No borrow (sum >= mod): done. */
-            "cmp r12, #0 \n\t"  /* Did the add carry (sum >= 2^(32*n) > mod)? */
-            "beq 1f \n\t"  /* Carried: result = sum - mod is already reduced. */
-            "sub r3, r3, #28 \n\t"  /* Rewind r3 to mod. */
-            /* result += mod (ldm leaves carry intact). */
-            "ldmia r3!, {r1, r2, r11, r12, lr} \n\t"
-            "adds r4, r4, r1 \n\t"
-            "adcs r5, r5, r2 \n\t"
-            "adcs r6, r6, r11 \n\t"
-            "adcs r7, r7, r12 \n\t"
-            "adcs r8, r8, lr \n\t"
-            "ldmia r3!, {r1, r2} \n\t"
-            "adcs r9, r9, r1 \n\t"
-            "adcs r10, r10, r2 \n\t"
-            "1: \n\t"
-            "stmia r0, {r4, r5, r6, r7, r8, r9, r10} \n\t"
-            RESUME_SYNTAX
-            : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
-            :
-            : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
-        );
-        return;
-    }
+        {
+            __asm__ volatile (
+                ".syntax unified \n\t"
+                /* result = left + right, in r4..r10. Low 4 words first. */
+                "ldmia r1!, {r4, r5, r6, r7} \n\t"
+                "ldmia r2!, {r8, r9, r10, r11} \n\t"
+                "adds r4, r4, r8 \n\t"
+                "adcs r5, r5, r9 \n\t"
+                "adcs r6, r6, r10 \n\t"
+                "adcs r7, r7, r11 \n\t"
+                /* Upper words. Temps reuse registers that are no longer needed. */
+                "ldmia r1, {r8, r9, r10} \n\t"
+                "ldmia r2, {r11, r12, lr} \n\t"
+                "adcs r8, r8, r11 \n\t"
+                "adcs r9, r9, r12 \n\t"
+                "adcs r10, r10, lr \n\t"
+                "sbc r12, r12, r12 \n\t"  /* c = carry - 1 (0 if the add carried). */
+                /* result -= mod. */
+                "ldmia r3!, {r1, r2, r11, lr} \n\t"
+                "subs r4, r4, r1 \n\t"
+                "sbcs r5, r5, r2 \n\t"
+                "sbcs r6, r6, r11 \n\t"
+                "sbcs r7, r7, lr \n\t"
+                "ldmia r3!, {r1, r2, lr} \n\t"
+                "sbcs r8, r8, r1 \n\t"
+                "sbcs r9, r9, r2 \n\t"
+                "sbcs r10, r10, lr \n\t"
+                "bcs 1f \n\t"  /* No borrow (sum >= mod): done. */
+                "cmp r12, #0 \n\t"  /* Did the add carry (sum >= 2^(32*n) > mod)? */
+                "beq 1f \n\t"  /* Carried: result = sum - mod is already reduced. */
+                "sub r3, r3, #28 \n\t"  /* Rewind r3 to mod. */
+                /* result += mod (ldm leaves carry intact). */
+                "ldmia r3!, {r1, r2, r11, r12, lr} \n\t"
+                "adds r4, r4, r1 \n\t"
+                "adcs r5, r5, r2 \n\t"
+                "adcs r6, r6, r11 \n\t"
+                "adcs r7, r7, r12 \n\t"
+                "adcs r8, r8, lr \n\t"
+                "ldmia r3!, {r1, r2} \n\t"
+                "adcs r9, r9, r1 \n\t"
+                "adcs r10, r10, r2 \n\t"
+                "1: \n\t"
+                "stmia r0, {r4, r5, r6, r7, r8, r9, r10} \n\t"
+                RESUME_SYNTAX
+                : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
+                :
+                : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
+            );
+            return;
+        }
 #endif
 #if uECC_ARM_NEED_6
-#if (uECC_MIN_WORDS < 6)
-    if (num_words == 6)
+#if (uECC_MIN_WORDS < 6) || uECC_ENABLE_VLI_API
+        if (num_words == 6)
 #endif
-    {
-        __asm__ volatile (
-            ".syntax unified \n\t"
-            /* result = left + right, in r4..r9. Low 4 words first. */
-            "ldmia r1!, {r4, r5, r6, r7} \n\t"
-            "ldmia r2!, {r8, r9, r10, r11} \n\t"
-            "adds r4, r4, r8 \n\t"
-            "adcs r5, r5, r9 \n\t"
-            "adcs r6, r6, r10 \n\t"
-            "adcs r7, r7, r11 \n\t"
-            /* Upper words. Temps reuse registers that are no longer needed. */
-            "ldmia r1, {r8, r9} \n\t"
-            "ldmia r2, {r10, r11} \n\t"
-            "adcs r8, r8, r10 \n\t"
-            "adcs r9, r9, r11 \n\t"
-            "sbc r12, r12, r12 \n\t"  /* c = carry - 1 (0 if the add carried). */
-            /* result -= mod. */
-            "ldmia r3!, {r1, r2, r10, r11, lr} \n\t"
-            "subs r4, r4, r1 \n\t"
-            "sbcs r5, r5, r2 \n\t"
-            "sbcs r6, r6, r10 \n\t"
-            "sbcs r7, r7, r11 \n\t"
-            "sbcs r8, r8, lr \n\t"
-            "ldr r1, [r3], #4 \n\t"
-            "sbcs r9, r9, r1 \n\t"
-            "bcs 1f \n\t"  /* No borrow (sum >= mod): done. */
-            "cmp r12, #0 \n\t"  /* Did the add carry (sum >= 2^(32*n) > mod)? */
-            "beq 1f \n\t"  /* Carried: result = sum - mod is already reduced. */
-            "sub r3, r3, #24 \n\t"  /* Rewind r3 to mod. */
-            /* result += mod (ldm leaves carry intact). */
-            "ldmia r3!, {r1, r2, r10, r11, r12, lr} \n\t"
-            "adds r4, r4, r1 \n\t"
-            "adcs r5, r5, r2 \n\t"
-            "adcs r6, r6, r10 \n\t"
-            "adcs r7, r7, r11 \n\t"
-            "adcs r8, r8, r12 \n\t"
-            "adcs r9, r9, lr \n\t"
-            "1: \n\t"
-            "stmia r0, {r4, r5, r6, r7, r8, r9} \n\t"
-            RESUME_SYNTAX
-            : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
-            :
-            : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
-        );
-        return;
-    }
+        {
+            __asm__ volatile (
+                ".syntax unified \n\t"
+                /* result = left + right, in r4..r9. Low 4 words first. */
+                "ldmia r1!, {r4, r5, r6, r7} \n\t"
+                "ldmia r2!, {r8, r9, r10, r11} \n\t"
+                "adds r4, r4, r8 \n\t"
+                "adcs r5, r5, r9 \n\t"
+                "adcs r6, r6, r10 \n\t"
+                "adcs r7, r7, r11 \n\t"
+                /* Upper words. Temps reuse registers that are no longer needed. */
+                "ldmia r1, {r8, r9} \n\t"
+                "ldmia r2, {r10, r11} \n\t"
+                "adcs r8, r8, r10 \n\t"
+                "adcs r9, r9, r11 \n\t"
+                "sbc r12, r12, r12 \n\t"  /* c = carry - 1 (0 if the add carried). */
+                /* result -= mod. */
+                "ldmia r3!, {r1, r2, r10, r11, lr} \n\t"
+                "subs r4, r4, r1 \n\t"
+                "sbcs r5, r5, r2 \n\t"
+                "sbcs r6, r6, r10 \n\t"
+                "sbcs r7, r7, r11 \n\t"
+                "sbcs r8, r8, lr \n\t"
+                "ldr r1, [r3], #4 \n\t"
+                "sbcs r9, r9, r1 \n\t"
+                "bcs 1f \n\t"  /* No borrow (sum >= mod): done. */
+                "cmp r12, #0 \n\t"  /* Did the add carry (sum >= 2^(32*n) > mod)? */
+                "beq 1f \n\t"  /* Carried: result = sum - mod is already reduced. */
+                "sub r3, r3, #24 \n\t"  /* Rewind r3 to mod. */
+                /* result += mod (ldm leaves carry intact). */
+                "ldmia r3!, {r1, r2, r10, r11, r12, lr} \n\t"
+                "adds r4, r4, r1 \n\t"
+                "adcs r5, r5, r2 \n\t"
+                "adcs r6, r6, r10 \n\t"
+                "adcs r7, r7, r11 \n\t"
+                "adcs r8, r8, r12 \n\t"
+                "adcs r9, r9, lr \n\t"
+                "1: \n\t"
+                "stmia r0, {r4, r5, r6, r7, r8, r9} \n\t"
+                RESUME_SYNTAX
+                : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
+                :
+                : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
+            );
+            return;
+        }
 #endif
 #if uECC_ARM_NEED_5
-#if (uECC_MIN_WORDS < 5)
-    if (num_words == 5)
+#if (uECC_MIN_WORDS < 5) || uECC_ENABLE_VLI_API
+        if (num_words == 5)
 #endif
-    {
-        __asm__ volatile (
-            ".syntax unified \n\t"
-            /* result = left + right, in r4..r8. Low 4 words first. */
-            "ldmia r1!, {r4, r5, r6, r7} \n\t"
-            "ldmia r2!, {r8, r9, r10, r11} \n\t"
-            "adds r4, r4, r8 \n\t"
-            "adcs r5, r5, r9 \n\t"
-            "adcs r6, r6, r10 \n\t"
-            "adcs r7, r7, r11 \n\t"
-            /* Upper words. Temps reuse registers that are no longer needed. */
-            "ldr r8, [r1] \n\t"
-            "ldr r9, [r2] \n\t"
-            "adcs r8, r8, r9 \n\t"
-            "sbc r12, r12, r12 \n\t"  /* c = carry - 1 (0 if the add carried). */
-            /* result -= mod. */
-            "ldmia r3!, {r1, r2, r9, r10, lr} \n\t"
-            "subs r4, r4, r1 \n\t"
-            "sbcs r5, r5, r2 \n\t"
-            "sbcs r6, r6, r9 \n\t"
-            "sbcs r7, r7, r10 \n\t"
-            "sbcs r8, r8, lr \n\t"
-            "bcs 1f \n\t"  /* No borrow (sum >= mod): done. */
-            "cmp r12, #0 \n\t"  /* Did the add carry (sum >= 2^(32*n) > mod)? */
-            "beq 1f \n\t"  /* Carried: result = sum - mod is already reduced. */
-            "sub r3, r3, #20 \n\t"  /* Rewind r3 to mod. */
-            /* result += mod (ldm leaves carry intact). */
-            "ldmia r3!, {r1, r2, r9, r12, lr} \n\t"
-            "adds r4, r4, r1 \n\t"
-            "adcs r5, r5, r2 \n\t"
-            "adcs r6, r6, r9 \n\t"
-            "adcs r7, r7, r12 \n\t"
-            "adcs r8, r8, lr \n\t"
-            "1: \n\t"
-            "stmia r0, {r4, r5, r6, r7, r8} \n\t"
-            RESUME_SYNTAX
-            : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
-            :
-            : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
-        );
-        return;
+        {
+            __asm__ volatile (
+                ".syntax unified \n\t"
+                /* result = left + right, in r4..r8. Low 4 words first. */
+                "ldmia r1!, {r4, r5, r6, r7} \n\t"
+                "ldmia r2!, {r8, r9, r10, r11} \n\t"
+                "adds r4, r4, r8 \n\t"
+                "adcs r5, r5, r9 \n\t"
+                "adcs r6, r6, r10 \n\t"
+                "adcs r7, r7, r11 \n\t"
+                /* Upper words. Temps reuse registers that are no longer needed. */
+                "ldr r8, [r1] \n\t"
+                "ldr r9, [r2] \n\t"
+                "adcs r8, r8, r9 \n\t"
+                "sbc r12, r12, r12 \n\t"  /* c = carry - 1 (0 if the add carried). */
+                /* result -= mod. */
+                "ldmia r3!, {r1, r2, r9, r10, lr} \n\t"
+                "subs r4, r4, r1 \n\t"
+                "sbcs r5, r5, r2 \n\t"
+                "sbcs r6, r6, r9 \n\t"
+                "sbcs r7, r7, r10 \n\t"
+                "sbcs r8, r8, lr \n\t"
+                "bcs 1f \n\t"  /* No borrow (sum >= mod): done. */
+                "cmp r12, #0 \n\t"  /* Did the add carry (sum >= 2^(32*n) > mod)? */
+                "beq 1f \n\t"  /* Carried: result = sum - mod is already reduced. */
+                "sub r3, r3, #20 \n\t"  /* Rewind r3 to mod. */
+                /* result += mod (ldm leaves carry intact). */
+                "ldmia r3!, {r1, r2, r9, r12, lr} \n\t"
+                "adds r4, r4, r1 \n\t"
+                "adcs r5, r5, r2 \n\t"
+                "adcs r6, r6, r9 \n\t"
+                "adcs r7, r7, r12 \n\t"
+                "adcs r8, r8, lr \n\t"
+                "1: \n\t"
+                "stmia r0, {r4, r5, r6, r7, r8} \n\t"
+                RESUME_SYNTAX
+                : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
+                :
+                : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
+            );
+            return;
+        }
+#endif
     }
+#if uECC_ENABLE_VLI_API
+    arm_vli_modAdd_generic(result, left, right, mod, num_words);
 #endif
 }
 #define asm_modAdd 1
@@ -754,167 +837,172 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
         return;
     }
 #endif
-    register uECC_word_t *r0 __asm__("r0") = result;
-    register const uECC_word_t *r1 __asm__("r1") = left;
-    register const uECC_word_t *r2 __asm__("r2") = right;
-    register const uECC_word_t *r3 __asm__("r3") = mod;
-#if uECC_ARM_NEED_8
-#if (uECC_MIN_WORDS < 8)
-    if (num_words == 8)
-#endif
     {
-        __asm__ volatile (
-            ".syntax unified \n\t"
-            /* result = left - right, in r4..r11. Low 4 words first. */
-            "ldmia r1!, {r4, r5, r6, r7} \n\t"
-            "ldmia r2!, {r8, r9, r10, r11} \n\t"
-            "subs r4, r4, r8 \n\t"
-            "sbcs r5, r5, r9 \n\t"
-            "sbcs r6, r6, r10 \n\t"
-            "sbcs r7, r7, r11 \n\t"
-            /* Upper words. Temps reuse registers that are no longer needed. */
-            "ldmia r1, {r8, r9, r10, r11} \n\t"
-            "ldmia r2, {r1, r2, r12, lr} \n\t"
-            "sbcs r8, r8, r1 \n\t"
-            "sbcs r9, r9, r2 \n\t"
-            "sbcs r10, r10, r12 \n\t"
-            "sbcs r11, r11, lr \n\t"
-            "bcs 1f \n\t"  /* No borrow: skip adding mod. */
-            /* result += mod (ldm leaves carry intact). */
-            "ldmia r3!, {r1, r2, r12, lr} \n\t"
-            "adds r4, r4, r1 \n\t"
-            "adcs r5, r5, r2 \n\t"
-            "adcs r6, r6, r12 \n\t"
-            "adcs r7, r7, lr \n\t"
-            "ldmia r3!, {r1, r2, r12, lr} \n\t"
-            "adcs r8, r8, r1 \n\t"
-            "adcs r9, r9, r2 \n\t"
-            "adcs r10, r10, r12 \n\t"
-            "adcs r11, r11, lr \n\t"
-            "1: \n\t"
-            "stmia r0, {r4, r5, r6, r7, r8, r9, r10, r11} \n\t"
-            RESUME_SYNTAX
-            : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
-            :
-            : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
-        );
-        return;
-    }
+        register uECC_word_t *r0 __asm__("r0") = result;
+        register const uECC_word_t *r1 __asm__("r1") = left;
+        register const uECC_word_t *r2 __asm__("r2") = right;
+        register const uECC_word_t *r3 __asm__("r3") = mod;
+#if uECC_ARM_NEED_8
+#if (uECC_MIN_WORDS < 8) || uECC_ENABLE_VLI_API
+        if (num_words == 8)
+#endif
+        {
+            __asm__ volatile (
+                ".syntax unified \n\t"
+                /* result = left - right, in r4..r11. Low 4 words first. */
+                "ldmia r1!, {r4, r5, r6, r7} \n\t"
+                "ldmia r2!, {r8, r9, r10, r11} \n\t"
+                "subs r4, r4, r8 \n\t"
+                "sbcs r5, r5, r9 \n\t"
+                "sbcs r6, r6, r10 \n\t"
+                "sbcs r7, r7, r11 \n\t"
+                /* Upper words. Temps reuse registers that are no longer needed. */
+                "ldmia r1, {r8, r9, r10, r11} \n\t"
+                "ldmia r2, {r1, r2, r12, lr} \n\t"
+                "sbcs r8, r8, r1 \n\t"
+                "sbcs r9, r9, r2 \n\t"
+                "sbcs r10, r10, r12 \n\t"
+                "sbcs r11, r11, lr \n\t"
+                "bcs 1f \n\t"  /* No borrow: skip adding mod. */
+                /* result += mod (ldm leaves carry intact). */
+                "ldmia r3!, {r1, r2, r12, lr} \n\t"
+                "adds r4, r4, r1 \n\t"
+                "adcs r5, r5, r2 \n\t"
+                "adcs r6, r6, r12 \n\t"
+                "adcs r7, r7, lr \n\t"
+                "ldmia r3!, {r1, r2, r12, lr} \n\t"
+                "adcs r8, r8, r1 \n\t"
+                "adcs r9, r9, r2 \n\t"
+                "adcs r10, r10, r12 \n\t"
+                "adcs r11, r11, lr \n\t"
+                "1: \n\t"
+                "stmia r0, {r4, r5, r6, r7, r8, r9, r10, r11} \n\t"
+                RESUME_SYNTAX
+                : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
+                :
+                : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
+            );
+            return;
+        }
 #endif
 #if uECC_ARM_NEED_7
-#if (uECC_MIN_WORDS < 7)
-    if (num_words == 7)
+#if (uECC_MIN_WORDS < 7) || uECC_ENABLE_VLI_API
+        if (num_words == 7)
 #endif
-    {
-        __asm__ volatile (
-            ".syntax unified \n\t"
-            /* result = left - right, in r4..r10. Low 4 words first. */
-            "ldmia r1!, {r4, r5, r6, r7} \n\t"
-            "ldmia r2!, {r8, r9, r10, r11} \n\t"
-            "subs r4, r4, r8 \n\t"
-            "sbcs r5, r5, r9 \n\t"
-            "sbcs r6, r6, r10 \n\t"
-            "sbcs r7, r7, r11 \n\t"
-            /* Upper words. Temps reuse registers that are no longer needed. */
-            "ldmia r1, {r8, r9, r10} \n\t"
-            "ldmia r2, {r11, r12, lr} \n\t"
-            "sbcs r8, r8, r11 \n\t"
-            "sbcs r9, r9, r12 \n\t"
-            "sbcs r10, r10, lr \n\t"
-            "bcs 1f \n\t"  /* No borrow: skip adding mod. */
-            /* result += mod (ldm leaves carry intact). */
-            "ldmia r3!, {r1, r2, r11, r12, lr} \n\t"
-            "adds r4, r4, r1 \n\t"
-            "adcs r5, r5, r2 \n\t"
-            "adcs r6, r6, r11 \n\t"
-            "adcs r7, r7, r12 \n\t"
-            "adcs r8, r8, lr \n\t"
-            "ldmia r3!, {r1, r2} \n\t"
-            "adcs r9, r9, r1 \n\t"
-            "adcs r10, r10, r2 \n\t"
-            "1: \n\t"
-            "stmia r0, {r4, r5, r6, r7, r8, r9, r10} \n\t"
-            RESUME_SYNTAX
-            : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
-            :
-            : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
-        );
-        return;
-    }
+        {
+            __asm__ volatile (
+                ".syntax unified \n\t"
+                /* result = left - right, in r4..r10. Low 4 words first. */
+                "ldmia r1!, {r4, r5, r6, r7} \n\t"
+                "ldmia r2!, {r8, r9, r10, r11} \n\t"
+                "subs r4, r4, r8 \n\t"
+                "sbcs r5, r5, r9 \n\t"
+                "sbcs r6, r6, r10 \n\t"
+                "sbcs r7, r7, r11 \n\t"
+                /* Upper words. Temps reuse registers that are no longer needed. */
+                "ldmia r1, {r8, r9, r10} \n\t"
+                "ldmia r2, {r11, r12, lr} \n\t"
+                "sbcs r8, r8, r11 \n\t"
+                "sbcs r9, r9, r12 \n\t"
+                "sbcs r10, r10, lr \n\t"
+                "bcs 1f \n\t"  /* No borrow: skip adding mod. */
+                /* result += mod (ldm leaves carry intact). */
+                "ldmia r3!, {r1, r2, r11, r12, lr} \n\t"
+                "adds r4, r4, r1 \n\t"
+                "adcs r5, r5, r2 \n\t"
+                "adcs r6, r6, r11 \n\t"
+                "adcs r7, r7, r12 \n\t"
+                "adcs r8, r8, lr \n\t"
+                "ldmia r3!, {r1, r2} \n\t"
+                "adcs r9, r9, r1 \n\t"
+                "adcs r10, r10, r2 \n\t"
+                "1: \n\t"
+                "stmia r0, {r4, r5, r6, r7, r8, r9, r10} \n\t"
+                RESUME_SYNTAX
+                : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
+                :
+                : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
+            );
+            return;
+        }
 #endif
 #if uECC_ARM_NEED_6
-#if (uECC_MIN_WORDS < 6)
-    if (num_words == 6)
+#if (uECC_MIN_WORDS < 6) || uECC_ENABLE_VLI_API
+        if (num_words == 6)
 #endif
-    {
-        __asm__ volatile (
-            ".syntax unified \n\t"
-            /* result = left - right, in r4..r9. Low 4 words first. */
-            "ldmia r1!, {r4, r5, r6, r7} \n\t"
-            "ldmia r2!, {r8, r9, r10, r11} \n\t"
-            "subs r4, r4, r8 \n\t"
-            "sbcs r5, r5, r9 \n\t"
-            "sbcs r6, r6, r10 \n\t"
-            "sbcs r7, r7, r11 \n\t"
-            /* Upper words. Temps reuse registers that are no longer needed. */
-            "ldmia r1, {r8, r9} \n\t"
-            "ldmia r2, {r10, r11} \n\t"
-            "sbcs r8, r8, r10 \n\t"
-            "sbcs r9, r9, r11 \n\t"
-            "bcs 1f \n\t"  /* No borrow: skip adding mod. */
-            /* result += mod (ldm leaves carry intact). */
-            "ldmia r3!, {r1, r2, r10, r11, r12, lr} \n\t"
-            "adds r4, r4, r1 \n\t"
-            "adcs r5, r5, r2 \n\t"
-            "adcs r6, r6, r10 \n\t"
-            "adcs r7, r7, r11 \n\t"
-            "adcs r8, r8, r12 \n\t"
-            "adcs r9, r9, lr \n\t"
-            "1: \n\t"
-            "stmia r0, {r4, r5, r6, r7, r8, r9} \n\t"
-            RESUME_SYNTAX
-            : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
-            :
-            : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
-        );
-        return;
-    }
+        {
+            __asm__ volatile (
+                ".syntax unified \n\t"
+                /* result = left - right, in r4..r9. Low 4 words first. */
+                "ldmia r1!, {r4, r5, r6, r7} \n\t"
+                "ldmia r2!, {r8, r9, r10, r11} \n\t"
+                "subs r4, r4, r8 \n\t"
+                "sbcs r5, r5, r9 \n\t"
+                "sbcs r6, r6, r10 \n\t"
+                "sbcs r7, r7, r11 \n\t"
+                /* Upper words. Temps reuse registers that are no longer needed. */
+                "ldmia r1, {r8, r9} \n\t"
+                "ldmia r2, {r10, r11} \n\t"
+                "sbcs r8, r8, r10 \n\t"
+                "sbcs r9, r9, r11 \n\t"
+                "bcs 1f \n\t"  /* No borrow: skip adding mod. */
+                /* result += mod (ldm leaves carry intact). */
+                "ldmia r3!, {r1, r2, r10, r11, r12, lr} \n\t"
+                "adds r4, r4, r1 \n\t"
+                "adcs r5, r5, r2 \n\t"
+                "adcs r6, r6, r10 \n\t"
+                "adcs r7, r7, r11 \n\t"
+                "adcs r8, r8, r12 \n\t"
+                "adcs r9, r9, lr \n\t"
+                "1: \n\t"
+                "stmia r0, {r4, r5, r6, r7, r8, r9} \n\t"
+                RESUME_SYNTAX
+                : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
+                :
+                : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
+            );
+            return;
+        }
 #endif
 #if uECC_ARM_NEED_5
-#if (uECC_MIN_WORDS < 5)
-    if (num_words == 5)
+#if (uECC_MIN_WORDS < 5) || uECC_ENABLE_VLI_API
+        if (num_words == 5)
 #endif
-    {
-        __asm__ volatile (
-            ".syntax unified \n\t"
-            /* result = left - right, in r4..r8. Low 4 words first. */
-            "ldmia r1!, {r4, r5, r6, r7} \n\t"
-            "ldmia r2!, {r8, r9, r10, r11} \n\t"
-            "subs r4, r4, r8 \n\t"
-            "sbcs r5, r5, r9 \n\t"
-            "sbcs r6, r6, r10 \n\t"
-            "sbcs r7, r7, r11 \n\t"
-            /* Upper words. Temps reuse registers that are no longer needed. */
-            "ldr r8, [r1] \n\t"
-            "ldr r9, [r2] \n\t"
-            "sbcs r8, r8, r9 \n\t"
-            "bcs 1f \n\t"  /* No borrow: skip adding mod. */
-            /* result += mod (ldm leaves carry intact). */
-            "ldmia r3!, {r1, r2, r9, r12, lr} \n\t"
-            "adds r4, r4, r1 \n\t"
-            "adcs r5, r5, r2 \n\t"
-            "adcs r6, r6, r9 \n\t"
-            "adcs r7, r7, r12 \n\t"
-            "adcs r8, r8, lr \n\t"
-            "1: \n\t"
-            "stmia r0, {r4, r5, r6, r7, r8} \n\t"
-            RESUME_SYNTAX
-            : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
-            :
-            : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
-        );
-        return;
+        {
+            __asm__ volatile (
+                ".syntax unified \n\t"
+                /* result = left - right, in r4..r8. Low 4 words first. */
+                "ldmia r1!, {r4, r5, r6, r7} \n\t"
+                "ldmia r2!, {r8, r9, r10, r11} \n\t"
+                "subs r4, r4, r8 \n\t"
+                "sbcs r5, r5, r9 \n\t"
+                "sbcs r6, r6, r10 \n\t"
+                "sbcs r7, r7, r11 \n\t"
+                /* Upper words. Temps reuse registers that are no longer needed. */
+                "ldr r8, [r1] \n\t"
+                "ldr r9, [r2] \n\t"
+                "sbcs r8, r8, r9 \n\t"
+                "bcs 1f \n\t"  /* No borrow: skip adding mod. */
+                /* result += mod (ldm leaves carry intact). */
+                "ldmia r3!, {r1, r2, r9, r12, lr} \n\t"
+                "adds r4, r4, r1 \n\t"
+                "adcs r5, r5, r2 \n\t"
+                "adcs r6, r6, r9 \n\t"
+                "adcs r7, r7, r12 \n\t"
+                "adcs r8, r8, lr \n\t"
+                "1: \n\t"
+                "stmia r0, {r4, r5, r6, r7, r8} \n\t"
+                RESUME_SYNTAX
+                : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3)
+                :
+                : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
+            );
+            return;
+        }
+#endif
     }
+#if uECC_ENABLE_VLI_API
+    arm_vli_modSub_generic(result, left, right, mod, num_words);
 #endif
 }
 #define asm_modSub 1

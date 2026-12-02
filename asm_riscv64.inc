@@ -186,6 +186,11 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
     if (num_words <= 0) {
         return;
     }
+#if uECC_ENABLE_VLI_API
+    if (num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#endif
     c = uECC_vli_add(result, left, right, num_words);
     __asm__ volatile (
         "slli %[end], %[n], 3 \n\t"
@@ -240,6 +245,11 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
     if (num_words <= 0) {
         return;
     }
+#if uECC_ENABLE_VLI_API
+    if (num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#endif
     mask = uECC_vli_sub(result, left, right, num_words);
     __asm__ volatile (
         "slli %[end], %[n], 3 \n\t"

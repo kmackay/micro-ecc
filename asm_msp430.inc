@@ -245,6 +245,12 @@ static cmpresult_t uECC_vli_cmp_unsafe(const uECC_word_t *left,
 /* Sets dest = src: computed jump into 16 unrolled MOV @r13+, x(r12) (4 cycles per word). */
 __attribute__((noinline))
 uECC_VLI_API void uECC_vli_set(uECC_word_t *dest, const uECC_word_t *src, wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return;
+    }
+#endif
+    {
     register uECC_word_t *r12 __asm__("r12") = dest;
     register const uECC_word_t *r13 __asm__("r13") = src;
     register uint16_t r14 __asm__("r14") = (uint16_t)num_words;
@@ -286,6 +292,7 @@ uECC_VLI_API void uECC_vli_set(uECC_word_t *dest, const uECC_word_t *src, wordco
         :
         : "r15", "cc", "memory"
     );
+    }
 }
 #define asm_set 1
 #endif /* uECC_MSP430_ASM_SET */
@@ -294,6 +301,12 @@ uECC_VLI_API void uECC_vli_set(uECC_word_t *dest, const uECC_word_t *src, wordco
 /* Returns 1 if vli == 0, 0 otherwise (constant time). 5 cycles per word. */
 __attribute__((noinline))
 uECC_VLI_API uECC_word_t uECC_vli_isZero(const uECC_word_t *vli, wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return 1;
+    }
+#endif
+    {
     register const uECC_word_t *r12 __asm__("r12") = vli;
     register uint16_t r13 __asm__("r13") = (uint16_t)num_words;
     register uint16_t r14 __asm__("r14");
@@ -314,6 +327,7 @@ uECC_VLI_API uECC_word_t uECC_vli_isZero(const uECC_word_t *vli, wordcount_t num
         : "cc", "memory"
     );
     return r14;
+    }
 }
 #define asm_isZero 1
 #endif /* uECC_MSP430_ASM_ISZERO */
@@ -354,14 +368,29 @@ uECC_VLI_API uECC_word_t uECC_vli_isZero(const uECC_word_t *vli, wordcount_t num
 #define uECC_MSP430_UNROLLED_ASR uECC_ASM_ADDSUB_UNROLL
 #define uECC_MSP430_ASM_MODADDSUB uECC_ASM_MODADDSUB
 
-#if !uECC_MSP430_UNROLLED_ASR
+#if !uECC_MSP430_UNROLLED_ASR || uECC_ENABLE_VLI_API
+#if uECC_MSP430_UNROLLED_ASR
+    #define uECC_MSP430_ADD_LOOP_FN     static uECC_word_t vli_add_loop
+    #define uECC_MSP430_SUB_LOOP_FN     static uECC_word_t vli_sub_loop
+    #define uECC_MSP430_RSHIFT1_LOOP_FN static void vli_rshift1_loop
+#else
+    #define uECC_MSP430_ADD_LOOP_FN     uECC_VLI_API uECC_word_t uECC_vli_add
+    #define uECC_MSP430_SUB_LOOP_FN     uECC_VLI_API uECC_word_t uECC_vli_sub
+    #define uECC_MSP430_RSHIFT1_LOOP_FN uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1
+#endif
 /* Computes result = left + right, returning carry. Can modify in place. The carry is
    kept in r11 across the loop control. */
 __attribute__((noinline))
-uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
+uECC_MSP430_ADD_LOOP_FN(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return 0;
+    }
+#endif
+    {
     register uECC_word_t *r12 __asm__("r12") = result;
     register const uECC_word_t *r13 __asm__("r13") = left;
     register const uECC_word_t *r14 __asm__("r14") = right;
@@ -383,15 +412,24 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
         : "r10", "r11", "cc", "memory"
     );
     return (uECC_word_t)(uintptr_t)r12; /* r12 = the carry/borrow */
+    }
 }
+#if !uECC_MSP430_UNROLLED_ASR
 #define asm_add 1
+#endif
 
 /* Computes result = left - right, returning borrow. Can modify in place. */
 __attribute__((noinline))
-uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
+uECC_MSP430_SUB_LOOP_FN(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return 0;
+    }
+#endif
+    {
     register uECC_word_t *r12 __asm__("r12") = result;
     register const uECC_word_t *r13 __asm__("r13") = left;
     register const uECC_word_t *r14 __asm__("r14") = right;
@@ -414,14 +452,23 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
         : "r10", "r11", "cc", "memory"
     );
     return (uECC_word_t)(uintptr_t)r12; /* r12 = the carry/borrow */
+    }
 }
+#if !uECC_MSP430_UNROLLED_ASR
 #define asm_sub 1
+#endif
 
 /* Computes vli = vli >> 1. From the bottom: each word is rotated right with C = the low
    bit of the next word (bit sets C when the result is nonzero), so no carry is kept
    across the loop control. */
 __attribute__((noinline))
-uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
+uECC_MSP430_RSHIFT1_LOOP_FN(uECC_word_t *vli, wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return;
+    }
+#endif
+    {
     register uECC_word_t *r12 __asm__("r12") = vli;
     register uint16_t r13 __asm__("r13") = (uint16_t)num_words;
     __asm__ volatile (
@@ -438,9 +485,15 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
         :
         : "cc", "memory"
     );
+    }
 }
+#if !uECC_MSP430_UNROLLED_ASR
 #define asm_rshift1 1
-#endif /* !uECC_MSP430_UNROLLED_ASR */
+#endif
+#undef uECC_MSP430_ADD_LOOP_FN
+#undef uECC_MSP430_SUB_LOOP_FN
+#undef uECC_MSP430_RSHIFT1_LOOP_FN
+#endif /* !uECC_MSP430_UNROLLED_ASR || uECC_ENABLE_VLI_API */
 
 #if (uECC_MSP430_HWMULT != 0)
 
@@ -468,6 +521,12 @@ uECC_MSP430_MULT16_NAME(uECC_word_t *result,
                         const uECC_word_t *left,
                         const uECC_word_t *right,
                         wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return;
+    }
+#endif
+    {
     register uECC_word_t *r12 __asm__("r12") = result;
     register const uECC_word_t *r13 __asm__("r13") = left;
     register const uECC_word_t *r14 __asm__("r14") = right;
@@ -520,6 +579,7 @@ uECC_MSP430_MULT16_NAME(uECC_word_t *result,
         :
         : "r5", "r6", "r7", "r8", "r9", "r10", "r11", "cc", "memory"
     );
+    }
 }
 #endif /* uECC_MSP430_LOOP16 */
 
@@ -530,6 +590,12 @@ __attribute__((noinline))
 uECC_MSP430_SQUARE16_NAME(uECC_word_t *result,
                           const uECC_word_t *left,
                           wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return;
+    }
+#endif
+    {
     register uECC_word_t *r12 __asm__("r12") = result;
     register const uECC_word_t *r13 __asm__("r13") = left;
     register uint16_t r14 __asm__("r14") = (uint16_t)num_words;
@@ -587,6 +653,7 @@ uECC_MSP430_SQUARE16_NAME(uECC_word_t *result,
         :
         : "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r15", "cc", "memory"
     );
+    }
 }
 #endif /* uECC_MSP430_SQUARE16 */
 
@@ -670,6 +737,11 @@ uECC_MSP430_LOOPED_MULT_NAME(uECC_word_t *result,
                              const uECC_word_t *left,
                              const uECC_word_t *right,
                              wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return;
+    }
+#endif
 #if uECC_ENABLE_VLI_API || uECC_MSP430_MODN_ODD
     if (num_words & 1) {
         vli_mult16_loop(result, left, right, num_words);
@@ -685,6 +757,9 @@ uECC_MSP430_LOOPED(square)(uECC_word_t *result,
                            const uECC_word_t *left,
                            wordcount_t num_words) {
 #if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return;
+    }
     if (num_words & 1) {
         vli_square16_loop(result, left, num_words);
         return;
@@ -706,6 +781,12 @@ uECC_MSP430_LOOPED_MULT_NAME(uECC_word_t *result,
                              const uECC_word_t *left,
                              const uECC_word_t *right,
                              wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return;
+    }
+#endif
+    {
     register uECC_word_t *r12 __asm__("r12") = result;
     register const uECC_word_t *r13 __asm__("r13") = left;
     register const uECC_word_t *r14 __asm__("r14") = right;
@@ -744,6 +825,7 @@ uECC_MSP430_LOOPED_MULT_NAME(uECC_word_t *result,
         :
         : "r6", "r7", "r8", "r9", "r10", "r11", "cc", "memory"
     );
+    }
 }
 #endif /* uECC_MSP430_LOOPED_MULT */
 
@@ -755,6 +837,12 @@ __attribute__((noinline))
 uECC_MSP430_LOOPED(square)(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return;
+    }
+#endif
+    {
     register uECC_word_t *r12 __asm__("r12") = result;
     register const uECC_word_t *r13 __asm__("r13") = left;
     register uint16_t r14 __asm__("r14") = (uint16_t)num_words;
@@ -826,6 +914,7 @@ uECC_MSP430_LOOPED(square)(uECC_word_t *result,
         :
         : "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r15", "cc", "memory"
     );
+    }
 }
 #endif /* uECC_SQUARE_FUNC && uECC_MSP430_LOOPED_SQUARE */
 
@@ -866,7 +955,7 @@ uECC_MSP430_LOOPED(square)(uECC_word_t *result,
 /* The chains below have uECC_MAX_WORDS elements. With several sizes (always with
    secp160r1, whose order n has 11 words), they are entered at the element for num_words
    by a computed branch. */
-#if (uECC_MIN_WORDS == uECC_MAX_WORDS)
+#if (uECC_MIN_WORDS == uECC_MAX_WORDS) && !uECC_ENABLE_VLI_API
     #define uECC_MSP430_ONE_SIZE 1
 #else
     #define uECC_MSP430_ONE_SIZE 0
@@ -941,6 +1030,15 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return 0;
+    }
+    if (num_words > uECC_MAX_WORDS) {
+        return vli_add_loop(result, left, right, num_words);
+    }
+#endif
+    {
     register uECC_word_t *r12 __asm__("r12") = result;
     register const uECC_word_t *r13 __asm__("r13") = left;
     register const uECC_word_t *r14 __asm__("r14") = right;
@@ -955,6 +1053,7 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
         : "r11", "cc", "memory"
     );
     return (uECC_word_t)(uintptr_t)r12; /* r12 = the carry/borrow */
+    }
 }
 #define asm_add 1
 
@@ -964,6 +1063,15 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return 0;
+    }
+    if (num_words > uECC_MAX_WORDS) {
+        return vli_sub_loop(result, left, right, num_words);
+    }
+#endif
+    {
     register uECC_word_t *r12 __asm__("r12") = result;
     register const uECC_word_t *r13 __asm__("r13") = left;
     register const uECC_word_t *r14 __asm__("r14") = right;
@@ -978,6 +1086,7 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
         : "r11", "cc", "memory"
     );
     return (uECC_word_t)(uintptr_t)r12; /* r12 = the carry/borrow */
+    }
 }
 #define asm_sub 1
 
@@ -986,6 +1095,16 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
    are 4 bytes except the last, rrc @r12). */
 __attribute__((noinline))
 uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return;
+    }
+    if (num_words > uECC_MAX_WORDS) {
+        vli_rshift1_loop(vli, num_words);
+        return;
+    }
+#endif
+    {
     register uECC_word_t *r12 __asm__("r12") = vli;
     register uint16_t r13 __asm__("r13") = (uint16_t)num_words;
     __asm__ volatile (
@@ -1023,6 +1142,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
         :
         : "r14", "cc", "memory"
     );
+    }
 }
 #define asm_rshift1 1
 
@@ -1096,6 +1216,12 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
         : "r10", "r11", "cc", "memory"
     );
 #else
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#endif
+    {
     register uECC_word_t *r12 __asm__("r12") = result;
     register const uECC_word_t *r13 __asm__("r13") = left;
     register const uECC_word_t *r14 __asm__("r14") = right;
@@ -1163,6 +1289,7 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
         : [sk] "r" (skip)
         : "r8", "r9", "r10", "r11", "cc", "memory"
     );
+    }
 #endif
 }
 #define asm_modAdd 1
@@ -1197,6 +1324,12 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
         : "r11", "cc", "memory"
     );
 #else
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#endif
+    {
     register uECC_word_t *r12 __asm__("r12") = result;
     register const uECC_word_t *r13 __asm__("r13") = left;
     register const uECC_word_t *r14 __asm__("r14") = right;
@@ -1244,6 +1377,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
         : [sk] "r" (skip)
         : "r10", "r11", "cc", "memory"
     );
+    }
 #endif
 }
 #define asm_modSub 1
@@ -1314,6 +1448,12 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
         : "r11", "cc", "memory"
     );
 #else
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#endif
+    {
     register uECC_word_t *r12 __asm__("r12") = result;
     register const uECC_word_t *r13 __asm__("r13") = left;
     register const uECC_word_t *r14 __asm__("r14") = right;
@@ -1382,6 +1522,7 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
         : [sk] "r" (skip)
         : "r10", "r11", "cc", "memory"
     );
+    }
 #endif
 }
 #define asm_modAdd 1
@@ -1413,6 +1554,12 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
         : "r11", "cc", "memory"
     );
 #else
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#endif
+    {
     register uECC_word_t *r12 __asm__("r12") = result;
     register const uECC_word_t *r13 __asm__("r13") = left;
     register const uECC_word_t *r14 __asm__("r14") = right;
@@ -1458,6 +1605,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
         : [sk] "r" (skip)
         : "r10", "r11", "cc", "memory"
     );
+    }
 #endif
 }
 #define asm_modSub 1

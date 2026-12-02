@@ -1363,6 +1363,7 @@
     #endif
 #endif
 
+#ifndef uECC_MAX_WORDS
 #if (uECC_WORD_SIZE == 1)
     #if uECC_SUPPORTS_160
         #define uECC_MAX_WORDS 21 /* Due to the size of curve->n. */
@@ -1444,3 +1445,4 @@
         #define uECC_MAX_WORDS 6
     #endif
 #endif /* uECC_WORD_SIZE */
+#endif /* uECC_MAX_WORDS */

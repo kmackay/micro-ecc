@@ -338,6 +338,117 @@ static int test_one_curve(uECC_Curve c, int curve_id) {
             if (b_sec2[0] != 0x55u) return 0;
             for (i = 1; i < (unsigned)nw; ++i) if (b_sec2[i] != 0) return 0;
         }
+        /* H11 regression: public uECC_VLI_API bounds, non-curve sizes (1, 2, 3),
+           num_words <= 0 (-128, -1, 0), and num_words == uECC_MAX_WORDS + 1 with canaries.
+           Reuses static buffers b_pub1 / b_pub2 / b_pub_chk to add zero stack on 8/16-bit MCUs. */
+        {
+            static const wordcount_t bad_nw[3] = {0, -1, -128};
+            uECC_word_t can = (uECC_word_t)(~(uECC_word_t)0u) ^ (uECC_word_t)0x5Au;
+            wordcount_t k, sz;
+            if (uECC_vli_testBit(p, -1) != 0) return 0;
+            for (k = 0; k < 3; ++k) {
+                wordcount_t bn = bad_nw[k];
+                b_pub1[0] = can; b_pub1[1] = can; b_pub1[2] = can; b_pub1[3] = can;
+                b_pub2[0] = can; b_pub2[1] = 0x11u; b_pub2[2] = can;
+                b_pub_chk[0] = can; b_pub_chk[1] = 0x22u; b_pub_chk[2] = can;
+                uECC_vli_clear(&b_pub1[1], bn);
+                if (uECC_vli_isZero(&b_pub2[1], bn) != 1) return 0;
+                if (uECC_vli_numBits(&b_pub2[1], bn) != 0) return 0;
+                uECC_vli_set(&b_pub1[1], &b_pub2[1], bn);
+                if (uECC_vli_equal(&b_pub2[1], &b_pub_chk[1], bn) != 1) return 0;
+                if (uECC_vli_cmp(&b_pub2[1], &b_pub_chk[1], bn) != 0) return 0;
+                uECC_vli_rshift1(&b_pub1[1], bn);
+                if (uECC_vli_add(&b_pub1[1], &b_pub2[1], &b_pub_chk[1], bn) != 0) return 0;
+                if (uECC_vli_sub(&b_pub1[1], &b_pub2[1], &b_pub_chk[1], bn) != 0) return 0;
+                uECC_vli_mult(&b_pub1[1], &b_pub2[1], &b_pub_chk[1], bn);
+                uECC_vli_square(&b_pub1[1], &b_pub2[1], bn);
+                uECC_vli_modAdd(&b_pub1[1], &b_pub2[1], &b_pub_chk[1], p, bn);
+                uECC_vli_modSub(&b_pub1[1], &b_pub2[1], &b_pub_chk[1], p, bn);
+                uECC_vli_mmod(&b_pub1[1], &b_pub1[1], p, bn);
+                uECC_vli_modMult(&b_pub1[1], &b_pub2[1], &b_pub_chk[1], p, bn);
+                uECC_vli_modSquare(&b_pub1[1], &b_pub2[1], p, bn);
+                uECC_vli_modInv(&b_pub1[1], &b_pub2[1], p, bn);
+                if (uECC_generate_random_int(&b_pub1[1], p, bn) != 0) return 0;
+                if (b_pub1[0] != can || b_pub1[1] != can || b_pub1[2] != can || b_pub1[3] != can) return 0;
+            }
+            /* Non-curve small sizes 1, 2, 3 (clamped to uECC_MAX_WORDS). */
+            for (sz = 1; sz <= 3 && sz <= uECC_MAX_WORDS; ++sz) {
+                for (i = 0; i < (unsigned)(sz + 2); ++i) {
+                    b_pub1[i] = can; b_pub2[i] = can; b_pub_chk[i] = can;
+                }
+                for (i = 0; i < (unsigned)sz; ++i) {
+                    b_pub2[1 + i] = (uECC_word_t)(0x10u + i);
+                    b_pub_chk[1 + i] = (uECC_word_t)(0x05u + i);
+                }
+                if (uECC_vli_add(&b_pub1[1], &b_pub2[1], &b_pub_chk[1], sz) != 0) return 0;
+                if (b_pub1[0] != can || b_pub1[1 + sz] != can || b_pub1[1] != 0x15u) return 0;
+                if (uECC_vli_sub(&b_pub1[1], &b_pub1[1], &b_pub_chk[1], sz) != 0) return 0;
+                if (!uECC_vli_equal(&b_pub1[1], &b_pub2[1], sz)) return 0;
+                uECC_vli_rshift1(&b_pub1[1], sz);
+                if (b_pub1[1] != ((sz > 1) ? ((uECC_word_t)0x08u | ((uECC_word_t)1u << (uECC_WORD_BITS - 1))) : (uECC_word_t)0x08u)) return 0;
+                /* mult & square for sz (when 2*sz + 2 words fit in b_pub1) */
+                if (2 * sz + 2 <= 2 * uECC_MAX_WORDS) {
+                    for (i = 0; i < (unsigned)(2 * sz + 2); ++i) b_pub1[i] = can;
+                    uECC_vli_clear(&b_pub2[1], sz);
+                    uECC_vli_clear(&b_pub_chk[1], sz);
+                    b_pub2[1] = 13u; b_pub_chk[1] = 17u;
+                    uECC_vli_mult(&b_pub1[1], &b_pub2[1], &b_pub_chk[1], sz);
+                    if (b_pub1[0] != can || b_pub1[1 + 2 * sz] != can || b_pub1[1] != 221u) return 0;
+                    uECC_vli_square(&b_pub1[1], &b_pub2[1], sz);
+                    if (b_pub1[0] != can || b_pub1[1 + 2 * sz] != can || b_pub1[1] != 169u) return 0;
+                }
+                /* modAdd / modSub / modInv with odd mod = 251 (valid for all word sizes) */
+                uECC_vli_clear(&b_pub_chk[1], sz); b_pub_chk[1] = 251u;
+                uECC_vli_clear(&b_pub2[1], sz); b_pub2[1] = 200u;
+                b_pub1[0] = can; b_pub1[1 + sz] = can;
+                uECC_vli_modAdd(&b_pub1[1], &b_pub2[1], &b_pub2[1], &b_pub_chk[1], sz);
+                if (b_pub1[0] != can || b_pub1[1 + sz] != can || b_pub1[1] != 149u) return 0;
+                uECC_vli_modSub(&b_pub1[1], &b_pub1[1], &b_pub2[1], &b_pub_chk[1], sz);
+                if (b_pub1[0] != can || b_pub1[1 + sz] != can || b_pub1[1] != 200u) return 0;
+                b_pub2[1] = 7u;
+                uECC_vli_modInv(&b_pub1[1], &b_pub2[1], &b_pub_chk[1], sz);
+                if (b_pub1[0] != can || b_pub1[1 + sz] != can || b_pub1[1] != 36u) return 0;
+                /* even mod -> clears to 0 without hanging */
+                b_pub_chk[1] = 250u;
+                uECC_vli_modInv(&b_pub1[1], &b_pub2[1], &b_pub_chk[1], sz);
+                if (!uECC_vli_isZero(&b_pub1[1], sz)) return 0;
+            }
+            /* Over-max num_words == uECC_MAX_WORDS + 1 (fits inside b_pub1[2 * uECC_MAX_WORDS] when uECC_MAX_WORDS >= 3):
+               add/sub/rshift1/cmp work accurately; fixed-scratch modAdd/modSub/mmod/modInv/random_int no-op safely. */
+            if (uECC_MAX_WORDS + 3 <= 2 * uECC_MAX_WORDS) {
+                wordcount_t ov = (wordcount_t)(uECC_MAX_WORDS + 1);
+                for (i = 0; i < (unsigned)(ov + 2); ++i) {
+                    b_pub1[i] = can; b_pub2[i] = can; b_pub_chk[i] = can;
+                }
+                for (i = 0; i < (unsigned)ov; ++i) {
+                    b_pub2[1 + i] = (uECC_word_t)(0x20u + i);
+                    b_pub_chk[1 + i] = (uECC_word_t)(0x10u + i);
+                }
+                if (uECC_vli_add(&b_pub1[1], &b_pub2[1], &b_pub_chk[1], ov) != 0) return 0;
+                if (b_pub1[0] != can || b_pub1[1 + ov] != can || b_pub1[1] != 0x30u) return 0;
+                if (uECC_vli_sub(&b_pub1[1], &b_pub1[1], &b_pub_chk[1], ov) != 0) return 0;
+                if (uECC_vli_cmp(&b_pub1[1], &b_pub2[1], ov) != 0) return 0;
+                if (uECC_vli_cmp(&b_pub2[1], &b_pub_chk[1], ov) != 1) return 0;
+                uECC_vli_rshift1(&b_pub1[1], ov);
+                if (b_pub1[0] != can || b_pub1[1 + ov] != can) return 0;
+                for (i = 0; i < (unsigned)(ov + 2); ++i) b_pub1[i] = can;
+                uECC_vli_modAdd(&b_pub1[1], &b_pub2[1], &b_pub_chk[1], &b_pub2[1], ov);
+                uECC_vli_modSub(&b_pub1[1], &b_pub2[1], &b_pub_chk[1], &b_pub2[1], ov);
+                uECC_vli_modMult(&b_pub1[1], &b_pub2[1], &b_pub_chk[1], &b_pub2[1], ov);
+                uECC_vli_modSquare(&b_pub1[1], &b_pub2[1], &b_pub2[1], ov);
+                uECC_vli_modInv(&b_pub1[1], &b_pub2[1], &b_pub2[1], ov);
+                if (uECC_generate_random_int(&b_pub1[1], &b_pub2[1], ov) != 0) return 0;
+                for (i = 0; i < (unsigned)(ov + 2); ++i) if (b_pub1[i] != can) return 0;
+            }
+            /* Leading-zero-word top in uECC_generate_random_int (no shift-count UB). */
+            uECC_vli_clear(b_sec1, nw);
+            if (uECC_generate_random_int(b_sec2, b_sec1, nw) != 0) return 0;
+            b_sec1[0] = 1u;
+            if (uECC_generate_random_int(b_sec2, b_sec1, nw) != 0) return 0;
+            b_sec1[0] = 2u;
+            if (!uECC_generate_random_int(b_sec2, b_sec1, nw) || b_sec2[0] != 1u) return 0;
+            for (i = 1; i < (unsigned)nw; ++i) if (b_sec2[i] != 0) return 0;
+        }
     }
 #endif
     return 1;
@@ -1137,7 +1248,9 @@ def build_jobs(avail, quick=False):
         add(f"rt_{a}_le1_mont0_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_P256_MONTGOMERY=0"], ("secp256r1",))
         add(f"rt_{a}_le1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ALL5)
         add(f"rt_{a}_comp0_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_COMPRESSED_POINT=0"], ("secp256r1",))
+        add(f"rt_{a}_vli_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_ENABLE_VLI_API=1"], ALL5)
         add(f"rt_{a}_vli_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ENABLE_VLI_API=1"], ("secp256r1",))
+        add(f"rt_{a}_vli_mc5_ct1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1", "-DuECC_ENABLE_VLI_API=1"], ("secp160r1", "secp256r1") if a.startswith("msp430") else ALL5)
         add(f"rt_{a}_ecdsa0_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_ECDSA=0"], ("secp256r1",))
         add(f"rt_{a}_sha_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1"], ("secp256r1",))
         add(f"rt_{a}_glv_vm1", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=1"], ("secp256k1",))
@@ -1154,6 +1267,8 @@ def build_jobs(avail, quick=False):
         add(f"rt_{a}_L0", a, ["-DuECC_OPTIMIZATION_LEVEL=0"], ("secp160r1",))
     add("rt_msp_large_L2", "msp430_mpy32_large", ["-DuECC_OPTIMIZATION_LEVEL=2"], ALL5)
     add("rt_msp_large_L6", "msp430_mpy32_large", ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_MSP430_DISABLE_INTERRUPTS=0"], ("secp256r1",))
+    add("rt_msp_large_vli_L6", "msp430_mpy32_large", ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1", "-DuECC_ENABLE_VLI_API=1"], ("secp256r1",))
+    add("rt_msp_large_vli_mc5_L6", "msp430_mpy32_large", ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ENABLE_VLI_API=1"], ("secp160r1", "secp256r1"))
     add("rt_m4_noumaal_L6", "arm_m4", ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ARM_USE_UMAAL=0"], ALL5)
     add("rt_m4_noumaal_bp_L6", "arm_m4", ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ARM_USE_UMAAL=0"], ("brainpoolP256r1", "brainpoolP384r1"))
     add("rt_msp_large_bp_L2", "msp430_mpy32_large", ["-DuECC_OPTIMIZATION_LEVEL=2"], ("brainpoolP256r1", "brainpoolP384r1"))
@@ -1341,6 +1456,32 @@ def main():
             tuple(cdefs(("secp160r1",)) + ["-DuECC_PLATFORM=0", "-DuECC_WORD_SIZE=4", "-DuECC_CONSTANT_TIME=1", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"]) + san_flags,
             "_secp160r1_w4_ct1_le",
         ))
+        # H11 regression: public uECC_VLI_API bounds, non-curve sizes, UB & ASan+UBSan checks
+        vli_all8 = tuple(cdefs(ALL8) + ["-DuECC_ENABLE_VLI_API=1"]) + san_flags
+        for L in (0, 2, 6):
+            upstream_jobs.append(("test_vli_api.c", L, vli_all8, "_vli_all8"))
+        for ct in (0, 1):
+            for g in (0, 1, 2):
+                if ct == 1 and g == 0:
+                    continue
+                upstream_jobs.append((
+                    "test_vli_api.c", 6,
+                    vli_all8 + (f"-DuECC_CONSTANT_TIME={ct}", f"-DuECC_SAFEGCD={g}"),
+                    f"_vli_ct{ct}_g{g}",
+                ))
+        for ws in (1, 2, 4, 8):
+            for g in (0, 1, 2):
+                upstream_jobs.append((
+                    "test_vli_api.c", 2,
+                    vli_all8 + ("-DuECC_PLATFORM=0", f"-DuECC_WORD_SIZE={ws}", f"-DuECC_SAFEGCD={g}"),
+                    f"_vli_w{ws}_g{g}",
+                ))
+        for curve in ("secp160r1", "secp256r1", "secp384r1"):
+            upstream_jobs.append((
+                "test_vli_api.c", 6,
+                tuple(cdefs((curve,)) + ["-DuECC_ENABLE_VLI_API=1", "-DuECC_CONSTANT_TIME=1"]) + san_flags,
+                f"_vli_{curve}_ct1",
+            ))
 
     total = len(jobs) + len(upstream_jobs)
     print(f"Running {len(jobs)} cross-arch runtime tests"

@@ -430,6 +430,11 @@ uECC_MIPS_MODADD_LOOP(uECC_word_t *result,
     if (num_words <= 0) {
         return;
     }
+#if uECC_ENABLE_VLI_API
+    if (num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#endif
     c = uECC_vli_add(result, left, right, num_words);
     __asm__ volatile (
         ".set push \n\t"
@@ -490,6 +495,11 @@ uECC_MIPS_MODSUB_LOOP(uECC_word_t *result,
     if (num_words <= 0) {
         return;
     }
+#if uECC_ENABLE_VLI_API
+    if (num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#endif
     mask = uECC_vli_sub(result, left, right, num_words);
     __asm__ volatile (
         ".set push \n\t"
@@ -534,6 +544,11 @@ uECC_MIPS_MODADD_LOOP(uECC_word_t *result,
     if (num_words <= 0) {
         return;
     }
+#if uECC_ENABLE_VLI_API
+    if (num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#endif
     c = uECC_vli_add(result, left, right, num_words);
     if (!c) {
         for (i = num_words - 1; i >= 0; --i) {
@@ -558,6 +573,11 @@ uECC_MIPS_MODSUB_LOOP(uECC_word_t *result,
     if (num_words <= 0) {
         return;
     }
+#if uECC_ENABLE_VLI_API
+    if (num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#endif
     if (uECC_vli_sub(result, left, right, num_words)) {
         uECC_vli_add(result, result, mod, num_words);
     }

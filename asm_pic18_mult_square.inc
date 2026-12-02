@@ -165,6 +165,11 @@ uECC_VLI_API void uECC_vli_mult(
                                 const uECC_word_t *left,
                                 const uECC_word_t *right,
                                 wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return;
+    }
+#endif
     __asm(uECC_PIC18_ENTER);
     uECC_pic18_g.result = (uint16_t)result;
     uECC_pic18_g.left = (uint16_t)left;
@@ -8070,6 +8075,11 @@ uECC_VLI_API void uECC_vli_square(
                                   uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return;
+    }
+#endif
     __asm(uECC_PIC18_ENTER);
     uECC_pic18_g.result = (uint16_t)result;
     uECC_pic18_g.left = (uint16_t)left;

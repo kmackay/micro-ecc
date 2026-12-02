@@ -226,6 +226,9 @@ static uint16_t uECC_avr_s14_mul_lo(uint16_t a, uint16_t b) {
 
 uECC_VLI_API void uECC_vli_clear(uECC_word_t *vli, wordcount_t num_words) {
 #if uECC_AVR_MISC_ARB
+    if (num_words <= 0) {
+        return;
+    }
     if ((uint8_t)num_words > (uint8_t)uECC_MAX_WORDS) {
         uECC_word_t zero = 0;
         uint8_t i = (uint8_t)num_words;
@@ -303,6 +306,9 @@ uECC_VLI_API void uECC_vli_clear(uECC_word_t *vli, wordcount_t num_words) {
 __attribute__((noinline))
 uECC_VLI_API void uECC_vli_set(uECC_word_t *dest, const uECC_word_t *src, wordcount_t num_words) {
 #if uECC_AVR_MISC_ARB
+    if (num_words <= 0) {
+        return;
+    }
     if ((uint8_t)num_words > (uint8_t)uECC_MAX_WORDS) {
         uint8_t i = (uint8_t)num_words;
         while (i--) {
@@ -469,6 +475,26 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
 
 #if uECC_ASM_ADDSUB_UNROLL
 
+#if uECC_ENABLE_VLI_API
+static uECC_word_t avr_vli_add_loop(uECC_word_t *result,
+                                    const uECC_word_t *left,
+                                    const uECC_word_t *right,
+                                    wordcount_t num_words);
+static uECC_word_t avr_vli_sub_loop(uECC_word_t *result,
+                                    const uECC_word_t *left,
+                                    const uECC_word_t *right,
+                                    wordcount_t num_words);
+#if (uECC_MAX_WORDS == uECC_MIN_WORDS)
+    #define uECC_AVR_ADDSUB_IN_RANGE(n) ((n) == uECC_MAX_WORDS)
+#elif (uECC_MIN_WORDS == 20) && (uECC_MAX_WORDS == 21)
+    #define uECC_AVR_ADDSUB_IN_RANGE(n) (((n) == 20) || ((n) == 21))
+#elif (uECC_MIN_WORDS == 20) && (uECC_MAX_WORDS == 32)
+    #define uECC_AVR_ADDSUB_IN_RANGE(n)         (((n) == 20) || ((n) == 21) || ((n) == 24) || ((n) == 28) || ((n) == 32))
+#else
+    #define uECC_AVR_ADDSUB_IN_RANGE(n) (((n) >= uECC_MIN_WORDS) && ((n) <= uECC_MAX_WORDS))
+#endif
+#endif /* uECC_ENABLE_VLI_API */
+
 /* One byte of result = left + right (first byte uses add, the rest adc). */
 #define AVR_ADD_FIRST_BYTE \
     "ld %[clb], x+ \n\t"   \
@@ -491,6 +517,12 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (!uECC_AVR_ADDSUB_IN_RANGE(num_words)) {
+        return avr_vli_add_loop(result, left, right, num_words);
+    }
+#endif
+    {
     register const uECC_word_t *y_ptr __asm__("r28") = right;
     uint8_t carry;
     uint8_t right_byte;
@@ -586,6 +618,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
         : "cc", "memory"
     );
     return carry;
+    }
 }
 #define asm_add 1
 
@@ -609,6 +642,12 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (!uECC_AVR_ADDSUB_IN_RANGE(num_words)) {
+        return avr_vli_sub_loop(result, left, right, num_words);
+    }
+#endif
+    {
     register const uECC_word_t *y_ptr __asm__("r28") = right;
     uint8_t carry;
     uint8_t right_byte;
@@ -698,6 +737,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
         : "cc", "memory"
     );
     return carry;
+    }
 }
 #define asm_sub 1
 
@@ -802,6 +842,41 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 #endif
 
 #if uECC_CONSTANT_TIME
+#if uECC_ENABLE_VLI_API
+__attribute__((noinline))
+static void avr_vli_modAdd_fallback(uECC_word_t *result,
+                                    const uECC_word_t *left,
+                                    const uECC_word_t *right,
+                                    const uECC_word_t *mod,
+                                    wordcount_t num_words) {
+    uECC_word_t tmp[uECC_MAX_WORDS];
+    uECC_word_t carry = uECC_vli_add(result, left, right, num_words);
+    uECC_word_t borrow = uECC_vli_sub(tmp, result, mod, num_words);
+    uECC_word_t mask = (uECC_word_t)0 - (uECC_word_t)(carry | (borrow ^ 1u));
+    wordcount_t i;
+    uECC_BARRIER_R(mask);
+    for (i = 0; i < num_words; ++i) {
+        result[i] ^= (result[i] ^ tmp[i]) & mask;
+    }
+}
+
+__attribute__((noinline))
+static void avr_vli_modSub_fallback(uECC_word_t *result,
+                                    const uECC_word_t *left,
+                                    const uECC_word_t *right,
+                                    const uECC_word_t *mod,
+                                    wordcount_t num_words) {
+    uECC_word_t tmp[uECC_MAX_WORDS];
+    uECC_word_t borrow = uECC_vli_sub(result, left, right, num_words);
+    uECC_word_t mask = (uECC_word_t)0 - borrow;
+    wordcount_t i;
+    uECC_vli_add(tmp, result, mod, num_words);
+    uECC_BARRIER_R(mask);
+    for (i = 0; i < num_words; ++i) {
+        result[i] ^= (result[i] ^ tmp[i]) & mask;
+    }
+}
+#endif
 /* Constant-time unrolled modAdd and modSub (uECC_ASM_MODADDSUB, default L6 on AVR). AVR `and` preserves the
    carry flag C, so masked add/adc and sub/sbc chains need zero carry save/restore
    and zero stack space. */
@@ -864,6 +939,16 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+    if (!uECC_AVR_ADDSUB_IN_RANGE(num_words)) {
+        avr_vli_modAdd_fallback(result, left, right, mod, num_words);
+        return;
+    }
+#endif
+    {
     register const uECC_word_t *y_ptr __asm__("r28") = right;
     uint8_t a, b, mask, cmask;
 #ifdef AVR_MOD_NEEDS_EXTRA
@@ -892,6 +977,7 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
 #endif
         : "cc", "memory"
     );
+    }
 }
 #define asm_modAdd 1
 
@@ -901,6 +987,16 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+    if (!uECC_AVR_ADDSUB_IN_RANGE(num_words)) {
+        avr_vli_modSub_fallback(result, left, right, mod, num_words);
+        return;
+    }
+#endif
+    {
     register const uECC_word_t *y_ptr __asm__("r28") = right;
     uint8_t a, b, mask;
 #ifdef AVR_MOD_NEEDS_EXTRA
@@ -922,10 +1018,44 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
 #endif
         : "cc", "memory"
     );
+    }
 }
 #define asm_modSub 1
 
 #else /* !uECC_CONSTANT_TIME */
+#if uECC_ENABLE_VLI_API
+__attribute__((noinline))
+static void avr_vli_modAdd_fallback(uECC_word_t *result,
+                                    const uECC_word_t *left,
+                                    const uECC_word_t *right,
+                                    const uECC_word_t *mod,
+                                    wordcount_t num_words) {
+    uECC_word_t carry = uECC_vli_add(result, left, right, num_words);
+    if (!carry) {
+        wordcount_t i;
+        for (i = (wordcount_t)(num_words - 1); i >= 0; --i) {
+            if (result[i] < mod[i]) {
+                return;
+            }
+            if (result[i] > mod[i]) {
+                break;
+            }
+        }
+    }
+    uECC_vli_sub(result, result, mod, num_words);
+}
+
+__attribute__((noinline))
+static void avr_vli_modSub_fallback(uECC_word_t *result,
+                                    const uECC_word_t *left,
+                                    const uECC_word_t *right,
+                                    const uECC_word_t *mod,
+                                    wordcount_t num_words) {
+    if (uECC_vli_sub(result, left, right, num_words)) {
+        uECC_vli_add(result, result, mod, num_words);
+    }
+}
+#endif
 /* Fast early-branching unrolled modAdd and modSub (uECC_ASM_MODADDSUB, default L6 on AVR): Pass 2 is skipped
    entirely when no reduction is needed, and modAdd compares MSB-down exiting on
    the first non-equal byte. */
@@ -976,6 +1106,16 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+    if (!uECC_AVR_ADDSUB_IN_RANGE(num_words)) {
+        avr_vli_modAdd_fallback(result, left, right, mod, num_words);
+        return;
+    }
+#endif
+    {
     register const uECC_word_t *y_ptr __asm__("r28") = right;
     uint8_t a, b, cnt;
 #ifdef AVR_MOD_NEEDS_EXTRA
@@ -1014,6 +1154,7 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
 #endif
         : "cc", "memory"
     );
+    }
 }
 #define asm_modAdd 1
 
@@ -1023,6 +1164,16 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
                                   const uECC_word_t *right,
                                   const uECC_word_t *mod,
                                   wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+    if (!uECC_AVR_ADDSUB_IN_RANGE(num_words)) {
+        avr_vli_modSub_fallback(result, left, right, mod, num_words);
+        return;
+    }
+#endif
+    {
     register const uECC_word_t *y_ptr __asm__("r28") = right;
     uint8_t a, b;
 #ifdef AVR_MOD_NEEDS_EXTRA
@@ -1046,6 +1197,7 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
 #endif
         : "cc", "memory"
     );
+    }
 }
 #define asm_modSub 1
 
@@ -1087,6 +1239,18 @@ uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
  */
 #include "asm_avr_mult_square.inc"
 
+#if uECC_ENABLE_VLI_API
+static void avr_vli_mult_loop(uECC_word_t *result,
+                              const uECC_word_t *left,
+                              const uECC_word_t *right,
+                              wordcount_t num_words);
+#if uECC_SQUARE_FUNC
+static void avr_vli_square_loop(uECC_word_t *result,
+                                const uECC_word_t *left,
+                                wordcount_t num_words);
+#endif
+#endif
+
 /* Computes result = left * right for <= 256-bit unrolled sizes.
    Each curve size uses a separate __asm__ block so multi-curve builds stay under
    AVR GCC 15's 32 KB string-literal limit, while sharing one prologue/epilogue. */
@@ -1102,7 +1266,9 @@ uECC_VLI_API void uECC_vli_mult(
                                 wordcount_t num_words) {
     (void)num_words;
 #if uECC_SUPPORTS_160
-#if (uECC_AVR_MAX_UNROLL_WORDS > 21)
+#if uECC_ENABLE_VLI_API
+    if ((num_words == 20) || (num_words == 21))
+#elif (uECC_AVR_MAX_UNROLL_WORDS > 21)
     if (num_words < 22)
 #endif
     {
@@ -1141,7 +1307,7 @@ uECC_VLI_API void uECC_vli_mult(
     }
 #endif
 #if uECC_AVR_UNROLL_24
-#if (uECC_AVR_MAX_UNROLL_WORDS > 24)
+#if (uECC_AVR_MAX_UNROLL_WORDS > 24) || uECC_ENABLE_VLI_API
     if (num_words == 24)
 #endif
     {
@@ -1162,7 +1328,7 @@ uECC_VLI_API void uECC_vli_mult(
     }
 #endif
 #if uECC_SUPPORTS_224
-#if (uECC_AVR_MAX_UNROLL_WORDS > 28)
+#if (uECC_AVR_MAX_UNROLL_WORDS > 28) || uECC_ENABLE_VLI_API
     if (num_words == 28)
 #endif
     {
@@ -1183,6 +1349,9 @@ uECC_VLI_API void uECC_vli_mult(
     }
 #endif
 #if uECC_SUPPORTS_256
+#if uECC_ENABLE_VLI_API
+    if (num_words == 32)
+#endif
     {
         register const uECC_word_t *y_ptr __asm__("r28") = right;
         __asm__ volatile (
@@ -1197,7 +1366,13 @@ uECC_VLI_API void uECC_vli_mult(
               "r11", "r12", "r13", "r14", "r15", "r16", "r17", "r18", "r19", "r20",
               "r21", "r22", "r23", "r24", "r25", "cc", "memory"
         );
+#if uECC_ENABLE_VLI_API
+        return;
+#endif
     }
+#endif
+#if uECC_ENABLE_VLI_API
+    avr_vli_mult_loop(result, left, right, num_words);
 #endif
 }
 #if uECC_SUPPORTS_384
@@ -1213,7 +1388,7 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
                                 const uECC_word_t *left,
                                 const uECC_word_t *right,
                                 wordcount_t num_words) {
-#if !uECC_ONLY_384
+#if !uECC_ONLY_384 || uECC_ENABLE_VLI_API
     if (num_words == 48)
 #else
     (void)num_words;
@@ -1222,7 +1397,7 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
         vli_mult_karatsuba_384(result, left, right);
         return;
     }
-#if !uECC_ONLY_384
+#if !uECC_ONLY_384 || uECC_ENABLE_VLI_API
     avr_vli_mult_unroll(result, left, right, num_words);
 #endif
 }
@@ -1244,7 +1419,9 @@ uECC_VLI_API void uECC_vli_square(
                                   wordcount_t num_words) {
     (void)num_words;
 #if uECC_SUPPORTS_160
-#if (uECC_AVR_MAX_UNROLL_WORDS > 21)
+#if uECC_ENABLE_VLI_API
+    if ((num_words == 20) || (num_words == 21))
+#elif (uECC_AVR_MAX_UNROLL_WORDS > 21)
     if (num_words < 22)
 #endif
     {
@@ -1279,7 +1456,7 @@ uECC_VLI_API void uECC_vli_square(
     }
 #endif
 #if uECC_AVR_UNROLL_24
-#if (uECC_AVR_MAX_UNROLL_WORDS > 24)
+#if (uECC_AVR_MAX_UNROLL_WORDS > 24) || uECC_ENABLE_VLI_API
     if (num_words == 24)
 #endif
     {
@@ -1296,7 +1473,7 @@ uECC_VLI_API void uECC_vli_square(
     }
 #endif
 #if uECC_SUPPORTS_224
-#if (uECC_AVR_MAX_UNROLL_WORDS > 28)
+#if (uECC_AVR_MAX_UNROLL_WORDS > 28) || uECC_ENABLE_VLI_API
     if (num_words == 28)
 #endif
     {
@@ -1316,6 +1493,9 @@ uECC_VLI_API void uECC_vli_square(
     }
 #endif
 #if uECC_SUPPORTS_256
+#if uECC_ENABLE_VLI_API
+    if (num_words == 32)
+#endif
     {
         __asm__ volatile (
             FAST_SQUARE_ASM_32
@@ -1329,7 +1509,13 @@ uECC_VLI_API void uECC_vli_square(
               "r11", "r12", "r13", "r14", "r15", "r16", "r17",
               "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "r28", "r29", "cc", "memory"
         );
+#if uECC_ENABLE_VLI_API
+        return;
+#endif
     }
+#endif
+#if uECC_ENABLE_VLI_API
+    avr_vli_square_loop(result, left, num_words);
 #endif
 }
 #if uECC_SUPPORTS_384
@@ -1342,7 +1528,7 @@ static void vli_square_karatsuba_384(uECC_word_t *result, const uECC_word_t *lef
 uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
-#if !uECC_ONLY_384
+#if !uECC_ONLY_384 || uECC_ENABLE_VLI_API
     if (num_words == 48)
 #else
     (void)num_words;
@@ -1351,7 +1537,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
         vli_square_karatsuba_384(result, left);
         return;
     }
-#if !uECC_ONLY_384
+#if !uECC_ONLY_384 || uECC_ENABLE_VLI_API
     avr_vli_square_unroll(result, left, num_words);
 #endif
 }
@@ -1367,12 +1553,22 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 
 /* ---- "Small" implementations ---- */
 
-#if !defined(asm_add)
+#if !defined(asm_add) || uECC_ENABLE_VLI_API
 __attribute__((noinline))
+#if defined(asm_add)
+static uECC_word_t avr_vli_add_loop(uECC_word_t *result,
+#else
 uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
+#endif
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return 0;
+    }
+#endif
+    {
     register const uECC_word_t *y_ptr __asm__("r28") = right;
     uint8_t left_byte;
     uint8_t right_byte;
@@ -1397,16 +1593,29 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
         : "cc", "memory"
     );
     return left_byte;
+    }
 }
+#if !defined(asm_add)
 #define asm_add 1
 #endif
+#endif
 
-#if !defined(asm_sub)
+#if !defined(asm_sub) || uECC_ENABLE_VLI_API
 __attribute__((noinline))
+#if defined(asm_sub)
+static uECC_word_t avr_vli_sub_loop(uECC_word_t *result,
+#else
 uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
+#endif
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return 0;
+    }
+#endif
+    {
     register const uECC_word_t *y_ptr __asm__("r28") = right;
     uint8_t left_byte;
     uint8_t right_byte;
@@ -1431,8 +1640,11 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
         : "cc", "memory"
     );
     return left_byte;
+    }
 }
+#if !defined(asm_sub)
 #define asm_sub 1
+#endif
 #endif
 
 #if !defined(asm_cmp_unsafe)
@@ -1443,6 +1655,11 @@ static cmpresult_t uECC_vli_cmp_unsafe(const uECC_word_t *left,
                                        const uECC_word_t *right,
                                        wordcount_t num_words) {
     uint8_t a, b, res;
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return 0;
+    }
+#endif
     __asm__ volatile (
         "clr %[res] \n\t"
         "tst %[n] \n\t"
@@ -1474,13 +1691,23 @@ static cmpresult_t uECC_vli_cmp_unsafe(const uECC_word_t *left,
 #define asm_cmp_unsafe 1
 #endif
 
-#if !defined(asm_mult) && defined(__AVR_HAVE_MUL__)
+#if (!defined(asm_mult) || uECC_ENABLE_VLI_API) && defined(__AVR_HAVE_MUL__)
 __attribute((noinline))
+#if defined(asm_mult)
+static void avr_vli_mult_loop(
+#else
 uECC_VLI_API void uECC_vli_mult(
+#endif
                                 uECC_word_t *result,
                                 const uECC_word_t *left,
                                 const uECC_word_t *right,
                                 wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return;
+    }
+#endif
+    {
     uint8_t r0 = 0;
     uint8_t r1 = 0;
     uint8_t r2 = 0;
@@ -1491,6 +1718,10 @@ uECC_VLI_API void uECC_vli_mult(
 
     __asm__ volatile (
         "ldi %[k], 1 \n\t" /* k = 1; k < num_words; ++k */
+#if uECC_ENABLE_VLI_API
+        "cp %[k], %[num] \n\t"
+        "brsh 3f \n\t"     /* num_words == 1: skip first half */
+#endif
 
         "1: \n\t"
         "ldi %[i], 0 \n\t"  /* i = 0; i < k; ++i */
@@ -1524,6 +1755,7 @@ uECC_VLI_API void uECC_vli_mult(
         "brlo 1b \n\t" /* loop if k < num_words */
 
         /* second half */
+        "3: \n\t"
         "mov %[k], %[num] \n\t" /* k = num_words; k > 0; --k */
         "add r28, %[num] \n\t" /* move right ptr to point at the end of right */
         "adc r29, %[zero] \n\t"
@@ -1570,12 +1802,20 @@ uECC_VLI_API void uECC_vli_mult(
         :
         : "r0", "cc", "memory"
     );
+    }
 }
+#if !defined(asm_mult)
 #define asm_mult 1
 #endif
+#endif
 
-#if (uECC_SQUARE_FUNC && !defined(asm_square) && defined(__AVR_HAVE_MUL__) && defined(__AVR_HAVE_MOVW__))
+#if (uECC_SQUARE_FUNC && (!defined(asm_square) || uECC_ENABLE_VLI_API) && defined(__AVR_HAVE_MUL__) && defined(__AVR_HAVE_MOVW__))
+__attribute__((noinline))
+#if defined(asm_square)
+static void avr_vli_square_loop(
+#else
 uECC_VLI_API void uECC_vli_square(
+#endif
                                   uECC_word_t *result,
                                   const uECC_word_t *left,
                                   wordcount_t num_words) {
@@ -1584,6 +1824,11 @@ uECC_VLI_API void uECC_vli_square(
     uint8_t r2 = 0;
     uint8_t zero = 0;
     uint8_t k;
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0) {
+        return;
+    }
+#endif
 
     __asm__ volatile (
         "ldi %[k], 1 \n\t" /* k = 1; k < num_words * 2; ++k */
@@ -1659,8 +1904,10 @@ uECC_VLI_API void uECC_vli_square(
         : "r0", "r26", "r27", "r30", "r31", "cc", "memory"
     );
 }
+#if !defined(asm_square)
 #define asm_square 1
-#endif /* uECC_SQUARE_FUNC && !defined(asm_square) */
+#endif
+#endif /* uECC_SQUARE_FUNC && (!defined(asm_square) || uECC_ENABLE_VLI_API) */
 
 
 #if (uECC_SAFEGCD == 2) && defined(__AVR_HAVE_MUL__) && defined(__AVR_HAVE_MOVW__)

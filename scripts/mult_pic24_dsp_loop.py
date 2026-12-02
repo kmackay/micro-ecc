@@ -33,6 +33,12 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
                                 const uECC_word_t *left,
                                 const uECC_word_t *right,
                                 wordcount_t num_words) {
+#if uECC_ENABLE_VLI_API
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return;
+    }
+#endif
+    {
     register uECC_word_t *w0 __asm__("w0") = result;
     register const uECC_word_t *w1 __asm__("w1") = left;
     register const uECC_word_t *w2 __asm__("w2") = right;
@@ -107,6 +113,7 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
         : "r" (w6), "r" (w7)
         : "w4", "w5", "w8", "w9", "w10", "w11", "w12", "cc", "memory"
     );
+    }
 }
 #define asm_mult 1
 

@@ -133,6 +133,9 @@ ifeq ($(_UECC_HAS_WEIERSTRASS),1)
     TESTS += test_point_add test_mmod_fast
   endif
 endif
+ifneq ($(filter-out 0,$(UECC_ENABLE_VLI_API)),)
+  TESTS += test_vli_api
+endif
 ifneq ($(filter-out 0,$(UECC_SUPPORTS_X25519)),)
   TESTS += test_x25519
 endif

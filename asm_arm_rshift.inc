@@ -12,7 +12,7 @@
 uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
     (void)num_words;
 #if uECC_ARM_NEED_12
-#if (uECC_MIN_WORDS < 12)
+#if (uECC_MIN_WORDS < 12) || uECC_ENABLE_VLI_API
     if (num_words == 12)
 #endif
     {
@@ -87,7 +87,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
     }
 #endif
 #if uECC_ARM_NEED_8
-#if (uECC_MIN_WORDS < 8)
+#if (uECC_MIN_WORDS < 8) || uECC_ENABLE_VLI_API
     if (num_words == 8)
 #endif
     {
@@ -142,7 +142,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
     }
 #endif
 #if uECC_ARM_NEED_7
-#if (uECC_MIN_WORDS < 7)
+#if (uECC_MIN_WORDS < 7) || uECC_ENABLE_VLI_API
     if (num_words == 7)
 #endif
     {
@@ -192,7 +192,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
     }
 #endif
 #if uECC_ARM_NEED_6
-#if (uECC_MIN_WORDS < 6)
+#if (uECC_MIN_WORDS < 6) || uECC_ENABLE_VLI_API
     if (num_words == 6)
 #endif
     {
@@ -237,7 +237,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
     }
 #endif
 #if uECC_ARM_NEED_5
-#if (uECC_MIN_WORDS < 5)
+#if (uECC_MIN_WORDS < 5) || uECC_ENABLE_VLI_API
     if (num_words == 5)
 #endif
     {
@@ -276,6 +276,18 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
         return;
     }
 #endif
+#if uECC_ENABLE_VLI_API
+    if (num_words > 0) {
+        uECC_word_t *end = vli;
+        uECC_word_t carry = 0;
+        vli += num_words;
+        while (vli-- > end) {
+            uECC_word_t temp = *vli;
+            *vli = (temp >> 1) | carry;
+            carry = (uECC_word_t)(temp << (uECC_WORD_BITS - 1));
+        }
+    }
+#endif
 }
 #define asm_rshift1 1
 
@@ -284,7 +296,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
 uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
     (void)num_words;
 #if uECC_ARM_NEED_12
-#if (uECC_MIN_WORDS < 12)
+#if (uECC_MIN_WORDS < 12) || uECC_ENABLE_VLI_API
     if (num_words == 12)
 #endif
     {
@@ -316,7 +328,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
     }
 #endif
 #if uECC_ARM_NEED_8
-#if (uECC_MIN_WORDS < 8)
+#if (uECC_MIN_WORDS < 8) || uECC_ENABLE_VLI_API
     if (num_words == 8)
 #endif
     {
@@ -342,7 +354,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
     }
 #endif
 #if uECC_ARM_NEED_7
-#if (uECC_MIN_WORDS < 7)
+#if (uECC_MIN_WORDS < 7) || uECC_ENABLE_VLI_API
     if (num_words == 7)
 #endif
     {
@@ -367,7 +379,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
     }
 #endif
 #if uECC_ARM_NEED_6
-#if (uECC_MIN_WORDS < 6)
+#if (uECC_MIN_WORDS < 6) || uECC_ENABLE_VLI_API
     if (num_words == 6)
 #endif
     {
@@ -391,7 +403,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
     }
 #endif
 #if uECC_ARM_NEED_5
-#if (uECC_MIN_WORDS < 5)
+#if (uECC_MIN_WORDS < 5) || uECC_ENABLE_VLI_API
     if (num_words == 5)
 #endif
     {
@@ -411,6 +423,18 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
             : "r1", "r2", "r3", "r4", "lr", "cc", "memory"
         );
         return;
+    }
+#endif
+#if uECC_ENABLE_VLI_API
+    if (num_words > 0) {
+        uECC_word_t *end = vli;
+        uECC_word_t carry = 0;
+        vli += num_words;
+        while (vli-- > end) {
+            uECC_word_t temp = *vli;
+            *vli = (temp >> 1) | carry;
+            carry = (uECC_word_t)(temp << (uECC_WORD_BITS - 1));
+        }
     }
 #endif
 }
