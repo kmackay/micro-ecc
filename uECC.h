@@ -885,8 +885,11 @@ Returns 1 if the key pair was generated successfully, 0 if an error occurred.
 int uECC_ed25519_make_key(uint8_t *public_key, uint8_t *private_key);
 
 /* uECC_ed25519_valid_public_key() function.
-Validate that public_key is a canonical RFC 8032 Section 5.1.3 encoding of a point on
-Ed25519 (y < 2^255 - 19, valid x-coordinate on curve, non-canonical negative zero rejected).
+Validate that public_key is a canonical RFC 8032 Section 5.1.3 encoding of a non-small-order
+point on Ed25519 (y < 2^255 - 19, valid x-coordinate on curve, non-canonical negative zero
+rejected, and [8]A != O — rejecting all 8 small-order torsion points).
+Note: For strict prime-order subgroup validation (also rejecting mixed-order points via [L]A == O),
+see uECC_ed25519_public_key_to_x25519().
 
 Inputs:
     public_key - 32-byte encoded Ed25519 public key.
@@ -928,7 +931,8 @@ void uECC_ed25519_sign_with_public_key(const uint8_t *private_key,
 
 /* uECC_ed25519_verify() function.
 Verify a PureEdDSA (Ed25519, RFC 8032 Section 5.1.7) 64-byte signature.
-Enforces S < L, canonical A encoding, and canonical R encoding via encode(S*B - k*A) == R.
+Enforces S < L, canonical A encoding, canonical R encoding via encode(S*B - k*A) == R,
+and rejects small-order torsion keys ([8]A == O) and small-order commitments ([8]R == O).
 
 Inputs:
     public_key   - Signer's 32-byte Ed25519 public key.

@@ -32,7 +32,7 @@ static void fe25519_neg(uECC_word_t *r, const uECC_word_t *a) {
 }
 
 /* Constant-time check for a == 0 (mod p = 2^255 - 19). */
-static int fe25519_is_zero(const uECC_word_t *a) {
+uECC_NOINLINE static int fe25519_is_zero(const uECC_word_t *a) {
     uECC_word_t tmp[uECC_X25519_WORDS];
     uECC_word_t acc = 0;
     wordcount_t i;
@@ -655,7 +655,16 @@ uECC_NOINLINE static void ed25519_double_scalarmult_vartime(uECC_word_t *X,
     Z[0] = 1u;
     uECC_vli_clear(T, uECC_X25519_WORDS);
 
+#if uECC_SUPPORTS_x25519
+    if (s) {
+        sd = ed25519_wmof_next(s, &spos, uECC_ED25519_VERIFY_WB);
+    } else {
+        spos = -1;
+        sd = 0;
+    }
+#else
     sd = ed25519_wmof_next(s, &spos, uECC_ED25519_VERIFY_WB);
+#endif
     kd = ed25519_wmof_next(k, &kpos, uECC_ED25519_VERIFY_WA);
     i = (spos > kpos) ? spos : kpos;
 
@@ -795,6 +804,21 @@ uECC_NOINLINE static void ed25519_sign_internal(const uint8_t *private_key,
     }
 }
 
+/* Returns 1 iff valid Ed25519 projective point (X : Y : Z) has small order dividing 8
+   ([8]P == O). Since [8]P lies in the odd-order subgroup G_L (so (0, -1) of order 2 cannot
+   occur) and ed25519_ge_dbl is complete with Z != 0, [8]P == O iff X_8 == 0 (mod p).
+   Destroys (X, Y, Z) in place. */
+uECC_NOINLINE static uint8_t ed25519_ge_is_small_order(uECC_word_t *X,
+                                                       uECC_word_t *Y,
+                                                       uECC_word_t *Z) {
+    uECC_word_t t0[uECC_X25519_WORDS], t1[uECC_X25519_WORDS], t2[uECC_X25519_WORDS];
+    uint8_t i;
+    for (i = 0; i < 3u; ++i) {
+        ed25519_ge_dbl(X, Y, Z, t0, t0, t1, t2, 0);
+    }
+    return (uint8_t)fe25519_is_zero(X);
+}
+
 uECC_NOINLINE static int ed25519_verify_internal(const uint8_t *public_key,
                                                  const uint8_t *message,
                                                  size_t message_size,
@@ -819,8 +843,13 @@ uECC_NOINLINE static int ed25519_verify_internal(const uint8_t *public_key,
         return 0;
     }
 
-    /* 2. Strictly decode public key A. */
+    /* 2. Strictly decode public key A and reject small-order torsion keys ([8]A == O). */
     if (!ed25519_ge_from_bytes(Ax, Ay, Az, At, public_key)) {
+        return 0;
+    }
+    uECC_vli_set(Rx, Ax, uECC_X25519_WORDS);
+    uECC_vli_set(Ry, Ay, uECC_X25519_WORDS);
+    if (ed25519_ge_is_small_order(Rx, Ry, Az)) {
         return 0;
     }
 
@@ -835,14 +864,18 @@ uECC_NOINLINE static int ed25519_verify_internal(const uint8_t *public_key,
     ed25519_sha512_final(&sha, hram);
     sc25519_reduce64(k_bytes, hram);
 
-    /* 4. Compute R' = [S]B - [k]A and compare canonical encoding against signature[0..31]. */
+    /* 4. Compute R' = [S]B - [k]A, compare canonical encoding against signature[0..31],
+          and reject small-order commitments ([8]R' == O). */
     ed25519_double_scalarmult_vartime(Rx, Ry, Rz, signature + 32, k_bytes, Ax, Ay, At);
     ed25519_ge_to_bytes_pub(R_check, Rx, Ry, Rz);
 
     for (i = 0; i < 32u; ++i) {
         diff |= (uint8_t)(R_check[i] ^ signature[i]);
     }
-    return (diff == 0);
+    if (diff != 0 || ed25519_ge_is_small_order(Rx, Ry, Rz)) {
+        return 0;
+    }
+    return 1;
 }
 
 /* ---- Public Ed25519 API ---- */
@@ -872,7 +905,10 @@ int uECC_ed25519_make_key(uint8_t *public_key, uint8_t *private_key) {
 int uECC_ed25519_valid_public_key(const uint8_t *public_key) {
     uECC_word_t X[uECC_X25519_WORDS], Y[uECC_X25519_WORDS];
     uECC_word_t Z[uECC_X25519_WORDS], T[uECC_X25519_WORDS];
-    return ed25519_ge_from_bytes(X, Y, Z, T, public_key);
+    if (!ed25519_ge_from_bytes(X, Y, Z, T, public_key)) {
+        return 0;
+    }
+    return !ed25519_ge_is_small_order(X, Y, Z);
 }
 
 void uECC_ed25519_sign(const uint8_t *private_key,
@@ -977,37 +1013,32 @@ int uECC_ed25519_public_key_to_x25519(const uint8_t *ed25519_public_key,
     uECC_word_t Az[uECC_X25519_WORDS], At[uECC_X25519_WORDS];
     uECC_word_t Lx[uECC_X25519_WORDS], Ly[uECC_X25519_WORDS], Lz[uECC_X25519_WORDS];
     uECC_word_t one[uECC_X25519_WORDS], num[uECC_X25519_WORDS], den[uECC_X25519_WORDS];
-    uint8_t zero_sc[32];
     uint8_t L_bytes[32];
-    unsigned i;
 
     /* 1. Strictly decode canonical Ed25519 point A. */
     if (!ed25519_ge_from_bytes(Ax, Ay, Az, At, ed25519_public_key)) {
         return 0;
     }
 
-    /* 2. Reject identity (y == 1) so 1 - y != 0. */
-    uECC_vli_clear(one, uECC_X25519_WORDS);
-    one[0] = 1u;
-    fe25519_addsub(num, den, one, Ay); /* num = 1 + y, den = 1 - y */
-    if (fe25519_is_zero(den)) {
+    /* 2. Reject x == 0 points: identity (0, 1) [so 1 - y != 0] and order-2 (0, -1). */
+    if (fe25519_is_zero(Ax)) {
         return 0;
     }
 
     /* 3. Strict prime-order subgroup check: order(A) == L iff A != O and [L]A == O.
           Rejects all 8 small-order torsion points AND all mixed-order points. */
-    for (i = 0; i < 32u; ++i) {
-        zero_sc[i] = 0;
-    }
     ed25519_load_rom(Lx, ed25519_L);
     fe25519_to_bytes(L_bytes, Lx);
-    ed25519_double_scalarmult_vartime(Lx, Ly, Lz, zero_sc, L_bytes, Ax, Ay, At);
+    ed25519_double_scalarmult_vartime(Lx, Ly, Lz, (const uint8_t *)0, L_bytes, Ax, Ay, At);
     fe25519_sub(Ly, Ly, Lz);
     if (!fe25519_is_zero(Lx) || !fe25519_is_zero(Ly)) {
         return 0; /* non-trivial torsion component */
     }
 
     /* 4. Birational map u = (1 + y) / (1 - y) mod (2^255 - 19). */
+    uECC_vli_clear(one, uECC_X25519_WORDS);
+    one[0] = 1u;
+    fe25519_addsub(num, den, one, Ay); /* num = 1 + y, den = 1 - y */
     fe25519_inv_pub(Lx, den);
     fe25519_mul(num, num, Lx);
     fe25519_canonical(num);
