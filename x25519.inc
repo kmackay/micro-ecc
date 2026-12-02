@@ -86,8 +86,12 @@ static void fe25519_to_bytes(uint8_t out[32], const uECC_word_t *in) {
 
 /* ---- Canonical reduction mod p = 2^255 - 19 (constant time, input in [0, 2^256 - 1]) ---- */
 
-/* Constant-time helpers: bit (0 or 1) * K without invoking software multiply. */
-#define FE25519_BIT_MASK(b) ((uECC_word_t)0 - (uECC_word_t)(b))
+/* Constant-time helpers: bit (0 or 1) * K without invoking software multiply or branches. */
+uECC_INLINE uECC_word_t fe25519_bit_mask(uECC_word_t b) {
+    uECC_BARRIER_R(b);
+    return (uECC_word_t)((uECC_word_t)0 - b);
+}
+#define FE25519_BIT_MASK(b) fe25519_bit_mask((uECC_word_t)(b))
 #define FE25519_MUL38_SMALL(x) ((uECC_word_t)(((x) << 5) + ((x) << 2) + ((x) << 1)))
 
 uECC_NOINLINE static void fe25519_canonical(uECC_word_t *a) {
@@ -639,12 +643,12 @@ uECC_NOINLINE static void fe25519_add(uint64_t *r, const uint64_t *a, const uint
     t = (t >> 64) + a[1] + b[1];   r1 = (uint64_t)t;
     t = (t >> 64) + a[2] + b[2];   r2 = (uint64_t)t;
     t = (t >> 64) + a[3] + b[3];   r3 = (uint64_t)t;
-    c = (uint64_t)(t >> 64) * 38u;
+    c = FE25519_BIT_MASK((uint64_t)(t >> 64)) & 38ull;
     t = (uECC_dword_t)r0 + c; r0 = (uint64_t)t;
     t = (t >> 64) + r1;       r1 = (uint64_t)t;
     t = (t >> 64) + r2;       r2 = (uint64_t)t;
     t = (t >> 64) + r3;       r3 = (uint64_t)t;
-    r[0] = r0 + (uint64_t)(t >> 64) * 38u;
+    r[0] = r0 + (FE25519_BIT_MASK((uint64_t)(t >> 64)) & 38ull);
     r[1] = r1;
     r[2] = r2;
     r[3] = r3;
@@ -660,12 +664,12 @@ uECC_NOINLINE static void fe25519_sub(uint64_t *r, const uint64_t *a, const uint
     t = (uECC_dword_t)a[1] - b[1] - ((uint64_t)(t >> 64) & 1u); r1 = (uint64_t)t;
     t = (uECC_dword_t)a[2] - b[2] - ((uint64_t)(t >> 64) & 1u); r2 = (uint64_t)t;
     t = (uECC_dword_t)a[3] - b[3] - ((uint64_t)(t >> 64) & 1u); r3 = (uint64_t)t;
-    bw = ((uint64_t)(t >> 64) & 1u) * 38u;
+    bw = FE25519_BIT_MASK((uint64_t)(t >> 64) & 1u) & 38ull;
     t = (uECC_dword_t)r0 - bw; r0 = (uint64_t)t;
     t = (uECC_dword_t)r1 - ((uint64_t)(t >> 64) & 1u); r1 = (uint64_t)t;
     t = (uECC_dword_t)r2 - ((uint64_t)(t >> 64) & 1u); r2 = (uint64_t)t;
     t = (uECC_dword_t)r3 - ((uint64_t)(t >> 64) & 1u); r3 = (uint64_t)t;
-    r[0] = r0 - ((uint64_t)(t >> 64) & 1u) * 38u;
+    r[0] = r0 - (FE25519_BIT_MASK((uint64_t)(t >> 64) & 1u) & 38ull);
     r[1] = r1;
     r[2] = r2;
     r[3] = r3;
@@ -1506,18 +1510,18 @@ uECC_NOINLINE static void fe25519_reduce512(uECC_word_t *result, uECC_word_t *pr
         uint64_t p_lo = (lo32 << 5) + (lo32 << 2) + (lo32 << 1);
         uint64_t p_hi = (hi32 << 5) + (hi32 << 2) + (hi32 << 1);
         uint64_t mul_lo = p_lo + (p_hi << 32);
-        uint64_t mul_hi = (p_hi >> 32) + (mul_lo < p_lo);
+        uint64_t mul_hi = (p_hi >> 32) + (uint64_t)uECC_WORD_LT(mul_lo, p_lo);
         uint64_t s1 = product[i] + mul_lo;
-        uint64_t c1 = (s1 < product[i]);
+        uint64_t c1 = (uint64_t)uECC_WORD_LT(s1, product[i]);
         uint64_t s2 = s1 + carry;
-        uint64_t c2 = (s2 < s1);
+        uint64_t c2 = (uint64_t)uECC_WORD_LT(s2, s1);
         result[i] = s2;
         carry = mul_hi + c1 + c2;
     }
     carry = FE25519_MUL38_SMALL(carry);
     for (i = 0; i < 4; ++i) {
         uint64_t sum = result[i] + carry;
-        carry = (sum < carry);
+        carry = (uint64_t)uECC_WORD_LT(sum, carry);
         result[i] = sum;
     }
     result[0] += FE25519_BIT_MASK(carry) & 38ull;
@@ -1930,15 +1934,15 @@ uECC_NOINLINE static void fe25519_mul121665(uECC_word_t *r, const uECC_word_t *a
         uint64_t p_lo = (uint64_t)(uint32_t)v * 121665ull;
         uint64_t p_hi = (v >> 32) * 121665ull;
         uint64_t mul_lo = p_lo + (p_hi << 32);
-        uint64_t mul_hi = (p_hi >> 32) + (mul_lo < p_lo);
+        uint64_t mul_hi = (p_hi >> 32) + (uint64_t)uECC_WORD_LT(mul_lo, p_lo);
         uint64_t sum = mul_lo + carry;
         r[i] = sum;
-        carry = mul_hi + (sum < mul_lo);
+        carry = mul_hi + (uint64_t)uECC_WORD_LT(sum, mul_lo);
     }
     carry = FE25519_MUL38_SMALL(carry);
     for (i = 0; i < 4; ++i) {
         uint64_t sum = r[i] + carry;
-        carry = (sum < carry);
+        carry = (uint64_t)uECC_WORD_LT(sum, carry);
         r[i] = sum;
     }
     r[0] += FE25519_BIT_MASK(carry) & 38ull;
@@ -1995,20 +1999,20 @@ uECC_NOINLINE static void fe25519_mul9(uECC_word_t *r, const uECC_word_t *a) {
         uint64_t lo = v << 3;
         uint64_t hi = v >> 61;
         uint64_t s1 = v + lo;
-        uint64_t c1 = (s1 < v);
+        uint64_t c1 = (uint64_t)uECC_WORD_LT(s1, v);
         uint64_t s2 = s1 + carry;
-        uint64_t c2 = (s2 < s1);
+        uint64_t c2 = (uint64_t)uECC_WORD_LT(s2, s1);
         r[i] = s2;
         carry = hi + c1 + c2;
     }
     {
-        uint64_t fold = carry * 38ull;
+        uint64_t fold = FE25519_MUL38_SMALL(carry);
         for (i = 0; i < 4; ++i) {
             uint64_t sum = r[i] + fold;
-            fold = (sum < fold);
+            fold = (uint64_t)uECC_WORD_LT(sum, fold);
             r[i] = sum;
         }
-        r[0] += fold * 38ull;
+        r[0] += FE25519_BIT_MASK(fold) & 38ull;
     }
 #endif
 }

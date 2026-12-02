@@ -119,6 +119,8 @@ uECC_NOINLINE static int32_t s30_divsteps(int32_t zeta, uint32_t f, uint32_t g, 
     for (i = 0; i < 30; ++i) {
         c1 = (uint32_t)(zeta >> 31);           /* -1 if zeta < 0 (delta > 0) */
         c2 = -(g & 1);                         /* -1 if g is odd */
+        uECC_BARRIER_R(c1);
+        uECC_BARRIER_R(c2);
         /* Conditionally negate f, u, v (if delta > 0) and add them to g, q, r
            (if g is odd). */
         x = (f ^ c1) - c1;
@@ -206,6 +208,8 @@ uECC_NOINLINE static void s30_update_de(int32_t *d,
        so that the result stays in range when d or e is negative. */
     sd = d[len - 1] >> 31;
     se = e[len - 1] >> 31;
+    uECC_BARRIER_R(sd);
+    uECC_BARRIER_R(se);
     md = (u & sd) + (v & se);
     me = (q & sd) + (r & se);
     di = d[0];
@@ -267,10 +271,12 @@ static void s30_normalize(int32_t *r, int32_t sign, const int32_t *mod, wordcoun
     wordcount_t i;
     int pass;
     cond = r[len - 1] >> 31;
+    uECC_BARRIER_G(cond);
     for (i = 0; i < len; ++i) {
         r[i] += mod[i] & cond;
     }
     cond = sign >> 31;
+    uECC_BARRIER_G(cond);
     for (i = 0; i < len; ++i) {
         r[i] = (r[i] ^ cond) - cond;
     }
@@ -282,6 +288,7 @@ static void s30_normalize(int32_t *r, int32_t sign, const int32_t *mod, wordcoun
         }
         if (pass == 0) {
             cond = r[len - 1] >> 31;
+            uECC_BARRIER_G(cond);
             for (i = 0; i < len; ++i) {
                 r[i] += mod[i] & cond;
             }
@@ -530,6 +537,8 @@ uECC_NOINLINE static s14_t s14_divsteps(s14_t zeta, s14_ut f, s14_ut g, s14_tran
     for (i = 0; i < 14; ++i) {
         c1 = (s14_ut)(zeta >> S14_SIGN_SHIFT);
         c2 = (s14_ut)-(g & 1);
+        uECC_BARRIER_R(c1);
+        uECC_BARRIER_R(c2);
         x = (f ^ c1) - c1;
         y = (u ^ c1) - c1;
         z = (v ^ c1) - c1;
@@ -658,6 +667,8 @@ S14_UPDATE_ATTR void s14_update_de(s14_t *d,
     wordcount_t i;
     sd = d[len - 1] >> S14_SIGN_SHIFT;
     se = e[len - 1] >> S14_SIGN_SHIFT;
+    uECC_BARRIER_R(sd);
+    uECC_BARRIER_R(se);
     md = (u & sd) + (v & se);
     me = (q & sd) + (r & se);
     di = d[0];
@@ -728,10 +739,12 @@ static void s14_normalize(s14_t *r, s14_t sign, const s14_t *mod, wordcount_t le
     wordcount_t i;
     uint8_t pass;
     cond = r[len - 1] >> S14_SIGN_SHIFT;
+    uECC_BARRIER_G(cond);
     for (i = 0; i < len; ++i) {
         r[i] += mod[i] & cond;
     }
     cond = sign >> S14_SIGN_SHIFT;
+    uECC_BARRIER_G(cond);
     for (i = 0; i < len; ++i) {
         r[i] = (r[i] ^ cond) - cond;
     }
@@ -742,6 +755,7 @@ static void s14_normalize(s14_t *r, s14_t sign, const s14_t *mod, wordcount_t le
         }
         if (pass == 0) {
             cond = r[len - 1] >> S14_SIGN_SHIFT;
+            uECC_BARRIER_G(cond);
             for (i = 0; i < len; ++i) {
                 r[i] += mod[i] & cond;
             }

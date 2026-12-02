@@ -41,7 +41,9 @@ uECC_NOINLINE static int fe25519_is_zero(const uECC_word_t *a) {
     for (i = 0; i < uECC_X25519_WORDS; ++i) {
         acc |= tmp[i];
     }
-    return (acc == 0);
+    acc = (uECC_word_t)(((uECC_word_t)(acc | (uECC_word_t)(0 - acc)) >> (uECC_WORD_BITS - 1)) ^ 1u);
+    uECC_BARRIER_R(acc);
+    return (int)acc;
 }
 
 /* Computes out = z^((p - 5) / 8) = z^(2^252 - 3) mod p. */

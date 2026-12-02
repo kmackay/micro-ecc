@@ -36,16 +36,29 @@
     #define uECC_INLINE static __inline__ __attribute__((always_inline))
     #define uECC_BARRIER_R(x) __asm__ volatile ("" : "+r" (x))
     #define uECC_BARRIER_G(x) __asm__ volatile ("" : "+g" (x))
-#elif defined(_MSC_VER)
-    #define uECC_NOINLINE
-    #define uECC_INLINE static __forceinline
-    #define uECC_BARRIER_R(x) ((void)0)
-    #define uECC_BARRIER_G(x) ((void)0)
+    #define uECC_LOOP_BARRIER(x) __asm__ volatile ("" : "+r" (x))
 #else
-    #define uECC_NOINLINE
-    #define uECC_INLINE static
-    #define uECC_BARRIER_R(x) ((void)0)
-    #define uECC_BARRIER_G(x) ((void)0)
+    #if defined(_MSC_VER)
+        #define uECC_NOINLINE
+        #define uECC_INLINE static __forceinline
+    #else
+        #define uECC_NOINLINE
+        #define uECC_INLINE static
+    #endif
+    /* Volatile zero barrier prevents non-GNU compilers (PIC18 XC8, MSVC, IAR, Keil AC5)
+       from proving secret masks are {0, 1} / {0, ~0} and folding masked ops into branches. */
+    static volatile uint8_t uECC_ct_barrier_zero_ = 0;
+    #if defined(__XC8)
+        /* Single-byte XOR avoids 16-bit integer promotion overhead on 8-bit PIC18. */
+        #define uECC_BARRIER_R(x) do { (x) ^= uECC_ct_barrier_zero_; } while (0)
+        #define uECC_BARRIER_G(x) do { (x) ^= uECC_ct_barrier_zero_; } while (0)
+    #else
+        /* Negating the volatile byte yields 0 at runtime while hiding all bit positions
+           (up to 64 bits via sign extension) from value-range analysis. */
+        #define uECC_BARRIER_R(x) do { (x) ^= (0 - (int)uECC_ct_barrier_zero_); } while (0)
+        #define uECC_BARRIER_G(x) do { (x) ^= (0 - (int)uECC_ct_barrier_zero_); } while (0)
+    #endif
+    #define uECC_LOOP_BARRIER(x) ((void)0)
 #endif
 
 #include "platform-specific.inc"
@@ -256,7 +269,7 @@ static void uECC_bcopy(uint8_t *dst,
         num_bytes--;
         b = src[num_bytes];
         /* Prevent GCC -ftree-loop-distribute-patterns from emitting a libc memcpy() call. */
-        uECC_BARRIER_R(b);
+        uECC_LOOP_BARRIER(b);
         dst[num_bytes] = b;
     }
 }
@@ -505,7 +518,7 @@ uECC_VLI_API void uECC_vli_clear(uECC_word_t *vli, wordcount_t num_words) {
     uECC_word_t zero = 0;
     wordcount_t i;
     /* Prevent GCC -ftree-loop-distribute-patterns from turning this tiny loop into a libc memset() call. */
-    uECC_BARRIER_R(zero);
+    uECC_LOOP_BARRIER(zero);
     for (i = 0; i < num_words; ++i) {
         vli[i] = zero;
     }
@@ -516,13 +529,15 @@ uECC_VLI_API void uECC_vli_clear(uECC_word_t *vli, wordcount_t num_words) {
 /* Returns 1 if vli == 0, 0 otherwise. */
 #if uECC_HAS_WEIERSTRASS || uECC_ENABLE_VLI_API || uECC_X25519_USE_SAFEGCD
 #if !asm_isZero
-uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_isZero(const uECC_word_t *vli, wordcount_t num_words) {
+uECC_NOINLINE uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_isZero(const uECC_word_t *vli, wordcount_t num_words) {
     uECC_word_t bits = 0;
     wordcount_t i;
     for (i = 0; i < num_words; ++i) {
         bits |= vli[i];
     }
-    return (bits == 0);
+    bits = (uECC_word_t)(((uECC_word_t)(bits | (uECC_word_t)(0 - bits)) >> (uECC_WORD_BITS - 1)) ^ 1u);
+    uECC_BARRIER_R(bits);
+    return bits;
 }
 #endif /* !asm_isZero */
 #endif
@@ -595,7 +610,7 @@ uECC_MAYBE_UNUSED static cmpresult_t uECC_vli_cmp_unsafe(const uECC_word_t *left
 #if uECC_HAS_ECDSA || uECC_ENABLE_VLI_API
 /* Constant-time comparison function - secure way to compare long integers */
 /* Returns one if left == right, zero otherwise. */
-uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_equal(const uECC_word_t *left,
+uECC_NOINLINE uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_equal(const uECC_word_t *left,
                                                               const uECC_word_t *right,
                                                               wordcount_t num_words) {
     uECC_word_t diff = 0;
@@ -603,7 +618,9 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_equal(const uECC_word_t 
     for (i = (wordcount_t)(num_words - 1); i >= 0; --i) {
         diff |= (left[i] ^ right[i]);
     }
-    return (diff == 0);
+    diff = (uECC_word_t)(((uECC_word_t)(diff | (uECC_word_t)(0 - diff)) >> (uECC_WORD_BITS - 1)) ^ 1u);
+    uECC_BARRIER_R(diff);
+    return diff;
 }
 #endif
 
@@ -613,14 +630,17 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
                                       wordcount_t num_words);
 
 /* Returns sign of left - right, in constant time. */
-uECC_VLI_API cmpresult_t uECC_vli_cmp(const uECC_word_t *left,
+uECC_NOINLINE uECC_VLI_API cmpresult_t uECC_vli_cmp(const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
     uECC_word_t tmp[uECC_MAX_WORDS];
-    /* !! normalizes any non-zero borrow to 1 for (!equal - 2 * neg). */
-    uECC_word_t neg = !!uECC_vli_sub(tmp, left, right, num_words);
+    uECC_word_t borrow = uECC_vli_sub(tmp, left, right, num_words);
+    uECC_word_t neg = (uECC_word_t)((uECC_word_t)(borrow | (uECC_word_t)(0 - borrow)) >> (uECC_WORD_BITS - 1));
     uECC_word_t equal = uECC_vli_isZero(tmp, num_words);
-    return (cmpresult_t)((int)!equal - 2 * (int)neg);
+    uECC_word_t neq = (uECC_word_t)(equal ^ 1u);
+    uECC_BARRIER_R(neg);
+    uECC_BARRIER_R(neq);
+    return (cmpresult_t)((int)neq - (int)(neg << 1));
 }
 #endif /* uECC_HAS_WEIERSTRASS || uECC_ENABLE_VLI_API */
 
@@ -1381,6 +1401,7 @@ static void vli_montFinish(uECC_word_t *result,
     uECC_word_t borrow = uECC_vli_sub(result, t, mod, num_words);
     uECC_word_t mask = (uECC_word_t)0 - (borrow & (t[num_words] ^ 1)); /* keep t if t < mod */
     wordcount_t i;
+    uECC_BARRIER_R(mask);
     for (i = 0; i < num_words; ++i) {
         result[i] = (t[i] & mask) | (result[i] & ~mask);
     }
@@ -2143,7 +2164,7 @@ uECC_INLINE uECC_word_t ct_is_zero_mask(uECC_word_t v) {
     return v;
 }
 
-#if (uECC_COMB_BRANCHLESS && (uECC_FIXED_BASE_COMB >= 2)) || uECC_USE_SECP256K1_GLV_ECDH
+#if (uECC_COMB_BRANCHLESS && (uECC_FIXED_BASE_COMB >= 2)) || uECC_USE_SECP256K1_GLV_ECDH || uECC_MULT_WINDOW
 /* Constant-time all-ones mask iff vli[0..num_words-1] == 0. */
 static uECC_word_t ct_vli_is_zero_mask(const uECC_word_t *vli, wordcount_t num_words) {
     uECC_word_t acc = 0;
@@ -2153,7 +2174,9 @@ static uECC_word_t ct_vli_is_zero_mask(const uECC_word_t *vli, wordcount_t num_w
     }
     return ct_is_zero_mask(acc);
 }
+#endif
 
+#if (uECC_COMB_BRANCHLESS && (uECC_FIXED_BASE_COMB >= 2)) || uECC_USE_SECP256K1_GLV_ECDH
 uECC_NOINLINE
 static void ct_select_jacobian(uECC_word_t *X1,
                                uECC_word_t *Y1,
@@ -2603,6 +2626,7 @@ uECC_MAYBE_UNUSED static void EccPoint_mult_windowed_loop(uECC_word_t *result,
         for (b = 1; b < uECC_MULT_WINDOW; ++b) {
             raw |= (uint8_t)(scalar_bit_pub(k_odd, (bitcount_t)(j * uECC_MULT_WINDOW + b), num_n_bits) << (b - 1));
         }
+        uECC_BARRIER_R(neg);
         idx = (uint8_t)(raw ^ ((uint8_t)(0 - neg) & idx_mask));
 
         if (j == (bitcount_t)(num_windows - 1)) {
@@ -2675,9 +2699,10 @@ uECC_MAYBE_UNUSED static void EccPoint_mult_windowed(uECC_word_t *result,
         uECC_word_t zero_y;
         vli_field_inv(tab_x, curve);
         apply_z(result, result + nw, tab_x, curve);
-        zero_y = (uECC_word_t)0 - (uECC_word_t)uECC_vli_isZero(result + nw, nw);
+        zero_y = ct_vli_is_zero_mask(result + nw, nw);
         uECC_vli_sub(k_odd, curve->p, result + nw, nw);
         emask &= (uECC_word_t)~zero_y;
+        uECC_BARRIER_G(emask);
         for (w = 0; w < nw_u; ++w) {
             result[nw_u + w] ^= (result[nw_u + w] ^ k_odd[w]) & emask;
         }
@@ -5212,6 +5237,7 @@ static uint8_t glv_digit(const uECC_word_t *k, bitcount_t j, uint8_t *neg) {
     for (b = 1; b < uECC_MULT_WINDOW; ++b) {
         raw |= (uint8_t)(scalar_bit_pub(k, (bitcount_t)(j * uECC_MULT_WINDOW + b), nbits) << (b - 1));
     }
+    uECC_BARRIER_R(ng);
     *neg = ng;
     return (uint8_t)(raw ^ ((uint8_t)(0 - ng) & (uint8_t)uECC_MW_NUM_PTS));
 }

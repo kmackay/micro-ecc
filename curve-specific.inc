@@ -631,9 +631,14 @@ static void mod_sqrt_default(uECC_word_t *a, uECC_Curve curve) {
    fold did not carry (that is, r < p), it undoes it by folding -1. */
 #define MMOD_FINISH(fold, r, c) do { \
     int32_t c2_ = fold((r), (int64_t)(c)); \
-    int32_t k_ = fold((r), c2_ | 1); \
-    int32_t t_ = c2_ | k_; \
-    fold((r), (int32_t)(((uint32_t)(t_ | -t_) >> 31) - 1)); \
+    int32_t s_ = c2_ | 1; \
+    int32_t k_, t_, u_; \
+    uECC_BARRIER_G(s_); \
+    k_ = fold((r), s_); \
+    t_ = c2_ | k_; \
+    u_ = (int32_t)(((uint32_t)(t_ | -t_) >> 31) - 1); \
+    uECC_BARRIER_G(u_); \
+    fold((r), u_); \
 } while (0)
 #endif /* (uECC_OPTIMIZATION_LEVEL > 0) && ((WORD_SIZE == 4) || (WORD_SIZE == 8)) */
 
@@ -703,11 +708,15 @@ static void vli_mmod_select8(uint8_t *r, int8_t c2, int8_t cmp, const uint8_t *p
     uint16_t sum;
     uint8_t ge, neg, pos, m, s;
     wordcount_t b;
+    uint8_t c2u = (uint8_t)c2;
+    uECC_BARRIER_R(c2u);
     ge = (uint8_t)~(uint8_t)cmp;             /* 0xFF if r >= p */
-    neg = 0 - ((uint8_t)c2 >> 7);            /* 0xFF if c2 < 0 */
-    pos = 0 - ((uint8_t)(0 - (uint8_t)c2) >> 7); /* 0xFF if c2 > 0 */
-    s = pos | (~(neg | pos) & ge);           /* subtract p */
-    m = neg | s;                             /* add or subtract p */
+    neg = (uint8_t)(0 - (c2u >> 7));         /* 0xFF if c2 < 0 */
+    pos = (uint8_t)(0 - ((uint8_t)(0 - c2u) >> 7)); /* 0xFF if c2 > 0 */
+    s = (uint8_t)(pos | ((uint8_t)~(neg | pos) & ge)); /* subtract p */
+    m = (uint8_t)(neg | s);                  /* add or subtract p */
+    uECC_BARRIER_G(s);
+    uECC_BARRIER_G(m);
     sum = s & 1;                             /* r + ~p + 1 = r - p */
     for (b = 0; b < num_bytes; ++b) {
         sum = (uint16_t)(sum + r[b] + (uint8_t)((p[b] & m) ^ s));
@@ -801,11 +810,15 @@ static void vli_mmod_select16(uint16_t *r, int16_t c2, int16_t cmp, const uint16
     uint32_t sum;
     uint16_t ge, neg, pos, m, s;
     wordcount_t i;
+    uint16_t c2u = (uint16_t)c2;
+    uECC_BARRIER_R(c2u);
     ge = (uint16_t)~(uint16_t)cmp;             /* 0xFFFF if r >= p */
-    neg = (uint16_t)(0 - ((uint16_t)c2 >> 15)); /* 0xFFFF if c2 < 0 */
-    pos = (uint16_t)(0 - ((uint16_t)(0 - (uint16_t)c2) >> 15)); /* 0xFFFF if c2 > 0 */
-    s = pos | (~(neg | pos) & ge);             /* subtract p */
-    m = neg | s;                               /* add or subtract p */
+    neg = (uint16_t)(0 - (c2u >> 15));         /* 0xFFFF if c2 < 0 */
+    pos = (uint16_t)(0 - ((uint16_t)(0 - c2u) >> 15)); /* 0xFFFF if c2 > 0 */
+    s = (uint16_t)(pos | ((uint16_t)~(neg | pos) & ge)); /* subtract p */
+    m = (uint16_t)(neg | s);                   /* add or subtract p */
+    uECC_BARRIER_G(s);
+    uECC_BARRIER_G(m);
     sum = s & 1;                               /* r + ~p + 1 = r - p */
     for (i = 0; i < num_words; ++i) {
         sum += (uint32_t)r[i] + (uint16_t)((p[i] & m) ^ s);
