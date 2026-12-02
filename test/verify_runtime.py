@@ -1174,6 +1174,11 @@ def build_jobs(avail, quick=False):
     add("rt_msp32_nohmult_ed25519_L1", "msp430_mpy32", ["-mhwmult=none", "-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_SUPPORTS_ed25519=1"], ())
     add("rt_msp16_nohmult_x25519_L1", "msp430_mpy16", ["-mhwmult=none", "-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_SUPPORTS_x25519=1"], ())
     add("rt_msp16_nohmult_k1_L1", "msp430_mpy16", ["-mhwmult=none", "-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_ASM_MMOD=0", "-DuECC_ENABLE_VLI_API=1"], ("secp256k1",))
+    # H9 regression: MUL-less AVR 384-bit Karatsuba calls uECC_vli_add/sub(..., 24)
+    # when uECC_ASM_ADDSUB_UNROLL=1 (L4-L6) and neither secp160r1 nor secp192r1 is enabled.
+    add("rt_avr_nomul_p384_L4", "avr", ["-DuECC_TEST_AVR_NOMUL=1", "-DuECC_OPTIMIZATION_LEVEL=4", "-DuECC_SQUARE_FUNC=1", "-DuECC_ENABLE_VLI_API=1"], ("secp384r1",))
+    add("rt_avr_nomul_p256p384_L4", "avr", ["-DuECC_TEST_AVR_NOMUL=1", "-DuECC_OPTIMIZATION_LEVEL=4", "-DuECC_SQUARE_FUNC=1"], ("secp256r1", "secp384r1"))
+    add("rt_avr_nomul_p224p384_L6", "avr", ["-DuECC_TEST_AVR_NOMUL=1", "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SQUARE_FUNC=1", "-DuECC_CONSTANT_TIME=1"], ("secp224r1", "secp384r1"))
     return jobs
 
 

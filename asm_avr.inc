@@ -172,7 +172,8 @@ static uint16_t uECC_avr_s14_mul_lo(uint16_t a, uint16_t b) {
     #undef uECC_MIN_WORDS
     #define uECC_MIN_WORDS 28
 #endif
-#if uECC_SUPPORTS_192 || (uECC_SUPPORTS_384 && uECC_ASM_MULT_UNROLL && defined(__AVR_HAVE_MUL__) && defined(__AVR_HAVE_MOVW__))
+/* Karatsuba 384-bit mult/square (both asm and C at L >= 2) calls uECC_vli_add/sub(..., 24). */
+#if uECC_SUPPORTS_192 || (uECC_SUPPORTS_384 && ((uECC_OPTIMIZATION_LEVEL >= 2) || uECC_ASM_MULT_UNROLL))
     #undef uECC_MIN_WORDS
     #define uECC_MIN_WORDS 24
 #endif

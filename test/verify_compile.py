@@ -507,6 +507,12 @@ def build_jobs(avail, quick=False):
         "-DuECC_SUPPORTS_x25519=1", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_ENABLE_VLI_API=1",
     ], "clean")
 
+    # H9 regression: non-MUL AVR (ATtiny84) 384-bit Karatsuba at L4/L6 (uECC_MIN_WORDS == 24)
+    for L in (4, 6):
+        add(f"h9_t84_p384_L{L}", "avr_attiny84", cdefs(("secp384r1",)) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_SQUARE_FUNC=1"], "clean")
+        add(f"h9_t84_p256p384_L{L}", "avr_attiny84", cdefs(("secp256r1", "secp384r1")) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_SQUARE_FUNC=1"], "clean")
+    add("h9_t84_p384_ct1_L6", "avr_attiny84", cdefs(("secp384r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"], "clean")
+
     # 7. Expected #warning diagnostics (strictly-lossy combinations)
     warn_cases = [
         ("warn_m4_gcd2", "arm_m4", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SAFEGCD=2"]),
