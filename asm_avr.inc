@@ -182,12 +182,6 @@ static uint16_t uECC_avr_s14_mul_lo(uint16_t a, uint16_t b) {
     #define uECC_MIN_WORDS 20
 #endif
 
-#if defined(__AVR_HAVE_EIJMP_EICALL__) && __AVR_HAVE_EIJMP_EICALL__
-    #define IJMP "eijmp \n\t"
-#else
-    #define IJMP "ijmp \n\t"
-#endif
-
 /* Multi-curve builds at optimization level >= 3 exceed rjmp's +/-4 KB reach
    across curve blocks; use 4-byte jmp when supported by the target MCU. */
 #if defined(__AVR_HAVE_JMP_CALL__) && __AVR_HAVE_JMP_CALL__
@@ -200,11 +194,38 @@ static uint16_t uECC_avr_s14_mul_lo(uint16_t a, uint16_t b) {
 
 /* With uECC_ENABLE_VLI_API or uECC_MODN_GENERIC, clear/set/rshift1 may be called with arbitrary
    lengths (including 0 or 2 * curve_words in uECC_point_add() / uECC_vli_mmod()), so always
-   use computed-jump dispatch and a loop fallback when num_words > uECC_MAX_WORDS. */
+   use dynamic dispatch and a loop fallback when num_words > uECC_MAX_WORDS. */
 #define uECC_AVR_MISC_DYN ((uECC_MAX_WORDS != uECC_MIN_WORDS) || uECC_ENABLE_VLI_API || uECC_MODN_GENERIC)
+#define uECC_AVR_MISC_ARB (uECC_ENABLE_VLI_API || uECC_MODN_GENERIC)
+
+/* On >128 KB flash devices (__AVR_HAVE_EIJMP_EICALL__), computed eijmp using 16-bit
+   pm_lo8/pm_hi8 jumps into the wrong 128 KB flash half whenever code is linked at or
+   across 0x20000 because the AVR-GCC ABI keeps EIND == 0 (and modifying EIND is unsafe
+   with interrupts). Use PC-relative sbrs/rjmp binary chunks instead (preserves SREG/C). */
+#if uECC_AVR_MISC_DYN && defined(__AVR_HAVE_EIJMP_EICALL__) && __AVR_HAVE_EIJMP_EICALL__
+    #define uECC_AVR_MISC_CHUNKS 1
+    #if uECC_AVR_MISC_ARB
+        #define uECC_AVR_MISC_MAXREM   uECC_MAX_WORDS
+        #define uECC_AVR_RSHIFT_MAXREM (uECC_MAX_WORDS - 1)
+    #else
+        #define uECC_AVR_MISC_MAXREM   (uECC_MAX_WORDS - uECC_MIN_WORDS)
+        #define uECC_AVR_RSHIFT_MAXREM (uECC_MAX_WORDS - uECC_MIN_WORDS)
+    #endif
+    #define AVR_MISC_CHUNK(bit, tag, n, body) \
+        "sbrs %[rem], " #bit " \n\t"         \
+        "rjmp " tag "_%= \n\t"              \
+        REPEAT(n, body)                       \
+        tag "_%=: \n\t"
+#else
+    #define uECC_AVR_MISC_CHUNKS 0
+#endif
+
+#define AVR_CLEAR_BYTE "st x+, __zero_reg__ \n\t"
+#define AVR_SET_BYTE   "ld r0, y+ \n\t" "st x+, r0 \n\t"
+#define AVR_RSHIFT1_BYTE "ld r0, -x \n\t" "ror r0 \n\t" "st x, r0 \n\t"
 
 uECC_VLI_API void uECC_vli_clear(uECC_word_t *vli, wordcount_t num_words) {
-#if uECC_ENABLE_VLI_API || uECC_MODN_GENERIC
+#if uECC_AVR_MISC_ARB
     if ((uint8_t)num_words > (uint8_t)uECC_MAX_WORDS) {
         uECC_word_t zero = 0;
         uint8_t i = (uint8_t)num_words;
@@ -215,16 +236,51 @@ uECC_VLI_API void uECC_vli_clear(uECC_word_t *vli, wordcount_t num_words) {
         return;
     }
 #endif
+#if uECC_AVR_MISC_CHUNKS
+    {
+    #if uECC_AVR_MISC_ARB
+        uint8_t rem = (uint8_t)num_words;
+    #else
+        uint8_t rem = (uint8_t)((uint8_t)num_words - (uint8_t)uECC_MIN_WORDS);
+    #endif
+        __asm__ volatile (
+        #if !uECC_AVR_MISC_ARB
+            REPEAT(uECC_MIN_WORDS, AVR_CLEAR_BYTE)
+        #endif
+        #if uECC_AVR_MISC_MAXREM >= 32
+            AVR_MISC_CHUNK(5, "clr32", 32, AVR_CLEAR_BYTE)
+        #endif
+        #if uECC_AVR_MISC_MAXREM >= 16
+            AVR_MISC_CHUNK(4, "clr16", 16, AVR_CLEAR_BYTE)
+        #endif
+        #if uECC_AVR_MISC_MAXREM >= 8
+            AVR_MISC_CHUNK(3, "clr8", 8, AVR_CLEAR_BYTE)
+        #endif
+        #if uECC_AVR_MISC_MAXREM >= 4
+            AVR_MISC_CHUNK(2, "clr4", 4, AVR_CLEAR_BYTE)
+        #endif
+        #if uECC_AVR_MISC_MAXREM >= 2
+            AVR_MISC_CHUNK(1, "clr2", 2, AVR_CLEAR_BYTE)
+        #endif
+        #if uECC_AVR_MISC_MAXREM >= 1
+            AVR_MISC_CHUNK(0, "clr1", 1, AVR_CLEAR_BYTE)
+        #endif
+            : "+x" (vli)
+            : [rem] "r" (rem)
+            : "memory"
+        );
+    }
+#else
     __asm__ volatile (
     #if uECC_AVR_MISC_DYN
         "ldi r30, pm_lo8(1f) \n\t"
         "ldi r31, pm_hi8(1f) \n\t"
         "sub r30, %[num] \n\t"
         "sbc r31, __zero_reg__ \n\t"
-        IJMP
+        "ijmp \n\t"
     #endif
 
-        REPEAT(uECC_MAX_WORDS, "st x+, __zero_reg__ \n\t")
+        REPEAT(uECC_MAX_WORDS, AVR_CLEAR_BYTE)
         "1: \n\t"
         : "+x" (vli)
     #if uECC_AVR_MISC_DYN
@@ -238,6 +294,7 @@ uECC_VLI_API void uECC_vli_clear(uECC_word_t *vli, wordcount_t num_words) {
 #if !uECC_AVR_MISC_DYN
     (void)num_words;
 #endif
+#endif /* uECC_AVR_MISC_CHUNKS */
 }
 #define asm_clear 1
 
@@ -245,7 +302,7 @@ uECC_VLI_API void uECC_vli_clear(uECC_word_t *vli, wordcount_t num_words) {
    stack frame uses as its frame pointer, so inlining can fail to allocate it. */
 __attribute__((noinline))
 uECC_VLI_API void uECC_vli_set(uECC_word_t *dest, const uECC_word_t *src, wordcount_t num_words) {
-#if uECC_ENABLE_VLI_API || uECC_MODN_GENERIC
+#if uECC_AVR_MISC_ARB
     if ((uint8_t)num_words > (uint8_t)uECC_MAX_WORDS) {
         uint8_t i = (uint8_t)num_words;
         while (i--) {
@@ -258,18 +315,49 @@ uECC_VLI_API void uECC_vli_set(uECC_word_t *dest, const uECC_word_t *src, wordco
 #endif
     {
         register const uECC_word_t *y_ptr __asm__("r28") = src;
+    #if uECC_AVR_MISC_CHUNKS
+        #if uECC_AVR_MISC_ARB
+        uint8_t rem = (uint8_t)num_words;
+        #else
+        uint8_t rem = (uint8_t)((uint8_t)num_words - (uint8_t)uECC_MIN_WORDS);
+        #endif
+        __asm__ volatile (
+        #if !uECC_AVR_MISC_ARB
+            REPEAT(uECC_MIN_WORDS, AVR_SET_BYTE)
+        #endif
+        #if uECC_AVR_MISC_MAXREM >= 32
+            AVR_MISC_CHUNK(5, "set32", 32, AVR_SET_BYTE)
+        #endif
+        #if uECC_AVR_MISC_MAXREM >= 16
+            AVR_MISC_CHUNK(4, "set16", 16, AVR_SET_BYTE)
+        #endif
+        #if uECC_AVR_MISC_MAXREM >= 8
+            AVR_MISC_CHUNK(3, "set8", 8, AVR_SET_BYTE)
+        #endif
+        #if uECC_AVR_MISC_MAXREM >= 4
+            AVR_MISC_CHUNK(2, "set4", 4, AVR_SET_BYTE)
+        #endif
+        #if uECC_AVR_MISC_MAXREM >= 2
+            AVR_MISC_CHUNK(1, "set2", 2, AVR_SET_BYTE)
+        #endif
+        #if uECC_AVR_MISC_MAXREM >= 1
+            AVR_MISC_CHUNK(0, "set1", 1, AVR_SET_BYTE)
+        #endif
+            : "+x" (dest), "+r" (y_ptr)
+            : [rem] "r" (rem)
+            : "r0", "memory"
+        );
+    #else
         __asm__ volatile (
         #if uECC_AVR_MISC_DYN
             "ldi r30, pm_lo8(1f) \n\t"
             "ldi r31, pm_hi8(1f) \n\t"
             "sub r30, %[num] \n\t"
             "sbc r31, __zero_reg__ \n\t"
-            IJMP
+            "ijmp \n\t"
         #endif
 
-            REPEAT(uECC_MAX_WORDS,
-                "ld r0, y+ \n\t"
-                "st x+, r0 \n\t")
+            REPEAT(uECC_MAX_WORDS, AVR_SET_BYTE)
             "1: \n\t"
             : "+x" (dest), "+r" (y_ptr)
         #if uECC_AVR_MISC_DYN
@@ -280,6 +368,7 @@ uECC_VLI_API void uECC_vli_set(uECC_word_t *dest, const uECC_word_t *src, wordco
             : "r0", "memory"
         #endif
         );
+    #endif /* uECC_AVR_MISC_CHUNKS */
     }
 #if !uECC_AVR_MISC_DYN
     (void)num_words;
@@ -288,7 +377,7 @@ uECC_VLI_API void uECC_vli_set(uECC_word_t *dest, const uECC_word_t *src, wordco
 #define asm_set 1
 
 uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordcount_t num_words) {
-#if uECC_ENABLE_VLI_API
+#if uECC_AVR_MISC_ARB
     if (num_words <= 0) {
         return;
     }
@@ -304,6 +393,46 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
         return;
     }
 #endif
+#if uECC_AVR_MISC_CHUNKS
+    {
+    #if uECC_AVR_MISC_ARB
+        uint8_t rem = (uint8_t)((uint8_t)num_words - 1u);
+    #else
+        uint8_t rem = (uint8_t)((uint8_t)num_words - (uint8_t)uECC_MIN_WORDS);
+    #endif
+        __asm__ volatile (
+            "add r26, %[num] \n\t"
+            "adc r27, __zero_reg__ \n\t"
+            "ld r0, -x \n\t"
+            "lsr r0 \n\t"
+            "st x, r0 \n\t"
+        #if !uECC_AVR_MISC_ARB
+            REPEAT(DEC(uECC_MIN_WORDS), AVR_RSHIFT1_BYTE)
+        #endif
+        #if uECC_AVR_RSHIFT_MAXREM >= 32
+            AVR_MISC_CHUNK(5, "rs32", 32, AVR_RSHIFT1_BYTE)
+        #endif
+        #if uECC_AVR_RSHIFT_MAXREM >= 16
+            AVR_MISC_CHUNK(4, "rs16", 16, AVR_RSHIFT1_BYTE)
+        #endif
+        #if uECC_AVR_RSHIFT_MAXREM >= 8
+            AVR_MISC_CHUNK(3, "rs8", 8, AVR_RSHIFT1_BYTE)
+        #endif
+        #if uECC_AVR_RSHIFT_MAXREM >= 4
+            AVR_MISC_CHUNK(2, "rs4", 4, AVR_RSHIFT1_BYTE)
+        #endif
+        #if uECC_AVR_RSHIFT_MAXREM >= 2
+            AVR_MISC_CHUNK(1, "rs2", 2, AVR_RSHIFT1_BYTE)
+        #endif
+        #if uECC_AVR_RSHIFT_MAXREM >= 1
+            AVR_MISC_CHUNK(0, "rs1", 1, AVR_RSHIFT1_BYTE)
+        #endif
+            : "+x" (vli)
+            : [num] "r" ((uint8_t)num_words), [rem] "r" (rem)
+            : "r0", "cc", "memory"
+        );
+    }
+#else
     __asm__ volatile (
     #if uECC_AVR_MISC_DYN
         "ldi r30, pm_lo8(1f) \n\t"
@@ -318,13 +447,10 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
         "lsr r0 \n\t"
         "st x, r0 \n\t"
     #if uECC_AVR_MISC_DYN
-        IJMP
+        "ijmp \n\t"
     #endif
 
-        REPEAT(DEC(uECC_MAX_WORDS),
-            "ld r0, -x \n\t"
-            "ror r0 \n\t"
-            "st x, r0 \n\t")
+        REPEAT(DEC(uECC_MAX_WORDS), AVR_RSHIFT1_BYTE)
         "1: \n\t"
         : "+x" (vli)
     #if uECC_AVR_MISC_DYN
@@ -335,6 +461,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
         : "r0", "cc", "memory"
     #endif
     );
+#endif /* uECC_AVR_MISC_CHUNKS */
 }
 #define asm_rshift1 1
 

@@ -205,6 +205,7 @@ class Toolchains:
         self.avr_objcopy = os.path.join(self.avr_bin, "avr-objcopy") if self.avr_bin else None
         self.avr_size = os.path.join(self.avr_bin, "avr-size") if self.avr_bin else None
         self.avr_nm = os.path.join(self.avr_bin, "avr-nm") if self.avr_bin else None
+        self.avr_objdump = os.path.join(self.avr_bin, "avr-objdump") if self.avr_bin else None
         self.avr_lib = None
         if self.avr_bin:
             cand_lib = os.path.join(os.path.dirname(self.avr_bin), "lib")

@@ -614,6 +614,9 @@ __attribute__((section(".isr_vector"), used)) const void *vt[16] = { &__StackTop
 """
 
 AVR_RT_TPL = r"""
+#ifdef uECC_TEST_AVR_HIGH_FLASH
+__asm__(".section .text,\"ax\",@progbits\n\t.space 0x20000\n\t.previous\n");
+#endif
 #include <stdint.h>
 #ifdef uECC_TEST_AVR_NOMUL
 #include <avr/pgmspace.h>
@@ -1179,6 +1182,10 @@ def build_jobs(avail, quick=False):
     add("rt_avr_nomul_p384_L4", "avr", ["-DuECC_TEST_AVR_NOMUL=1", "-DuECC_OPTIMIZATION_LEVEL=4", "-DuECC_SQUARE_FUNC=1", "-DuECC_ENABLE_VLI_API=1"], ("secp384r1",))
     add("rt_avr_nomul_p256p384_L4", "avr", ["-DuECC_TEST_AVR_NOMUL=1", "-DuECC_OPTIMIZATION_LEVEL=4", "-DuECC_SQUARE_FUNC=1"], ("secp256r1", "secp384r1"))
     add("rt_avr_nomul_p224p384_L6", "avr", ["-DuECC_TEST_AVR_NOMUL=1", "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SQUARE_FUNC=1", "-DuECC_CONSTANT_TIME=1"], ("secp224r1", "secp384r1"))
+    # H10 regression: ATmega2560 L6 code linked at >= 0x20000 (>128 KB flash) with uECC_AVR_MISC_DYN=1
+    add("rt_avr_highflash_p160p256_vli_L6", "avr", ["-DuECC_TEST_AVR_HIGH_FLASH=1", "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ENABLE_VLI_API=1"], ("secp160r1", "secp256r1"))
+    add("rt_avr_highflash_p160p256_novli_L6", "avr", ["-DuECC_TEST_AVR_HIGH_FLASH=1", "-DuECC_OPTIMIZATION_LEVEL=6"], ("secp160r1", "secp256r1"))
+    add("rt_avr_highflash_p256p384_ct1_L6", "avr", ["-DuECC_TEST_AVR_HIGH_FLASH=1", "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1", "-DuECC_ENABLE_VLI_API=1"], ("secp256r1", "secp384r1"))
     return jobs
 
 

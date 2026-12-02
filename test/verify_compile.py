@@ -141,7 +141,31 @@ def check_forbidden_syms(tc, arch, obj, forbid_syms):
     return None
 
 
-def run_check(tc, tag, arch, extra, expect, td, forbid_syms=()):
+def check_forbidden_insns(tc, arch, obj, forbid_insns):
+    if not forbid_insns:
+        return None
+    if arch.startswith("avr"):
+        od, env = tc.avr_objdump, tc.avr_env()
+    else:
+        return None
+    if not (od and os.path.isfile(od)):
+        return None
+    r = subprocess.run([od, "-d", obj], capture_output=True, text=True, env=env)
+    if r.returncode != 0:
+        return f"OBJDUMP FAIL (rc={r.returncode}): {r.stderr[:200]}"
+    found = []
+    for line in r.stdout.splitlines():
+        parts = line.split("\t")
+        if len(parts) >= 3:
+            mnem = parts[2].split()[0]
+            if mnem in forbid_insns:
+                found.append(mnem)
+    if found:
+        return f"FORBIDDEN INSTRUCTIONS: {', '.join(sorted(set(found)))}"
+    return None
+
+
+def run_check(tc, tag, arch, extra, expect, td, forbid_syms=(), forbid_insns=()):
     obj = os.path.join(td, f"{tag}.o")
     cmd, env = compile_cmd(tc, arch, extra, obj)
     r = subprocess.run(cmd, capture_output=True, text=True, env=env)
@@ -152,7 +176,7 @@ def run_check(tc, tag, arch, extra, expect, td, forbid_syms=()):
         w = filter_warnings(comb)
         if w:
             return tag, f"WARNING: {' | '.join(w[:4])}"
-        return tag, check_forbidden_syms(tc, arch, obj, forbid_syms)
+        return tag, check_forbidden_syms(tc, arch, obj, forbid_syms) or check_forbidden_insns(tc, arch, obj, forbid_insns)
     if expect == "ok_any_warn":
         if r.returncode != 0:
             return tag, f"COMPILE FAIL (rc={r.returncode}): {comb[:400]}"
@@ -160,7 +184,7 @@ def run_check(tc, tag, arch, extra, expect, td, forbid_syms=()):
         w = [l for l in filter_warnings(comb) if "#warning" not in l and "[-Wcpp]" not in l and "(162)" not in l]
         if w:
             return tag, f"C WARNING (non-#warning): {' | '.join(w[:4])}"
-        return tag, check_forbidden_syms(tc, arch, obj, forbid_syms)
+        return tag, check_forbidden_syms(tc, arch, obj, forbid_syms) or check_forbidden_insns(tc, arch, obj, forbid_insns)
     if expect == "error":
         if r.returncode == 0:
             return tag, f"EXPECTED #error BUT COMPILED OK! output={comb[:300]}"
@@ -178,9 +202,9 @@ def build_jobs(avail, quick=False):
     avail_set = set(avail)
     jobs = []
 
-    def add(tag, arch, extra, expect="clean", forbid_syms=()):
+    def add(tag, arch, extra, expect="clean", forbid_syms=(), forbid_insns=()):
         if arch in avail_set:
-            jobs.append((tag, arch, extra, expect, forbid_syms))
+            jobs.append((tag, arch, extra, expect, forbid_syms, forbid_insns))
 
     if quick:
         for a in avail:
@@ -513,6 +537,15 @@ def build_jobs(avail, quick=False):
         add(f"h9_t84_p256p384_L{L}", "avr_attiny84", cdefs(("secp256r1", "secp384r1")) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_SQUARE_FUNC=1"], "clean")
     add("h9_t84_p384_ct1_L6", "avr_attiny84", cdefs(("secp384r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"], "clean")
 
+    # H10 regression: >128 KB flash AVR (__AVR_HAVE_EIJMP_EICALL__, e.g. ATmega2560)
+    # must never emit eijmp in uECC_vli_clear/set/rshift1 at L6 when uECC_AVR_MISC_DYN=1.
+    add("h10_m2560_all5_L6", "avr_m2560", cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=6"], "clean", (), ("eijmp",))
+    add("h10_m2560_all5_vli_L6", "avr_m2560", cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ENABLE_VLI_API=1"], "clean", (), ("eijmp",))
+    add("h10_m2560_all8_vli_L6", "avr_m2560", cdefs(ALL8) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ENABLE_VLI_API=1"], "clean", (), ("eijmp",))
+    add("h10_m2560_p160_L6", "avr_m2560", cdefs(("secp160r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6"], "clean", (), ("eijmp",))
+    add("h10_m2560_p256_vli_L6", "avr_m2560", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ENABLE_VLI_API=1"], "clean", (), ("eijmp",))
+    add("h10_m328p_all5_vli_L6", "avr_m328p", cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ENABLE_VLI_API=1"], "clean")
+
     # 7. Expected #warning diagnostics (strictly-lossy combinations)
     warn_cases = [
         ("warn_m4_gcd2", "arm_m4", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SAFEGCD=2"]),
@@ -601,7 +634,7 @@ def main():
     fails = []
     with tempfile.TemporaryDirectory(prefix="uecc_compile_") as td:
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as ex:
-            futs = [ex.submit(run_check, tc, tag, a, extra, exp, td, fs) for tag, a, extra, exp, fs in jobs]
+            futs = [ex.submit(run_check, tc, tag, a, extra, exp, td, fs, fi) for tag, a, extra, exp, fs, fi in jobs]
             for f in concurrent.futures.as_completed(futs):
                 tag, err = f.result()
                 if err:
