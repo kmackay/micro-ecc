@@ -79,8 +79,6 @@ static inline __attribute__((always_inline)) uint16_t uECC_msp430_lt(uint16_t a,
 }
 #define uECC_WORD_LT(a, b) uECC_msp430_lt((a), (b))
 
-#if (uECC_OPTIMIZATION_LEVEL >= 1)
-
 #define uECC_MSP430_STR2(a) #a
 #define uECC_MSP430_STR(a) uECC_MSP430_STR2(a)
 
@@ -302,7 +300,7 @@ uECC_VLI_API uECC_word_t uECC_vli_isZero(const uECC_word_t *vli, wordcount_t num
 /* The mod-n Montgomery multiplication (uECC_MODN_MULT != 0) multiplies 11-word values for
    secp160r1 (whose order n has 161 bits). */
 #define uECC_MSP430_MODN_ODD \
-    (uECC_SUPPORTS_secp160r1 && (uECC_MODN_MULT != 0) && (uECC_OPTIMIZATION_LEVEL > 0))
+    (uECC_SUPPORTS_secp160r1 && (uECC_MODN_MULT != 0))
 #if uECC_MSP430_DO_MULT_UNROLL
     #define uECC_MSP430_LOOPED_MULT \
         (uECC_ENABLE_VLI_API || \
@@ -2281,8 +2279,6 @@ static void uECC_vli_mont_redc(uECC_word_t *result,
 #endif /* uECC_MSP430_HWMULT */
 
 #endif /* uECC_USE_MONT_REDC */
-
-#endif /* (uECC_OPTIMIZATION_LEVEL >= 1) */
 
 #if uECC_ASM_MMOD
     #include "asm_msp430_mmod.inc"

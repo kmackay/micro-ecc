@@ -2714,7 +2714,7 @@ static void vli_field_square_secp256r1(uECC_word_t *result, const uECC_word_t *l
    secp256k1 Crandall fast reduction & fused field mult/square (p = 2^256 - C)
    ============================================================================ */
 
-#if uECC_SUPPORTS_secp256k1 && (uECC_OPTIMIZATION_LEVEL > 0)
+#if uECC_SUPPORTS_secp256k1
 
 #if uECC_X64_USE_ADX
 /* Inline Crandall reduction of (t0..t7) mod p = 2^256 - 0x1000003D1 -> (t0..t3). */
@@ -2923,13 +2923,13 @@ static void vli_field_square_secp256k1(uECC_word_t *result, const uECC_word_t *l
 #ifdef X64_K256_REDUCE_BASE
     #undef X64_K256_REDUCE_BASE
 #endif
-#endif /* uECC_SUPPORTS_secp256k1 && (uECC_OPTIMIZATION_LEVEL > 0) */
+#endif /* uECC_SUPPORTS_secp256k1 */
 
 /* ============================================================================
    secp192r1 native 64-bit constant-time fast reduction (p = 2^192 - 2^64 - 1)
    ============================================================================ */
 
-#if uECC_SUPPORTS_secp192r1 && (uECC_OPTIMIZATION_LEVEL > 0)
+#if uECC_SUPPORTS_secp192r1
 uECC_MAYBE_UNUSED uECC_NOINLINE
 static void vli_mmod_fast_secp192r1(uECC_word_t *result, uECC_word_t *product) {
     uint64_t r0, r1, r2, t0, t1, t2, c;
@@ -2976,13 +2976,13 @@ static void vli_mmod_fast_secp192r1(uECC_word_t *result, uECC_word_t *product) {
     result[0] = r0; result[1] = r1; result[2] = r2;
 }
 #define asm_mmod_fast_secp192r1 1
-#endif /* uECC_SUPPORTS_secp192r1 && (uECC_OPTIMIZATION_LEVEL > 0) */
+#endif /* uECC_SUPPORTS_secp192r1 */
 
 /* ============================================================================
    secp384r1 pure-asm 64-bit constant-time fast reduction (zero stack spills)
    ============================================================================ */
 
-#if uECC_SUPPORTS_secp384r1 && (uECC_OPTIMIZATION_LEVEL > 0)
+#if uECC_SUPPORTS_secp384r1
 uECC_MAYBE_UNUSED uECC_NOINLINE
 static void vli_mmod_fast_secp384r1(uECC_word_t *result, uECC_word_t *product) {
     /* p384 = 2^384 - 2^128 - 2^96 + 2^32 - 1, so 2^384 == 2^128 + 2^96 - 2^32 + 1 (mod p).
@@ -3125,7 +3125,7 @@ static void vli_mmod_fast_secp384r1(uECC_word_t *result, uECC_word_t *product) {
     result[3] = r3; result[4] = r4; result[5] = r5;
 }
 #define asm_mmod_fast_secp384r1 1
-#endif /* uECC_SUPPORTS_secp384r1 && (uECC_OPTIMIZATION_LEVEL > 0) */
+#endif /* uECC_SUPPORTS_secp384r1 */
 
 #ifdef X64_MUL4_TO_REGS_ADX
     #undef X64_MUL4_TO_REGS_ADX

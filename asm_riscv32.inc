@@ -11,8 +11,6 @@
    Fixed-register kernels avoid s0/fp, sp, ra, gp, and tp so they work safely under both
    GCC and Clang with or without -fomit-frame-pointer. */
 
-#if (uECC_OPTIMIZATION_LEVEL >= 1)
-
 #define uECC_RV32_DO_MULT_UNROLL uECC_ASM_MULT_UNROLL
 #define uECC_RV32_MULT_8 (uECC_RV32_DO_MULT_UNROLL && (uECC_SUPPORTS_256 || uECC_ENABLE_VLI_API))
 #define uECC_RV32_MULT_6 (uECC_RV32_DO_MULT_UNROLL && \
@@ -1476,7 +1474,5 @@ static void uECC_vli_mont_redc(uECC_word_t *result,
 }
 #define asm_mont_redc 1
 #endif /* uECC_USE_MONT_REDC */
-
-#endif /* (uECC_OPTIMIZATION_LEVEL >= 1) */
 
 #endif /* _UECC_ASM_RISCV32_H_ */

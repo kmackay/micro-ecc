@@ -38,8 +38,6 @@ static __inline__ __attribute__((always_inline)) uint32_t uECC_dspic33a_lt(uint3
 }
 #define uECC_WORD_LT(a, b) uECC_dspic33a_lt((a), (b))
 
-#if (uECC_OPTIMIZATION_LEVEL >= 1)
-
 /* With uECC_ASM_MULT_UNROLL, uECC_vli_mult and uECC_vli_square (and uECC_vli_modAdd /
    uECC_vli_modSub with uECC_ASM_MODADDSUB when uECC_CONSTANT_TIME is enabled) call fully unrolled
    code (asm_dspic33a_mult_square.inc) for every enabled curve size (5, 6, 7 and 8 words), and the
@@ -722,7 +720,5 @@ static void uECC_vli_mont_redc(uECC_word_t *result,
 }
 #define asm_mont_redc 1
 #endif /* uECC_USE_MONT_REDC */
-
-#endif /* (uECC_OPTIMIZATION_LEVEL >= 1) */
 
 #endif /* _UECC_ASM_DSPIC33A_H_ */

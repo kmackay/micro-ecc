@@ -57,7 +57,7 @@
     #define RESUME_SYNTAX ".syntax divided \n\t"
 #endif
 
-#if (uECC_PLATFORM == uECC_arm_thumb) && uECC_CONSTANT_TIME && (uECC_OPTIMIZATION_LEVEL > 0)
+#if (uECC_PLATFORM == uECC_arm_thumb) && uECC_CONSTANT_TIME
 /* Constant-time 32x32->64-bit unsigned multiply for Thumb-1. Avoids libgcc's
    __aeabi_lmul, which branches on the middle cross-product carry and does a
    full 64x64 multiply. Pure ARMv4T Thumb-1 instructions, zero branches. (unused: with
@@ -493,8 +493,7 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
 /* Multiplication / squaring: unrolled with uECC_ASM_MULT_UNROLL for Thumb-2 / ARM; for
    Thumb-1 the compact word-row loops (smaller and faster than the generic
    versions) are used without uECC_ASM_MULT_UNROLL, and Karatsuba unrolled versions with it. */
-#if uECC_ASM_MULT_UNROLL || \
-    ((uECC_OPTIMIZATION_LEVEL > 0) && (uECC_PLATFORM == uECC_arm_thumb))
+#if uECC_ASM_MULT_UNROLL || (uECC_PLATFORM == uECC_arm_thumb)
 
 #if (uECC_PLATFORM != uECC_arm_thumb)
 
@@ -1260,8 +1259,8 @@ uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
-#if (uECC_PLATFORM != uECC_arm_thumb) && (uECC_OPTIMIZATION_LEVEL > 0)
-    /* Carry kept in the flags (faster); level 0 uses the smaller loop below. */
+#if (uECC_PLATFORM != uECC_arm_thumb)
+    /* Carry kept in the flags (faster); Thumb-1 uses the loop below. */
     const uECC_word_t *left_end = left + num_words;
     uint32_t left_word;
     uint32_t right_word;
@@ -1324,8 +1323,8 @@ uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
                                       const uECC_word_t *left,
                                       const uECC_word_t *right,
                                       wordcount_t num_words) {
-#if (uECC_PLATFORM != uECC_arm_thumb) && (uECC_OPTIMIZATION_LEVEL > 0)
-    /* Carry kept in the flags (faster); level 0 uses the smaller loop below. */
+#if (uECC_PLATFORM != uECC_arm_thumb)
+    /* Carry kept in the flags (faster); Thumb-1 uses the loop below. */
     const uECC_word_t *left_end = left + num_words;
     uint32_t left_word;
     uint32_t right_word;
@@ -1743,7 +1742,7 @@ uECC_VLI_API void uECC_vli_square(
 #endif
 
 #if uECC_FIXED_BASE_COMB && (uECC_COMB_SELECT_FAST >= 2) && \
-    (uECC_PLATFORM == uECC_arm_thumb2) && defined(__GNUC__) && (uECC_OPTIMIZATION_LEVEL >= 1)
+    (uECC_PLATFORM == uECC_arm_thumb2) && defined(__GNUC__)
 /* Thumb-2 (Cortex-M3/M4): 4-word chunks of every entry are loaded with ldm and accumulated in
    registers (and/orr, or mul/mla when uECC_ARM_SELC_MLA is set). */
 #define asm_ct_select_comb_point 1
@@ -1855,7 +1854,7 @@ static void ct_select_comb_point(uECC_word_t *out,
 #undef uECC_ARM_SC_NEXT
 #undef uECC_ARM_SC_ALL
 #elif uECC_FIXED_BASE_COMB && (uECC_COMB_SELECT_FAST >= 2) && \
-    (uECC_PLATFORM == uECC_arm_thumb) && defined(__GNUC__) && (uECC_OPTIMIZATION_LEVEL >= 1)
+    (uECC_PLATFORM == uECC_arm_thumb) && defined(__GNUC__)
 /* Thumb-1 (Cortex-M0/M0+): 2-word chunks of every entry (ldm + ands/orrs on low registers). */
 #define asm_ct_select_comb_point 1
 #define uECC_COMB_SELECT_CONTIG 1

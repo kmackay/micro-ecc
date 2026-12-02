@@ -226,7 +226,7 @@ def build_jobs(avail, quick=False):
 
         # 3. Feature toggles across all available targets (warning-free)
         for a in avail:
-            for L in range(7):
+            for L in range(1, 7):
                 add(f"ct1_{a}_p256_L{L}", a, cdefs(("secp256r1",)) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_CONSTANT_TIME=1"])
             add(f"ct1_{a}_mc5_L6", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"])
             add(f"ct1_{a}_p384_L2", a, cdefs(("secp384r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1"])
@@ -293,7 +293,7 @@ def build_jobs(avail, quick=False):
                 add(f"glv_{a}_k1_vm{vm}_L2", a, cdefs(("secp256k1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SECP256K1_GLV=1", f"-DuECC_VERIFY_METHOD={vm}"])
                 add(f"glv_{a}_mc5_vm{vm}_L6", a, cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", f"-DuECC_VERIFY_METHOD={vm}"])
             add(f"glv_le1_{a}_k1_L6", a, cdefs(("secp256k1",)) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
-            add(f"glv_ct1_{a}_k1_L0", a, cdefs(("secp256k1",)) + ["-DuECC_OPTIMIZATION_LEVEL=0", "-DuECC_SECP256K1_GLV=1", "-DuECC_CONSTANT_TIME=1"])
+            add(f"glv_ct1_{a}_k1_L1", a, cdefs(("secp256k1",)) + ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_SECP256K1_GLV=1", "-DuECC_CONSTANT_TIME=1"])
             add(f"sink_{a}_L6", a, cdefs(ALL5) + [
                 "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1",
                 "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_SUPPORT_COMPRESSED_POINT=0",
@@ -313,7 +313,7 @@ def build_jobs(avail, quick=False):
             for L in (0, 1, 2, 6):
                 for g in (0, 2) if no_gcd1 else (0, 1, 2):
                     add(f"ovr_gcd{g}_{a}_L{L}", a, cdefs(("secp256r1",)) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", f"-DuECC_SAFEGCD={g}"], "ok_any_warn")
-                    ct_exp = "error" if (g == 0 and L >= 1) else "ok_any_warn"
+                    ct_exp = "error" if (g == 0 or L == 0) else "ok_any_warn"
                     add(f"ovr_gcd{g}_ct1_{a}_L{L}", a, cdefs(("secp256r1",)) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", f"-DuECC_SAFEGCD={g}", "-DuECC_CONSTANT_TIME=1"], ct_exp)
             for c in (0, 1, 2, 3):
                 for mw in (0, 3, 4):
@@ -372,6 +372,9 @@ def build_jobs(avail, quick=False):
     add("err_asm_mmod_3", host_err_target, cdefs(("secp256r1",)) + ["-DuECC_ASM_MMOD=3"], "error")
     add("err_mmod_compact_ct", host_err_target, cdefs(("secp256r1",)) + ["-DuECC_MMOD_COMPACT=1", "-DuECC_CONSTANT_TIME=1"], "error")
     add("err_modn_gen0_L0", host_err_target, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=0", "-DuECC_MODN_GENERIC=0"], "error")
+    add("err_ct1_L0_p256", host_err_target, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=0", "-DuECC_CONSTANT_TIME=1"], "error")
+    add("err_ct1_L0_x25519", host_err_target, cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=0", "-DuECC_CONSTANT_TIME=1"], "error")
+    add("err_ct1_L0_ed25519", host_err_target, cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=0", "-DuECC_CONSTANT_TIME=1"], "error")
     add("err_modn_gen1_ct", host_err_target, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_MODN_GENERIC=1", "-DuECC_CONSTANT_TIME=1"], "error")
     add("err_gcd_3", host_err_target, cdefs(("secp256r1",)) + ["-DuECC_SAFEGCD=3"], "error")
     add("err_gcd_neg", host_err_target, cdefs(("secp256r1",)) + ["-DuECC_SAFEGCD=-1"], "error")

@@ -38,46 +38,11 @@
    Constant time: there are no branches or memory accesses that depend on the data, only on the
    (public) lengths. */
 
-/* S14_MAC / S14_MUL_LO for the safegcd inversion (uECC_SAFEGCD == 2; see modinv.inc), at level 0
-   (levels >= 1 use asm_pic18_safegcd.inc): XC8 (without speed optimizations) compiles the default 16x16 multiplies to a
-   shift-and-add helper (__lmul / __wmul) whose time depends on the multiplier. These use only
-   8x8 products, which XC8 compiles to the hardware multiplier (mulwf), so their time is fixed. */
-#if (uECC_SAFEGCD == 2) && (uECC_OPTIMIZATION_LEVEL == 0) && !defined(S14_MAC)
-static uint16_t uECC_pic18_mul8(uint8_t a, uint8_t b) {
-    return (uint16_t)((uint16_t)a * b);
-}
-
-/* Signed 16x16 -> 32-bit product: the unsigned product, minus (b << 16) if a < 0 and minus
-   (a << 16) if b < 0 (modulo 2^32), with masks instead of branches. */
-static int32_t uECC_pic18_s14_mul(int16_t a, int16_t b) {
-    uint16_t ua = (uint16_t)a, ub = (uint16_t)b;
-    uint8_t a0 = (uint8_t)ua, a1 = (uint8_t)(ua >> 8), b0 = (uint8_t)ub, b1 = (uint8_t)(ub >> 8);
-    uint16_t ma = (uint16_t)(0u - (ua >> 15)), mb = (uint16_t)(0u - (ub >> 15));
-    uint32_t p = uECC_pic18_mul8(a0, b0);
-    p += ((uint32_t)uECC_pic18_mul8(a1, b0) + uECC_pic18_mul8(a0, b1)) << 8;
-    p += (uint32_t)uECC_pic18_mul8(a1, b1) << 16;
-    p -= (uint32_t)(uint16_t)((ub & ma) + (ua & mb)) << 16;
-    return (int32_t)p;
-}
-
-/* Low 16 bits of a 16x16-bit product. */
-static uint16_t uECC_pic18_s14_mul_lo(uint16_t a, uint16_t b) {
-    uint8_t a0 = (uint8_t)a, a1 = (uint8_t)(a >> 8), b0 = (uint8_t)b, b1 = (uint8_t)(b >> 8);
-    uint8_t mid = (uint8_t)(uECC_pic18_mul8(a1, b0) + uECC_pic18_mul8(a0, b1));
-    return (uint16_t)(uECC_pic18_mul8(a0, b0) + ((uint16_t)mid << 8));
-}
-
-#define S14_MAC(acc, a, b) ((acc) += uECC_pic18_s14_mul((int16_t)(a), (int16_t)(b)))
-#define S14_MUL_LO(a, b) uECC_pic18_s14_mul_lo((uint16_t)(a), (uint16_t)(b))
-#endif /* (uECC_SAFEGCD == 2) && (uECC_OPTIMIZATION_LEVEL == 0) && !defined(S14_MAC) */
-
 /* (a < b) as 0 or 1 for the C code (Montgomery multiplication), without a branch: the borrow of
    a - b, taken from the high byte of the 16-bit difference. XC8 compiles the C comparison to
    skips and jumps whose paths don't take the same time. */
 #define uECC_WORD_LT(a, b) \
     ((uECC_word_t)((uint8_t)((uint16_t)((uint16_t)(a) - (uint16_t)(b)) >> 8) & 1u))
-
-#if (uECC_OPTIMIZATION_LEVEL >= 1)
 
 #include <xc.h> /* PRODL */
 
@@ -919,7 +884,5 @@ static void uECC_vli_mont_redc(uECC_word_t *result,
 }
 #define asm_mont_redc 1
 #endif /* uECC_USE_MONT_REDC */
-
-#endif /* (uECC_OPTIMIZATION_LEVEL >= 1) */
 
 #endif /* _UECC_ASM_PIC18_H_ */

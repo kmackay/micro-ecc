@@ -26,6 +26,9 @@
 #if (uECC_OPTIMIZATION_LEVEL < 0) || (uECC_OPTIMIZATION_LEVEL > 6)
     #error "uECC_OPTIMIZATION_LEVEL must be 0..6"
 #endif
+#if uECC_CONSTANT_TIME && (uECC_OPTIMIZATION_LEVEL == 0)
+    #error "uECC_CONSTANT_TIME=1 requires uECC_OPTIMIZATION_LEVEL >= 1"
+#endif
 #if (uECC_NUM_CURVES == 0)
     #error "At least one curve must be enabled"
 #endif
@@ -172,9 +175,8 @@
 #if (uECC_OPTIMIZATION_LEVEL == 0) && !uECC_MODN_GENERIC
     #error "uECC_MODN_GENERIC=0 is not supported at optimization level 0"
 #endif
-#if uECC_MODN_GENERIC && uECC_CONSTANT_TIME && uECC_HAS_ECDSA && \
-    (uECC_OPTIMIZATION_LEVEL >= 1)
-    #error "uECC_MODN_GENERIC=1 (variable-time mod-n) cannot be used with uECC_CONSTANT_TIME at optimization level >= 1"
+#if uECC_MODN_GENERIC && uECC_CONSTANT_TIME && uECC_HAS_ECDSA
+    #error "uECC_MODN_GENERIC=1 (variable-time mod-n) cannot be used with uECC_CONSTANT_TIME"
 #endif
 
 /* uECC_ASM_MULT_UNROLL - If nonzero, multiplication and squaring use fully unrolled (or
@@ -1160,9 +1162,8 @@
 #if (uECC_SAFEGCD == 1) && ((uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_pic18))
     #error "uECC_SAFEGCD=1 (30-bit limbs) is not supported on 8-bit AVR/PIC18; use 0 or 2"
 #endif
-#if (uECC_SAFEGCD == 0) && uECC_CONSTANT_TIME && uECC_HAS_WEIERSTRASS && \
-    (uECC_OPTIMIZATION_LEVEL >= 1)
-    #error "uECC_SAFEGCD=0 (variable-time inversion) cannot be used with uECC_CONSTANT_TIME at optimization level >= 1"
+#if (uECC_SAFEGCD == 0) && uECC_CONSTANT_TIME && uECC_HAS_WEIERSTRASS
+    #error "uECC_SAFEGCD=0 (variable-time inversion) cannot be used with uECC_CONSTANT_TIME"
 #endif
 #if ((uECC_SHA_COMPACT == 0) || (uECC_SHA_COMPACT == 3)) && uECC_CONSTANT_TIME && \
     uECC_NEED_BUILTIN_SHA512 && \

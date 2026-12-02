@@ -458,10 +458,10 @@ uECC_MAYBE_UNUSED static uECC_word_t ct_eq_mask(uint8_t a, uint8_t b) {
 
 /* Branchless carry/borrow propagation in C VLI primitives avoids secret-dependent branches on
    carry-flag-less targets without conditional moves (such as RISC-V) and simplifies 32/64-bit
-   codegen. Keep the compact single-comparison form at L0 with uECC_CONSTANT_TIME == 0 where
+   codegen. Keep the compact single-comparison form at L0 (always uECC_CONSTANT_TIME == 0) where
    8/16-bit compilers (e.g. PIC18 XC8) otherwise incur significant L0 code/cycle overhead. */
 #ifndef uECC_BRANCHLESS_CARRY
-    #if uECC_CONSTANT_TIME || (uECC_OPTIMIZATION_LEVEL > 0)
+    #if (uECC_OPTIMIZATION_LEVEL > 0)
         #define uECC_BRANCHLESS_CARRY 1
     #else
         #define uECC_BRANCHLESS_CARRY 0
@@ -1187,7 +1187,7 @@ static void uECC_vli_mont_mult(uECC_word_t *result,
 /* Computes result = (left + right) % mod.
    Assumes that left < mod and right < mod, and that result does not overlap mod. */
 #if !asm_modAdd
-#if uECC_CONSTANT_TIME && (uECC_OPTIMIZATION_LEVEL > 0)
+#if uECC_CONSTANT_TIME
 uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   const uECC_word_t *right,
@@ -1221,7 +1221,7 @@ uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
 /* Computes result = (left - right) % mod.
    Assumes that left < mod and right < mod, and that result does not overlap mod. */
 #if !asm_modSub
-#if uECC_CONSTANT_TIME && (uECC_OPTIMIZATION_LEVEL > 0)
+#if uECC_CONSTANT_TIME
 uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
                                   const uECC_word_t *left,
                                   const uECC_word_t *right,

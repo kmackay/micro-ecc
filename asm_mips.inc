@@ -85,8 +85,6 @@ int32_t uECC_mips_mac(int32_t acc, int32_t a, int32_t b) {
 #include "asm_mips_safegcd.inc"
 #endif
 
-#if (uECC_OPTIMIZATION_LEVEL >= 1)
-
 /* With uECC_ASM_MULT_UNROLL, uECC_vli_mult / uECC_vli_square call unrolled code
    (asm_mips_mult_square.inc) for every enabled curve size (5, 6, 7 and 8 words for secp160r1,
    secp192r1, secp224r1 and secp256r1/secp256k1), and the loop below for other lengths.
@@ -884,7 +882,5 @@ static void uECC_vli_mont_redc(uECC_word_t *result,
 }
 #define asm_mont_redc 1
 #endif /* uECC_USE_MONT_REDC */
-
-#endif /* (uECC_OPTIMIZATION_LEVEL >= 1) */
 
 #endif /* _UECC_ASM_MIPS_H_ */

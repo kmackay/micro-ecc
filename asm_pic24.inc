@@ -34,8 +34,6 @@ static __inline__ __attribute__((always_inline)) uint16_t uECC_pic24_lt(uint16_t
 }
 #define uECC_WORD_LT(a, b) uECC_pic24_lt((a), (b))
 
-#if (uECC_OPTIMIZATION_LEVEL >= 1)
-
 /* uECC_PIC24_DSP - Opt-in DSP-engine multiplication and squaring for dsPIC30F/33F/33E/33C
    parts (__HAS_DSP__). Significantly faster (~36-56%) and smaller at levels 1-6, but uses
    64-68 bytes of static X/Y RAM (96-100 bytes with 384-bit curves; non-reentrant), modifies CORCON/DSRPAG, clobbers ACCA/ACCB,
@@ -882,7 +880,5 @@ static void uECC_vli_mont_redc(uECC_word_t *result,
 }
 #define asm_mont_redc 1
 #endif /* uECC_USE_MONT_REDC */
-
-#endif /* (uECC_OPTIMIZATION_LEVEL >= 1) */
 
 #endif /* _UECC_ASM_PIC24_H_ */

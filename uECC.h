@@ -60,9 +60,10 @@ native width (see types.h). */
 /* uECC_CONSTANT_TIME - If enabled (defined as nonzero), all operations on secret data
    (uECC_shared_secret, uECC_make_key, uECC_compute_public_key, and the secret inputs of
    uECC_sign* — including deterministic, recoverable, and SHA wrappers — plus uECC_x25519*
-   and uECC_ed25519*_sign / key derivation) execute in constant time at optimization
-   levels >= 1 on supported embedded architectures (ARM, AVR, MSP430, PIC18, PIC24/dsPIC,
-   dsPIC33A, MIPS32, RISC-V RV32IM/RV64IM), without requiring an RNG for blinding.
+   and uECC_ed25519*_sign / key derivation) execute in constant time on supported embedded
+   architectures (ARM, AVR, MSP430, PIC18, PIC24/dsPIC, dsPIC33A, MIPS32, RISC-V RV32IM/RV64IM),
+   without requiring an RNG for blinding. Requires uECC_OPTIMIZATION_LEVEL >= 1 (level 0 with
+   uECC_CONSTANT_TIME=1 emits a compile-time #error).
    Defaults to 0, where low-level Weierstrass primitives (modular addition/subtraction,
    reduction, and modular inversion) may use faster/smaller variable-time implementations
    protected by mandatory RNG blinding (projective Z and ECDSA k blinding; secret Weierstrass
