@@ -437,6 +437,27 @@ static int test_all_valid_sizes(void) {
             fprintf(stderr, "FAIL: square nw=%d\n", nw);
             return 0;
         }
+        /* H12 regression: left == right aliasing in uECC_vli_mult and self-aliasing add/sub */
+        fill_canary(prod, PBUF);
+        uECC_vli_mult(&prod[2], &a[2], &a[2], nw);
+        if (memcmp(&prod[2], pref, (size_t)(2 * nw) * sizeof(uECC_word_t)) != 0 ||
+            !check_canary(prod, 0, 2) || !check_canary(prod, 2 + 2 * nw, PBUF)) {
+            fprintf(stderr, "FAIL: mult(a,a) alias nw=%d\n", nw);
+            return 0;
+        }
+        uECC_vli_set(&out[2], &a[2], nw);
+        if (uECC_vli_add(&out[2], &out[2], &out[2], nw) != ref_add(ref, &a[2], &a[2], nw) ||
+            memcmp(&out[2], ref, (size_t)nw * sizeof(uECC_word_t)) != 0 ||
+            !check_canary(out, 0, 2) || !check_canary(out, 2 + nw, BUF)) {
+            fprintf(stderr, "FAIL: add(a,a,a) alias nw=%d\n", nw);
+            return 0;
+        }
+        if (uECC_vli_sub(&out[2], &out[2], &out[2], nw) != 0 ||
+            !uECC_vli_isZero(&out[2], nw) ||
+            !check_canary(out, 0, 2) || !check_canary(out, 2 + nw, BUF)) {
+            fprintf(stderr, "FAIL: sub(a,a,a) alias nw=%d\n", nw);
+            return 0;
+        }
 
         /* modAdd & modSub: verify (a + b) - b == a (mod m) and high-carry wrap case (m-1)+(m-1) == m-2 */
         uECC_vli_modAdd(&out[2], &a[2], &b[2], &m[2], nw);

@@ -50,7 +50,7 @@ static inline uint32_t uECC_msp430_mul16(uint16_t a, uint16_t b) {
     __asm__ (
         "clr %0 \n\t"
         uECC_MSP430_SW_MUL16("%1", "%3", "%0", "%2")
-        : "=&r" (hi), "=&r" (m), "+r" (lo)
+        : "=&r" (hi), "=&r" (m), "+&r" (lo)
         : "r" (a)
         : "cc"
     );
@@ -2090,7 +2090,7 @@ static void ct_select_comb_point(uECC_word_t *out,
         __asm__ volatile (
             uECC_MSP_SC_ALL
             : [a0] "=&r" (a0), [a1] "=&r" (a1), [a2] "=&r" (a2), [a3] "=&r" (a3),
-              [mk] "=&r" (mk), [t] "=&r" (t), [p] "+r" (p), [mp] "+r" (mp)
+              [mk] "=&r" (mk), [t] "=&r" (t), [p] "+&r" (p), [mp] "+&r" (mp)
             : [st] "r" (st)
             : "cc", "memory"
         );

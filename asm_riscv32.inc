@@ -79,8 +79,8 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_add(uECC_word_t *result,
         "addi %[r], %[r], 8 \n\t"
         "bne  %[r], %[end], 1b \n\t"
         "9: \n\t"
-        : [c] "+r" (carry), [a] "=&r" (a), [b] "=&r" (b), [a1] "=&r" (a1), [b1] "=&r" (b1),
-          [t] "=&r" (t), [end] "=&r" (end), [r] "+r" (result), [l] "+r" (left), [rt] "+r" (right)
+        : [c] "+&r" (carry), [a] "=&r" (a), [b] "=&r" (b), [a1] "=&r" (a1), [b1] "=&r" (b1),
+          [t] "=&r" (t), [end] "=&r" (end), [r] "+&r" (result), [l] "+&r" (left), [rt] "+&r" (right)
         : [n] "r" ((uint32_t)(uint8_t)num_words)
         : "memory"
     );
@@ -136,8 +136,8 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API uECC_word_t uECC_vli_sub(uECC_word_t *result,
         "addi %[r], %[r], 8 \n\t"
         "bne  %[r], %[end], 1b \n\t"
         "9: \n\t"
-        : [c] "+r" (borrow), [a] "=&r" (a), [b] "=&r" (b), [a1] "=&r" (a1), [b1] "=&r" (b1),
-          [t] "=&r" (t), [end] "=&r" (end), [r] "+r" (result), [l] "+r" (left), [rt] "+r" (right)
+        : [c] "+&r" (borrow), [a] "=&r" (a), [b] "=&r" (b), [a1] "=&r" (a1), [b1] "=&r" (b1),
+          [t] "=&r" (t), [end] "=&r" (end), [r] "+&r" (result), [l] "+&r" (left), [rt] "+&r" (right)
         : [n] "r" ((uint32_t)(uint8_t)num_words)
         : "memory"
     );
@@ -163,7 +163,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_rshift1(uECC_word_t *vli, wordc
         "slli %[c], %[a], 31 \n\t"
         "sw   %[t], 0(%[p]) \n\t"
         "bne  %[p], %[v], 1b \n\t"
-        : [c] "+r" (carry), [a] "=&r" (a), [t] "=&r" (t), [p] "=&r" (p)
+        : [c] "+&r" (carry), [a] "=&r" (a), [t] "=&r" (t), [p] "=&r" (p)
         : [v] "r" (vli), [n] "r" ((uint32_t)(uint8_t)num_words)
         : "memory"
     );
@@ -226,7 +226,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_modAdd(uECC_word_t *result,
         "sw   %[a], 0(%[p]) \n\t"
         "addi %[p], %[p], 4 \n\t"
         "bne  %[p], %[end], 2b \n\t"
-        : [c] "+r" (c), [br] "=&r" (br), [a] "=&r" (a), [m] "=&r" (m), [t] "=&r" (t),
+        : [c] "+&r" (c), [br] "=&r" (br), [a] "=&r" (a), [m] "=&r" (m), [t] "=&r" (t),
           [p] "=&r" (p), [q] "=&r" (q), [end] "=&r" (end)
         : [r] "r" (result), [mod] "r" (mod), [n] "r" ((uint32_t)(uint8_t)num_words)
         : "memory"
@@ -270,7 +270,7 @@ uECC_VLI_MAYBE_UNUSED uECC_VLI_API void uECC_vli_modSub(uECC_word_t *result,
         "sw   %[a], 0(%[p]) \n\t"
         "addi %[p], %[p], 4 \n\t"
         "bne  %[p], %[end], 1b \n\t"
-        : [mask] "+r" (mask), [c] "=&r" (c), [a] "=&r" (a), [m] "=&r" (m), [t] "=&r" (t),
+        : [mask] "+&r" (mask), [c] "=&r" (c), [a] "=&r" (a), [m] "=&r" (m), [t] "=&r" (t),
           [p] "=&r" (p), [q] "=&r" (q), [end] "=&r" (end)
         : [r] "r" (result), [mod] "r" (mod), [n] "r" ((uint32_t)(uint8_t)num_words)
         : "memory"
@@ -346,7 +346,7 @@ uECC_RV32_MULT_LOOP(uECC_word_t *result,
         "sw   %[c], 0(%[pr]) \n\t"
         "bne  %[pa], %[enda], 2b \n\t"
         "9: \n\t"
-        : [pa] "+r" (pa), [rbase] "+r" (rbase),
+        : [pa] "+&r" (pa), [rbase] "+&r" (rbase),
           [pb] "=&r" (pb), [pr] "=&r" (pr),
           [a] "=&r" (a), [b] "=&r" (b), [d] "=&r" (d),
           [p0] "=&r" (p0), [p1] "=&r" (p1), [c] "=&r" (c),
@@ -888,7 +888,7 @@ static void vli_square_12(uECC_word_t *result, const uECC_word_t *left) {
         "sw   %[d], 0(%[pr]) \n\t"
         "addi %[pr], %[pr], 4 \n\t"
         "bne  %[pr], %[end2], 2b \n\t"
-        : [pr] "+r" (pr), [pt] "+r" (pt), [dc] "+r" (dbl_c), [ac] "+r" (add_c),
+        : [pr] "+&r" (pr), [pt] "+&r" (pt), [dc] "+&r" (dbl_c), [ac] "+&r" (add_c),
           [w] "=&r" (w), [d] "=&r" (d), [lo] "=&r" (lo), [t] "=&r" (t)
         : [end] "r" (end), [end2] "r" (end2)
         : "memory"
@@ -1365,8 +1365,8 @@ static void ct_select_comb_point(uECC_word_t *out,
             "or    %[a3], %[a3], %[t3] \n\t"
             "addi  %[k], %[k], 1 \n\t"
             "bne   %[k], %[pts], 1b \n\t"
-            : [a0] "+r" (a0), [a1] "+r" (a1), [a2] "+r" (a2), [a3] "+r" (a3),
-              [k] "+r" (k), [p] "+r" (p),
+            : [a0] "+&r" (a0), [a1] "+&r" (a1), [a2] "+&r" (a2), [a3] "+&r" (a3),
+              [k] "+&r" (k), [p] "+&r" (p),
               [mask] "=&r" (mask), [t0] "=&r" (t0), [t1] "=&r" (t1),
               [t2] "=&r" (t2), [t3] "=&r" (t3)
             : [idx] "r" ((uint32_t)idx), [st] "r" (st), [pts] "r" ((uint32_t)uECC_COMB_PTS)
@@ -1394,7 +1394,7 @@ static void ct_select_comb_point(uECC_word_t *out,
             "or    %[a1], %[a1], %[t1] \n\t"
             "addi  %[k], %[k], 1 \n\t"
             "bne   %[k], %[pts], 1b \n\t"
-            : [a0] "+r" (a0), [a1] "+r" (a1), [k] "+r" (k), [p] "+r" (p),
+            : [a0] "+&r" (a0), [a1] "+&r" (a1), [k] "+&r" (k), [p] "+&r" (p),
               [mask] "=&r" (mask), [t0] "=&r" (t0), [t1] "=&r" (t1)
             : [idx] "r" ((uint32_t)idx), [st] "r" (st), [pts] "r" ((uint32_t)uECC_COMB_PTS)
             : "memory"
@@ -1465,7 +1465,7 @@ static void uECC_vli_mont_redc(uECC_word_t *result,
             "sw    %[d], 0(%[pr]) \n\t"
             "addi  %[p], %[p], 4 \n\t"
             "bne   %[p], %[endp], 1b \n\t"
-            : [p] "+r" (p), [tc] "+r" (top_carry),
+            : [p] "+&r" (p), [tc] "+&r" (top_carry),
               [pr] "=&r" (pr), [pm] "=&r" (pm),
               [m] "=&r" (m), [c] "=&r" (c), [d] "=&r" (d), [b] "=&r" (b),
               [p0] "=&r" (p0), [p1] "=&r" (p1), [t] "=&r" (t)

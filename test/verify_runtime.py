@@ -440,6 +440,28 @@ static int test_one_curve(uECC_Curve c, int curve_id) {
                 if (uECC_generate_random_int(&b_pub1[1], &b_pub2[1], ov) != 0) return 0;
                 for (i = 0; i < (unsigned)(ov + 2); ++i) if (b_pub1[i] != can) return 0;
             }
+            /* H12 regression: left == right aliasing in uECC_vli_mult (catches RISC-V vli_mult_loop
+               [pa]/[rt] overlap and MSP430 SW mul16 diagonal [lo]/[a] overlap) and self-aliasing add/sub. */
+            {
+                uECC_word_t hi_pat = (uECC_word_t)(~(uECC_word_t)0u) ^ (uECC_word_t)0x3Cu;
+                for (i = 0; i < (unsigned)nw; ++i) {
+                    b_sec1[i] = (uECC_word_t)(hi_pat - (uECC_word_t)i * 7u);
+                }
+                uECC_vli_mult(b_pub1, b_sec1, b_sec1, nw);
+                uECC_vli_square(b_pub2, b_sec1, nw);
+                if (!uECC_vli_equal(b_pub1, b_pub2, (wordcount_t)(2 * nw))) return 0;
+                if (5 <= uECC_MAX_WORDS && 10 <= 2 * uECC_MAX_WORDS) {
+                    uECC_vli_mult(b_pub1, b_sec1, b_sec1, 5);
+                    uECC_vli_square(b_pub2, b_sec1, 5);
+                    if (!uECC_vli_equal(b_pub1, b_pub2, 10)) return 0;
+                }
+                uECC_vli_set(b_sec2, b_sec1, nw);
+                if (uECC_vli_add(b_sec2, b_sec2, b_sec2, nw) !=
+                    uECC_vli_add(b_pub1, b_sec1, b_sec1, nw)) return 0;
+                if (!uECC_vli_equal(b_sec2, b_pub1, nw)) return 0;
+                if (uECC_vli_sub(b_sec2, b_sec2, b_sec2, nw) != 0) return 0;
+                if (!uECC_vli_isZero(b_sec2, nw)) return 0;
+            }
             /* Leading-zero-word top in uECC_generate_random_int (no shift-count UB). */
             uECC_vli_clear(b_sec1, nw);
             if (uECC_generate_random_int(b_sec2, b_sec1, nw) != 0) return 0;
@@ -1301,6 +1323,14 @@ def build_jobs(avail, quick=False):
     add("rt_avr_highflash_p160p256_vli_L6", "avr", ["-DuECC_TEST_AVR_HIGH_FLASH=1", "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ENABLE_VLI_API=1"], ("secp160r1", "secp256r1"))
     add("rt_avr_highflash_p160p256_novli_L6", "avr", ["-DuECC_TEST_AVR_HIGH_FLASH=1", "-DuECC_OPTIMIZATION_LEVEL=6"], ("secp160r1", "secp256r1"))
     add("rt_avr_highflash_p256p384_ct1_L6", "avr", ["-DuECC_TEST_AVR_HIGH_FLASH=1", "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1", "-DuECC_ENABLE_VLI_API=1"], ("secp256r1", "secp384r1"))
+    # H12 regression: inline-ASM early-clobber aliasing on RISC-V (vli_mult_loop left==right,
+    # ct_select_comb_point idx==0) and MSP430 SW multiply (uECC_msp430_mul16 squaring diagonals).
+    for a in ("rv32", "rv64"):
+        add(f"rt_{a}_h12_sq0_L1", a, ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_SQUARE_FUNC=0", "-DuECC_ENABLE_VLI_API=1"], ("secp256r1",))
+        add(f"rt_{a}_h12_sq0_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SQUARE_FUNC=0", "-DuECC_ENABLE_VLI_API=1"], ("secp224r1", "secp256r1"))
+        add(f"rt_{a}_h12_p224_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1", "-DuECC_ENABLE_VLI_API=1"], ("secp224r1",))
+    add("rt_mspsw_h12_sq0_L1", "msp430_sw", ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_SQUARE_FUNC=0", "-DuECC_CONSTANT_TIME=1", "-DuECC_ENABLE_VLI_API=1"], ("secp256r1",))
+    add("rt_mspsw_h12_sq1_L2", "msp430_sw", ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SQUARE_FUNC=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_ENABLE_VLI_API=1"], ("secp256r1",))
     return jobs
 
 

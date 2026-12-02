@@ -609,6 +609,153 @@ def build_jobs(avail, quick=False):
     return jobs
 
 
+
+def check_h12_earlyclobber():
+    """H12 regression: verify inline-ASM early-clobber (&) invariants in MSP430 & RISC-V
+    and live Clang -O2 codegen for aliasing call sites (a==b, left==right, idx==0)."""
+    import re
+    import shutil
+    import subprocess
+    errs = []
+
+    # 1. Static inline-ASM operand audit on asm_msp430.inc, asm_riscv32.inc, asm_riscv64.inc.
+    for fn in ("asm_msp430.inc", "asm_riscv32.inc", "asm_riscv64.inc"):
+        raw = open(os.path.join(REPO_ROOT, fn), encoding="utf-8").read()
+        txt = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), raw, flags=re.S)
+        for m in re.finditer(r"__asm__\s*(?:volatile\s*)?\(", txt):
+            start = m.end()
+            depth, i, in_str = 1, start, False
+            while i < len(txt) and depth > 0:
+                c = txt[i]
+                if c == '"' and (i == 0 or txt[i - 1] != "\\"):
+                    in_str = not in_str
+                elif not in_str:
+                    if c == "(":
+                        depth += 1
+                    elif c == ")":
+                        depth -= 1
+                i += 1
+            body = txt[start:i - 1]
+            parts, cur, pdepth, in_str = [], [], 0, False
+            for j, c in enumerate(body):
+                if c == '"' and (j == 0 or body[j - 1] != "\\"):
+                    in_str = not in_str
+                elif not in_str:
+                    if c == "(":
+                        pdepth += 1
+                    elif c == ")":
+                        pdepth -= 1
+                    elif c == ":" and pdepth == 0:
+                        parts.append("".join(cur))
+                        cur = []
+                        continue
+                cur.append(c)
+            parts.append("".join(cur))
+            if len(parts) < 3:
+                continue
+            asm_tmpl, outs, ins = parts[0], parts[1].strip(), parts[2].strip()
+            if not ins or not re.search(r'"\+[^"&]*"', outs):
+                continue
+            # MSP430 register-pinned r12..r15 computed-jump blocks read [sk] on instruction 1
+            # before modifying any output, and macro wrappers have empty inputs ("\\").
+            if fn == "asm_msp430.inc":
+                if ins.strip("\\ \t\r\n") == "":
+                    continue
+                if re.search(r'"mov %\[sk\], r(9|10)', asm_tmpl) and "r12" in outs:
+                    continue
+            lineno = txt[:m.start()].count("\n") + 1
+            errs.append((f"h12_static_{fn}_{lineno}",
+                         f"{fn}:{lineno}: read-write operand missing early-clobber '&' with inputs ({outs})"))
+
+    # 2. Live Clang -O2 codegen checks (runs whenever clang supports the targets).
+    clang = shutil.which("clang")
+    if clang:
+        # 2a. MSP430 uECC_msp430_mul16(a, a): lo and a must be distinct registers.
+        src_msp = (
+            "#define uECC_OPTIMIZATION_LEVEL 1\n"
+            "#define uECC_MSP430_HWMULT 0\n"
+            "#define uECC_SUPPORTS_secp256r1 1\n"
+            "#define uECC_SUPPORTS_secp160r1 0\n"
+            "#define uECC_SUPPORTS_secp192r1 0\n"
+            "#define uECC_SUPPORTS_secp224r1 0\n"
+            "#define uECC_SUPPORTS_secp256k1 0\n"
+            '#include "uECC.c"\n'
+            "uint32_t h12_sq16(uint16_t a) { return uECC_msp430_mul16(a, a); }\n"
+        )
+        p = subprocess.run([clang, "--target=msp430", "-O2", "-S", f"-I{REPO_ROOT}",
+                            "-x", "c", "-o", "-", "-"],
+                           input=src_msp, text=True, capture_output=True)
+        if p.returncode == 0:
+            fm = re.search(r"^h12_sq16:(.*?)^\.Lfunc_end", p.stdout, re.S | re.M)
+            if not fm:
+                errs.append(("h12_clang_msp430", "could not locate h12_sq16 in clang asm"))
+            else:
+                inv_m = re.search(r"\binv\s+(r\d+)", fm.group(1))
+                and_m = re.search(r"\band\s+(r\d+),\s*(r\d+)", fm.group(1))
+                if not (inv_m and and_m):
+                    errs.append(("h12_clang_msp430", "could not parse mul16 asm"))
+                elif inv_m.group(1) == and_m.group(1):
+                    errs.append(("h12_clang_msp430",
+                                 f"lo and a aliased in {inv_m.group(1)} for uECC_msp430_mul16(a, a)"))
+
+        # 2b. RV32 & RV64 vli_mult_loop(r, a, a, n) and ct_select_comb_point(..., idx=0)
+        for triple, march, mabi, stride in (
+            ("riscv32", "rv32im", "ilp32", "4"),
+            ("riscv64", "rv64im", "lp64", "8"),
+        ):
+            src_rv = (
+                "#define uECC_OPTIMIZATION_LEVEL 6\n"
+                "#define uECC_SUPPORTS_secp160r1 1\n"
+                "#define uECC_SUPPORTS_secp192r1 0\n"
+                "#define uECC_SUPPORTS_secp224r1 0\n"
+                "#define uECC_SUPPORTS_secp256r1 1\n"
+                "#define uECC_SUPPORTS_secp256k1 0\n"
+                "#define noinline always_inline\n"
+                '#include "uECC.c"\n'
+                "#undef noinline\n"
+                "void h12_mult_alias(uECC_word_t *r, const uECC_word_t *a, wordcount_t n) {\n"
+                "    vli_mult_loop(r, a, a, n);\n"
+                "}\n"
+                "void h12_comb0_p256(uECC_word_t *out, const uECC_word_t *tbl) {\n"
+                "    ct_select_comb_point(out, tbl, 0, 0, uECC_secp256r1());\n"
+                "}\n"
+                "void h12_comb0_p160(uECC_word_t *out, const uECC_word_t *tbl) {\n"
+                "    ct_select_comb_point(out, tbl, 0, 0, uECC_secp160r1());\n"
+                "}\n"
+            )
+            p = subprocess.run([clang, f"--target={triple}", f"-march={march}", f"-mabi={mabi}",
+                                "-O2", "-S", f"-I{REPO_ROOT}", "-x", "c", "-o", "-", "-"],
+                               input=src_rv, text=True, capture_output=True)
+            if p.returncode != 0:
+                continue
+            m1 = re.search(r"^h12_mult_alias:(.*?)^\.Lfunc_end", p.stdout, re.S | re.M)
+            if not m1:
+                errs.append((f"h12_clang_{triple}_mult", "could not locate h12_mult_alias"))
+            else:
+                mm = re.search(r"addi\s+(\w+),\s*\1,\s*" + stride + r"\s*\n\s*mv\s+(\w+),\s*(\w+)",
+                               m1.group(1))
+                if not mm:
+                    errs.append((f"h12_clang_{triple}_mult", "could not parse vli_mult_loop asm"))
+                elif mm.group(1) == mm.group(3):
+                    errs.append((f"h12_clang_{triple}_mult",
+                                 f"[pa] and [rt] aliased in {mm.group(1)}"))
+            for fname in ("h12_comb0_p256", "h12_comb0_p160"):
+                m2 = re.search(rf"^{fname}:(.*?)^\.Lfunc_end", p.stdout, re.S | re.M)
+                if not m2:
+                    errs.append((f"h12_clang_{triple}_{fname}", f"could not locate {fname}"))
+                    continue
+                asm_blocks = re.findall(r"#APP(.*?)#NO_APP", m2.group(1), re.S)
+                xors = []
+                for blk in asm_blocks:
+                    xors.extend(re.findall(r"\bxor\s+(\w+),\s*(\w+),\s*(\w+)", blk))
+                if not xors:
+                    errs.append((f"h12_clang_{triple}_{fname}", f"no inline-ASM xor found in {fname}"))
+                for _, s1, s2 in xors:
+                    if s1 == s2:
+                        errs.append((f"h12_clang_{triple}_{fname}",
+                                     f"[k] and [idx] aliased in {s1} inside {fname}"))
+    return errs
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--list", action="store_true", help="List detected/skipped targets and exit")
@@ -641,7 +788,13 @@ def main():
                     fails.append((tag, err))
                     print(f"FAIL {tag}: {err}")
 
-    print(f"\nSUMMARY: {len(jobs) - len(fails)}/{len(jobs)} passed, {len(fails)} failed.")
+    h12_errs = check_h12_earlyclobber()
+    for tag, err in h12_errs:
+        fails.append((tag, err))
+        print(f"FAIL {tag}: {err}")
+
+    total = len(jobs) + 1
+    print(f"\nSUMMARY: {total - len(fails)}/{total} passed, {len(fails)} failed.")
     if fails:
         sys.exit(1)
 
