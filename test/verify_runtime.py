@@ -267,6 +267,47 @@ static int test_one_curve(uECC_Curve c, int curve_id) {
             uECC_point_add(b_pub2, b_pub1, G, c);
             if (!uECC_vli_equal(b_pub2, G, (wordcount_t)(2 * nw))) return 0;
         }
+        /* H8 regression: branchless uECC_vli_isZero / uECC_vli_equal / uECC_vli_cmp edge cases. */
+        {
+            uECC_word_t all_ff = (uECC_word_t)(~(uECC_word_t)0u);
+            uECC_word_t msb = (uECC_word_t)1u << (uECC_WORD_BITS - 1);
+            uECC_vli_clear(b_sec1, nw);
+            uECC_vli_clear(b_sec2, nw);
+            if (!uECC_vli_isZero(b_sec1, nw)) return 0;
+            if (!uECC_vli_equal(b_sec1, b_sec2, nw)) return 0;
+            if (uECC_vli_cmp(b_sec1, b_sec2, nw) != 0) return 0;
+            b_sec1[0] = 1u;
+            if (uECC_vli_isZero(b_sec1, nw)) return 0;
+            if (uECC_vli_equal(b_sec1, b_sec2, nw)) return 0;
+            if (uECC_vli_cmp(b_sec1, b_sec2, nw) != 1) return 0;
+            if (uECC_vli_cmp(b_sec2, b_sec1, nw) != -1) return 0;
+            b_sec1[0] = 0u;
+            b_sec1[nw - 1] = msb;
+            if (uECC_vli_isZero(b_sec1, nw)) return 0;
+            if (uECC_vli_equal(b_sec1, b_sec2, nw)) return 0;
+            if (uECC_vli_cmp(b_sec1, b_sec2, nw) != 1) return 0;
+            if (uECC_vli_cmp(b_sec2, b_sec1, nw) != -1) return 0;
+            b_sec2[nw - 1] = msb;
+            if (!uECC_vli_equal(b_sec1, b_sec2, nw)) return 0;
+            if (uECC_vli_cmp(b_sec1, b_sec2, nw) != 0) return 0;
+            /* Higher word wins even when lower word differs in opposite direction. */
+            if (nw >= 2) {
+                uECC_vli_clear(b_sec1, nw);
+                uECC_vli_clear(b_sec2, nw);
+                b_sec1[1] = 1u;
+                b_sec2[0] = all_ff;
+                if (uECC_vli_cmp(b_sec1, b_sec2, nw) != 1) return 0;
+                if (uECC_vli_cmp(b_sec2, b_sec1, nw) != -1) return 0;
+            }
+            for (i = 0; i < (unsigned)nw; ++i) { b_sec1[i] = all_ff; b_sec2[i] = all_ff; }
+            if (uECC_vli_isZero(b_sec1, nw)) return 0;
+            if (!uECC_vli_equal(b_sec1, b_sec2, nw)) return 0;
+            if (uECC_vli_cmp(b_sec1, b_sec2, nw) != 0) return 0;
+            b_sec2[0] = (uECC_word_t)(all_ff - 1u);
+            if (uECC_vli_equal(b_sec1, b_sec2, nw)) return 0;
+            if (uECC_vli_cmp(b_sec1, b_sec2, nw) != 1) return 0;
+            if (uECC_vli_cmp(b_sec2, b_sec1, nw) != -1) return 0;
+        }
         /* H1 regression: uECC_vli_mmod_fast(p) must return 0 (not p), and carry=1 with
            folded sum >= p must reduce cleanly on secp160r1 and secp256k1. */
         {
@@ -574,6 +615,10 @@ __attribute__((section(".isr_vector"), used)) const void *vt[16] = { &__StackTop
 
 AVR_RT_TPL = r"""
 #include <stdint.h>
+#ifdef uECC_TEST_AVR_NOMUL
+#include <avr/pgmspace.h>
+#undef __AVR_HAVE_MUL__
+#endif
 #include "uECC.c"
 #ifndef UDR0
 #define UDR0 (*(volatile uint8_t *)0x00C6)
@@ -1114,6 +1159,21 @@ def build_jobs(avail, quick=False):
     add("rt_m4_ptrswap0_x25519_L4", "arm_m4", ["-DuECC_OPTIMIZATION_LEVEL=4", "-DuECC_CONSTANT_TIME=1", "-DuECC_SUPPORTS_x25519=1", "-DuECC_PTR_SWAP=0"], ())
     if pair_host:
         add("rt_host_ptrswap1_L2", pair_host, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1", "-DuECC_PTR_SWAP=1"], ALL5)
+    # H8 regression: non-GNU volatile CT barrier fallback (!uECC_HAVE_GNU_ASM) on host C/C++
+    for a in ("x64_gcc", "x64_clang", "x64_gxx"):
+        add(f"rt_{a}_nongnu_ct1_L6", a, [
+            "-D__IAR_SYSTEMS_ICC__=1", "-DuECC_PLATFORM=0",
+            "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1",
+            "-DuECC_SUPPORTS_x25519=1", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_ENABLE_VLI_API=1",
+        ], ALL8)
+    # H6 regression: MUL-less AVR & MSP430 -mhwmult=none under CT=1
+    add("rt_avr_nomul_x25519_L1", "avr", ["-DuECC_TEST_AVR_NOMUL=1", "-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_SUPPORTS_x25519=1"], ())
+    add("rt_avr_nomul_ed25519_L1", "avr", ["-DuECC_TEST_AVR_NOMUL=1", "-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_SUPPORTS_ed25519=1"], ())
+    add("rt_avr_nomul_k1_L1", "avr", ["-DuECC_TEST_AVR_NOMUL=1", "-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_ASM_MMOD=0", "-DuECC_ENABLE_VLI_API=1"], ("secp256k1",))
+    add("rt_msp32_nohmult_x25519_L1", "msp430_mpy32", ["-mhwmult=none", "-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_SUPPORTS_x25519=1"], ())
+    add("rt_msp32_nohmult_ed25519_L1", "msp430_mpy32", ["-mhwmult=none", "-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_SUPPORTS_ed25519=1"], ())
+    add("rt_msp16_nohmult_x25519_L1", "msp430_mpy16", ["-mhwmult=none", "-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_SUPPORTS_x25519=1"], ())
+    add("rt_msp16_nohmult_k1_L1", "msp430_mpy16", ["-mhwmult=none", "-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_ASM_MMOD=0", "-DuECC_ENABLE_VLI_API=1"], ("secp256k1",))
     return jobs
 
 
@@ -1219,6 +1279,21 @@ def main():
             "test_mmod_fast.c", 1,
             tuple(cdefs(ALL5) + ["-DuECC_PLATFORM=0", "-DuECC_WORD_SIZE=4", "-DuECC_MMOD_COMPACT=1", "-DuECC_ASM_MMOD=0", "-DuECC_P256_MONTGOMERY=0", "-DuECC_ENABLE_VLI_API=1"]),
             "_mmod_compact_w4",
+        ))
+        # H6 regression: CT=1 C multiply paths (!SUPPORTS_INT128 and ASM_MMOD=0 across word sizes)
+        for L in (1, 2):
+            upstream_jobs.append(("test_x25519.c", L, x25519_only_flags + ("-DSUPPORTS_INT128=0", "-DuECC_CONSTANT_TIME=1"), "_x25519_noint128_ct1"))
+            upstream_jobs.append(("test_ed25519.c", L, ed_only_flags + ("-DSUPPORTS_INT128=0", "-DuECC_CONSTANT_TIME=1"), "_ed25519_noint128_ct1"))
+        for ws in (1, 4):
+            upstream_jobs.append((
+                "test_mmod_fast.c", 1,
+                tuple(cdefs(ALL8) + ["-DuECC_PLATFORM=0", f"-DuECC_WORD_SIZE={ws}", "-DuECC_ASM_MMOD=0", "-DuECC_CONSTANT_TIME=1", "-DuECC_ENABLE_VLI_API=1"]),
+                f"_mmod_ct1_w{ws}",
+            ))
+        upstream_jobs.append((
+            "test_mmod_fast.c", 1,
+            tuple(cdefs(ALL8) + ["-DuECC_PLATFORM=0", "-DuECC_WORD_SIZE=8", "-DSUPPORTS_INT128=0", "-DuECC_ASM_MMOD=0", "-DuECC_CONSTANT_TIME=1", "-DuECC_ENABLE_VLI_API=1"]),
+            "_mmod_ct1_w8_noint128",
         ))
         upstream_jobs.append(("test_hash.c", 2, hash_rec_flags, "_hash_rec_all8"))
         upstream_jobs.append(("test_hash.c", 2, hash_le_rec_flags, "_hash_le_rec_all8"))

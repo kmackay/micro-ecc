@@ -7,7 +7,9 @@ diagnostics across every available target while skipping unavailable ones.
 """
 import argparse
 import concurrent.futures
+import fnmatch
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -109,7 +111,37 @@ def filter_warnings(comb):
     return lines
 
 
-def run_check(tc, tag, arch, extra, expect, td):
+def nm_for_arch(tc, arch):
+    if arch.startswith("arm"):
+        return tc.arm_nm, None
+    if arch.startswith("avr"):
+        return tc.avr_nm, tc.avr_env()
+    if arch.startswith("msp430"):
+        return tc.msp_nm, None
+    if arch.startswith("rv"):
+        return tc.riscv_nm, None
+    if arch.startswith("mips"):
+        return tc.xc32_nm, None
+    return shutil.which("nm"), None
+
+
+def check_forbidden_syms(tc, arch, obj, forbid_syms):
+    if not forbid_syms:
+        return None
+    nm_bin, env = nm_for_arch(tc, arch)
+    if not (nm_bin and os.path.isfile(nm_bin)):
+        return None
+    r = subprocess.run([nm_bin, "-u", obj], capture_output=True, text=True, env=env)
+    if r.returncode != 0:
+        return f"NM FAIL (rc={r.returncode}): {r.stderr[:200]}"
+    undef = [line.split()[-1] for line in r.stdout.splitlines() if line.strip()]
+    bad = [sym for sym in undef if any(fnmatch.fnmatchcase(sym, pat) for pat in forbid_syms)]
+    if bad:
+        return f"FORBIDDEN UNDEFINED SYMBOLS: {', '.join(sorted(set(bad)))}"
+    return None
+
+
+def run_check(tc, tag, arch, extra, expect, td, forbid_syms=()):
     obj = os.path.join(td, f"{tag}.o")
     cmd, env = compile_cmd(tc, arch, extra, obj)
     r = subprocess.run(cmd, capture_output=True, text=True, env=env)
@@ -120,7 +152,7 @@ def run_check(tc, tag, arch, extra, expect, td):
         w = filter_warnings(comb)
         if w:
             return tag, f"WARNING: {' | '.join(w[:4])}"
-        return tag, None
+        return tag, check_forbidden_syms(tc, arch, obj, forbid_syms)
     if expect == "ok_any_warn":
         if r.returncode != 0:
             return tag, f"COMPILE FAIL (rc={r.returncode}): {comb[:400]}"
@@ -128,7 +160,7 @@ def run_check(tc, tag, arch, extra, expect, td):
         w = [l for l in filter_warnings(comb) if "#warning" not in l and "[-Wcpp]" not in l and "(162)" not in l]
         if w:
             return tag, f"C WARNING (non-#warning): {' | '.join(w[:4])}"
-        return tag, None
+        return tag, check_forbidden_syms(tc, arch, obj, forbid_syms)
     if expect == "error":
         if r.returncode == 0:
             return tag, f"EXPECTED #error BUT COMPILED OK! output={comb[:300]}"
@@ -146,9 +178,9 @@ def build_jobs(avail, quick=False):
     avail_set = set(avail)
     jobs = []
 
-    def add(tag, arch, extra, expect="clean"):
+    def add(tag, arch, extra, expect="clean", forbid_syms=()):
         if arch in avail_set:
-            jobs.append((tag, arch, extra, expect))
+            jobs.append((tag, arch, extra, expect, forbid_syms))
 
     if quick:
         for a in avail:
@@ -441,6 +473,40 @@ def build_jobs(avail, quick=False):
     add("clean_x64_ptrswap1_p256", "x64_gcc", cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1", "-DuECC_PTR_SWAP=1"], "clean")
     add("clean_gen1_ptrswap0_all5", "gen_w1", cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1", "-DuECC_PTR_SWAP=0"], "clean")
 
+    # H6 regression: CT=1 must never emit variable-time compiler multiply helpers
+    # on secret data paths (Cortex-M0+ __aeabi_lmul/__muldi3, MSP430 -mhwmult=none
+    # __mspabi_mpy*, MUL-less ATtiny84 __mulqi3/__mulsi3 and x25519 __mul*).
+    for L in (1, 2, 4):
+        add(f"nosym_m0_x25519_ct1_L{L}", "arm_m0", cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_CONSTANT_TIME=1"], "clean", ("__aeabi_lmul", "__muldi3"))
+    for L in (1, 2, 6):
+        add(f"nosym_m0_ed25519_ct1_L{L}", "arm_m0", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_CONSTANT_TIME=1"], "clean", ("__aeabi_lmul", "__muldi3"))
+    add("nosym_m0_k1_ct1_L1", "arm_m0", cdefs(("secp256k1",)) + ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_ASM_MMOD=0"], "clean", ("__aeabi_lmul", "__muldi3"))
+    for a in ("msp430_mpy32", "msp430_mpy16"):
+        add(f"nosym_{a}_nohmult_x25519_ct1_L1", a, ["-mhwmult=none"] + cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1"], "clean", ("__mspabi_mpy*", "__mul*"))
+        add(f"nosym_{a}_nohmult_ed25519_ct1_L1", a, ["-mhwmult=none"] + cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1"], "clean", ("__mspabi_mpy*", "__mul*"))
+        add(f"nosym_{a}_nohmult_k1_ct1_L1", a, ["-mhwmult=none"] + cdefs(("secp256k1",)) + ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_ASM_MMOD=0"], "clean", ("__mspabi_mpyl*", "__mul*"))
+    add("nosym_mspsw_x25519_ct1_L1", "msp430_sw", cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1"], "clean", ("__mspabi_mpy*", "__mul*"))
+    add("nosym_t84_x25519_ct1_L1", "avr_attiny84", cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1"], "clean", ("__mul*",))
+    add("nosym_t84_ed25519_ct1_L1", "avr_attiny84", cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1"], "clean", ("__mulqi3", "__mulsi3", "__muldi3"))
+    add("nosym_t84_p256_ct1_L1", "avr_attiny84", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1"], "clean", ("__mulqi3", "__mulsi3", "__muldi3"))
+    add("nosym_t84_k1_ct1_L1", "avr_attiny84", cdefs(("secp256k1",)) + ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_ASM_MMOD=0"], "clean", ("__mulqi3", "__mulsi3", "__muldi3"))
+
+    # H8 regression: non-GNU compiler volatile CT barrier fallback (!uECC_HAVE_GNU_ASM)
+    # and C++ compilation under CT=1 (catches alternative tokens like not_eq).
+    nongnu_flags = cdefs(ALL8) + [
+        "-D__IAR_SYSTEMS_ICC__=1", "-DuECC_PLATFORM=0",
+        "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1",
+        "-DuECC_SUPPORTS_x25519=1", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_ENABLE_VLI_API=1",
+    ]
+    for a in ("x64_gcc", "x64_clang", "x64_gxx", "gen_w1", "gen_w2", "gen_w4"):
+        add(f"nongnu_ct1_{a}_all_L6", a, nongnu_flags, "clean")
+    for a in ("arm_m4", "arm_m0"):
+        add(f"nongnu_ct1_{a}_mc5_L6", a, cdefs(ALL5) + ["-D__IAR_SYSTEMS_ICC__=1", "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"], "clean")
+    add("ct1_x64_gxx_all_L6", "x64_gxx", cdefs(ALL8) + [
+        "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1",
+        "-DuECC_SUPPORTS_x25519=1", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_ENABLE_VLI_API=1",
+    ], "clean")
+
     # 7. Expected #warning diagnostics (strictly-lossy combinations)
     warn_cases = [
         ("warn_m4_gcd2", "arm_m4", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SAFEGCD=2"]),
@@ -529,7 +595,7 @@ def main():
     fails = []
     with tempfile.TemporaryDirectory(prefix="uecc_compile_") as td:
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as ex:
-            futs = [ex.submit(run_check, tc, tag, a, extra, exp, td) for tag, a, extra, exp in jobs]
+            futs = [ex.submit(run_check, tc, tag, a, extra, exp, td, fs) for tag, a, extra, exp, fs in jobs]
             for f in concurrent.futures.as_completed(futs):
                 tag, err = f.result()
                 if err:

@@ -194,6 +194,7 @@ class Toolchains:
         self.arm_bin = _dir_for_tool("UECC_ARM_BIN", "arm-none-eabi-gcc")
         self.arm_gcc = os.path.join(self.arm_bin, "arm-none-eabi-gcc") if self.arm_bin else None
         self.arm_size = os.path.join(self.arm_bin, "arm-none-eabi-size") if self.arm_bin else None
+        self.arm_nm = os.path.join(self.arm_bin, "arm-none-eabi-nm") if self.arm_bin else None
         self.arm_linux_cc = _which_or_env(
             "UECC_ARM_LINUX_CC",
             ["arm-linux-gnueabi-gcc", "arm-linux-gnueabihf-gcc", "arm-unknown-linux-gnueabi-gcc"],
@@ -203,6 +204,7 @@ class Toolchains:
         self.avr_gcc = os.path.join(self.avr_bin, "avr-gcc") if self.avr_bin else None
         self.avr_objcopy = os.path.join(self.avr_bin, "avr-objcopy") if self.avr_bin else None
         self.avr_size = os.path.join(self.avr_bin, "avr-size") if self.avr_bin else None
+        self.avr_nm = os.path.join(self.avr_bin, "avr-nm") if self.avr_bin else None
         self.avr_lib = None
         if self.avr_bin:
             cand_lib = os.path.join(os.path.dirname(self.avr_bin), "lib")
@@ -216,6 +218,7 @@ class Toolchains:
         )
         self.msp_gcc = os.path.join(self.msp_bin, "msp430-elf-gcc") if self.msp_bin else None
         self.msp_size = os.path.join(self.msp_bin, "msp430-elf-size") if self.msp_bin else None
+        self.msp_nm = os.path.join(self.msp_bin, "msp430-elf-nm") if self.msp_bin else None
         self.msp_inc = _find_msp430_inc(self.msp_bin)
 
         self.xc8 = _which_or_env("UECC_XC8", ["xc8-cc"], ["/opt/microchip/xc8/*/bin/xc8-cc"])
