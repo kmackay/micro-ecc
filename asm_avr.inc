@@ -104,6 +104,63 @@ static inline __attribute__((always_inline)) uint8_t uECC_avr_lt(uint8_t a, uint
 }
 #define uECC_WORD_LT(a, b) uECC_avr_lt((a), (b))
 
+#if !defined(__AVR_HAVE_MUL__) && uECC_CONSTANT_TIME
+/* Constant-time 8x8->16-bit unsigned multiply for MUL-less AVR cores (e.g. ATtiny).
+   Avoids libgcc's __mulhi3 / __mulqi3, which exit early on leading zeros. */
+__attribute__((noinline, unused))
+static uint16_t uECC_avr_mul8(uint8_t a, uint8_t b) {
+    uint8_t hi = 0, lo = b, cnt = 8, tmp;
+    __asm__ volatile (
+        "1: \n\t"
+        "mov  %[tmp], %[lo] \n\t"
+        "andi %[tmp], 1 \n\t"
+        "neg  %[tmp] \n\t"
+        "and  %[tmp], %[a] \n\t"
+        "add  %[hi], %[tmp] \n\t"
+        "ror  %[hi] \n\t"
+        "ror  %[lo] \n\t"
+        "dec  %[cnt] \n\t"
+        "brne 1b \n\t"
+        : [hi] "+&r" (hi), [lo] "+&r" (lo), [cnt] "+&d" (cnt), [tmp] "=&d" (tmp)
+        : [a] "r" (a)
+        : "cc"
+    );
+    return (uint16_t)(((uint16_t)hi << 8) | lo);
+}
+#define uECC_MUL_WORD(a, b)    uECC_avr_mul8((uint8_t)(a), (uint8_t)(b))
+#define uECC_MUL_WORD_LO(a, b) ((uint8_t)uECC_avr_mul8((uint8_t)(a), (uint8_t)(b)))
+
+#if (uECC_SAFEGCD == 2) && !defined(S14_MAC)
+/* Signed 16x16->32-bit product using constant-time 8x8 products (no __mulhisi3). */
+__attribute__((noinline, unused))
+static int32_t uECC_avr_s14_mul(int16_t a, int16_t b) {
+    uint16_t ua = (uint16_t)a, ub = (uint16_t)b;
+    uint8_t a0 = (uint8_t)ua, a1 = (uint8_t)(ua >> 8);
+    uint8_t b0 = (uint8_t)ub, b1 = (uint8_t)(ub >> 8);
+    uint16_t ma = (uint16_t)(0u - (ua >> 15));
+    uint16_t mb = (uint16_t)(0u - (ub >> 15));
+    uint32_t p = uECC_avr_mul8(a0, b0);
+    uECC_BARRIER_R(ma);
+    uECC_BARRIER_R(mb);
+    p += ((uint32_t)uECC_avr_mul8(a1, b0) + uECC_avr_mul8(a0, b1)) << 8;
+    p += (uint32_t)uECC_avr_mul8(a1, b1) << 16;
+    p -= (uint32_t)(uint16_t)((ub & ma) + (ua & mb)) << 16;
+    return (int32_t)p;
+}
+
+__attribute__((noinline, unused))
+static uint16_t uECC_avr_s14_mul_lo(uint16_t a, uint16_t b) {
+    uint8_t a0 = (uint8_t)a, a1 = (uint8_t)(a >> 8);
+    uint8_t b0 = (uint8_t)b, b1 = (uint8_t)(b >> 8);
+    uint8_t mid = (uint8_t)(uECC_avr_mul8(a1, b0) + uECC_avr_mul8(a0, b1));
+    return (uint16_t)(uECC_avr_mul8(a0, b0) + ((uint16_t)mid << 8));
+}
+
+#define S14_MAC(acc, a, b) ((acc) += uECC_avr_s14_mul((int16_t)(a), (int16_t)(b)))
+#define S14_MUL_LO(a, b)   uECC_avr_s14_mul_lo((uint16_t)(a), (uint16_t)(b))
+#endif
+#endif /* !defined(__AVR_HAVE_MUL__) && uECC_CONSTANT_TIME */
+
 #if uECC_SUPPORTS_384
     #define uECC_MIN_WORDS 48
 #endif

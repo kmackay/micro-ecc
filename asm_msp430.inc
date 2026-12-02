@@ -44,8 +44,7 @@
 
 #if (uECC_MSP430_HWMULT == 0)
 /* Returns a * b. The C code's word multiplications use this instead of libgcc's software
-   multiply, whose time depends on the operands. (With the hardware multiplier, the libgcc
-   helpers are constant time.) */
+   multiply, whose time depends on the operands. */
 static inline uint32_t uECC_msp430_mul16(uint16_t a, uint16_t b) {
     uint16_t hi, m, lo = b;
     __asm__ (
@@ -163,6 +162,44 @@ static inline __attribute__((always_inline)) uint16_t uECC_msp430_lt(uint16_t a,
     #define uECC_MSP430_DINT
     #define uECC_MSP430_RINT
 #endif
+
+#if (uECC_MSP430_HWMULT != 0)
+/* Direct 16x16 hardware-multiplier helpers so C word multiplications never fall back to
+   libgcc's variable-time __mspabi_mpyl when compiled without a matching -mhwmult flag. */
+static inline uint32_t uECC_msp430_mul16_hw(uint16_t a, uint16_t b) {
+    uint16_t lo, hi;
+    __asm__ volatile (
+        uECC_MSP430_DINT
+        "mov %2, " uECC_MSP430_MPY " \n\t"
+        "mov %3, " uECC_MSP430_OP2 " \n\t"
+        "mov " uECC_MSP430_RESLO ", %0 \n\t"
+        "mov " uECC_MSP430_RESHI ", %1 \n\t"
+        uECC_MSP430_RINT
+        : "=&r" (lo), "=&r" (hi)
+        : "r" (a), "r" (b)
+        : "cc", "memory"
+    );
+    return ((uint32_t)hi << 16) | lo;
+}
+
+static inline uint16_t uECC_msp430_mul16_hw_lo(uint16_t a, uint16_t b) {
+    uint16_t lo;
+    __asm__ volatile (
+        uECC_MSP430_DINT
+        "mov %1, " uECC_MSP430_MPY " \n\t"
+        "mov %2, " uECC_MSP430_OP2 " \n\t"
+        "mov " uECC_MSP430_RESLO ", %0 \n\t"
+        uECC_MSP430_RINT
+        : "=&r" (lo)
+        : "r" (a), "r" (b)
+        : "cc", "memory"
+    );
+    return lo;
+}
+#define uECC_MUL_WORD(a, b)    uECC_msp430_mul16_hw((a), (b))
+#define uECC_MUL_WORD_LO(a, b) uECC_msp430_mul16_hw_lo((a), (b))
+#define S14_MUL_LO(a, b)       uECC_msp430_mul16_hw_lo((uint16_t)(a), (uint16_t)(b))
+#endif /* uECC_MSP430_HWMULT != 0 */
 
 /* Returns sign of left - right (variable time, from the top word down). */
 uECC_MAYBE_UNUSED __attribute__((noinline))

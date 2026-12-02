@@ -1501,8 +1501,10 @@ uECC_NOINLINE static void fe25519_reduce512(uECC_word_t *result, uECC_word_t *pr
     uint64_t carry = 0;
     for (i = 0; i < 4; ++i) {
         uint64_t hi = product[i + 4];
-        uint64_t p_lo = (uint64_t)(uint32_t)hi * 38ull;
-        uint64_t p_hi = (hi >> 32) * 38ull;
+        uint64_t lo32 = (uint64_t)(uint32_t)hi;
+        uint64_t hi32 = hi >> 32;
+        uint64_t p_lo = (lo32 << 5) + (lo32 << 2) + (lo32 << 1);
+        uint64_t p_hi = (hi32 << 5) + (hi32 << 2) + (hi32 << 1);
         uint64_t mul_lo = p_lo + (p_hi << 32);
         uint64_t mul_hi = (p_hi >> 32) + (mul_lo < p_lo);
         uint64_t s1 = product[i] + mul_lo;
@@ -1512,22 +1514,23 @@ uECC_NOINLINE static void fe25519_reduce512(uECC_word_t *result, uECC_word_t *pr
         result[i] = s2;
         carry = mul_hi + c1 + c2;
     }
-    carry *= 38ull;
+    carry = FE25519_MUL38_SMALL(carry);
     for (i = 0; i < 4; ++i) {
         uint64_t sum = result[i] + carry;
         carry = (sum < carry);
         result[i] = sum;
     }
-    result[0] += carry * 38ull;
+    result[0] += FE25519_BIT_MASK(carry) & 38ull;
 #else
     uECC_word_t carry = 0;
     for (i = 0; i < uECC_X25519_WORDS; ++i) {
+#if ((uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT == 0)) || (uECC_PLATFORM == uECC_arm_thumb)
+        /* 38 = 32 + 4 + 2: faster and smaller than a full software multiply on MSP430 SW
+           and avoids 64-bit __aeabi_lmul on ARM Thumb-1. */
         uECC_dword_t hi = (uECC_dword_t)product[i + uECC_X25519_WORDS];
-#if (uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT == 0)
-        /* Avoid software __mulsi3 call on MSP430 without hardware multiplier: 38 = 32 + 4 + 2. */
-        uECC_dword_t prod = (hi << 5) + (hi << 2) + (hi << 1);
+        uECC_dword_t prod = (uECC_dword_t)((hi << 5) + (hi << 2) + (hi << 1));
 #else
-        uECC_dword_t prod = hi * 38u;
+        uECC_dword_t prod = uECC_MUL_WORD(product[i + uECC_X25519_WORDS], (uECC_word_t)38u);
 #endif
         uECC_dword_t acc = (uECC_dword_t)((uECC_dword_t)product[i] + prod + carry);
         result[i] = (uECC_word_t)acc;
@@ -1535,14 +1538,14 @@ uECC_NOINLINE static void fe25519_reduce512(uECC_word_t *result, uECC_word_t *pr
     }
 #if (uECC_WORD_SIZE == 1)
     {
-        uint16_t fold = (uint16_t)((uint16_t)carry * 38u);
+        uint16_t fold = (uint16_t)uECC_MUL_WORD(carry, (uint8_t)38u);
         for (i = 0; i < 32; ++i) {
             uint16_t acc = (uint16_t)result[i] + fold;
             result[i] = (uint8_t)acc;
             fold = acc >> 8;
         }
         {
-            uint16_t acc = (uint16_t)result[0] + (uint16_t)((uint8_t)fold * 38u);
+            uint16_t acc = (uint16_t)result[0] + (uint8_t)(FE25519_BIT_MASK((uint8_t)fold) & 38u);
             result[0] = (uint8_t)acc;
             result[1] = (uint8_t)(result[1] + (uint8_t)(acc >> 8));
         }
@@ -1850,8 +1853,8 @@ uECC_NOINLINE static void fe25519_mul121665(uECC_word_t *r, const uECC_word_t *a
     uint8_t c0 = 0, c1 = 0, c2 = 0;
     for (i = 0; i < 32; ++i) {
         uint8_t v = a[i];
-        uint16_t s0 = (uint16_t)((uint16_t)v * 0x41u + c0);
-        uint16_t s1 = (uint16_t)((uint16_t)v * 0xDBu + c1 + (s0 >> 8));
+        uint16_t s0 = (uint16_t)(uECC_MUL_WORD(v, (uint8_t)0x41u) + c0);
+        uint16_t s1 = (uint16_t)(uECC_MUL_WORD(v, (uint8_t)0xDBu) + c1 + (s0 >> 8));
         uint16_t s2 = (uint16_t)((uint16_t)v + c2 + (s1 >> 8));
         r[i] = (uint8_t)s0;
         c0 = (uint8_t)s1;
@@ -1860,11 +1863,11 @@ uECC_NOINLINE static void fe25519_mul121665(uECC_word_t *r, const uECC_word_t *a
     }
     /* Fold carry = (c0, c1, c2) * 38 (< 4,623,270) into r[0..31]. */
     {
-        uint16_t f0 = (uint16_t)((uint16_t)c0 * 38u);
-        uint16_t f1 = (uint16_t)((uint16_t)c1 * 38u + (f0 >> 8));
+        uint16_t f0 = (uint16_t)uECC_MUL_WORD(c0, (uint8_t)38u);
+        uint16_t f1 = (uint16_t)(uECC_MUL_WORD(c1, (uint8_t)38u) + (f0 >> 8));
         uint8_t b0 = (uint8_t)f0;
         uint8_t b1 = (uint8_t)f1;
-        uint8_t b2 = (uint8_t)((uint16_t)c2 * 38u + (f1 >> 8));
+        uint8_t b2 = (uint8_t)(uECC_MUL_WORD(c2, (uint8_t)38u) + (f1 >> 8));
         uint16_t acc = (uint16_t)r[0] + b0;
         r[0] = (uint8_t)acc;
         acc = (uint16_t)((uint16_t)r[1] + b1 + (acc >> 8));
@@ -1909,11 +1912,11 @@ uECC_NOINLINE static void fe25519_mul121665(uECC_word_t *r, const uECC_word_t *a
 #elif (uECC_WORD_SIZE == 4)
     uint32_t carry = 0;
     for (i = 0; i < 8; ++i) {
-        uint64_t acc = (uint64_t)a[i] * 121665ull + carry;
+        uint64_t acc = uECC_MUL_WORD(a[i], (uint32_t)121665u) + carry;
         r[i] = (uint32_t)acc;
         carry = (uint32_t)(acc >> 32);
     }
-    carry *= 38u;
+    carry = FE25519_MUL38_SMALL(carry);
     for (i = 0; i < 8; ++i) {
         uint32_t sum = r[i] + carry;
         carry = (uint32_t)uECC_WORD_LT(sum, carry);
@@ -1932,13 +1935,13 @@ uECC_NOINLINE static void fe25519_mul121665(uECC_word_t *r, const uECC_word_t *a
         r[i] = sum;
         carry = mul_hi + (sum < mul_lo);
     }
-    carry *= 38ull;
+    carry = FE25519_MUL38_SMALL(carry);
     for (i = 0; i < 4; ++i) {
         uint64_t sum = r[i] + carry;
         carry = (sum < carry);
         r[i] = sum;
     }
-    r[0] += carry * 38ull;
+    r[0] += FE25519_BIT_MASK(carry) & 38ull;
 #endif
 }
 #endif /* !asm_fe25519_mul121665 */
@@ -1967,10 +1970,15 @@ uECC_NOINLINE static void fe25519_mul9(uECC_word_t *r, const uECC_word_t *a) {
         }
     }
 #elif (uECC_WORD_SIZE == 2) || (uECC_WORD_SIZE == 4)
+    /* Split (a[i] * 9) into word-width ops so compilers (e.g. GCC on Thumb-1) cannot
+       re-fold ((uint64_t)a[i] << 3) + a[i] into a variable-time __aeabi_lmul helper. */
     for (i = 0; i < uECC_X25519_WORDS; ++i) {
-        uECC_dword_t acc = ((uECC_dword_t)a[i] << 3) + (uECC_dword_t)a[i] + carry;
-        r[i] = (uECC_word_t)acc;
-        carry = (uECC_word_t)(acc >> uECC_WORD_BITS);
+        uECC_word_t v = a[i];
+        uECC_word_t lo = (uECC_word_t)((v << 3) + v);
+        uECC_word_t hi = (uECC_word_t)((v >> (uECC_WORD_BITS - 3)) + uECC_WORD_LT(lo, v));
+        lo = (uECC_word_t)(lo + carry);
+        carry = (uECC_word_t)(hi + uECC_WORD_LT(lo, carry));
+        r[i] = lo;
     }
     {
         uECC_word_t fold = FE25519_MUL38_SMALL(carry);

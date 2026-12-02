@@ -2217,17 +2217,35 @@ static void omega_mult_secp256k1(uint32_t * result, const uint32_t * right) {
 
 #if (uECC_OPTIMIZATION_LEVEL > 0 && !asm_mmod_fast_secp256k1)
 #if (uECC_WORD_SIZE == 4) || (uECC_WORD_SIZE == 8)
+#if (uECC_WORD_SIZE == 4)
+/* Route 32x32->64 through uECC_MUL_WORD to avoid __aeabi_lmul on Thumb-1 and
+   unpadded MIPS32 M4K multu when uECC_ASM_MMOD == 0. */
+#define MMOD_K256_MUL977(x)     uECC_MUL_WORD((x), (uint32_t)977u)
+#else
+#define MMOD_K256_MUL977(x)     ((uint64_t)(x) * 977u)
+#endif
+
 /* r += c * (2^32 + 977), where 2^256 = 2^32 + 977 (mod p). Returns the carry. */
 static int32_t mmod_fold_secp256k1(uint32_t *r, int64_t c) {
     int64_t acc;
-    acc = (int64_t)r[0] + c * 977;                       r[0] = (uint32_t)acc; acc >>= 32;
-    acc += (int64_t)r[1] + c;                            r[1] = (uint32_t)acc; acc >>= 32;
-    acc += r[2];                                         r[2] = (uint32_t)acc; acc >>= 32;
-    acc += r[3];                                         r[3] = (uint32_t)acc; acc >>= 32;
-    acc += r[4];                                         r[4] = (uint32_t)acc; acc >>= 32;
-    acc += r[5];                                         r[5] = (uint32_t)acc; acc >>= 32;
-    acc += r[6];                                         r[6] = (uint32_t)acc; acc >>= 32;
-    acc += r[7];                                         r[7] = (uint32_t)acc; acc >>= 32;
+#if (uECC_WORD_SIZE == 4)
+    /* Split c = (c_hi << 32) + c_lo (c in [-1, 2^32 + 977], so c_hi in {-1, 0, 1})
+       so both products stay word-sized and route through uECC_MUL_WORD*. */
+    uint32_t c_lo = (uint32_t)c;
+    int32_t c_hi = (int32_t)(c >> 32);
+    acc = (int64_t)r[0] + (int64_t)uECC_MUL_WORD(c_lo, (uint32_t)977u);
+    r[0] = (uint32_t)acc;
+    acc = (acc >> 32) + (int64_t)(int32_t)uECC_MUL_WORD_LO((uint32_t)c_hi, (uint32_t)977u);
+#else
+    acc = (int64_t)r[0] + c * 977;                                r[0] = (uint32_t)acc; acc >>= 32;
+#endif
+    acc += (int64_t)r[1] + c;                                     r[1] = (uint32_t)acc; acc >>= 32;
+    acc += r[2];                                                  r[2] = (uint32_t)acc; acc >>= 32;
+    acc += r[3];                                                  r[3] = (uint32_t)acc; acc >>= 32;
+    acc += r[4];                                                  r[4] = (uint32_t)acc; acc >>= 32;
+    acc += r[5];                                                  r[5] = (uint32_t)acc; acc >>= 32;
+    acc += r[6];                                                  r[6] = (uint32_t)acc; acc >>= 32;
+    acc += r[7];                                                  r[7] = (uint32_t)acc; acc >>= 32;
     return (int32_t)acc;
 }
 
@@ -2239,21 +2257,21 @@ static void vli_mmod_fast_secp256k1_32(uint32_t *result, const uint32_t *product
     uint64_t acc;
     uint64_t c;
 
-    acc = (uint64_t)product[0] + (uint64_t)a0 * 977;
+    acc = (uint64_t)product[0] + MMOD_K256_MUL977(a0);
     result[0] = (uint32_t)acc; acc >>= 32;
-    acc += (uint64_t)product[1] + (uint64_t)a1 * 977 + a0;
+    acc += (uint64_t)product[1] + MMOD_K256_MUL977(a1) + a0;
     result[1] = (uint32_t)acc; acc >>= 32;
-    acc += (uint64_t)product[2] + (uint64_t)a2 * 977 + a1;
+    acc += (uint64_t)product[2] + MMOD_K256_MUL977(a2) + a1;
     result[2] = (uint32_t)acc; acc >>= 32;
-    acc += (uint64_t)product[3] + (uint64_t)a3 * 977 + a2;
+    acc += (uint64_t)product[3] + MMOD_K256_MUL977(a3) + a2;
     result[3] = (uint32_t)acc; acc >>= 32;
-    acc += (uint64_t)product[4] + (uint64_t)a4 * 977 + a3;
+    acc += (uint64_t)product[4] + MMOD_K256_MUL977(a4) + a3;
     result[4] = (uint32_t)acc; acc >>= 32;
-    acc += (uint64_t)product[5] + (uint64_t)a5 * 977 + a4;
+    acc += (uint64_t)product[5] + MMOD_K256_MUL977(a5) + a4;
     result[5] = (uint32_t)acc; acc >>= 32;
-    acc += (uint64_t)product[6] + (uint64_t)a6 * 977 + a5;
+    acc += (uint64_t)product[6] + MMOD_K256_MUL977(a6) + a5;
     result[6] = (uint32_t)acc; acc >>= 32;
-    acc += (uint64_t)product[7] + (uint64_t)a7 * 977 + a6;
+    acc += (uint64_t)product[7] + MMOD_K256_MUL977(a7) + a6;
     result[7] = (uint32_t)acc; acc >>= 32;
     c = acc + a7;
 
@@ -2283,8 +2301,8 @@ static void vli_mmod_fast_secp256k1(uint64_t *result, uint64_t *product) {
 /* Column i of x * (2^32 + 977) before carries (x has n bytes). 977 = 0x3D1, so
    column i gets x[i] * 0xD1 + x[i - 1] * 0x03 + x[i - 4]. */
 #define OMEGA_SECP256K1(x, i, n) \
-    ((uint16_t)(((i) < (n) ? (uint16_t)((x)[i] * (uint16_t)0xD1) : 0u) + \
-     ((i) >= 1 && (i) - 1 < (n) ? (uint16_t)((x)[(i) - 1] * (uint16_t)0x03) : 0u) + \
+    ((uint16_t)(((i) < (n) ? (uint16_t)uECC_MUL_WORD((x)[i], (uint8_t)0xD1u) : 0u) + \
+     ((i) >= 1 && (i) - 1 < (n) ? (uint16_t)(((uint16_t)(x)[(i) - 1] << 1) + (x)[(i) - 1]) : 0u) + \
      ((i) >= 4 && (i) - 4 < (n) ? (uint16_t)(x)[(i) - 4] : 0u)))
 
 static void vli_mmod_fast_secp256k1(uint8_t *result, uint8_t *product) {
@@ -2302,7 +2320,7 @@ static void vli_mmod_fast_secp256k1(uint8_t *result, uint8_t *product) {
         acc >>= 8;
     }
     for (b = 4; b < 32; ++b) {
-        acc = (uint16_t)(acc + product[b] + hi[b] * (uint16_t)0xD1 + hi[b - 1] * (uint16_t)0x03 + hi[b - 4]);
+        acc = (uint16_t)(acc + product[b] + (uint16_t)uECC_MUL_WORD(hi[b], (uint8_t)0xD1u) + (((uint16_t)hi[b - 1] << 1) + hi[b - 1]) + hi[b - 4]);
         result[b] = (uint8_t)acc;
         acc >>= 8;
     }
