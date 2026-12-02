@@ -4174,27 +4174,26 @@ static int uECC_sign_with_k_internal(const uint8_t *private_key,
         return 0;
     }
 
-#if uECC_SUPPORT_RECOVER_PUBKEY
     if (!EccPoint_mult_G(p, k, tmp, s, curve)) {
         return 0;
     }
 
-    /* Compute r = x_R mod n and capture recovery_id = (y_R & 1) | ((x_R >= n) << 1).
-       Read y_R before s overwrites signature + num_bytes in uECC_LE_DIRECT mode. */
+    /* Compute r = x_R mod n. When recovery is enabled, also capture
+       recovery_id = (y_R & 1) | ((x_R >= n) << 1) before s overwrites
+       signature + num_bytes in uECC_LE_DIRECT mode. */
+#if uECC_SUPPORT_RECOVER_PUBKEY
     recid = (uint8_t)(p[num_words] & 1);
+#endif
     if (uECC_CURVE_NUM_N_BITS(curve) <= (bitcount_t)uECC_CURVE_NUM_BYTES(curve) * 8 &&
         uECC_vli_cmp(curve->n, p, num_words) != 1) {
         uECC_vli_sub(p, p, curve->n, num_words);
+#if uECC_SUPPORT_RECOVER_PUBKEY
         recid |= 2;
+#endif
     }
     if (uECC_vli_isZero(p, num_words)) {
         return 0;
     }
-#else
-    if (!EccPoint_mult_G(p, k, tmp, s, curve) || uECC_vli_isZero(p, num_words)) {
-        return 0;
-    }
-#endif
 
     /* Blind k before uECC_vli_modInv() to prevent side-channel recovery of k.
        Required when uECC_CONSTANT_TIME == 0 (fail closed if no RNG is set). */

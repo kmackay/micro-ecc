@@ -1100,14 +1100,19 @@ def detect_host_sanitizers(tc):
         return san_flags if r2.returncode == 0 else ()
 
 
+STANDALONE_INCLUDE_TESTS = {"test_sign_r_mod_n.c"}
+
+
 def run_upstream_test(tc, test_file, level, td, extra=(), suffix=""):
     tag = f"upstream_{os.path.splitext(test_file)[0]}_L{level}{suffix}"
     exe = os.path.join(td, tag)
+    srcs = [os.path.join(TEST_DIR, test_file)]
+    if test_file not in STANDALONE_INCLUDE_TESTS:
+        srcs.insert(0, os.path.join(REPO_ROOT, "uECC.c"))
     cmd = [
         tc.host_cc, "-O2", "-std=gnu99", "-I", REPO_ROOT,
         f"-DuECC_OPTIMIZATION_LEVEL={level}", *extra,
-        os.path.join(REPO_ROOT, "uECC.c"),
-        os.path.join(TEST_DIR, test_file),
+        *srcs,
         "-o", exe,
     ]
     r = subprocess.run(cmd, capture_output=True, text=True)
@@ -1536,6 +1541,24 @@ def main():
             vli_c25519 + ("-DuECC_PLATFORM=0", "-DuECC_WORD_SIZE=1", "-DuECC_CONSTANT_TIME=1"),
             "_vli_c25519_w1_ct1",
         ))
+        # M3 regression: ECDSA r = x_R mod n reduction and post-reduction r == 0 rejection
+        # across all 8 Weierstrass curves under RECOVER_PUBKEY=0 (default) and =1, BE/LE, CT=0/1,
+        # windowed/Co-Z mult, verify_finish / verify_check_jacobian, and uECC_LE_DIRECT word sizes.
+        rmod_base = tuple(cdefs(ALL8) + [
+            "-DuECC_SUPPORTS_SHA256=1", "-DuECC_FIXED_BASE_COMB=0",
+        ]) + san_flags
+        upstream_jobs.append(("test_sign_r_mod_n.c", 0, rmod_base + ("-DuECC_VERIFY_METHOD=0",), "_rec0_be"))
+        upstream_jobs.append(("test_sign_r_mod_n.c", 2, rmod_base + ("-DuECC_VERIFY_METHOD=1",), "_rec0_be"))
+        upstream_jobs.append(("test_sign_r_mod_n.c", 2, rmod_base + ("-DuECC_VERIFY_METHOD=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1"), "_rec1_be"))
+        upstream_jobs.append(("test_sign_r_mod_n.c", 6, rmod_base + ("-DuECC_VERIFY_METHOD=2", "-DuECC_SECP256K1_GLV=1"), "_rec0_mw4_vm2"))
+        upstream_jobs.append(("test_sign_r_mod_n.c", 6, rmod_base + ("-DuECC_VERIFY_METHOD=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"), "_rec0_ct1_le"))
+        upstream_jobs.append(("test_sign_r_mod_n.c", 2, rmod_base + ("-DuECC_VERIFY_METHOD=0", "-DuECC_RFC6979_CONFORMANT=0"), "_rec0_rfc0"))
+        for ws in (1, 2, 4):
+            upstream_jobs.append((
+                "test_sign_r_mod_n.c", 2,
+                rmod_base + ("-DuECC_PLATFORM=0", f"-DuECC_WORD_SIZE={ws}", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_VERIFY_METHOD=0"),
+                f"_rec0_w{ws}_le_ct1",
+            ))
         for L in (2, 6):
             for tf in ("public_key_test_vectors.c", "test_ecdh.c", "ecdsa_test_vectors.c"):
                 upstream_jobs.append((tf, L, all8_flags + ("-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1",), "_all8_le"))

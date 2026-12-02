@@ -175,6 +175,28 @@ if(UECC_BUILD_TESTS)
         target_link_libraries(uecc_${_t} PRIVATE micro-ecc)
         add_test(NAME ${_t} COMMAND uecc_${_t})
     endforeach()
+    if(_uecc_has_weierstrass AND UECC_SUPPORTS_ECDSA)
+        add_executable(uecc_test_sign_r_mod_n "test/test_sign_r_mod_n.c")
+        target_compile_features(uecc_test_sign_r_mod_n PRIVATE c_std_99)
+        target_include_directories(uecc_test_sign_r_mod_n PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+        target_compile_definitions(uecc_test_sign_r_mod_n PRIVATE
+            uECC_OPTIMIZATION_LEVEL=${UECC_OPTIMIZATION_LEVEL}
+            uECC_CONSTANT_TIME=$<BOOL:${UECC_CONSTANT_TIME}>
+            uECC_VLI_NATIVE_LITTLE_ENDIAN=$<BOOL:${UECC_VLI_NATIVE_LITTLE_ENDIAN}>
+            uECC_SUPPORT_RECOVER_PUBKEY=$<BOOL:${UECC_SUPPORT_RECOVER_PUBKEY}>
+            uECC_RFC6979_CONFORMANT=$<BOOL:${UECC_RFC6979_CONFORMANT}>
+        )
+        if(NOT UECC_PLATFORM STREQUAL "")
+            target_compile_definitions(uecc_test_sign_r_mod_n PRIVATE uECC_PLATFORM=${UECC_PLATFORM})
+        endif()
+        if(NOT UECC_WORD_SIZE STREQUAL "")
+            target_compile_definitions(uecc_test_sign_r_mod_n PRIVATE uECC_WORD_SIZE=${UECC_WORD_SIZE})
+        endif()
+        if(WIN32)
+            target_link_libraries(uecc_test_sign_r_mod_n PRIVATE bcrypt)
+        endif()
+        add_test(NAME test_sign_r_mod_n COMMAND uecc_test_sign_r_mod_n)
+    endif()
 endif()
 
 if(UECC_INSTALL)

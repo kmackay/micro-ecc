@@ -121,7 +121,7 @@ TESTS :=
 ifeq ($(_UECC_HAS_WEIERSTRASS),1)
   TESTS += public_key_test_vectors test_ecdh test_compute test_exact_buffers test_rng_requirement test_pubkey_validation
   ifneq ($(UECC_SUPPORTS_ECDSA),0)
-    TESTS += ecdsa_test_vectors test_ecdsa test_rfc6979
+    TESTS += ecdsa_test_vectors test_ecdsa test_rfc6979 test_sign_r_mod_n
     ifneq ($(filter-out 0,$(UECC_SUPPORT_RECOVER_PUBKEY) $(UECC_SUPPORT_NORMALIZE_SIGNATURE)),)
       TESTS += test_recovery
     endif
@@ -158,6 +158,9 @@ $(OBJ): $(DEPS) | $(BUILD_DIR)
 
 $(LIB): $(OBJ)
 	$(AR) $(ARFLAGS) $@ $<
+
+$(BUILD_DIR)/test/test_sign_r_mod_n: test/test_sign_r_mod_n.c $(DEPS) | $(BUILD_DIR)/test
+	$(CC) $(ALL_CFLAGS) $< $(LDFLAGS) $(LDLIBS) -o $@
 
 $(BUILD_DIR)/test/%: test/%.c $(LIB) | $(BUILD_DIR)/test
 	$(CC) $(ALL_CFLAGS) $< $(LIB) $(LDFLAGS) $(LDLIBS) -o $@
