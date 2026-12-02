@@ -30,10 +30,10 @@
    written before the asm has finished reading an input-only operand (outputs
    never share registers with each other, and the input value of a '+' operand
    is in its own register). REG_RW / REG_WRITE are used by the small add / sub
-   loops: the level 1 ARM / Thumb-2 versions read the input-only [lend] after
-   writing their outputs, so they need the '&'. The level 0 versions have no
-   input-only operands and do not need it, but without it GCC allocates
-   registers slightly worse in callers that inline them (e.g. modInv). */
+   loops: the ARM / Thumb-2 versions read the input-only [lend] after writing
+   their outputs, so they need the '&'. The Thumb-1 versions have no input-only
+   operands and do not need it, but without it GCC allocates registers slightly
+   worse in callers that inline them (e.g. modInv). */
 #if (uECC_PLATFORM == uECC_arm_thumb)
     #define REG_RW "+&l"
     #define REG_WRITE "=&l"

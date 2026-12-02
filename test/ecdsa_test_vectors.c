@@ -77,7 +77,12 @@ void vli_print(uint8_t *vli, unsigned int size) {
 
 void strtobytes(const char* str, uint8_t* bytes, int count) {
   for (int c = 0; c < count; ++c) {
-    if (sscanf(str, "%2hhx", &bytes[c]) != 1) {
+#if uECC_VLI_NATIVE_LITTLE_ENDIAN
+    uint8_t *dst = &bytes[count - 1 - c];
+#else
+    uint8_t *dst = &bytes[c];
+#endif
+    if (sscanf(str, "%2hhx", dst) != 1) {
       printf("Failed to read string to bytes");
       exit(1);
     }
@@ -106,7 +111,8 @@ int run(Test* tests, int num_tests, uECC_Curve curve) {
 
     for (i = 0; i < num_tests; ++i) {
         strtobytes(tests[i].private_key, private, private_key_size);
-        strtobytes(tests[i].public_key, public, public_key_size);
+        strtobytes(tests[i].public_key, public, public_key_size / 2);
+        strtobytes(tests[i].public_key + public_key_size, public + public_key_size / 2, public_key_size / 2);
         strtobytes(tests[i].k, k, private_key_size);
         strtobytes(tests[i].hash, hash, private_key_size);
         strtobytes(tests[i].r, r, private_key_size);

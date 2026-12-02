@@ -1528,6 +1528,17 @@ def main():
                 tuple(cdefs((curve,)) + ["-DuECC_ENABLE_VLI_API=1", "-DuECC_CONSTANT_TIME=1"]) + san_flags,
                 f"_vli_{curve}_ct1",
             ))
+        vli_c25519 = tuple(cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_ENABLE_VLI_API=1"]) + san_flags
+        for L in (0, 2, 6):
+            upstream_jobs.append(("test_vli_api.c", L, vli_c25519, "_vli_c25519_only"))
+        upstream_jobs.append((
+            "test_vli_api.c", 2,
+            vli_c25519 + ("-DuECC_PLATFORM=0", "-DuECC_WORD_SIZE=1", "-DuECC_CONSTANT_TIME=1"),
+            "_vli_c25519_w1_ct1",
+        ))
+        for L in (2, 6):
+            for tf in ("public_key_test_vectors.c", "test_ecdh.c", "ecdsa_test_vectors.c"):
+                upstream_jobs.append((tf, L, all8_flags + ("-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1",), "_all8_le"))
 
     total = len(jobs) + len(upstream_jobs)
     print(f"Running {len(jobs)} cross-arch runtime tests"

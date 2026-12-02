@@ -10,7 +10,6 @@
 #define _UECC_ASM_DSPIC33A_MULT_SQUARE_H_
 
 #if uECC_SUPPORTS_160
-#if !uECC_DSPIC33A_DSP
 /* result = left * right, 5 words (result must not overlap left or right). */
 __attribute__((noinline))
 static void vli_mult_5(uint32_t *result, const uint32_t *left, const uint32_t *right) {
@@ -304,7 +303,6 @@ static void vli_square_5(uint32_t *result, const uint32_t *left) {
     );
 }
 #endif
-#endif /* !uECC_DSPIC33A_DSP */
 #if uECC_DSPIC33A_MODADDSUB
 /* result = (left + right) % mod, 5 words, constant time. */
 __attribute__((noinline))
@@ -405,7 +403,6 @@ static void vli_modSub_5(uint32_t *result, const uint32_t *left, const uint32_t 
 #endif
 
 #if uECC_SUPPORTS_192 || (uECC_SUPPORTS_384 && uECC_SQUARE_FUNC)
-#if !uECC_DSPIC33A_DSP
 #if uECC_SUPPORTS_192
 /* result = left * right, 6 words (result must not overlap left or right). */
 __attribute__((noinline))
@@ -794,7 +791,6 @@ static void vli_square_6(uint32_t *result, const uint32_t *left) {
     );
 }
 #endif
-#endif /* !uECC_DSPIC33A_DSP */
 #if uECC_SUPPORTS_192 && uECC_DSPIC33A_MODADDSUB
 /* result = (left + right) % mod, 6 words, constant time. */
 __attribute__((noinline))
@@ -906,7 +902,6 @@ static void vli_modSub_6(uint32_t *result, const uint32_t *left, const uint32_t 
 #endif
 
 #if uECC_SUPPORTS_224
-#if !uECC_DSPIC33A_DSP
 /* result = left * right, 7 words (result must not overlap left or right). */
 __attribute__((noinline))
 static void vli_mult_7(uint32_t *result, const uint32_t *left, const uint32_t *right) {
@@ -1405,7 +1400,6 @@ static void vli_square_7(uint32_t *result, const uint32_t *left) {
     );
 }
 #endif
-#endif /* !uECC_DSPIC33A_DSP */
 #if uECC_DSPIC33A_MODADDSUB
 /* result = (left + right) % mod, 7 words, constant time. */
 __attribute__((noinline))
@@ -1528,7 +1522,6 @@ static void vli_modSub_7(uint32_t *result, const uint32_t *left, const uint32_t 
 #endif
 
 #if uECC_SUPPORTS_256
-#if !uECC_DSPIC33A_DSP
 /* result = left * right, 8 words (result must not overlap left or right). */
 __attribute__((noinline))
 static void vli_mult_8(uint32_t *result, const uint32_t *left, const uint32_t *right) {
@@ -2154,7 +2147,6 @@ static void vli_square_8(uint32_t *result, const uint32_t *left) {
     );
 }
 #endif
-#endif /* !uECC_DSPIC33A_DSP */
 #if uECC_DSPIC33A_MODADDSUB
 /* result = (left + right) % mod, 8 words, constant time. */
 __attribute__((noinline))

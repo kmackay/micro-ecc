@@ -20,7 +20,8 @@
    instruction that wrote that register (directly or as a pre/post-modified destination pointer)
    stalls for a cycle; the code below avoids that pattern where it is cheap to do so.
 
-   num_words must be at most uECC_MAX_WORDS; num_words == 0 does nothing. */
+   num_words <= 0 does nothing (or returns 0); functions with fixed-size scratch (modAdd and
+   modSub) also require num_words <= uECC_MAX_WORDS (returning early otherwise). */
 
 /* (a < b) as 0 or 1 for the C code (Montgomery multiplication), without a branch (XC-DSC compiles
    the comparison to a conditional branch): the borrow of a - b. */
@@ -421,28 +422,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
 #endif
 
 #if uECC_DSPIC33A_DO_MULT_UNROLL
-/* uECC_DSPIC33A_DSP - Opt-in DSP-engine (MAC.L) multiplication and squaring for dsPIC33A.
-   Relies on unsigned 64-bit products being zero-extended into the 72-bit accumulator per PRM;
-   MPLAB X simulator sign-extends them, so confirm on target silicon before enabling. Default: 0. */
-#ifndef uECC_DSPIC33A_DSP
-    #define uECC_DSPIC33A_DSP 0
-#endif
-#if uECC_DSPIC33A_DSP
-#include "asm_dspic33a_dsp.inc"
-#endif
-#if !uECC_DSPIC33A_DSP || uECC_DSPIC33A_MODADDSUB
 #include "asm_dspic33a_mult_square.inc"
-#endif
-#if uECC_DSPIC33A_DSP
-#define vli_mult_8 vli_mult_dsp_8
-#define vli_mult_7 vli_mult_dsp_7
-#define vli_mult_6 vli_mult_dsp_6
-#define vli_mult_5 vli_mult_dsp_5
-#define vli_square_8 vli_square_dsp_8
-#define vli_square_7 vli_square_dsp_7
-#define vli_square_6 vli_square_dsp_6
-#define vli_square_5 vli_square_dsp_5
-#endif
 
 #define uECC_DSPIC33A_DISPATCH(call8, call7, call6, call5) \
     uECC_DSPIC33A_D8(call8) uECC_DSPIC33A_D7(call7) uECC_DSPIC33A_D6(call6) uECC_DSPIC33A_D5(call5)

@@ -16,11 +16,13 @@
    right after it would stall depending on the data. Every MADDU here is followed by at least two
    other instructions before the next MDU access, so its timing doesn't depend on the operands.
 
-   num_words must be at most uECC_MAX_WORDS; num_words == 0 does nothing. */
+   num_words <= 0 does nothing (or returns 0); modAdd and modSub also require
+   num_words <= uECC_MAX_WORDS (returning early otherwise). */
 
-/* Multiplication hooks for the C code (uECC.c), at every level: the products of
-   uECC_MUL_WORD / uECC_MUL_WORD_LO (generic multiplication at level 0, Montgomery multiplication
-   mod n) and of the safegcd inversion with 14-bit limbs (uECC_SAFEGCD == 2) are computed with
+/* Multiplication hooks for the C code (uECC.c) at optimization levels >= 1 (level 0 is
+   disallowed when uECC_CONSTANT_TIME != 0): the products of uECC_MUL_WORD / uECC_MUL_WORD_LO
+   (Montgomery multiplication mod n and C helpers) and of the safegcd inversion with 14-bit
+   limbs (uECC_SAFEGCD == 2) are computed with
    MULT/MULTU followed by two other instructions before MFLO/MFHI, so their timing doesn't depend
    on the operands whatever the compiler would have scheduled (XC32 emits MUL, or MULT/MADD
    followed directly by MFLO, with a secret 32-bit rt operand). The safegcd option 1 (30-bit

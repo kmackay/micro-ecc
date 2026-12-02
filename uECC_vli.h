@@ -21,9 +21,8 @@
    uECC_vli_modInv, and uECC_generate_random_int) require 1 <= num_words <= uECC_MAX_WORDS
    and safely no-op (or return 0) when num_words is out of range. Functions without
    fixed-size internal scratch (uECC_vli_clear, isZero, set, equal, cmp, rshift1, add,
-   sub, mult, square) accept any num_words >= 1 (except uECC_vli_mult/square on PIC24
-   looped DSP, which require num_words <= uECC_MAX_WORDS) and safely no-op (or return
-   0 / 1) when num_words <= 0. */
+   sub, mult, square) accept any num_words >= 1 and safely no-op (or return 0 / 1)
+   when num_words <= 0. */
 #ifndef uECC_MAX_WORDS
     #if (uECC_WORD_SIZE == 1)
         #if uECC_SUPPORTS_secp384r1 || uECC_SUPPORTS_brainpoolP384r1

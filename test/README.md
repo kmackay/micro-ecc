@@ -43,15 +43,16 @@ Checks:
 * Optimization levels `L0..L6` on single-curve (`secp256r1`) and all-5-curve (`mc5`) builds.
 * Individual curve builds and multi-curve subsets.
 * Feature toggles (`uECC_CONSTANT_TIME=1`, `uECC_VLI_NATIVE_LITTLE_ENDIAN=1`, `uECC_SUPPORT_COMPRESSED_POINT=0`, `uECC_SUPPORTS_ECDSA=0`, `uECC_SUPPORT_RECOVER_PUBKEY=1`, `uECC_SUPPORT_NORMALIZE_SIGNATURE=1`, `uECC_ENABLE_VLI_API=1`, `uECC_SUPPORTS_x25519=1`, `uECC_SUPPORTS_ed25519=1`, `uECC_SUPPORTS_SHA256=1`, `uECC_SUPPORTS_SHA512=1`, `uECC_SECP256K1_GLV=1`, `uECC_SECP256K1_GLV_ECDH=1`, `uECC_VERIFY_METHOD=0..3`).
-* Manual algorithmic overrides (`uECC_P256_MONTGOMERY`, `uECC_SQUARE_FUNC`, `uECC_SAFEGCD`, `uECC_FIXED_BASE_COMB`, `uECC_MULT_WINDOW`, `uECC_X25519_COMB`, `uECC_SHA_COMPACT`) and platform overrides (`uECC_ARM_USE_UMAAL=0`, `uECC_MSP430_DISABLE_INTERRUPTS=0`, `uECC_PIC18_LOOP2=0`, `uECC_PIC24_DSP=1`, `uECC_DSPIC33A_DSP=1`).
-* All expected `#error` (57 explicit cases, 114 total checks including per-target override rejections) and `#warning` (54) preprocessor diagnostics.
+* Manual algorithmic overrides (`uECC_P256_MONTGOMERY`, `uECC_SQUARE_FUNC`, `uECC_SAFEGCD`, `uECC_FIXED_BASE_COMB`, `uECC_MULT_WINDOW`, `uECC_X25519_COMB`, `uECC_SHA_COMPACT`) and platform overrides (`uECC_ARM_USE_UMAAL=0`, `uECC_MSP430_DISABLE_INTERRUPTS=0`, `uECC_PIC18_LOOP2=0`).
+* All expected `#error` (58 explicit cases, 170 total checks including per-target override rejections) and `#warning` (54) preprocessor diagnostics.
+* Static/codegen regression checks: constant-time multiply routing and barrier checks, AVR 384-bit Karatsuba stack safety on non-MUL cores, absence of `eijmp` on >128 KB flash AVR targets, inline-assembly early-clobber (`&`) constraint and Clang `-O2` codegen audits, and ARMv4T/v5TE `UMULL` / interworking assembly checks.
 
 Common flags: `--list`, `--arches a,b,...`, `--quick`, `-j N`.
 
 ### `test/verify_runtime.py` — Functional Runtime Verification
 Compiles and executes functional tests (`make_key`, `compute_public_key`, `valid_public_key`, ECDH + known P-256 test vector when `LE=0`, ECDSA Sign/Verify + tampered-hash rejection, point compression/decompression, and public VLI API when `uECC_ENABLE_VLI_API=1`) across up to **21 runnable targets** (host `gcc`/`clang`/`g++`, generic C `WORD_SIZE=1/2/4`, ARM Cortex-M0+/M3/M4 via `qemu-system-arm`, ARM32 via `qemu-arm`, AVR via `avr_full_sim`, MSP430/MSP430X via `msp430sim`, PIC18 via `pic18sim`, PIC24 via `pic24sim`, dsPIC33A via `pic33asim`, MIPS32 via `qemu-mipsel`, and RISC-V RV32/RV64 via `qemu-riscv32`/`qemu-riscv64`).
 
-Also builds and runs the standalone C test programs on the host compiler: the 10 core suites (`public_key_test_vectors.c`, `ecdsa_test_vectors.c`, `test_ecdh.c`, `test_ecdsa.c`, `test_rfc6979.c`, `test_compute.c`, `test_compress.c`, `test_recovery.c`, `test_x25519.c`, `test_ed25519.c`) across `L0..L6` (or `L2, L6` with `--quick`) plus all-8-curve, `CT=1` (`L3..L6`), recovery, X25519, and Ed25519 configurations, and `test_hash.c` / `test_point_add.c` / `test_rng_requirement.c` / `test_mmod_fast.c` / `test_pubkey_validation.c` at `L0, L2, L6` (plus `uECC_SHA_COMPACT=0..3`, recoverable, LE, and `uECC_RFC6979_CONFORMANT=0` variants for `test_hash.c`), plus `test_exact_buffers.c` under ASan/UBSan (when supported by the host compiler) across `WORD_SIZE=1/2/4/8` in both big-endian and `uECC_VLI_NATIVE_LITTLE_ENDIAN=1` modes.
+Also builds and runs the standalone C test programs on the host compiler: the 10 core suites (`public_key_test_vectors.c`, `ecdsa_test_vectors.c`, `test_ecdh.c`, `test_ecdsa.c`, `test_rfc6979.c`, `test_compute.c`, `test_compress.c`, `test_recovery.c`, `test_x25519.c`, `test_ed25519.c`) across `L0..L6` (or `L2, L6` with `--quick`) plus all-8-curve, `CT=1` (`L3..L6`), recovery, X25519, and Ed25519 configurations, and `test_hash.c` / `test_point_add.c` / `test_rng_requirement.c` / `test_mmod_fast.c` / `test_pubkey_validation.c` / `test_vli_api.c` at `L0, L2, L6` (plus `uECC_SHA_COMPACT=0..3`, recoverable, LE, and `uECC_RFC6979_CONFORMANT=0` variants for `test_hash.c`), plus `test_exact_buffers.c` and `test_vli_api.c` under ASan/UBSan (when supported by the host compiler) across `WORD_SIZE=1/2/4/8` (and big-endian / `uECC_VLI_NATIVE_LITTLE_ENDIAN=1` modes for `test_exact_buffers.c`).
 
 Common flags: `--list`, `--arches a,b,...`, `--quick`, `--skip-upstream-tests`, `-j N`.
 
@@ -140,7 +141,11 @@ cc -O2 -I. -DuECC_SUPPORT_RECOVER_PUBKEY=1 -DuECC_SUPPORT_NORMALIZE_SIGNATURE=1 
 cc -O2 -I. -DuECC_SUPPORTS_x25519=1 uECC.c test/test_x25519.c -o test_x25519 && ./test_x25519
 cc -O2 -I. -DuECC_SUPPORTS_ed25519=1 -DuECC_SUPPORT_ED25519_CONTEXT=1 uECC.c test/test_ed25519.c -o test_ed25519 && ./test_ed25519
 cc -O2 -I. -DuECC_SUPPORTS_SHA256=1 -DuECC_SUPPORTS_SHA512=1 uECC.c test/test_hash.c -o test_hash && ./test_hash
+cc -O2 -I. uECC.c test/test_rng_requirement.c -o test_rng_requirement && ./test_rng_requirement
+cc -O2 -I. uECC.c test/test_pubkey_validation.c -o test_pubkey_validation && ./test_pubkey_validation
 cc -O2 -I. -DuECC_ENABLE_VLI_API=1 uECC.c test/test_point_add.c -o test_point_add && ./test_point_add
+cc -O2 -I. -DuECC_ENABLE_VLI_API=1 uECC.c test/test_mmod_fast.c -o test_mmod_fast && ./test_mmod_fast
+cc -O1 -g -fsanitize=address,undefined -I. -DuECC_ENABLE_VLI_API=1 uECC.c test/test_vli_api.c -o test_vli_api && ./test_vli_api
 cc -O1 -g -fsanitize=address,undefined -I. -DuECC_VLI_NATIVE_LITTLE_ENDIAN=1 uECC.c test/test_exact_buffers.c -o test_exact_buffers && ./test_exact_buffers
 ```
 

@@ -1204,14 +1204,6 @@
     (!uECC_X25519_X64_ASM || !defined(__BMI2__) || !defined(__ADX__))
     #error "uECC_X25519_X64_ADX=1 requires uECC_X25519_X64_ASM=1 and BMI2/ADX support (-mbmi2 -madx)"
 #endif
-#if defined(uECC_PIC24_DSP) && uECC_PIC24_DSP && \
-    ((uECC_PLATFORM != uECC_pic24) || (uECC_OPTIMIZATION_LEVEL == 0))
-    #error "uECC_PIC24_DSP=1 requires uECC_PLATFORM == uECC_pic24 at optimization level >= 1"
-#endif
-#if defined(uECC_DSPIC33A_DSP) && uECC_DSPIC33A_DSP && \
-    ((uECC_PLATFORM != uECC_dspic33a) || (uECC_OPTIMIZATION_LEVEL == 0))
-    #error "uECC_DSPIC33A_DSP=1 requires uECC_PLATFORM == uECC_dspic33a at optimization level >= 1"
-#endif
 #if uECC_ARM_USE_UMAAL && \
     (uECC_IS_ARM_THUMB || \
      (uECC_IS_ARM32_OR_THUMB2 && \

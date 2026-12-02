@@ -495,7 +495,12 @@ void vli_print(uint8_t *vli, unsigned int size) {
 
 void strtobytes(const char* str, uint8_t* bytes, int count) {
   for (int c = 0; c < count; ++c) {
-    if (sscanf(str, "%2hhx", &bytes[c]) != 1) {
+#if uECC_VLI_NATIVE_LITTLE_ENDIAN
+    uint8_t *dst = &bytes[count - 1 - c];
+#else
+    uint8_t *dst = &bytes[c];
+#endif
+    if (sscanf(str, "%2hhx", dst) != 1) {
       printf("Failed to read string to bytes");
       exit(1);
     }
@@ -536,7 +541,8 @@ int run(Test* tests, int num_tests, uECC_Curve curve) {
             printf("  Got unexpected result from test %d: %d\n", i, result);
         }
         if (result) {
-            strtobytes(tests[i].Q, expected, public_key_size);
+            strtobytes(tests[i].Q, expected, public_key_size / 2);
+            strtobytes(tests[i].Q + public_key_size, expected + public_key_size / 2, public_key_size / 2);
             if (memcmp(public, expected, public_key_size) != 0) {
                 all_success = 0;
                 printf("  Got incorrect public key for test %d\n", i);

@@ -254,9 +254,6 @@ def build_jobs(avail, quick=False):
                 "-DuECC_ENABLE_VLI_API=1", "-DuECC_SECP256K1_GLV=1", "-DuECC_SECP256K1_GLV_ECDH=1",
                 "-DuECC_VERIFY_METHOD=2", "-DuECC_RNG_MAX_TRIES=16",
             ])
-        for L in (2, 6):
-            add(f"dsp_33a_ct1_L{L}", "dspic33a", cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_DSPIC33A_DSP=1", "-DuECC_CONSTANT_TIME=1"])
-            add(f"dsp_33ck_ct1_L{L}", "dspic33ck", cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_PIC24_DSP=1", "-DuECC_CONSTANT_TIME=1"])
     else:
         # 1. All available targets x L0..L6 x {p256, mc5} (warning-free)
         for a in avail:
@@ -399,10 +396,6 @@ def build_jobs(avail, quick=False):
         add("plat_msp_f5529_hw16_L6", "msp430_mpy32", cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_MSP430_HWMULT=16"])
         add("plat_pic18_loop2_0_L1", "pic18", cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_PIC18_LOOP2=0"])
         add("plat_pic18_loop2_0_L2", "pic18", cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_PIC18_LOOP2=0"])
-        for L in (1, 2, 4, 6):
-            for ct in (0, 1):
-                add(f"plat_dsp33a_L{L}_ct{ct}", "dspic33a", cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_DSPIC33A_DSP=1", f"-DuECC_CONSTANT_TIME={ct}"])
-                add(f"plat_dsp33ck_L{L}_ct{ct}", "dspic33ck", cdefs(ALL5) + [f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_PIC24_DSP=1", f"-DuECC_CONSTANT_TIME={ct}"])
         for a in ("x64_gcc", "x64_clang"):
             for L in (0, 2, 6):
                 add(f"pedantic_{a}_L{L}", a, cdefs(ALL5) + ["-std=c99", "-Wpedantic", f"-DuECC_OPTIMIZATION_LEVEL={L}"])
@@ -479,9 +472,6 @@ def build_jobs(avail, quick=False):
     add("err_x25519_x64_on_w4", "gen_w4", cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_X25519_X64_ASM=1"], "error")
     add("err_x64_adx_nobmi", host_err_target, cdefs(("secp256r1",)) + ["-DuECC_X64_USE_ADX=1"], "error")
     add("err_x25519_adx_nobmi", host_err_target, cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_X25519_X64_ADX=1"], "error")
-    add("err_pic24_dsp_nodsp", "pic24", cdefs(("secp256r1",)) + ["-DuECC_PIC24_DSP=1"], "error")
-    add("err_pic24_dsp_wrong_plat", host_err_target, cdefs(("secp256r1",)) + ["-DuECC_PIC24_DSP=1"], "error")
-    add("err_dsp33a_dsp_wrong_plat", host_err_target, cdefs(("secp256r1",)) + ["-DuECC_DSPIC33A_DSP=1"], "error")
     add("err_umaal_m0", "arm_m0", cdefs(("secp256r1",)) + ["-DuECC_ARM_USE_UMAAL=1"], "error")
     add("err_umaal_m3", "arm_m3", cdefs(("secp256r1",)) + ["-DuECC_ARM_USE_UMAAL=1"], "error")
     add("err_umaal_arm9", "arm32_noumaal", cdefs(("secp256r1",)) + ["-DuECC_ARM_USE_UMAAL=1"], "error")

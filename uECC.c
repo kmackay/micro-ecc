@@ -1878,6 +1878,121 @@ static void vli_field_square(uECC_word_t *result,
 #include "modinv.inc"
 #endif
 
+#if uECC_HAS_WEIERSTRASS || uECC_ENABLE_VLI_API
+/* Generates a random integer in the range 0 < random < top.
+   Both random and top have num_words words. */
+uECC_VLI_API int uECC_generate_random_int(uECC_word_t *random,
+                                          const uECC_word_t *top,
+                                          wordcount_t num_words) {
+    uECC_word_t mask = (uECC_word_t)-1;
+    uECC_word_t tries;
+    bitcount_t num_bits;
+#if uECC_ENABLE_VLI_API
+    wordcount_t top_words;
+    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
+        return 0;
+    }
+#endif
+
+    if (!g_rng_function) {
+        return 0;
+    }
+
+    num_bits = uECC_vli_numBits(top, num_words);
+#if uECC_ENABLE_VLI_API
+    if (num_bits <= 1) {
+        return 0;
+    }
+    top_words = (wordcount_t)BITS_TO_WORDS(num_bits);
+#endif
+
+    for (tries = 0; tries < uECC_RNG_MAX_TRIES; ++tries) {
+#if uECC_ENABLE_VLI_API
+        if (!g_rng_function((uint8_t *)random, (unsigned)(top_words * uECC_WORD_SIZE))) {
+            return 0;
+        }
+        if (top_words < num_words) {
+            uECC_vli_clear(random + top_words, (wordcount_t)(num_words - top_words));
+        }
+        random[top_words - 1] &=
+            mask >> ((bitcount_t)(top_words * uECC_WORD_BITS - num_bits));
+#else
+        if (!g_rng_function((uint8_t *)random, (unsigned)(num_words * uECC_WORD_SIZE))) {
+            return 0;
+        }
+        random[num_words - 1] &=
+            mask >> ((bitcount_t)(num_words * uECC_WORD_BITS - num_bits));
+#endif
+        if (!uECC_vli_isZero(random, num_words) &&
+                uECC_vli_cmp(top, random, num_words) == 1) {
+            return 1;
+        }
+    }
+    return 0;
+}
+#endif /* uECC_HAS_WEIERSTRASS || uECC_ENABLE_VLI_API */
+
+#if (uECC_HAS_WEIERSTRASS && (!uECC_VLI_NATIVE_LITTLE_ENDIAN || (uECC_HAS_ECDSA && uECC_RFC6979_CONFORMANT))) || uECC_ENABLE_VLI_API
+#if uECC_WORD_SIZE == 1
+
+uECC_VLI_API void uECC_vli_nativeToBytes(uint8_t *bytes,
+                                         int num_bytes,
+                                         const uint8_t *native) {
+    int i;
+    for (i = 0; i < num_bytes; ++i) {
+        bytes[i] = native[(num_bytes - 1) - i];
+    }
+}
+
+uECC_VLI_API void uECC_vli_bytesToNative(uint8_t *native,
+                                         const uint8_t *bytes,
+                                         int num_bytes) {
+    uECC_vli_nativeToBytes(native, num_bytes, bytes);
+}
+
+#else
+
+uECC_VLI_API void uECC_vli_nativeToBytes(uint8_t *bytes,
+                                         int num_bytes,
+                                         const uECC_word_t *native) {
+    int i;
+    for (i = 0; i < num_bytes; ++i) {
+        unsigned b = (unsigned)(num_bytes - 1 - i);
+        bytes[i] = (uint8_t)(native[b / uECC_WORD_SIZE] >> (8 * (b % uECC_WORD_SIZE)));
+    }
+}
+
+uECC_VLI_API void uECC_vli_bytesToNative(uECC_word_t *native,
+                                         const uint8_t *bytes,
+                                         int num_bytes) {
+    int i;
+    int num_words;
+#if uECC_ENABLE_VLI_API
+    if (num_bytes <= 0) {
+        return;
+    }
+#endif
+    num_words = (num_bytes + (uECC_WORD_SIZE - 1)) / uECC_WORD_SIZE;
+#if uECC_ENABLE_VLI_API
+    if (num_words > 127) {
+        for (i = 0; i < num_words; ++i) {
+            native[i] = 0;
+        }
+    } else
+#endif
+    {
+        uECC_vli_clear(native, (wordcount_t)num_words);
+    }
+    for (i = 0; i < num_bytes; ++i) {
+        unsigned b = (unsigned)(num_bytes - 1 - i);
+        native[b / uECC_WORD_SIZE] |=
+            (uECC_word_t)bytes[i] << (8 * (b % uECC_WORD_SIZE));
+    }
+}
+
+#endif /* uECC_WORD_SIZE */
+#endif /* (uECC_HAS_WEIERSTRASS && (!uECC_VLI_NATIVE_LITTLE_ENDIAN || (uECC_HAS_ECDSA && uECC_RFC6979_CONFORMANT))) || uECC_ENABLE_VLI_API */
+
 #if uECC_HAS_WEIERSTRASS
 
 /* ------ Point operations ------ */
@@ -3378,58 +3493,6 @@ static uECC_word_t regularize_k(const uECC_word_t * const k,
 }
 #endif /* !uECC_MULT_WINDOW */
 
-/* Generates a random integer in the range 0 < random < top.
-   Both random and top have num_words words. */
-uECC_VLI_API int uECC_generate_random_int(uECC_word_t *random,
-                                          const uECC_word_t *top,
-                                          wordcount_t num_words) {
-    uECC_word_t mask = (uECC_word_t)-1;
-    uECC_word_t tries;
-    bitcount_t num_bits;
-#if uECC_ENABLE_VLI_API
-    wordcount_t top_words;
-    if (num_words <= 0 || num_words > uECC_MAX_WORDS) {
-        return 0;
-    }
-#endif
-
-    if (!g_rng_function) {
-        return 0;
-    }
-
-    num_bits = uECC_vli_numBits(top, num_words);
-#if uECC_ENABLE_VLI_API
-    if (num_bits <= 1) {
-        return 0;
-    }
-    top_words = (wordcount_t)BITS_TO_WORDS(num_bits);
-#endif
-
-    for (tries = 0; tries < uECC_RNG_MAX_TRIES; ++tries) {
-#if uECC_ENABLE_VLI_API
-        if (!g_rng_function((uint8_t *)random, (unsigned)(top_words * uECC_WORD_SIZE))) {
-            return 0;
-        }
-        if (top_words < num_words) {
-            uECC_vli_clear(random + top_words, (wordcount_t)(num_words - top_words));
-        }
-        random[top_words - 1] &=
-            mask >> ((bitcount_t)(top_words * uECC_WORD_BITS - num_bits));
-#else
-        if (!g_rng_function((uint8_t *)random, (unsigned)(num_words * uECC_WORD_SIZE))) {
-            return 0;
-        }
-        random[num_words - 1] &=
-            mask >> ((bitcount_t)(num_words * uECC_WORD_BITS - num_bits));
-#endif
-        if (!uECC_vli_isZero(random, num_words) &&
-                uECC_vli_cmp(top, random, num_words) == 1) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
 /* Constant-time generator multiplication result = scalar * G using caller-supplied scratch
    buffers tmp1 (and tmp2 when !uECC_FIXED_BASE_COMB && !uECC_MULT_WINDOW) so sign() reuses
    its own tmp/s buffers without adding stack depth. Returns 0 on RNG failure, 1 otherwise. */
@@ -3529,67 +3592,6 @@ static uECC_word_t EccPoint_compute_public_key(uECC_word_t *result,
     return !EccPoint_isZero(result, curve);
 }
 #endif
-
-#if !uECC_VLI_NATIVE_LITTLE_ENDIAN || uECC_ENABLE_VLI_API || (uECC_HAS_ECDSA && uECC_RFC6979_CONFORMANT)
-#if uECC_WORD_SIZE == 1
-
-uECC_VLI_API void uECC_vli_nativeToBytes(uint8_t *bytes,
-                                         int num_bytes,
-                                         const uint8_t *native) {
-    int i;
-    for (i = 0; i < num_bytes; ++i) {
-        bytes[i] = native[(num_bytes - 1) - i];
-    }
-}
-
-uECC_VLI_API void uECC_vli_bytesToNative(uint8_t *native,
-                                         const uint8_t *bytes,
-                                         int num_bytes) {
-    uECC_vli_nativeToBytes(native, num_bytes, bytes);
-}
-
-#else
-
-uECC_VLI_API void uECC_vli_nativeToBytes(uint8_t *bytes,
-                                         int num_bytes,
-                                         const uECC_word_t *native) {
-    int i;
-    for (i = 0; i < num_bytes; ++i) {
-        unsigned b = (unsigned)(num_bytes - 1 - i);
-        bytes[i] = (uint8_t)(native[b / uECC_WORD_SIZE] >> (8 * (b % uECC_WORD_SIZE)));
-    }
-}
-
-uECC_VLI_API void uECC_vli_bytesToNative(uECC_word_t *native,
-                                         const uint8_t *bytes,
-                                         int num_bytes) {
-    int i;
-    int num_words;
-#if uECC_ENABLE_VLI_API
-    if (num_bytes <= 0) {
-        return;
-    }
-#endif
-    num_words = (num_bytes + (uECC_WORD_SIZE - 1)) / uECC_WORD_SIZE;
-#if uECC_ENABLE_VLI_API
-    if (num_words > 127) {
-        for (i = 0; i < num_words; ++i) {
-            native[i] = 0;
-        }
-    } else
-#endif
-    {
-        uECC_vli_clear(native, (wordcount_t)num_words);
-    }
-    for (i = 0; i < num_bytes; ++i) {
-        unsigned b = (unsigned)(num_bytes - 1 - i);
-        native[b / uECC_WORD_SIZE] |=
-            (uECC_word_t)bytes[i] << (8 * (b % uECC_WORD_SIZE));
-    }
-}
-
-#endif /* uECC_WORD_SIZE */
-#endif /* !uECC_VLI_NATIVE_LITTLE_ENDIAN || uECC_ENABLE_VLI_API || (uECC_HAS_ECDSA && uECC_RFC6979_CONFORMANT) */
 
 /* Conversions between the API byte arrays and native words. With
    uECC_VLI_NATIVE_LITTLE_ENDIAN the bytes are already in native order, so they are copied

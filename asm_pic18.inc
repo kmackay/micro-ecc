@@ -14,7 +14,8 @@
    addressing. This is checked when linking (see uECC_PIC18_CHECK_BANK), and the field offsets
    used by the assembly are checked against the structure's size (XC8 doesn't pad structures).
 
-   num_words must be at most uECC_MAX_WORDS, as for the C versions. num_words == 0 does nothing.
+   num_words <= 0 does nothing (or returns 0); functions with fixed-size scratch (modAdd and
+   modSub) also require num_words <= uECC_MAX_WORDS (returning early otherwise).
 
    Registers: XC8 doesn't scan in-line assembly for register use. It resets its bank tracking
    after in-line assembly, but callers still assume that BSR is preserved by these functions (see
