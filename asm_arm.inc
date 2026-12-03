@@ -1721,9 +1721,9 @@ uECC_VLI_API void uECC_vli_mult(
         "pop {%[r0]} \n\t"               /* pop result off the stack */
 
         RESUME_SYNTAX
-        : [r3] "+&l" (num_words), [r4] "=&l" (r4),
+        : [r0] "+&l" (result), [r3] "+&l" (num_words), [r4] "=&l" (r4),
           [r5] "=&l" (r5), [r6] "=&l" (r6), [r7] "=&l" (r7)
-        : [r0] "l" (result), [r1] "l" (left), [r2] "l" (right)
+        : [r1] "l" (left), [r2] "l" (right)
         : "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
     );
     }
@@ -1922,9 +1922,9 @@ uECC_VLI_API void uECC_vli_square(
         "pop {%[r0]} \n\t"               /* pop result off the stack */
 
         RESUME_SYNTAX
-        : [r2] "+&l" (num_words), [r3] "=&l" (r3), [r4] "=&l" (r4),
-          [r5] "=&l" (r5), [r6] "=&l" (r6), [r7] "=&l" (r7)
-        : [r0] "l" (result), [r1] "l" (left)
+        : [r0] "+&l" (result), [r2] "+&l" (num_words), [r3] "=&l" (r3),
+          [r4] "=&l" (r4), [r5] "=&l" (r5), [r6] "=&l" (r6), [r7] "=&l" (r7)
+        : [r1] "l" (left)
         : "r8", "r9", "r10", "r11", "r12", "r14", "cc", "memory"
     );
     }
