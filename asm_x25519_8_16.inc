@@ -1749,7 +1749,12 @@ uECC_NOINLINE static void fe25519_mul(uint16_t *r, const uint16_t *a, const uint
     register const uint16_t *r13 __asm__("r13") = a;
     register const uint16_t *r14 __asm__("r14") = b;
     __asm__ volatile (
+#if uECC_MSP430_CPUX
         "" FE25519_MSP430_PUSHM " #7, r10 \n\t"
+#else
+        "push r4 \n\t" "push r5 \n\t" "push r6 \n\t" "push r7 \n\t"
+        "push r8 \n\t" "push r9 \n\t" "push r10 \n\t"
+#endif
         uECC_MSP430_DINT
         uECC_MSP430_PUSH("r12")
         "" uECC_MSP430_SUBA " #60, r1 \n\t"
@@ -2398,7 +2403,12 @@ uECC_NOINLINE static void fe25519_mul(uint16_t *r, const uint16_t *a, const uint
         "mov r9, 30(r12) \n\t"
         "" uECC_MSP430_ADDA " #" uECC_MSP430_PS ", r1 \n\t"
         uECC_MSP430_RINT
+#if uECC_MSP430_CPUX
         "" FE25519_MSP430_POPM " #7, r10 \n\t"
+#else
+        "pop r10 \n\t" "pop r9 \n\t" "pop r8 \n\t" "pop r7 \n\t"
+        "pop r6 \n\t" "pop r5 \n\t" "pop r4 \n\t"
+#endif
         : "+r" (r12), "+r" (r13), "+r" (r14)
         :
         : "r11", "r15", "cc", "memory"
@@ -2415,7 +2425,12 @@ uECC_NOINLINE static void fe25519_sq(uint16_t *r, const uint16_t *a) {
     register uint16_t *r12 __asm__("r12") = r;
     register const uint16_t *r13 __asm__("r13") = a;
     __asm__ volatile (
+#if uECC_MSP430_CPUX
         "" FE25519_MSP430_PUSHM " #7, r10 \n\t"
+#else
+        "push r4 \n\t" "push r5 \n\t" "push r6 \n\t" "push r7 \n\t"
+        "push r8 \n\t" "push r9 \n\t" "push r10 \n\t"
+#endif
         uECC_MSP430_DINT
         uECC_MSP430_PUSH("r12")
         "" uECC_MSP430_SUBA " #90, r1 \n\t"
@@ -2956,7 +2971,12 @@ uECC_NOINLINE static void fe25519_sq(uint16_t *r, const uint16_t *a) {
         "mov r9, 30(r12) \n\t"
         "" uECC_MSP430_ADDA " #(30+" uECC_MSP430_PS "), r1 \n\t"
         uECC_MSP430_RINT
+#if uECC_MSP430_CPUX
         "" FE25519_MSP430_POPM " #7, r10 \n\t"
+#else
+        "pop r10 \n\t" "pop r9 \n\t" "pop r8 \n\t" "pop r7 \n\t"
+        "pop r6 \n\t" "pop r5 \n\t" "pop r4 \n\t"
+#endif
         : "+r" (r12), "+r" (r13)
         :
         : "r11", "r14", "r15", "cc", "memory"
@@ -2994,7 +3014,11 @@ uECC_NOINLINE static void fe25519_reduce512(uint16_t *result, uint16_t *product)
     register uint16_t *r12 __asm__("r12") = result;
     register uint16_t *r13 __asm__("r13") = product;
     __asm__ volatile (
+#if uECC_MSP430_CPUX
         FE25519_MSP430_PUSHM " #2, r10 \n\t"
+#else
+        "push r9 \n\t" "push r10 \n\t"
+#endif
         uECC_MSP430_DINT
         uECC_MSP430_MOVA " r13, r9 \n\t"
         uECC_MSP430_ADDA " #32, r9 \n\t"        /* r9 = product + 32 (hi half) */
@@ -3037,7 +3061,11 @@ uECC_NOINLINE static void fe25519_reduce512(uint16_t *result, uint16_t *product)
         "add r10, 28(r12) \n\t"
         "addc #0, 30(r12) \n\t"
         uECC_MSP430_RINT
+#if uECC_MSP430_CPUX
         FE25519_MSP430_POPM " #2, r10 \n\t"
+#else
+        "pop r10 \n\t" "pop r9 \n\t"
+#endif
         : "+r" (r12), "+r" (r13)
         :
         : "r11", "r14", "r15", "cc", "memory"

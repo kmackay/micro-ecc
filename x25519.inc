@@ -1175,7 +1175,7 @@ uECC_NOINLINE static void fe25519_reduce512(uint8_t *result, uint8_t *product) {
     );
 }
 
-#elif uECC_X25519_ASM_FE && (uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT != 0)
+#elif uECC_X25519_ASM_FE && (uECC_OPTIMIZATION_LEVEL >= 1) && (uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT != 0)
 
 uECC_NOINLINE static void fe25519_reduce512(uint16_t *result, uint16_t *product) {
     register uint16_t *r12 __asm__("r12") = result;
@@ -1236,7 +1236,7 @@ uECC_NOINLINE static void fe25519_reduce512(uint16_t *result, uint16_t *product)
     );
 }
 
-#elif uECC_X25519_ASM_FE && (uECC_PLATFORM == uECC_pic18)
+#elif uECC_X25519_ASM_FE && (uECC_OPTIMIZATION_LEVEL >= 1) && (uECC_PLATFORM == uECC_pic18)
 
 uECC_NOINLINE static void fe25519_reduce512(uECC_word_t *result, uECC_word_t *product) {
     __asm(uECC_PIC18_ENTER);

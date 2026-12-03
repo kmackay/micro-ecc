@@ -85,9 +85,10 @@ static volatile struct {
     "movlw (high(" sym "+" size "-1)-high(" sym "))*256 \n"
 
 /* Makes XC8's register usage analysis for the calling function include W, STATUS and
-   PRODH:PRODL, which the assembly changes (XC8 doesn't scan in-line assembly). It writes a
+   PRODH:PRODL, which the assembly changes (XC8 doesn't scan in-line assembly). Multiplying two
+   volatile bytes forces mulwf (cannot be strength-reduced into shifts/adds) and writes a
    scratch byte (CNT), between uECC_PIC18_ENTER and the main assembly statement. */
-#define uECC_PIC18_USES_REGS() (uECC_pic18_g.scratch[12] = (uint8_t)(uECC_pic18_g.num * 3u))
+#define uECC_PIC18_USES_REGS() (uECC_pic18_g.scratch[12] = (uint8_t)(uECC_pic18_g.num * uECC_pic18_g.ret))
 
 /* return, followed by a word of 0FFFFh on parts with the FETCH erratum (ERRATA_FETCH in XC8's
    errata.h), as XC8 does after its own returns. */
