@@ -149,7 +149,7 @@ void uECC_vli_modSub(uECC_word_t *result,
                      wordcount_t num_words);
 
 /* Computes result = product % mod, where product is 2N words long.
-   product may be overwritten as scratch.
+   product may be overwritten as scratch; result must not overlap product or mod.
    Currently only designed to work for mod == curve->p or curve->n. */
 void uECC_vli_mmod(uECC_word_t *result,
                    uECC_word_t *product,
@@ -157,7 +157,7 @@ void uECC_vli_mmod(uECC_word_t *result,
                    wordcount_t num_words);
 
 /* Calculates result = product (mod curve->p), where product is 2 * curve->num_words
-   words long (and may be overwritten as scratch). */
+   words long (and may be overwritten as scratch). result must not overlap product. */
 void uECC_vli_mmod_fast(uECC_word_t *result, uECC_word_t *product, uECC_Curve curve);
 
 /* Computes result = (left * right) % mod.
@@ -198,9 +198,11 @@ void uECC_vli_modInv(uECC_word_t *result,
 void uECC_vli_mod_sqrt(uECC_word_t *a, uECC_Curve curve);
 #endif
 
-/* Converts an integer in uECC native format to big-endian bytes. */
+/* Converts an integer in uECC native format to big-endian bytes.
+   bytes must not overlap native. */
 void uECC_vli_nativeToBytes(uint8_t *bytes, int num_bytes, const uECC_word_t *native);
-/* Converts big-endian bytes to an integer in uECC native format. */
+/* Converts big-endian bytes to an integer in uECC native format.
+   native must not overlap bytes. */
 void uECC_vli_bytesToNative(uECC_word_t *native, const uint8_t *bytes, int num_bytes);
 
 unsigned uECC_curve_num_words(uECC_Curve curve);
@@ -239,7 +241,8 @@ void uECC_point_add(uECC_word_t *result,
    when uECC_MULT_WINDOW is 0 (the Co-Z Montgomery ladder path) and will produce an all-zero
    result. When uECC_CONSTANT_TIME is 0, an RNG must be set via uECC_set_rng() for random Z
    blinding (otherwise produces an all-zero result); when uECC_CONSTANT_TIME is nonzero, an RNG
-   is optional and still used for Z blinding if set. */
+   is optional and still used for Z blinding if set.
+   result must not overlap point or scalar. */
 void uECC_point_mult(uECC_word_t *result,
                      const uECC_word_t *point,
                      const uECC_word_t *scalar,

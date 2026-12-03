@@ -289,6 +289,9 @@ Returns the size of a public key for the curve in bytes.
 */
 int uECC_curve_public_key_size(uECC_Curve curve);
 
+/* Buffer aliasing: Unless a function explicitly documents in-place operation (such as
+uECC_normalize_signature()), output buffers must not overlap input buffers or each other. */
+
 /* uECC_make_key() function.
 Create a public/private key pair.
 
@@ -347,8 +350,8 @@ Inputs:
 
 Outputs:
     compressed - Will be filled in with the compressed public key. Must be at least
-                 (curve size + 1) bytes long; for example, if the curve is secp256r1,
-                 compressed must be 33 bytes long.
+                 (curve size + 1) bytes long (e.g., 33 bytes for secp256r1) and must not
+                 overlap public_key.
 */
 void uECC_compress(const uint8_t *public_key, uint8_t *compressed, uECC_Curve curve);
 
