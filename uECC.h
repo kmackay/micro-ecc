@@ -963,8 +963,15 @@ void uECC_ed25519_sign_with_public_key(const uint8_t *private_key,
 
 /* uECC_ed25519_verify() function.
 Verify a PureEdDSA (Ed25519, RFC 8032 Section 5.1.7) 64-byte signature.
-Enforces S < L, canonical A encoding, canonical R encoding via encode(S*B - k*A) == R,
-and rejects small-order torsion keys ([8]A == O) and small-order commitments ([8]R == O).
+Enforces S < L, canonical A encoding, canonical R encoding, and rejects small-order
+torsion keys ([8]A == O) and small-order commitments ([8]R == O).
+
+Note: Uses cofactorless verification (encode([S]B - [k]A) == R, matching libsodium,
+BoringSSL, OpenSSL, and Go crypto/ed25519). All honestly generated RFC 8032 signatures
+verify identically, but adversarially crafted mixed-order (A, R) inputs that satisfy
+cofactored RFC 8032 / batch verification ([8][S]B == [8]R + [8][k]A) without satisfying
+[S]B == R + [k]A are rejected. Do not mix cofactorless and cofactored/batch verifiers
+in consensus-critical protocols without accounting for this distinction.
 
 Inputs:
     public_key   - Signer's 32-byte Ed25519 public key.
@@ -1003,6 +1010,7 @@ void uECC_ed25519ctx_sign_with_public_key(const uint8_t *private_key,
                                           uint8_t context_size,
                                           uint8_t *signature);
 
+/* Same cofactorless verification semantics as uECC_ed25519_verify(). */
 int uECC_ed25519ctx_verify(const uint8_t *public_key,
                            const uint8_t *message,
                            size_t message_size,
@@ -1032,6 +1040,7 @@ void uECC_ed25519ph_sign_with_public_key(const uint8_t *private_key,
                                          uint8_t context_size,
                                          uint8_t *signature);
 
+/* Same cofactorless verification semantics as uECC_ed25519_verify(). */
 int uECC_ed25519ph_verify(const uint8_t *public_key,
                           const uint8_t *message_hash,
                           const uint8_t *context,
