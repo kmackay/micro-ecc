@@ -949,12 +949,22 @@ int uECC_ed25519_verify(const uint8_t *public_key,
 
 #if uECC_SUPPORT_ED25519_CONTEXT
 void uECC_ed25519ctx_sign(const uint8_t *private_key,
-                          const uint8_t *public_key,
                           const uint8_t *message,
                           size_t message_size,
                           const uint8_t *context,
                           uint8_t context_size,
                           uint8_t *signature) {
+    ed25519_sign_internal(private_key, 0, message, message_size,
+                          0, context, context_size, signature);
+}
+
+void uECC_ed25519ctx_sign_with_public_key(const uint8_t *private_key,
+                                          const uint8_t *public_key,
+                                          const uint8_t *message,
+                                          size_t message_size,
+                                          const uint8_t *context,
+                                          uint8_t context_size,
+                                          uint8_t *signature) {
     ed25519_sign_internal(private_key, public_key, message, message_size,
                           0, context, context_size, signature);
 }
@@ -970,11 +980,20 @@ int uECC_ed25519ctx_verify(const uint8_t *public_key,
 }
 
 void uECC_ed25519ph_sign(const uint8_t *private_key,
-                         const uint8_t *public_key,
                          const uint8_t *message_hash,
                          const uint8_t *context,
                          uint8_t context_size,
                          uint8_t *signature) {
+    ed25519_sign_internal(private_key, 0, message_hash, 64u,
+                          1, context, context_size, signature);
+}
+
+void uECC_ed25519ph_sign_with_public_key(const uint8_t *private_key,
+                                         const uint8_t *public_key,
+                                         const uint8_t *message_hash,
+                                         const uint8_t *context,
+                                         uint8_t context_size,
+                                         uint8_t *signature) {
     ed25519_sign_internal(private_key, public_key, message_hash, 64u,
                           1, context, context_size, signature);
 }

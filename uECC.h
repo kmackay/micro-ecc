@@ -947,8 +947,13 @@ Same as uECC_ed25519_sign(), but accepts the pre-derived 32-byte public_key to a
 recomputing [a]B (~2x faster signing).
 
 SECURITY WARNING: public_key MUST be the exact public key derived from private_key (e.g. via
-uECC_ed25519_make_key() or uECC_ed25519_public_key()). Signing with a mismatched or attacker-
-supplied public_key leaks the private scalar!
+uECC_ed25519_make_key() or uECC_ed25519_public_key()) and MUST NEVER come from untrusted
+input. Because the Ed25519 nonce r does not depend on public_key while the challenge k does,
+signing the same message with private_key and two different public_key values (even once)
+lets an attacker immediately recover the private signing scalar a = (S - S') / (k - k') mod L
+— a full, permanent private-key compromise (allowing arbitrary signature forgery and, if
+converted, X25519 key recovery). Prefer uECC_ed25519_sign() unless private_key and public_key
+are tightly bound in trusted storage.
 */
 void uECC_ed25519_sign_with_public_key(const uint8_t *private_key,
                                        const uint8_t *public_key,
@@ -976,16 +981,27 @@ int uECC_ed25519_verify(const uint8_t *public_key,
 
 #if uECC_SUPPORT_ED25519_CONTEXT
 /* RFC 8032 Section 5.1 Ed25519ctx (domain-separated context, up to 255 bytes).
-   public_key may be NULL in sign functions to derive it automatically from private_key; if
-   non-NULL, it MUST match private_key (see SECURITY WARNING on uECC_ed25519_sign_with_public_key).
-   context may be NULL when context_size == 0. */
+   uECC_ed25519ctx_sign() derives public_key internally from private_key (immune to key-mismatch
+   attacks). context may be NULL when context_size == 0. */
 void uECC_ed25519ctx_sign(const uint8_t *private_key,
-                          const uint8_t *public_key,
                           const uint8_t *message,
                           size_t message_size,
                           const uint8_t *context,
                           uint8_t context_size,
                           uint8_t *signature);
+
+/* Same as uECC_ed25519ctx_sign(), but accepts the pre-derived 32-byte public_key (~2x faster;
+   public_key may also be NULL to derive it internally).
+   SECURITY WARNING: If non-NULL, public_key MUST be the exact public key derived from
+   private_key; signing the same message with a mismatched public_key leaks the private scalar
+   (see SECURITY WARNING on uECC_ed25519_sign_with_public_key()). */
+void uECC_ed25519ctx_sign_with_public_key(const uint8_t *private_key,
+                                          const uint8_t *public_key,
+                                          const uint8_t *message,
+                                          size_t message_size,
+                                          const uint8_t *context,
+                                          uint8_t context_size,
+                                          uint8_t *signature);
 
 int uECC_ed25519ctx_verify(const uint8_t *public_key,
                            const uint8_t *message,
@@ -996,14 +1012,25 @@ int uECC_ed25519ctx_verify(const uint8_t *public_key,
 
 /* RFC 8032 Section 5.1 Ed25519ph (prehashed: message_hash must be 64-byte SHA-512(message)).
    Intended for streaming / large messages on RAM-constrained devices.
-   public_key may be NULL to derive it automatically (if non-NULL, it MUST match private_key;
-   see uECC_ed25519_sign_with_public_key); context may be NULL when context_size == 0. */
+   uECC_ed25519ph_sign() derives public_key internally from private_key (immune to key-mismatch
+   attacks). context may be NULL when context_size == 0. */
 void uECC_ed25519ph_sign(const uint8_t *private_key,
-                         const uint8_t *public_key,
                          const uint8_t *message_hash,
                          const uint8_t *context,
                          uint8_t context_size,
                          uint8_t *signature);
+
+/* Same as uECC_ed25519ph_sign(), but accepts the pre-derived 32-byte public_key (~2x faster;
+   public_key may also be NULL to derive it internally).
+   SECURITY WARNING: If non-NULL, public_key MUST be the exact public key derived from
+   private_key; signing the same message with a mismatched public_key leaks the private scalar
+   (see SECURITY WARNING on uECC_ed25519_sign_with_public_key()). */
+void uECC_ed25519ph_sign_with_public_key(const uint8_t *private_key,
+                                         const uint8_t *public_key,
+                                         const uint8_t *message_hash,
+                                         const uint8_t *context,
+                                         uint8_t context_size,
+                                         uint8_t *signature);
 
 int uECC_ed25519ph_verify(const uint8_t *public_key,
                           const uint8_t *message_hash,

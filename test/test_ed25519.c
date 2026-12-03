@@ -187,25 +187,29 @@ static int test_rfc8032_ctx_ph(void) {
         0xa1,0x0b,0x8c,0x61,0xe6,0x36,0x06,0x2a,0xaa,0xd1,0x1c,0x2a,0x26,0x08,0x34,0x06
     };
 
-    uint8_t sig[64], sig2[64];
+    uint8_t sig[64], sig2[64], sig3[64];
 
-    uECC_ed25519ctx_sign(sk_ctx, NULL, msg_ctx, sizeof(msg_ctx), ctx_foo, 3, sig);
-    uECC_ed25519ctx_sign(sk_ctx, pk_ctx, msg_ctx, sizeof(msg_ctx), ctx_foo, 3, sig2);
+    uECC_ed25519ctx_sign(sk_ctx, msg_ctx, sizeof(msg_ctx), ctx_foo, 3, sig);
+    uECC_ed25519ctx_sign_with_public_key(sk_ctx, pk_ctx, msg_ctx, sizeof(msg_ctx), ctx_foo, 3, sig2);
+    uECC_ed25519ctx_sign_with_public_key(sk_ctx, NULL, msg_ctx, sizeof(msg_ctx), ctx_foo, 3, sig3);
     if (!check_bytes("Ed25519ctx foo", sig, exp_ctx_foo, 64)) return 0;
     if (!check_bytes("Ed25519ctx foo (pk)", sig2, exp_ctx_foo, 64)) return 0;
+    if (!check_bytes("Ed25519ctx foo (NULL pk)", sig3, exp_ctx_foo, 64)) return 0;
     if (!uECC_ed25519ctx_verify(pk_ctx, msg_ctx, sizeof(msg_ctx), ctx_foo, 3, sig)) return 0;
     /* Domain separation: wrong context & PureEdDSA must reject */
     if (uECC_ed25519ctx_verify(pk_ctx, msg_ctx, sizeof(msg_ctx), ctx_bar, 3, sig)) return 0;
     if (uECC_ed25519_verify(pk_ctx, msg_ctx, sizeof(msg_ctx), sig)) return 0;
 
-    uECC_ed25519ctx_sign(sk_ctx, pk_ctx, msg_ctx, sizeof(msg_ctx), ctx_bar, 3, sig);
+    uECC_ed25519ctx_sign_with_public_key(sk_ctx, pk_ctx, msg_ctx, sizeof(msg_ctx), ctx_bar, 3, sig);
     if (!check_bytes("Ed25519ctx bar", sig, exp_ctx_bar, 64)) return 0;
     if (!uECC_ed25519ctx_verify(pk_ctx, msg_ctx, sizeof(msg_ctx), ctx_bar, 3, sig)) return 0;
 
-    uECC_ed25519ph_sign(sk_ph, NULL, sha512_abc, NULL, 0, sig);
-    uECC_ed25519ph_sign(sk_ph, pk_ph, sha512_abc, NULL, 0, sig2);
+    uECC_ed25519ph_sign(sk_ph, sha512_abc, NULL, 0, sig);
+    uECC_ed25519ph_sign_with_public_key(sk_ph, pk_ph, sha512_abc, NULL, 0, sig2);
+    uECC_ed25519ph_sign_with_public_key(sk_ph, NULL, sha512_abc, NULL, 0, sig3);
     if (!check_bytes("Ed25519ph abc", sig, exp_ph, 64)) return 0;
     if (!check_bytes("Ed25519ph abc (pk)", sig2, exp_ph, 64)) return 0;
+    if (!check_bytes("Ed25519ph abc (NULL pk)", sig3, exp_ph, 64)) return 0;
     if (!uECC_ed25519ph_verify(pk_ph, sha512_abc, NULL, 0, sig)) return 0;
     /* Domain separation: PureEdDSA and Ed25519ctx must reject Ed25519ph signature */
     if (uECC_ed25519_verify(pk_ph, sha512_abc, 64, sig)) return 0;

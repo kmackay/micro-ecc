@@ -541,10 +541,14 @@ static int test_ed25519(void) {
 #if uECC_SUPPORT_ED25519_CONTEXT
     {
         static const uint8_t CTX[3] = {'f', 'o', 'o'};
-        uECC_ed25519ctx_sign(sk, pk, ED_MSG3, 2, CTX, 3, sig);
+        uECC_ed25519ctx_sign(sk, ED_MSG3, 2, CTX, 3, sig);
+        uECC_ed25519ctx_sign_with_public_key(sk, pk, ED_MSG3, 2, CTX, 3, sig2);
+        if (!mem_eq(sig, sig2, 64)) return 0;
         if (!uECC_ed25519ctx_verify(pk, ED_MSG3, 2, CTX, 3, sig)) return 0;
         if (uECC_ed25519_verify(pk, ED_MSG3, 2, sig)) return 0;
-        uECC_ed25519ph_sign(sk, pk, ED_SIG3, CTX, 3, sig);
+        uECC_ed25519ph_sign(sk, ED_SIG3, CTX, 3, sig);
+        uECC_ed25519ph_sign_with_public_key(sk, pk, ED_SIG3, CTX, 3, sig2);
+        if (!mem_eq(sig, sig2, 64)) return 0;
         if (!uECC_ed25519ph_verify(pk, ED_SIG3, CTX, 3, sig)) return 0;
     }
 #endif
