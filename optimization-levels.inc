@@ -35,10 +35,6 @@
 #if (uECC_RNG_MAX_TRIES <= 0)
     #error "uECC_RNG_MAX_TRIES must be > 0"
 #endif
-#if uECC_VLI_NATIVE_LITTLE_ENDIAN && defined(__BYTE_ORDER__) && \
-    defined(__ORDER_BIG_ENDIAN__) && (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
-    #error "uECC_VLI_NATIVE_LITTLE_ENDIAN=1 cannot be used on big-endian targets"
-#endif
 #if !uECC_SUPPORTS_ECDSA && uECC_SUPPORT_RECOVER_PUBKEY
     #error "uECC_SUPPORT_RECOVER_PUBKEY=1 requires uECC_SUPPORTS_ECDSA=1"
 #endif

@@ -115,17 +115,6 @@ static int check_edge_lengths(const char *label,
 #endif
 
 #if TEST_HASH_HAS_WEIERSTRASS_ECDSA
-#if uECC_VLI_NATIVE_LITTLE_ENDIAN
-static void reverse_bytes(uint8_t *buf, unsigned n) {
-    unsigned i;
-    for (i = 0; i < n / 2u; ++i) {
-        uint8_t t = buf[i];
-        buf[i] = buf[n - 1u - i];
-        buf[n - 1u - i] = t;
-    }
-}
-#endif
-
 static int check_curve_wrappers(const char *name, uECC_Curve curve) {
     static const uint8_t msg[] = "The quick brown fox jumps over the lazy dog";
     static const uint8_t msg_tampered[] = "The quick brown fox jumps over the lazy dof";
@@ -144,17 +133,10 @@ static int check_curve_wrappers(const char *name, uECC_Curve curve) {
     for (i = 0; i < priv_sz; ++i) {
         priv[i] = (uint8_t)(0x11u + i);
     }
-#if uECC_VLI_NATIVE_LITTLE_ENDIAN
-    priv[priv_sz - 1u] = 0x00u;
-    if (priv_sz > 1u) {
-        priv[priv_sz - 2u] = 0x01u;
-    }
-#else
     priv[0] = 0x00u;
     if (priv_sz > 1u) {
         priv[1] = 0x01u;
     }
-#endif
     if (!uECC_compute_public_key(priv, pub, curve)) {
         printf("FAIL %s: compute_public_key\n", name);
         return 0;
@@ -164,7 +146,6 @@ static int check_curve_wrappers(const char *name, uECC_Curve curve) {
     {
         uECC_SHA256_HashContext hc;
         uint8_t dig[32];
-        unsigned take = (priv_sz < 32u) ? priv_sz : 32u;
 
         if (!uECC_sign_sha256(priv, msg, sizeof(msg) - 1u, sig, curve) ||
             !uECC_verify_sha256(pub, msg, sizeof(msg) - 1u, sig, curve)) {
@@ -186,11 +167,6 @@ static int check_curve_wrappers(const char *name, uECC_Curve curve) {
         uECC_SHA256_HashContext_init(&hc);
         hc.uECC.update_hash(&hc.uECC, msg, (unsigned)(sizeof(msg) - 1u));
         hc.uECC.finish_hash(&hc.uECC, dig);
-#if uECC_VLI_NATIVE_LITTLE_ENDIAN
-        reverse_bytes(dig, take);
-#else
-        (void)take;
-#endif
         if (!uECC_sign_deterministic(priv, dig, 32u, &hc.uECC, sig2, curve) ||
             memcmp(sig, sig2, sig_sz) != 0) {
             printf("FAIL %s: uECC_sign_sha256 != uECC_sign_deterministic\n", name);
@@ -245,7 +221,6 @@ static int check_curve_wrappers(const char *name, uECC_Curve curve) {
     {
         uECC_SHA512_HashContext hc;
         uint8_t dig[64];
-        unsigned take = (priv_sz < 64u) ? priv_sz : 64u;
 
         if (!uECC_sign_sha512(priv, msg, sizeof(msg) - 1u, sig, curve) ||
             !uECC_verify_sha512(pub, msg, sizeof(msg) - 1u, sig, curve)) {
@@ -267,11 +242,6 @@ static int check_curve_wrappers(const char *name, uECC_Curve curve) {
         uECC_SHA512_HashContext_init(&hc);
         hc.uECC.update_hash(&hc.uECC, msg, (unsigned)(sizeof(msg) - 1u));
         hc.uECC.finish_hash(&hc.uECC, dig);
-#if uECC_VLI_NATIVE_LITTLE_ENDIAN
-        reverse_bytes(dig, take);
-#else
-        (void)take;
-#endif
         if (!uECC_sign_deterministic(priv, dig, 64u, &hc.uECC, sig2, curve) ||
             memcmp(sig, sig2, sig_sz) != 0) {
             printf("FAIL %s: uECC_sign_sha512 != uECC_sign_deterministic\n", name);
@@ -399,12 +369,6 @@ static int test_sha256(void) {
         ctx.uECC.update_hash(&ctx.uECC, msg_sample, 6u);
         ctx.uECC.finish_hash(&ctx.uECC, hash);
 
-#if uECC_VLI_NATIVE_LITTLE_ENDIAN
-        reverse_bytes(priv, 32u);
-        reverse_bytes(hash, 32u);
-        reverse_bytes(exp_r, 32u);
-        reverse_bytes(exp_s, 32u);
-#endif
         if (!uECC_sign_deterministic(priv, hash, 32u, &ctx.uECC, sig, uECC_secp256r1()) ||
             !uECC_compute_public_key(priv, pub, uECC_secp256r1()) ||
             !uECC_verify(pub, hash, 32u, sig, uECC_secp256r1())) {
@@ -511,12 +475,6 @@ static int test_sha512(void) {
         ctx.uECC.update_hash(&ctx.uECC, msg_sample, 6u);
         ctx.uECC.finish_hash(&ctx.uECC, hash);
 
-#if uECC_VLI_NATIVE_LITTLE_ENDIAN
-        reverse_bytes(priv, 32u);
-        reverse_bytes(hash, 32u);
-        reverse_bytes(exp_r, 32u);
-        reverse_bytes(exp_s, 32u);
-#endif
         if (!uECC_sign_deterministic(priv, hash, 64u, &ctx.uECC, sig, uECC_secp256r1()) ||
             !uECC_compute_public_key(priv, pub, uECC_secp256r1()) ||
             !uECC_verify(pub, hash, 64u, sig, uECC_secp256r1())) {
@@ -556,12 +514,6 @@ static int test_sha512(void) {
         ctx.uECC.update_hash(&ctx.uECC, msg_sample, 6u);
         ctx.uECC.finish_hash(&ctx.uECC, hash);
 
-#if uECC_VLI_NATIVE_LITTLE_ENDIAN
-        reverse_bytes(priv, 48u);
-        reverse_bytes(hash, 48u);
-        reverse_bytes(exp_r, 48u);
-        reverse_bytes(exp_s, 48u);
-#endif
         if (!uECC_sign_deterministic(priv, hash, 64u, &ctx.uECC, sig, uECC_secp384r1()) ||
             !uECC_compute_public_key(priv, pub, uECC_secp384r1()) ||
             !uECC_verify(pub, hash, 64u, sig, uECC_secp384r1())) {

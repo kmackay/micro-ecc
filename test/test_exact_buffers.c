@@ -1,8 +1,7 @@
 /* Copyright 2026, Kenneth MacKay. Licensed under the BSD 2-clause license. */
 
-/* Exact-size buffer regression test for public Weierstrass APIs in both
-   big-endian (uECC_VLI_NATIVE_LITTLE_ENDIAN=0) and native little-endian
-   (uECC_VLI_NATIVE_LITTLE_ENDIAN=1) modes across all word sizes.
+/* Exact-size and unaligned buffer regression test for public Weierstrass APIs
+   across all word sizes.
 
    Every caller-visible buffer is allocated with malloc() at the exact byte size
    documented by uECC_curve_private_key_size() / uECC_curve_public_key_size()
@@ -42,30 +41,42 @@ static void dirty_stack(uint8_t fill) {
     }
 }
 
-static int test_curve(uECC_Curve c, const char *name) {
+static int test_curve_aligned(uECC_Curve c, const char *name, size_t misalign) {
     size_t priv_sz = (size_t)uECC_curve_private_key_size(c);
     size_t pub_sz = (size_t)uECC_curve_public_key_size(c);
     size_t sec_sz = pub_sz / 2u;
     size_t comp_sz = sec_sz + 1u;
 
-    uint8_t *priv1 = (uint8_t *)malloc(priv_sz);
-    uint8_t *priv2 = (uint8_t *)malloc(priv_sz);
-    uint8_t *pub1 = (uint8_t *)malloc(pub_sz);
-    uint8_t *pub2 = (uint8_t *)malloc(pub_sz);
-    uint8_t *pubc = (uint8_t *)malloc(pub_sz);
-    uint8_t *wire = (uint8_t *)malloc(pub_sz);
-    uint8_t *sec1 = (uint8_t *)malloc(sec_sz);
-    uint8_t *sec2 = (uint8_t *)malloc(sec_sz);
-    uint8_t *sig = (uint8_t *)malloc(pub_sz);
-    uint8_t *comp = (uint8_t *)malloc(comp_sz);
-    uint8_t *hash = (uint8_t *)malloc(32u);
+    uint8_t *priv1_raw = (uint8_t *)malloc(priv_sz + misalign);
+    uint8_t *priv2_raw = (uint8_t *)malloc(priv_sz + misalign);
+    uint8_t *pub1_raw = (uint8_t *)malloc(pub_sz + misalign);
+    uint8_t *pub2_raw = (uint8_t *)malloc(pub_sz + misalign);
+    uint8_t *pubc_raw = (uint8_t *)malloc(pub_sz + misalign);
+    uint8_t *wire_raw = (uint8_t *)malloc(pub_sz + misalign);
+    uint8_t *sec1_raw = (uint8_t *)malloc(sec_sz + misalign);
+    uint8_t *sec2_raw = (uint8_t *)malloc(sec_sz + misalign);
+    uint8_t *sig_raw = (uint8_t *)malloc(pub_sz + misalign);
+    uint8_t *comp_raw = (uint8_t *)malloc(comp_sz + misalign);
+    uint8_t *hash_raw = (uint8_t *)malloc(32u + misalign);
+    uint8_t *priv1, *priv2, *pub1, *pub2, *pubc, *wire, *sec1, *sec2, *sig, *comp, *hash;
     int rc = 0;
 
-    if (!priv1 || !priv2 || !pub1 || !pub2 || !pubc || !wire ||
-        !sec1 || !sec2 || !sig || !comp || !hash) {
+    if (!priv1_raw || !priv2_raw || !pub1_raw || !pub2_raw || !pubc_raw || !wire_raw ||
+        !sec1_raw || !sec2_raw || !sig_raw || !comp_raw || !hash_raw) {
         fprintf(stderr, "FAILED %s: malloc returned NULL\n", name);
         return 1;
     }
+    priv1 = priv1_raw + misalign;
+    priv2 = priv2_raw + misalign;
+    pub1 = pub1_raw + misalign;
+    pub2 = pub2_raw + misalign;
+    pubc = pubc_raw + misalign;
+    wire = wire_raw + misalign;
+    sec1 = sec1_raw + misalign;
+    sec2 = sec2_raw + misalign;
+    sig = sig_raw + misalign;
+    comp = comp_raw + misalign;
+    hash = hash_raw + misalign;
     memset(hash, 0x33, 32u);
 
     /* 1. Key generation and public-key computation into exact-size buffers. */
@@ -96,13 +107,8 @@ static int test_curve(uECC_Curve c, const char *name) {
         uint8_t *sBA1 = (uint8_t *)malloc(sec_sz);
         CHECK(dA && dB && pA && pB && sAB0 && sBA0 && sAB1 && sBA1);
 
-#if uECC_VLI_NATIVE_LITTLE_ENDIAN
-        dA[0] = 5u;
-        dB[0] = 7u;
-#else
         dA[priv_sz - 1u] = 5u;
         dB[priv_sz - 1u] = 7u;
-#endif
         CHECK(uECC_compute_public_key(dA, pA, c));
         CHECK(uECC_compute_public_key(dB, pB, c));
 
@@ -127,22 +133,13 @@ static int test_curve(uECC_Curve c, const char *name) {
             };
             size_t j;
             for (j = 0; j < 20u; ++j) {
-#if uECC_VLI_NATIVE_LITTLE_ENDIAN
-                CHECK(sAB0[j] == p160_ref_be[19u - j]);
-#else
                 CHECK(sAB0[j] == p160_ref_be[j]);
-#endif
             }
 
-            /* Exercise secp160r1's 161st private-key bit (byte 20 in LE, byte 0 in BE). */
+            /* Exercise secp160r1's 161st private-key bit (byte 0 in big-endian). */
             memset(dA, 0, priv_sz);
-#if uECC_VLI_NATIVE_LITTLE_ENDIAN
-            dA[0] = 0x56u;
-            dA[20] = 0x01u;
-#else
             dA[0] = 0x01u;
             dA[20] = 0x56u;
-#endif
             CHECK(uECC_compute_public_key(dA, pA, c));
             dirty_stack(0xA5u);
             CHECK(uECC_shared_secret(pB, dA, sAB0, c));
@@ -232,16 +229,26 @@ static int test_curve(uECC_Curve c, const char *name) {
 
 #if uECC_SUPPORTS_SHA512
     {
+        uECC_SHA512_HashContext hctx512;
         uint8_t msg[3] = { 'x', 'y', 'z' };
+        uECC_SHA512_HashContext_init(&hctx512);
+        CHECK(uECC_sign_deterministic(priv1, hash, 32u, &hctx512.uECC, sig, c));
+        CHECK(uECC_verify(wire, hash, 32u, sig, c));
         CHECK(uECC_sign_sha512(priv1, msg, sizeof(msg), sig, c));
         CHECK(uECC_verify_sha512(wire, msg, sizeof(msg), sig, c));
     }
 #endif
 #endif /* uECC_SUPPORTS_ECDSA */
 
-    free(priv1); free(priv2); free(pub1); free(pub2); free(pubc);
-    free(wire); free(sec1); free(sec2); free(sig); free(comp); free(hash);
+    free(priv1_raw); free(priv2_raw); free(pub1_raw); free(pub2_raw); free(pubc_raw);
+    free(wire_raw); free(sec1_raw); free(sec2_raw); free(sig_raw); free(comp_raw); free(hash_raw);
     return rc;
+}
+
+static int test_curve(uECC_Curve c, const char *name) {
+    if (test_curve_aligned(c, name, 0u)) return 1;
+    if (test_curve_aligned(c, name, 1u)) return 1;
+    return 0;
 }
 
 int main(void) {

@@ -225,7 +225,7 @@ __attribute__((noinline)) static uint16_t wm_used(void) {{
 """
 
 
-def _payload_and_ops(kind, bench_curve, use_make_key):
+def _payload_and_ops(kind, bench_curve):
     """Return (payload_c, setup_c, ops) where ops is a 4-tuple for (ecdh, keygen, sign, ver).
 
     Each op entry is (key, active, call_expr, post_check_stmt).
@@ -254,7 +254,7 @@ def _payload_and_ops(kind, bench_curve, use_make_key):
     ksz = 48 if is_384 else 32
     psz = 96 if is_384 else 64
     hsz = 48 if is_384 else 32
-    use_p256_vec = (bench_curve == "secp256r1" and not use_make_key)
+    use_p256_vec = (bench_curve == "secp256r1")
 
     rng_c = (
         "static uint32_t prng = 0x13579BDFUL;\n"
@@ -313,8 +313,8 @@ def _payload_and_ops(kind, bench_curve, use_make_key):
     return "".join(parts), setup, ops
 
 
-def gen_bench_c(arch, kind, bench_curve, use_make_key=False):
-    payload, setup, ops = _payload_and_ops(kind, bench_curve, use_make_key)
+def gen_bench_c(arch, kind, bench_curve):
+    payload, setup, ops = _payload_and_ops(kind, bench_curve)
     is_384 = bench_curve in ("secp384r1", "brainpoolP384r1")
     op_vars = {
         "ecdh": ("t_ecdh", "se", "ECDH="),
@@ -627,18 +627,13 @@ def _effective_kind(kind, extra):
     return kind
 
 
-def _needs_make_key(extra):
-    return any(f.replace(" ", "") == "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1" for f in extra)
-
-
 def run_embedded(tc, tools, arch, tag, extra, curves, bench_curve, kind, td):
     d = os.path.join(td, tag)
     os.makedirs(d, exist_ok=True)
     kind = _effective_kind(kind, extra)
-    use_make_key = _needs_make_key(extra)
     cf = cdefs(curves) + extra
     uecc_c = os.path.join(REPO_ROOT, "uECC.c")
-    src = gen_bench_c(arch, kind, bench_curve, use_make_key=use_make_key)
+    src = gen_bench_c(arch, kind, bench_curve)
 
     if arch in ("arm_m4", "arm_m3", "arm_m0"):
         cpu, mach = {
@@ -901,10 +896,9 @@ def compile_x64(tc, arch, tag, extra, curves, bench_curve, kind, td):
     d = os.path.join(td, tag)
     os.makedirs(d, exist_ok=True)
     kind = _effective_kind(kind, extra)
-    use_make_key = _needs_make_key(extra)
     c = os.path.join(d, "b.c")
     with open(c, "w") as f:
-        f.write(gen_bench_c(arch, kind, bench_curve, use_make_key=use_make_key))
+        f.write(gen_bench_c(arch, kind, bench_curve))
     obj = os.path.join(d, "uecc.o")
     exe = os.path.join(d, "b")
     isa_flags = ["-mbmi2", "-madx"] if arch == "x64_adx" else []

@@ -64,7 +64,6 @@ static int mem_eq(const uint8_t *a, const uint8_t *b, unsigned n) {
 }
 
 #if uECC_HAS_WEIERSTRASS
-/* Word-aligned static buffers so uECC_VLI_NATIVE_LITTLE_ENDIAN=1 works on strict-alignment targets */
 static uECC_word_t b_priv1[uECC_MAX_WORDS], b_priv2[uECC_MAX_WORDS];
 static uECC_word_t b_pub1[uECC_MAX_WORDS * 2], b_pub2[uECC_MAX_WORDS * 2], b_pub_chk[uECC_MAX_WORDS * 2];
 static uECC_word_t b_sec1[uECC_MAX_WORDS], b_sec2[uECC_MAX_WORDS];
@@ -73,22 +72,22 @@ static uECC_word_t b_sig[uECC_MAX_WORDS * 2], b_hash[uECC_MAX_WORDS];
 static uint8_t b_comp[uECC_MAX_WORDS * uECC_WORD_SIZE + 1];
 #endif
 
-#if uECC_SUPPORTS_secp256r1 && !uECC_VLI_NATIVE_LITTLE_ENDIAN
+#if uECC_SUPPORTS_secp256r1
 static const uint8_t P256_PRIV1[32] = {0xc9,0xaf,0xa9,0xd8,0x45,0xba,0x75,0x16,0x6b,0x5c,0x21,0x57,0x67,0xb1,0xd6,0x93,0x4e,0x50,0xc3,0xdb,0x36,0xe8,0x9b,0x12,0x7b,0x8a,0x62,0x2b,0x12,0x0f,0x67,0x21};
 static const uint8_t P256_PUB2[64]  = {0x1c,0xcb,0xe9,0x1c,0x07,0x5f,0xc7,0xf4,0xf0,0x33,0xbf,0xa2,0x48,0xdb,0x8f,0xcc,0xd3,0x56,0x5d,0xe9,0x4b,0xbf,0xb1,0x2f,0x3c,0x59,0xff,0x46,0xc2,0x71,0xbf,0x83,0xce,0x40,0x14,0xc6,0x88,0x11,0xf9,0xa2,0x1a,0x1f,0xdb,0x2c,0x0e,0x61,0x13,0xe0,0x6d,0xb7,0xca,0x93,0xb7,0x40,0x4e,0x78,0xdc,0x7c,0xcd,0x5c,0xa8,0x9a,0x4c,0xa9};
 static const uint8_t P256_SEXP[32]  = {0x87,0x4c,0xc8,0x8b,0xaf,0x56,0x77,0x2e,0xba,0x61,0xb4,0xcc,0xb2,0x40,0xed,0x93,0xd9,0x6f,0x23,0x45,0xb3,0x46,0xd0,0xe7,0xf9,0xd5,0x8a,0x3a,0x55,0x55,0x35,0xd0};
 #endif
-#if uECC_SUPPORTS_secp384r1 && !uECC_VLI_NATIVE_LITTLE_ENDIAN
+#if uECC_SUPPORTS_secp384r1
 static const uint8_t P384_PRIV1[48] = {0x6b,0x9d,0x3d,0xad,0x2e,0x1b,0x8c,0x1c,0x05,0xb1,0x98,0x75,0xb6,0x65,0x9f,0x4d,0xe2,0x3c,0x3b,0x66,0x7b,0xf2,0x97,0xba,0x9a,0xa4,0x77,0x40,0x78,0x71,0x37,0xd8,0x96,0xd5,0x72,0x4e,0x4c,0x70,0xa8,0x25,0xf8,0x72,0xc9,0xea,0x60,0xd2,0xed,0xf5};
 static const uint8_t P384_PUB2[96]  = {0xcf,0xb6,0xbd,0x53,0xde,0x2c,0x21,0x87,0x16,0x67,0x31,0x79,0xe3,0xab,0x55,0x96,0x01,0x63,0x87,0x3e,0x2a,0x40,0xbf,0xdc,0x2a,0x90,0x73,0x87,0xc7,0x79,0xb5,0xee,0xdd,0xab,0x36,0xb8,0xb8,0x68,0x1e,0x90,0x25,0xf7,0x54,0xc9,0x56,0x71,0xc0,0xb8,0x1b,0xc8,0x59,0x57,0x0e,0xe8,0x9c,0x4a,0x6e,0xfa,0x71,0x0e,0x71,0x31,0x7b,0xac,0x8d,0xe7,0xa2,0x16,0xdd,0x9d,0x23,0xc7,0x3b,0xe7,0xc2,0xd2,0xa6,0x4a,0xda,0x22,0x6c,0xad,0xaa,0x09,0x11,0x43,0x4c,0x33,0xac,0x36,0x9b,0x01,0x2a,0x22,0x3f,0x65};
 static const uint8_t P384_SEXP[48]  = {0x4a,0xd5,0x2f,0x04,0xc0,0x5d,0xeb,0xd7,0x7f,0xf8,0x1c,0xf8,0xe3,0x11,0x89,0xc3,0x70,0xf2,0xd9,0x63,0x0f,0x9e,0xc4,0x69,0xec,0x61,0x47,0xdb,0x8a,0x41,0x41,0x75,0xc9,0x68,0x84,0xce,0x97,0x60,0xf6,0xa8,0x70,0xfb,0xb3,0x39,0x83,0x9d,0x22,0x45};
 #endif
-#if uECC_SUPPORTS_brainpoolP256r1 && !uECC_VLI_NATIVE_LITTLE_ENDIAN
+#if uECC_SUPPORTS_brainpoolP256r1
 static const uint8_t BP256_PRIV1[32] = {0x81,0xdb,0x1e,0xe1,0x00,0x15,0x0f,0xf2,0xea,0x33,0x8d,0x70,0x82,0x71,0xbe,0x38,0x30,0x0c,0xb5,0x42,0x41,0xd7,0x99,0x50,0xf7,0x7b,0x06,0x30,0x39,0x80,0x4f,0x1d};
 static const uint8_t BP256_PUB2[64]  = {0x8d,0x2d,0x68,0x8c,0x6c,0xf9,0x3e,0x11,0x60,0xad,0x04,0xcc,0x44,0x29,0x11,0x7d,0xc2,0xc4,0x18,0x25,0xe1,0xe9,0xfc,0xa0,0xad,0xdd,0x34,0xe6,0xf1,0xb3,0x9f,0x7b,0x99,0x0c,0x57,0x52,0x08,0x12,0xbe,0x51,0x26,0x41,0xe4,0x70,0x34,0x83,0x21,0x06,0xbc,0x7d,0x3e,0x8d,0xd0,0xe4,0xc7,0xf1,0x13,0x6d,0x70,0x06,0x54,0x7c,0xec,0x6a};
 static const uint8_t BP256_SEXP[32]  = {0x89,0xaf,0xc3,0x9d,0x41,0xd3,0xb3,0x27,0x81,0x4b,0x80,0x94,0x0b,0x04,0x25,0x90,0xf9,0x65,0x56,0xec,0x91,0xe6,0xae,0x79,0x39,0xbc,0xe3,0x1f,0x3a,0x18,0xbf,0x2b};
 #endif
-#if uECC_SUPPORTS_brainpoolP384r1 && !uECC_VLI_NATIVE_LITTLE_ENDIAN
+#if uECC_SUPPORTS_brainpoolP384r1
 static const uint8_t BP384_PRIV1[48] = {0x1e,0x20,0xf5,0xe0,0x48,0xa5,0x88,0x6f,0x1f,0x15,0x7c,0x74,0xe9,0x1b,0xde,0x2b,0x98,0xc8,0xb5,0x2d,0x58,0xe5,0x00,0x3d,0x57,0x05,0x3f,0xc4,0xb0,0xbd,0x65,0xd6,0xf1,0x5e,0xb5,0xd1,0xee,0x16,0x10,0xdf,0x87,0x07,0x95,0x14,0x36,0x27,0xd0,0x42};
 static const uint8_t BP384_PUB2[96]  = {0x4d,0x44,0x32,0x6f,0x26,0x9a,0x59,0x7a,0x5b,0x58,0xbb,0xa5,0x65,0xda,0x55,0x56,0xed,0x7f,0xd9,0xa8,0xa9,0xeb,0x76,0xc2,0x5f,0x46,0xdb,0x69,0xd1,0x9d,0xc8,0xce,0x6a,0xd1,0x8e,0x40,0x4b,0x15,0x73,0x8b,0x20,0x86,0xdf,0x37,0xe7,0x1d,0x1e,0xb4,0x62,0xd6,0x92,0x13,0x6d,0xe5,0x6c,0xbe,0x93,0xbf,0x5f,0xa3,0x18,0x8e,0xf5,0x8b,0xc8,0xa3,0xa0,0xec,0x6c,0x1e,0x15,0x1a,0x21,0x03,0x8a,0x42,0xe9,0x18,0x53,0x29,0xb5,0xb2,0x75,0x90,0x3d,0x19,0x2f,0x8d,0x4e,0x1f,0x32,0xfe,0x9c,0xc7,0x8c,0x48};
 static const uint8_t BP384_SEXP[48]  = {0x0b,0xd9,0xd3,0xa7,0xea,0x0b,0x3d,0x51,0x9d,0x09,0xd8,0xe4,0x8d,0x07,0x85,0xfb,0x74,0x4a,0x6b,0x35,0x5e,0x63,0x04,0xbc,0x51,0xc2,0x29,0xfb,0xbc,0xe2,0x39,0xbb,0xad,0xf6,0x40,0x37,0x15,0xc3,0x5d,0x4f,0xb2,0xa5,0x44,0x4f,0x57,0x5d,0x4f,0x42};
@@ -116,11 +115,7 @@ static int test_one_curve(uECC_Curve c, int curve_id) {
     if (!uECC_valid_public_key(pub1, c)) return 0;
     /* Flipping bit 1 of y's LSB byte guarantees y' != y and y' != p - y (odd p). */
     {
-#if uECC_VLI_NATIVE_LITTLE_ENDIAN
-        unsigned y_lsb_idx = sec_sz;
-#else
         unsigned y_lsb_idx = pub_sz - 1;
-#endif
         pub1[y_lsb_idx] ^= 0x02;
         if (uECC_valid_public_key(pub1, c)) return 0;
         pub1[y_lsb_idx] ^= 0x02;
@@ -139,7 +134,7 @@ static int test_one_curve(uECC_Curve c, int curve_id) {
         for (i = 0; i < sec_sz; ++i) if (sec2[i] != 0) return 0;
     }
 
-#if uECC_SUPPORTS_secp256r1 && !uECC_VLI_NATIVE_LITTLE_ENDIAN
+#if uECC_SUPPORTS_secp256r1
     if (curve_id == 1) {
         for (i = 0; i < 32; ++i) priv2[i] = P256_PRIV1[i];
         for (i = 0; i < 64; ++i) pub2[i] = P256_PUB2[i];
@@ -147,7 +142,7 @@ static int test_one_curve(uECC_Curve c, int curve_id) {
         if (!mem_eq(sec1, P256_SEXP, 32)) return 0;
     }
 #endif
-#if uECC_SUPPORTS_secp384r1 && !uECC_VLI_NATIVE_LITTLE_ENDIAN
+#if uECC_SUPPORTS_secp384r1
     if (curve_id == 2) {
         for (i = 0; i < 48; ++i) priv2[i] = P384_PRIV1[i];
         for (i = 0; i < 96; ++i) pub2[i] = P384_PUB2[i];
@@ -155,7 +150,7 @@ static int test_one_curve(uECC_Curve c, int curve_id) {
         if (!mem_eq(sec1, P384_SEXP, 48)) return 0;
     }
 #endif
-#if uECC_SUPPORTS_brainpoolP256r1 && !uECC_VLI_NATIVE_LITTLE_ENDIAN
+#if uECC_SUPPORTS_brainpoolP256r1
     if (curve_id == 3) {
         for (i = 0; i < 32; ++i) priv2[i] = BP256_PRIV1[i];
         for (i = 0; i < 64; ++i) pub2[i] = BP256_PUB2[i];
@@ -163,7 +158,7 @@ static int test_one_curve(uECC_Curve c, int curve_id) {
         if (!mem_eq(sec1, BP256_SEXP, 32)) return 0;
     }
 #endif
-#if uECC_SUPPORTS_brainpoolP384r1 && !uECC_VLI_NATIVE_LITTLE_ENDIAN
+#if uECC_SUPPORTS_brainpoolP384r1
     if (curve_id == 4) {
         for (i = 0; i < 48; ++i) priv2[i] = BP384_PRIV1[i];
         for (i = 0; i < 96; ++i) pub2[i] = BP384_PUB2[i];
@@ -211,13 +206,9 @@ static int test_one_curve(uECC_Curve c, int curve_id) {
         uECC_Curve cur = uECC_LOAD_CURVE(c);
         unsigned priv_sz = (unsigned)uECC_curve_private_key_size(c);
         for (i = 0; i < sizeof(b_priv2); ++i) priv2[i] = 0;
-#if uECC_VLI_NATIVE_LITTLE_ENDIAN
-        priv2[0] = 1;
-#else
         priv2[priv_sz - 1] = 1;
-#endif
-        vli_toBytes(pub2, cur->num_bytes, cur->G);
-        vli_toBytes(pub2 + cur->num_bytes, cur->num_bytes, cur->G + cur->num_words);
+        uECC_vli_nativeToBytes(pub2, cur->num_bytes, cur->G);
+        uECC_vli_nativeToBytes(pub2 + cur->num_bytes, cur->num_bytes, cur->G + cur->num_words);
         if (!uECC_sign(priv2, hash, sec_sz, sig, c)) return 0;
         if (!uECC_verify(pub2, hash, sec_sz, sig, c)) return 0;
     }
@@ -582,7 +573,7 @@ static int test_sha256_adapter(void) {
     g_sha256_ctx.uECC.update_hash(&g_sha256_ctx.uECC, ABC, 3);
     g_sha256_ctx.uECC.finish_hash(&g_sha256_ctx.uECC, dig);
     if (!mem_eq(dig, EXP, 32)) return 0;
-#if uECC_SUPPORTS_ECDSA && uECC_SUPPORTS_secp256r1 && !uECC_VLI_NATIVE_LITTLE_ENDIAN && uECC_RFC6979_CONFORMANT
+#if uECC_SUPPORTS_ECDSA && uECC_SUPPORTS_secp256r1 && uECC_RFC6979_CONFORMANT
     {
         static const uint8_t SAMPLE[6] = { 's', 'a', 'm', 'p', 'l', 'e' };
         static const uint8_t EXP_SIG[64] = {
@@ -637,7 +628,7 @@ static int test_sha512_adapter(void) {
     g_sha512_ctx.uECC.update_hash(&g_sha512_ctx.uECC, ABC, 3);
     g_sha512_ctx.uECC.finish_hash(&g_sha512_ctx.uECC, dig);
     if (!mem_eq(dig, EXP, 64)) return 0;
-#if uECC_SUPPORTS_ECDSA && uECC_SUPPORTS_secp256r1 && !uECC_VLI_NATIVE_LITTLE_ENDIAN && uECC_RFC6979_CONFORMANT
+#if uECC_SUPPORTS_ECDSA && uECC_SUPPORTS_secp256r1 && uECC_RFC6979_CONFORMANT
     {
         static const uint8_t SAMPLE[6] = { 's', 'a', 'm', 'p', 'l', 'e' };
         static const uint8_t EXP_SIG[64] = {
@@ -1150,7 +1141,6 @@ def build_jobs(avail, quick=False):
             add(f"rt_{a}_bp384_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ("brainpoolP384r1",))
             add(f"rt_{a}_bp384_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"], ("brainpoolP384r1",))
             add(f"rt_{a}_ct1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"], ("secp256r1",))
-            add(f"rt_{a}_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp256r1",))
             add(f"rt_{a}_glv_vm2", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2"], ("secp256k1",))
             add(f"rt_{a}_rec_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ("secp256r1", "secp256k1"))
             add(f"rt_{a}_x25519_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_x25519=1"], ())
@@ -1170,29 +1160,22 @@ def build_jobs(avail, quick=False):
                 add(f"rt_{a}_p256_L0", a, ["-DuECC_OPTIMIZATION_LEVEL=0"], ("secp256r1",))
             else:
                 add(f"rt_{a}_mc5_L{L}", a, [f"-DuECC_OPTIMIZATION_LEVEL={L}"], ALL5)
-        add(f"rt_{a}_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ALL5)
-        add(f"rt_{a}_le1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_ENABLE_VLI_API=1"], ALL5)
-        add(f"rt_{a}_le1_mont0", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_P256_MONTGOMERY=0"], ("secp256r1",))
+        add(f"rt_{a}_mont0_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_P256_MONTGOMERY=0"], ("secp256r1",))
         add(f"rt_{a}_ct1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"], ALL5)
         add(f"rt_{a}_p384_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ("secp384r1",))
         add(f"rt_{a}_p384_ct1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1", "-DuECC_ENABLE_VLI_API=1"], ("secp384r1",))
-        add(f"rt_{a}_p384_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp384r1",))
         add(f"rt_{a}_mc6_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6"], ALL6)
         add(f"rt_{a}_bp256_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ("brainpoolP256r1",))
         add(f"rt_{a}_bp256_ct1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1", "-DuECC_ENABLE_VLI_API=1"], ("brainpoolP256r1",))
-        add(f"rt_{a}_bp256_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("brainpoolP256r1",))
         add(f"rt_{a}_bp384_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ("brainpoolP384r1",))
         add(f"rt_{a}_bp384_ct1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1", "-DuECC_ENABLE_VLI_API=1"], ("brainpoolP384r1",))
-        add(f"rt_{a}_bp384_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("brainpoolP384r1",))
         add(f"rt_{a}_mc8_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6"], ALL8)
         add(f"rt_{a}_rec_mc8_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ALL8)
         add(f"rt_{a}_rec_mc8_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ALL8)
-        add(f"rt_{a}_rec_le1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ALL8)
         add(f"rt_{a}_rec_comp0_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_COMPRESSED_POINT=0", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ALL5)
         add(f"rt_{a}_x25519_L0", a, ["-DuECC_OPTIMIZATION_LEVEL=0", "-DuECC_SUPPORTS_x25519=1"], ())
         add(f"rt_{a}_x25519_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_x25519=1"], ())
         add(f"rt_{a}_x25519_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_x25519=1", "-DuECC_CONSTANT_TIME=1"], ())
-        add(f"rt_{a}_x25519_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_x25519=1", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ())
         add(f"rt_{a}_ed25519_L0", a, ["-DuECC_OPTIMIZATION_LEVEL=0", "-DuECC_SUPPORTS_ed25519=1"], ())
         add(f"rt_{a}_ed25519_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_ed25519=1"], ())
         add(f"rt_{a}_ed25519_L4", a, ["-DuECC_OPTIMIZATION_LEVEL=4", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_SUPPORT_ED25519_CONTEXT=1"], ())
@@ -1203,7 +1186,6 @@ def build_jobs(avail, quick=False):
         add(f"rt_{a}_sha_vli_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_ENABLE_VLI_API=1"], ("secp256r1",))
         add(f"rt_{a}_glv_vm1_k1", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=1"], ("secp256k1",))
         add(f"rt_{a}_glv_vm2_mc5", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2"], ALL5)
-        add(f"rt_{a}_glv_le1_k1", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp256k1",))
 
     # Full pairwise option coverage on host
     pair_host = "x64_gcc" if "x64_gcc" in avail_set else ("x64_clang" if "x64_clang" in avail_set else None)
@@ -1220,7 +1202,7 @@ def build_jobs(avail, quick=False):
             for glv in (0, 1):
                 add(f"rt_host_vm{vm}_glv{glv}", pair_host, ["-DuECC_OPTIMIZATION_LEVEL=2", f"-DuECC_VERIFY_METHOD={vm}", f"-DuECC_SECP256K1_GLV={glv}"], ALL5)
         add("rt_host_sink", pair_host, [
-            "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1",
+            "-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1",
             "-DuECC_SUPPORT_COMPRESSED_POINT=0", "-DuECC_ENABLE_VLI_API=1", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2",
         ], ALL5)
         for L in range(7):
@@ -1247,25 +1229,21 @@ def build_jobs(avail, quick=False):
         add(f"rt_{a}_p384_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ("secp384r1",))
         add(f"rt_{a}_p384_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6"], ("secp384r1",))
         add(f"rt_{a}_p384_ct1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1"], ("secp384r1",))
-        add(f"rt_{a}_p384_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp384r1",))
         add(f"rt_{a}_p256p384_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6"], ("secp256r1", "secp384r1"))
         add(f"rt_{a}_mc6_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ALL6)
         add(f"rt_{a}_bp256_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ("brainpoolP256r1",))
         add(f"rt_{a}_bp256_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6"], ("brainpoolP256r1",))
         add(f"rt_{a}_bp256_ct1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1"], ("brainpoolP256r1",))
-        add(f"rt_{a}_bp256_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("brainpoolP256r1",))
         add(f"rt_{a}_bp256_vli_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ENABLE_VLI_API=1"], ("brainpoolP256r1",))
         add(f"rt_{a}_bp384_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ("brainpoolP384r1",))
         add(f"rt_{a}_bp384_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6"], ("brainpoolP384r1",))
         add(f"rt_{a}_bp384_ct1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1"], ("brainpoolP384r1",))
-        add(f"rt_{a}_bp384_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("brainpoolP384r1",))
         add(f"rt_{a}_p256bp256_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6"], ("secp256r1", "brainpoolP256r1"))
         add(f"rt_{a}_bp256bp384_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ("brainpoolP256r1", "brainpoolP384r1"))
         add(f"rt_{a}_mc8_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2"], ALL8)
         add(f"rt_{a}_rec_mc5_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ALL5)
         add(f"rt_{a}_rec_p256k1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ("secp256r1", "secp256k1"))
         add(f"rt_{a}_rec_bp_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ("brainpoolP256r1", "brainpoolP384r1"))
-        add(f"rt_{a}_rec_le1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1"], ("secp256r1", "secp256k1"))
         add(f"rt_{a}_x25519_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_x25519=1"], ())
         add(f"rt_{a}_x25519_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_x25519=1", "-DuECC_CONSTANT_TIME=1"], ())
         add(f"rt_{a}_p256x25519_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_x25519=1"], ("secp256r1",))
@@ -1275,9 +1253,6 @@ def build_jobs(avail, quick=False):
         add(f"rt_{a}_ed_x25519_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_x25519=1", "-DuECC_SUPPORTS_ed25519=1", "-DuECC_SUPPORT_ED25519_CONTEXT=1"], ())
         add(f"rt_{a}_ct1_L1", a, ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_CONSTANT_TIME=1"], ("secp256r1",))
         add(f"rt_{a}_ct1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_CONSTANT_TIME=1"], ("secp256r1",))
-        add(f"rt_{a}_le1_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp256r1",))
-        add(f"rt_{a}_le1_mont0_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_P256_MONTGOMERY=0"], ("secp256r1",))
-        add(f"rt_{a}_le1_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ALL5)
         add(f"rt_{a}_comp0_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORT_COMPRESSED_POINT=0"], ("secp256r1",))
         add(f"rt_{a}_vli_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_ENABLE_VLI_API=1"], ALL5)
         add(f"rt_{a}_vli_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ENABLE_VLI_API=1"], ("secp256r1",))
@@ -1285,7 +1260,7 @@ def build_jobs(avail, quick=False):
         add(f"rt_{a}_ecdsa0_L6", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SUPPORTS_ECDSA=0"], ("secp256r1",))
         add(f"rt_{a}_sha_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1"], ("secp256r1",))
         add(f"rt_{a}_glv_vm1", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=1"], ("secp256k1",))
-        add(f"rt_{a}_glv_vm2_le1", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"], ("secp256k1",))
+        add(f"rt_{a}_glv_vm2", a, ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_SECP256K1_GLV=1", "-DuECC_VERIFY_METHOD=2"], ("secp256k1",))
         add(f"rt_{a}_mont0_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_P256_MONTGOMERY=0"], ("secp256r1",))
         add(f"rt_{a}_sq1_L1", a, ["-DuECC_OPTIMIZATION_LEVEL=1", "-DuECC_SQUARE_FUNC=1"], ("secp256r1",))
         add(f"rt_{a}_gcd2_L2", a, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SAFEGCD=2"], ("secp256r1",))
@@ -1448,8 +1423,7 @@ def main():
         upstream_jobs.append(("test_rng_requirement.c", 2, rng_req_flags + ("-DuECC_POSIX_USE_GETRANDOM=0",), "_rng_urandom"))
         hash_flags = tuple(cdefs(ALL8) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1"])
         hash_rec_flags = tuple(cdefs(ALL8) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1"])
-        hash_le_rec_flags = tuple(cdefs(ALL8) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
-        hash_rfc0_flags = tuple(cdefs(ALL8) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_RFC6979_CONFORMANT=0", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])
+        hash_rfc0_flags = tuple(cdefs(ALL8) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_RFC6979_CONFORMANT=0"])
         ptadd_flags = tuple(cdefs(ALL8) + ["-DuECC_ENABLE_VLI_API=1"])
         for L in (0, 2, 6):
             upstream_jobs.append(("test_hash.c", L, hash_flags, "_hash_all8"))
@@ -1457,7 +1431,6 @@ def main():
             upstream_jobs.append(("test_mmod_fast.c", L, ptadd_flags, "_mmod_all8"))
             upstream_jobs.append(("test_pubkey_validation.c", L, ptadd_flags, "_pkval_all8"))
         upstream_jobs.append(("test_pubkey_validation.c", 2, ptadd_flags + ("-DuECC_CONSTANT_TIME=1",), "_pkval_ct1"))
-        upstream_jobs.append(("test_pubkey_validation.c", 2, ptadd_flags + ("-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1",), "_pkval_le"))
         upstream_jobs.append(("test_pubkey_validation.c", 2, tuple(cdefs(ALL8) + ["-DuECC_SUPPORTS_ECDSA=0"]), "_pkval_ecdh_only"))
         upstream_jobs.append((
             "test_mmod_fast.c", 1,
@@ -1480,38 +1453,36 @@ def main():
             "_mmod_ct1_w8_noint128",
         ))
         upstream_jobs.append(("test_hash.c", 2, hash_rec_flags, "_hash_rec_all8"))
-        upstream_jobs.append(("test_hash.c", 2, hash_le_rec_flags, "_hash_le_rec_all8"))
-        upstream_jobs.append(("test_hash.c", 2, hash_rfc0_flags, "_hash_rfc0_le_all8"))
+        upstream_jobs.append(("test_hash.c", 2, hash_rfc0_flags, "_hash_rfc0_all8"))
         for sc in (0, 1, 2, 3):
             upstream_jobs.append(("test_hash.c", 2, hash_rec_flags + (f"-DuECC_SHA_COMPACT={sc}",), f"_hash_sc{sc}"))
-        # Exact-size buffer regression tests (with ASan+UBSan when supported by host_cc),
-        # targeting non-word-aligned curves (secp160r1, secp224r1) in NATIVE_LITTLE_ENDIAN mode.
+        # Exact-size and unaligned buffer regression tests (with ASan+UBSan when supported by host_cc),
+        # targeting non-word-aligned curves (secp160r1, secp224r1) across word sizes.
         san_flags = detect_host_sanitizers(tc)
         exact_base = tuple(cdefs(ALL8) + [
             "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORT_NORMALIZE_SIGNATURE=1",
             "-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1",
         ]) + san_flags
         for L in (2, 6):
-            upstream_jobs.append(("test_exact_buffers.c", L, exact_base, "_all8_be"))
-            upstream_jobs.append(("test_exact_buffers.c", L, exact_base + ("-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1",), "_all8_le"))
+            upstream_jobs.append(("test_exact_buffers.c", L, exact_base, "_all8"))
             for ws in (1, 2, 4):
                 upstream_jobs.append((
                     "test_exact_buffers.c", L,
-                    exact_base + ("-DuECC_PLATFORM=0", f"-DuECC_WORD_SIZE={ws}", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"),
-                    f"_w{ws}_le",
+                    exact_base + ("-DuECC_PLATFORM=0", f"-DuECC_WORD_SIZE={ws}"),
+                    f"_w{ws}",
                 ))
         upstream_jobs.append((
             "test_exact_buffers.c", 2,
-            exact_base + ("-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_RFC6979_CONFORMANT=0"),
-            "_rfc0_le",
+            exact_base + ("-DuECC_RFC6979_CONFORMANT=0",),
+            "_rfc0",
         ))
         for curve in ("secp160r1", "secp224r1"):
-            sc_flags = tuple(cdefs((curve,)) + ["-DuECC_CONSTANT_TIME=1", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"]) + san_flags
-            upstream_jobs.append(("test_exact_buffers.c", 6, sc_flags, f"_{curve}_ct1_le"))
+            sc_flags = tuple(cdefs((curve,)) + ["-DuECC_CONSTANT_TIME=1"]) + san_flags
+            upstream_jobs.append(("test_exact_buffers.c", 6, sc_flags, f"_{curve}_ct1"))
         upstream_jobs.append((
             "test_exact_buffers.c", 6,
-            tuple(cdefs(("secp160r1",)) + ["-DuECC_PLATFORM=0", "-DuECC_WORD_SIZE=4", "-DuECC_CONSTANT_TIME=1", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"]) + san_flags,
-            "_secp160r1_w4_ct1_le",
+            tuple(cdefs(("secp160r1",)) + ["-DuECC_PLATFORM=0", "-DuECC_WORD_SIZE=4", "-DuECC_CONSTANT_TIME=1"]) + san_flags,
+            "_secp160r1_w4_ct1",
         ))
         # H11 regression: public uECC_VLI_API bounds, non-curve sizes, UB & ASan+UBSan checks
         vli_all8 = tuple(cdefs(ALL8) + ["-DuECC_ENABLE_VLI_API=1"]) + san_flags
@@ -1548,26 +1519,23 @@ def main():
             "_vli_c25519_w1_ct1",
         ))
         # M3 regression: ECDSA r = x_R mod n reduction and post-reduction r == 0 rejection
-        # across all 8 Weierstrass curves under RECOVER_PUBKEY=0 (default) and =1, BE/LE, CT=0/1,
-        # windowed/Co-Z mult, verify_finish / verify_check_jacobian, and uECC_LE_DIRECT word sizes.
+        # across all 8 Weierstrass curves under RECOVER_PUBKEY=0 (default) and =1, CT=0/1,
+        # windowed/Co-Z mult, verify_finish / verify_check_jacobian, and 1/2/4-byte word sizes.
         rmod_base = tuple(cdefs(ALL8) + [
             "-DuECC_SUPPORTS_SHA256=1", "-DuECC_FIXED_BASE_COMB=0",
         ]) + san_flags
-        upstream_jobs.append(("test_sign_r_mod_n.c", 0, rmod_base + ("-DuECC_VERIFY_METHOD=0",), "_rec0_be"))
-        upstream_jobs.append(("test_sign_r_mod_n.c", 2, rmod_base + ("-DuECC_VERIFY_METHOD=1",), "_rec0_be"))
-        upstream_jobs.append(("test_sign_r_mod_n.c", 2, rmod_base + ("-DuECC_VERIFY_METHOD=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1"), "_rec1_be"))
+        upstream_jobs.append(("test_sign_r_mod_n.c", 0, rmod_base + ("-DuECC_VERIFY_METHOD=0",), "_rec0"))
+        upstream_jobs.append(("test_sign_r_mod_n.c", 2, rmod_base + ("-DuECC_VERIFY_METHOD=1",), "_rec0"))
+        upstream_jobs.append(("test_sign_r_mod_n.c", 2, rmod_base + ("-DuECC_VERIFY_METHOD=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1"), "_rec1"))
         upstream_jobs.append(("test_sign_r_mod_n.c", 6, rmod_base + ("-DuECC_VERIFY_METHOD=2", "-DuECC_SECP256K1_GLV=1"), "_rec0_mw4_vm2"))
-        upstream_jobs.append(("test_sign_r_mod_n.c", 6, rmod_base + ("-DuECC_VERIFY_METHOD=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"), "_rec0_ct1_le"))
+        upstream_jobs.append(("test_sign_r_mod_n.c", 6, rmod_base + ("-DuECC_VERIFY_METHOD=1", "-DuECC_CONSTANT_TIME=1"), "_rec0_ct1"))
         upstream_jobs.append(("test_sign_r_mod_n.c", 2, rmod_base + ("-DuECC_VERIFY_METHOD=0", "-DuECC_RFC6979_CONFORMANT=0"), "_rec0_rfc0"))
         for ws in (1, 2, 4):
             upstream_jobs.append((
                 "test_sign_r_mod_n.c", 2,
-                rmod_base + ("-DuECC_PLATFORM=0", f"-DuECC_WORD_SIZE={ws}", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1", "-DuECC_CONSTANT_TIME=1", "-DuECC_VERIFY_METHOD=0"),
-                f"_rec0_w{ws}_le_ct1",
+                rmod_base + ("-DuECC_PLATFORM=0", f"-DuECC_WORD_SIZE={ws}", "-DuECC_CONSTANT_TIME=1", "-DuECC_VERIFY_METHOD=0"),
+                f"_rec0_w{ws}_ct1",
             ))
-        for L in (2, 6):
-            for tf in ("public_key_test_vectors.c", "test_ecdh.c", "ecdsa_test_vectors.c"):
-                upstream_jobs.append((tf, L, all8_flags + ("-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1",), "_all8_le"))
 
     total = len(jobs) + len(upstream_jobs)
     print(f"Running {len(jobs)} cross-arch runtime tests"

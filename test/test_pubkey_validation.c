@@ -50,15 +50,9 @@ static int is_all_zero(const uint8_t *buf, unsigned len) {
 
 static void be_to_api(uint8_t *dst, const uint8_t *src_be, unsigned len) {
     unsigned i;
-#if uECC_VLI_NATIVE_LITTLE_ENDIAN
-    for (i = 0; i < len; ++i) {
-        dst[i] = src_be[len - 1u - i];
-    }
-#else
     for (i = 0; i < len; ++i) {
         dst[i] = src_be[i];
     }
-#endif
 }
 
 static void api_to_be(uint8_t *dst_be, const uint8_t *src, unsigned len) {
@@ -299,11 +293,7 @@ static void test_curve(const char *name, uECC_Curve c, const uint8_t *p_be) {
 
     /* 2b. Off-curve point (flip bit 1 of y LSB) */
     memcpy(bad_pub, pub2, pub_sz);
-#if uECC_VLI_NATIVE_LITTLE_ENDIAN
-    bad_pub[num_bytes] ^= 0x02u;
-#else
     bad_pub[pub_sz - 1u] ^= 0x02u;
-#endif
     memset(sec1, 0xA5, num_bytes);
     CHECK(uECC_shared_secret(bad_pub, priv1, sec1, c) == 0, "shared_secret accepted off-curve key");
     CHECK(is_all_zero(sec1, num_bytes), "shared_secret did not wipe secret on off-curve key");
@@ -378,11 +368,7 @@ static void test_curve(const char *name, uECC_Curve c, const uint8_t *p_be) {
 
         /* Off-curve */
         memcpy(bad_pub, pub1, pub_sz);
-#if uECC_VLI_NATIVE_LITTLE_ENDIAN
-        bad_pub[num_bytes] ^= 0x02u;
-#else
         bad_pub[pub_sz - 1u] ^= 0x02u;
-#endif
         CHECK(uECC_verify(bad_pub, hash, num_bytes, sig, c) == 0, "uECC_verify accepted off-curve");
 
         /* (x, 0) */

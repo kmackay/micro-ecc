@@ -15,15 +15,9 @@ void vli_print(uint8_t *vli, unsigned int size) {
 #if uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp384r1
 static void be_to_api(uint8_t *dst, const uint8_t *src_be, unsigned len) {
     unsigned i;
-#if uECC_VLI_NATIVE_LITTLE_ENDIAN
-    for (i = 0; i < len; ++i) {
-        dst[i] = src_be[len - 1u - i];
-    }
-#else
     for (i = 0; i < len; ++i) {
         dst[i] = src_be[i];
     }
-#endif
 }
 
 static int test_x_zero_vectors(void) {

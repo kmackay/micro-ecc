@@ -80,25 +80,8 @@ native width (see types.h). */
     #define uECC_CONSTANT_TIME 0
 #endif
 
-/* uECC_VLI_NATIVE_LITTLE_ENDIAN - If enabled (defined as nonzero), this will switch to native
-little-endian format for Weierstrass arrays passed in and out of the public API (public and
-private keys, shared secrets, signatures, and message hashes passed to uECC_sign*()/uECC_verify*()
-and uECC_recover_public_key()). It does NOT affect X25519 or Ed25519 byte encodings (always
-RFC 7748 / RFC 8032 little-endian), raw message buffers passed to uECC_*_sha*(), or direct
-uECC_HashContext digest outputs.
-Using this switch reduces the amount of call stack memory used by uECC, since less intermediate
-translations are required.
-Note that this will *only* work on native little-endian processors and it will treat the uint8_t
-arrays passed into the public API as word arrays, therefore requiring the provided byte arrays
-to be word aligned on architectures whose instructions do not support unaligned accesses (for
-example, 2-byte aligned on MSP430, PIC24 and dsPIC, and 4-byte aligned on ARM, Thumb and
-Thumb-2 — including Cortex-M3/M4, where LDM/STM require 4-byte alignment — as well as MIPS,
-dsPIC33A, and RV32, and 8-byte aligned on RV64).
-IMPORTANT: Keys and signatures generated with uECC_VLI_NATIVE_LITTLE_ENDIAN=1 are incompatible
-with keys and signatures generated with uECC_VLI_NATIVE_LITTLE_ENDIAN=0; all parties must use
-the same endianness. */
-#ifndef uECC_VLI_NATIVE_LITTLE_ENDIAN
-    #define uECC_VLI_NATIVE_LITTLE_ENDIAN 0
+#if defined(uECC_VLI_NATIVE_LITTLE_ENDIAN) && uECC_VLI_NATIVE_LITTLE_ENDIAN
+    #error "uECC_VLI_NATIVE_LITTLE_ENDIAN is no longer supported; Weierstrass APIs always use big-endian byte order."
 #endif
 
 /* Curve support selection. Set to 0 to remove that curve. */
@@ -318,8 +301,7 @@ Outputs:
                   curve is secp256r1, private_key must be 32 bytes long.
 
                   For secp160r1, private_key must be 21 bytes long! Note that the first byte will
-                  almost always be 0 (or the last byte when uECC_VLI_NATIVE_LITTLE_ENDIAN is 1;
-                  there is about a 1 in 2^80 chance of it being non-zero).
+                  almost always be 0 (there is about a 1 in 2^80 chance of it being non-zero).
 
 Returns 1 if the key pair was generated successfully, 0 if an error occurred.
 */
@@ -532,9 +514,18 @@ typedef struct uECC_HashContext {
 #define uECC_SHA256_RESULT_SIZE 32u
 #define uECC_SHA256_TMP_SIZE    (2u * uECC_SHA256_RESULT_SIZE + uECC_SHA256_BLOCK_SIZE)
 
+/* Internal SHA-256 state layout; do not access fields directly. */
+typedef struct uECC_SHA256_State {
+    uint32_t state[8];
+    uint32_t blocks_lo;
+    uint32_t blocks_hi;
+    uint8_t buf[64];
+    uint8_t buflen;
+} uECC_SHA256_State;
+
 typedef struct uECC_SHA256_HashContext {
     uECC_HashContext uECC;
-    uint32_t state_buf[27]; /* Opaque storage for internal SHA-256 state (108 B, 4-byte aligned). */
+    uECC_SHA256_State state_buf;
     uint8_t tmp[uECC_SHA256_TMP_SIZE];
 } uECC_SHA256_HashContext;
 
@@ -550,9 +541,37 @@ void uECC_SHA256_HashContext_init(uECC_SHA256_HashContext *ctx);
 #define uECC_SHA512_RESULT_SIZE 64u
 #define uECC_SHA512_TMP_SIZE    (2u * uECC_SHA512_RESULT_SIZE + uECC_SHA512_BLOCK_SIZE)
 
+/* Internal SHA-512 state layouts (matching uECC_SHA_COMPACT modes); do not access directly. */
+typedef struct uECC_SHA512_State64 {
+    uint64_t state[8];
+    uint64_t total_bytes;
+    uint8_t buf[128];
+    uint8_t buflen;
+} uECC_SHA512_State64;
+
+typedef struct uECC_SHA512_State16 {
+    uint16_t state[8][4];
+    uint32_t blocks_lo;
+    uint32_t blocks_hi;
+    uint8_t buf[128];
+    uint8_t buflen;
+} uECC_SHA512_State16;
+
+typedef struct uECC_SHA512_State8 {
+    uint8_t state[8][8];
+    uint32_t blocks_lo;
+    uint32_t blocks_hi;
+    uint8_t buf[128];
+    uint8_t buflen;
+} uECC_SHA512_State8;
+
 typedef struct uECC_SHA512_HashContext {
     uECC_HashContext uECC;
-    uint64_t state_buf[27]; /* Opaque storage for internal SHA-512 state (216 B, 8-byte aligned). */
+    union {
+        uECC_SHA512_State64 u64;
+        uECC_SHA512_State16 u16;
+        uECC_SHA512_State8 u8;
+    } state_buf;
     uint8_t tmp[uECC_SHA512_TMP_SIZE];
 } uECC_SHA512_HashContext;
 
@@ -695,7 +714,7 @@ side-channel blinding (returns 0 if unset); when uECC_CONSTANT_TIME is nonzero, 
 required (if set, it still applies random blinding for DPA resistance).
 
 Inputs:
-    private_key  - Your private key in [1, n - 1] (standard or native little-endian format
+    private_key  - Your private key in [1, n - 1] (standard big-endian format
                    matching curve; out-of-range private keys are not checked).
     message      - Raw message bytes to hash and sign (may be NULL if message_size is 0).
     message_size - Length of message in bytes.
@@ -764,7 +783,7 @@ side-channel blinding (returns 0 if unset); when uECC_CONSTANT_TIME is nonzero, 
 required (if set, it still applies random blinding for DPA resistance).
 
 Inputs:
-    private_key  - Your private key in [1, n - 1] (standard or native little-endian format
+    private_key  - Your private key in [1, n - 1] (standard big-endian format
                    matching curve; out-of-range private keys are not checked).
     message      - Raw message bytes to hash and sign (may be NULL if message_size is 0).
     message_size - Length of message in bytes.
@@ -828,7 +847,7 @@ int uECC_recover_public_key_sha512(const uint8_t *message,
 #if uECC_SUPPORTS_x25519
 /* ---- X25519 (Curve25519 Diffie-Hellman, RFC 7748) ----
 All X25519 private keys, public keys, and shared secrets are 32 bytes in RFC 7748
-little-endian format (independent of uECC_VLI_NATIVE_LITTLE_ENDIAN). Private key
+little-endian format. Private key
 clamping is applied internally per RFC 7748 Section 5 without modifying the input buffer.
 */
 
@@ -880,7 +899,7 @@ int uECC_x25519_shared_secret(const uint8_t *public_key,
 #if uECC_SUPPORTS_ed25519
 /* ---- Ed25519 (Curve25519 EdDSA Signatures, RFC 8032) ----
 All Ed25519 private keys (seeds) and public keys are 32 bytes and all signatures are 64 bytes
-in RFC 8032 little-endian format (independent of uECC_VLI_NATIVE_LITTLE_ENDIAN).
+in RFC 8032 little-endian format.
 */
 
 #if !uECC_ED25519_BUILTIN_SHA512

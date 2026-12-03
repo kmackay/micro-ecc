@@ -164,7 +164,7 @@ static int compute_rfc6979_k1_k2(uECC_word_t *k1_out,
     HMAC_init(&hc.uECC, K);
     V[hc.uECC.result_size] = 0x00;
     HMAC_update(&hc.uECC, V, hc.uECC.result_size + 1);
-    HMAC_update_int2octets(&hc.uECC, private_key, num_n_bytes);
+    HMAC_update(&hc.uECC, private_key, num_n_bytes);
     HMAC_update(&hc.uECC, octets, num_n_bytes);
     HMAC_finish(&hc.uECC, K, K);
     update_V(&hc.uECC, K, V);
@@ -172,7 +172,7 @@ static int compute_rfc6979_k1_k2(uECC_word_t *k1_out,
     HMAC_init(&hc.uECC, K);
     V[hc.uECC.result_size] = 0x01;
     HMAC_update(&hc.uECC, V, hc.uECC.result_size + 1);
-    HMAC_update_int2octets(&hc.uECC, private_key, num_n_bytes);
+    HMAC_update(&hc.uECC, private_key, num_n_bytes);
     HMAC_update(&hc.uECC, octets, num_n_bytes);
     HMAC_finish(&hc.uECC, K, K);
     update_V(&hc.uECC, K, V);
@@ -219,7 +219,7 @@ static int verify_s_equation(const uECC_word_t *s_got,
     unsigned i;
 
     uECC_vli_clear(priv_w, nnw);
-    vli_fromBytes(priv_w, priv_bytes, BITS_TO_BYTES(curve->num_n_bits));
+    uECC_vli_bytesToNative(priv_w, priv_bytes, BITS_TO_BYTES(curve->num_n_bits));
     bits2int(rhs, hash, hash_size, curve);
     for (i = 0; i < d; ++i) {
         uECC_vli_modAdd(rhs, rhs, priv_w, curve->n, nnw);
@@ -260,7 +260,6 @@ static int test_curve_r_mod_n(const char *name, uECC_Curve base, int expect_x_eq
     unsigned priv_sz = (unsigned)BITS_TO_BYTES(base->num_n_bits);
     unsigned pub_sz = 2u * comp_sz;
 
-    /* Word-aligned buffers for uECC_VLI_NATIVE_LITTLE_ENDIAN=1 safety. */
     uECC_word_t priv_buf[uECC_MAX_WORDS];
 #if uECC_RFC6979_CONFORMANT && uECC_SUPPORTS_SHA256
     uECC_word_t k1_bytes_buf[uECC_MAX_WORDS];
@@ -305,12 +304,12 @@ static int test_curve_r_mod_n(const char *name, uECC_Curve base, int expect_x_eq
     if (nnw > 1) {
         priv_w[1] = 0x13u;
     }
-    vli_toBytes(priv_bytes, (int)priv_sz, priv_w);
+    uECC_vli_nativeToBytes(priv_bytes, (int)priv_sz, priv_w);
 
     /* Use k = 3 (avoids Co-Z ladder's documented {1, n-2, n-1} scalars). */
     uECC_vli_clear(k3_w, nnw);
     k3_w[0] = 3;
-    vli_toBytes(k3_bytes, (int)priv_sz, k3_w);
+    uECC_vli_nativeToBytes(k3_bytes, (int)priv_sz, k3_w);
     uECC_vli_modInv(k3_inv, k3_w, base->n, nnw);
 
     for (i = 0; i < sizeof(hash); ++i) {
@@ -322,8 +321,8 @@ static int test_curve_r_mod_n(const char *name, uECC_Curve base, int expect_x_eq
         printf("FAIL %s: compute_rfc6979_k1_k2 failed\n", name);
         return 0;
     }
-    vli_toBytes(k1_bytes, (int)priv_sz, k1_w);
-    vli_toBytes(k2_bytes, (int)priv_sz, k2_w);
+    uECC_vli_nativeToBytes(k1_bytes, (int)priv_sz, k1_w);
+    uECC_vli_nativeToBytes(k2_bytes, (int)priv_sz, k2_w);
     uECC_vli_modInv(k1_inv, k1_w, base->n, nnw);
 #endif
 
@@ -359,7 +358,7 @@ static int test_curve_r_mod_n(const char *name, uECC_Curve base, int expect_x_eq
             return 0;
         }
         uECC_vli_clear(r_got, nnw);
-        vli_fromBytes(r_got, sig, (int)comp_sz);
+        uECC_vli_bytesToNative(r_got, sig, (int)comp_sz);
         if (!uECC_vli_equal(r_got, x_cand, nw)) {
             printf("FAIL %s: near-p x_R was unexpectedly modified\n", name);
             return 0;
@@ -412,8 +411,8 @@ static int test_curve_r_mod_n(const char *name, uECC_Curve base, int expect_x_eq
             }
             uECC_vli_clear(r_got, nnw);
             uECC_vli_clear(s_got, nnw);
-            vli_fromBytes(r_got, sig, (int)comp_sz);
-            vli_fromBytes(s_got, sig + comp_sz, (int)comp_sz);
+            uECC_vli_bytesToNative(r_got, sig, (int)comp_sz);
+            uECC_vli_bytesToNative(s_got, sig + comp_sz, (int)comp_sz);
             if (!uECC_vli_equal(r_got, d_w, nw)) {
                 printf("FAIL %s: sign_with_k(k=3) did not reduce r = x_R - n (parity=%u)\n",
                        name, (unsigned)parity);
@@ -478,7 +477,7 @@ static int test_curve_r_mod_n(const char *name, uECC_Curve base, int expect_x_eq
                 return 0;
             }
             uECC_vli_clear(r_got, nnw);
-            vli_fromBytes(r_got, sig, (int)comp_sz);
+            uECC_vli_bytesToNative(r_got, sig, (int)comp_sz);
             if (!uECC_vli_equal(r_got, d_w, nw)) {
                 printf("FAIL %s: sign_deterministic did not reduce r = x_R - n\n", name);
                 return 0;
@@ -585,9 +584,9 @@ int main(void) {
 #else
     int ok = 1;
     uECC_set_rng(&test_det_rng);
-    printf("Testing ECDSA r = x_R mod n reduction (RECOVER_PUBKEY=%d, CT=%d, LE=%d, MW=%d, NO_FINAL_INV=%d, W=%d)\n",
+    printf("Testing ECDSA r = x_R mod n reduction (RECOVER_PUBKEY=%d, CT=%d, MW=%d, NO_FINAL_INV=%d, W=%d)\n",
            (int)uECC_SUPPORT_RECOVER_PUBKEY, (int)uECC_CONSTANT_TIME,
-           (int)uECC_VLI_NATIVE_LITTLE_ENDIAN, (int)uECC_MULT_WINDOW,
+           (int)uECC_MULT_WINDOW,
            (int)uECC_VERIFY_NO_FINAL_INV, (int)uECC_WORD_SIZE);
 #if uECC_SUPPORTS_secp160r1
     ok &= test_curve_r_mod_n("secp160r1", uECC_secp160r1(), 0);

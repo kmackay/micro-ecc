@@ -14,7 +14,7 @@
 
 #define uECC_X25519_WORDS (32 / uECC_WORD_SIZE)
 
-/* ---- Little-endian RFC 7748 wire encoding (independent of uECC_VLI_NATIVE_LITTLE_ENDIAN) ---- */
+/* ---- Little-endian RFC 7748 wire encoding ---- */
 
 static void fe25519_from_bytes(uECC_word_t *out, const uint8_t in[32]) {
     wordcount_t i;

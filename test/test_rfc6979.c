@@ -158,7 +158,6 @@ static int run_vector(const RFC6979Vector *vec, uECC_Curve curve, const uECC_Has
     uint8_t priv[48] = {0}, hash[48] = {0}, pub[96] = {0}, sig[96] = {0};
     unsigned priv_sz = (unsigned)uECC_curve_private_key_size(curve);
     unsigned nbytes = (unsigned)uECC_curve_public_key_size(curve) / 2u;
-    unsigned i;
 
     if (!hex_to_bytes(vec->priv_hex, priv_be, priv_sz) ||
         !hex_to_bytes(vec->hash_hex, hash_be, vec->hash_len) ||
@@ -168,17 +167,8 @@ static int run_vector(const RFC6979Vector *vec, uECC_Curve curve, const uECC_Has
         return 0;
     }
 
-#if uECC_VLI_NATIVE_LITTLE_ENDIAN
-    if (vec->hash_len != priv_sz || priv_sz != nbytes) {
-        return 1;
-    }
-    for (i = 0; i < priv_sz; ++i) priv[i] = priv_be[priv_sz - 1u - i];
-    for (i = 0; i < vec->hash_len; ++i) hash[i] = hash_be[vec->hash_len - 1u - i];
-#else
-    (void)i;
     memcpy(priv, priv_be, priv_sz);
     memcpy(hash, hash_be, vec->hash_len);
-#endif
 
     if (!uECC_sign_deterministic(priv, hash, vec->hash_len, hctx, sig, curve)) {
         printf("FAIL %s: uECC_sign_deterministic returned 0\n", vec->name);
@@ -191,19 +181,10 @@ static int run_vector(const RFC6979Vector *vec, uECC_Curve curve, const uECC_Has
     }
 
 #if uECC_RFC6979_CONFORMANT
-#if uECC_VLI_NATIVE_LITTLE_ENDIAN
-    for (i = 0; i < nbytes; ++i) {
-        if (sig[i] != exp_r[nbytes - 1u - i] || sig[nbytes + i] != exp_s[nbytes - 1u - i]) {
-            printf("FAIL %s: LE signature mismatch\n", vec->name);
-            return 0;
-        }
-    }
-#else
     if (memcmp(sig, exp_r, nbytes) != 0 || memcmp(sig + nbytes, exp_s, nbytes) != 0) {
         printf("FAIL %s: signature mismatch\n", vec->name);
         return 0;
     }
-#endif
 #endif /* uECC_RFC6979_CONFORMANT */
     return 1;
 }

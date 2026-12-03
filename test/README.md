@@ -42,7 +42,7 @@ Compiles `uECC.c` with strict warnings (`-Wall` on non-PIC18 targets, plus `-Wex
 Checks:
 * Optimization levels `L0..L6` on single-curve (`secp256r1`) and all-5-curve (`mc5`) builds.
 * Individual curve builds and multi-curve subsets.
-* Feature toggles (`uECC_CONSTANT_TIME=1`, `uECC_VLI_NATIVE_LITTLE_ENDIAN=1`, `uECC_SUPPORT_COMPRESSED_POINT=0`, `uECC_SUPPORTS_ECDSA=0`, `uECC_SUPPORT_RECOVER_PUBKEY=1`, `uECC_SUPPORT_NORMALIZE_SIGNATURE=1`, `uECC_ENABLE_VLI_API=1`, `uECC_SUPPORTS_x25519=1`, `uECC_SUPPORTS_ed25519=1`, `uECC_SUPPORTS_SHA256=1`, `uECC_SUPPORTS_SHA512=1`, `uECC_SECP256K1_GLV=1`, `uECC_SECP256K1_GLV_ECDH=1`, `uECC_VERIFY_METHOD=0..3`).
+* Feature toggles (`uECC_CONSTANT_TIME=1`, `uECC_SUPPORT_COMPRESSED_POINT=0`, `uECC_SUPPORTS_ECDSA=0`, `uECC_SUPPORT_RECOVER_PUBKEY=1`, `uECC_SUPPORT_NORMALIZE_SIGNATURE=1`, `uECC_ENABLE_VLI_API=1`, `uECC_SUPPORTS_x25519=1`, `uECC_SUPPORTS_ed25519=1`, `uECC_SUPPORTS_SHA256=1`, `uECC_SUPPORTS_SHA512=1`, `uECC_SECP256K1_GLV=1`, `uECC_SECP256K1_GLV_ECDH=1`, `uECC_VERIFY_METHOD=0..3`).
 * Manual algorithmic overrides (`uECC_P256_MONTGOMERY`, `uECC_SQUARE_FUNC`, `uECC_SAFEGCD`, `uECC_FIXED_BASE_COMB`, `uECC_MULT_WINDOW`, `uECC_X25519_COMB`, `uECC_SHA_COMPACT`) and platform overrides (`uECC_ARM_USE_UMAAL=0`, `uECC_MSP430_DISABLE_INTERRUPTS=0`, `uECC_PIC18_LOOP2=0`).
 * All expected `#error` (58 explicit cases, 170 total checks including per-target override rejections) and `#warning` (54) preprocessor diagnostics.
 * Static/codegen regression checks: constant-time multiply routing and barrier checks, AVR 384-bit Karatsuba stack safety on non-MUL cores, absence of `eijmp` on >128 KB flash AVR targets, inline-assembly early-clobber (`&`) constraint and Clang `-O2` codegen audits, ARMv4T/v5TE `UMULL` / interworking assembly checks, and multi-optimization Clang (`-O1`, `-O2`, `-O3`, `-Os`, `-Oz`) constant-time codegen checks (AArch64 SafeGCD normalization, ARM Thumb-1 branchless masks/`uECC_WORD_LT`, and ARM/RISC-V Clang builds).
@@ -149,7 +149,7 @@ cc -O2 -I. uECC.c test/test_pubkey_validation.c -o test_pubkey_validation && ./t
 cc -O2 -I. -DuECC_ENABLE_VLI_API=1 uECC.c test/test_point_add.c -o test_point_add && ./test_point_add
 cc -O2 -I. -DuECC_ENABLE_VLI_API=1 uECC.c test/test_mmod_fast.c -o test_mmod_fast && ./test_mmod_fast
 cc -O1 -g -fsanitize=address,undefined -I. -DuECC_ENABLE_VLI_API=1 uECC.c test/test_vli_api.c -o test_vli_api && ./test_vli_api
-cc -O1 -g -fsanitize=address,undefined -I. -DuECC_VLI_NATIVE_LITTLE_ENDIAN=1 uECC.c test/test_exact_buffers.c -o test_exact_buffers && ./test_exact_buffers
+cc -O1 -g -fsanitize=address,undefined -I. uECC.c test/test_exact_buffers.c -o test_exact_buffers && ./test_exact_buffers
 cc -O1 -g -fsanitize=address,undefined -I. test/test_sign_r_mod_n.c -o test_sign_r_mod_n && ./test_sign_r_mod_n
 ```
 

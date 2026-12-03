@@ -362,17 +362,9 @@ static int test_curve(const char *name, uECC_Curve curve, const uECC_HashContext
         unsigned rx_try;
         memset(sig2, 0, sig_sz);
         /* Set s = 1 */
-#if uECC_VLI_NATIVE_LITTLE_ENDIAN
-        sig2[comp_sz] = 1;
-#else
         sig2[sig_sz - 1] = 1;
-#endif
         for (rx_try = 1; rx_try <= 64; ++rx_try) {
-#if uECC_VLI_NATIVE_LITTLE_ENDIAN
-            sig2[0] = (uint8_t)rx_try;
-#else
             sig2[comp_sz - 1] = (uint8_t)rx_try;
-#endif
             if (uECC_recover_public_key(hash, comp_sz, sig2, 0, rec, curve)) {
                 if (!uECC_valid_public_key(rec, curve) ||
                         !uECC_verify(rec, hash, comp_sz, sig2, curve)) {
@@ -391,11 +383,7 @@ static int test_curve(const char *name, uECC_Curve curve, const uECC_HashContext
            probe r = 1..64 with recid = 2 and 3 (x_R = r + n < p). On secp160r1 (n > p),
            recid = 2/3 must always fail. */
         if (uECC_curve_private_key_size(curve) > (int)comp_sz) {
-#if uECC_VLI_NATIVE_LITTLE_ENDIAN
-            sig2[0] = 1;
-#else
             sig2[comp_sz - 1] = 1;
-#endif
             if (uECC_recover_public_key(hash, comp_sz, sig2, 2, rec, curve) ||
                     uECC_recover_public_key(hash, comp_sz, sig2, 3, rec, curve)) {
                 printf("FAIL %s: secp160r1 accepted recid >= 2\n", name);
@@ -404,11 +392,7 @@ static int test_curve(const char *name, uECC_Curve curve, const uECC_HashContext
         } else {
             int saw_ovf_ok = 0;
             for (rx_try = 1; rx_try <= 64 && !saw_ovf_ok; ++rx_try) {
-#if uECC_VLI_NATIVE_LITTLE_ENDIAN
-                sig2[0] = (uint8_t)rx_try;
-#else
                 sig2[comp_sz - 1] = (uint8_t)rx_try;
-#endif
                 if (uECC_recover_public_key(hash, comp_sz, sig2, 2, rec, curve)) {
                     uint64_t rec3_buf[12] = {0};
                     uint8_t *rec3 = (uint8_t *)rec3_buf;
