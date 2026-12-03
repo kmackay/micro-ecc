@@ -326,7 +326,9 @@ symmetric encryption or HMAC.
 
 Inputs:
     public_key  - The public key of the remote party.
-    private_key - Your private key.
+    private_key - Your private key. Must be a valid private key in [1, n - 1] (as produced by
+                  uECC_make_key() or validated with uECC_compute_public_key()); out-of-range
+                  private keys are not checked.
 
 Outputs:
     secret - Will be filled in with the shared secret value (or zeroed on error). Must be the same
@@ -422,7 +424,9 @@ Usage: Compute a hash of the data you wish to sign (SHA-2 is recommended) and pa
 this function along with your private key.
 
 Inputs:
-    private_key  - Your private key.
+    private_key  - Your private key. Must be a valid private key in [1, n - 1] (as produced by
+                   uECC_make_key() or validated with uECC_compute_public_key()); out-of-range
+                   private keys are not checked.
     message_hash - The hash of the message to sign.
     hash_size    - The size of message_hash in bytes.
 
@@ -561,7 +565,9 @@ this function along with your private key and a hash context. Note that the mess
 does not need to be computed with the same hash function used by hash_context.
 
 Inputs:
-    private_key  - Your private key.
+    private_key  - Your private key. Must be a valid private key in [1, n - 1] (as produced by
+                   uECC_make_key() or validated with uECC_compute_public_key()); out-of-range
+                   private keys are not checked.
     message_hash - The hash of the message to sign.
     hash_size    - The size of message_hash in bytes.
     hash_context - A hash context to use.
@@ -673,7 +679,8 @@ side-channel blinding (returns 0 if unset); when uECC_CONSTANT_TIME is nonzero, 
 required (if set, it still applies random blinding for DPA resistance).
 
 Inputs:
-    private_key  - Your private key (in standard or native little-endian format matching curve).
+    private_key  - Your private key in [1, n - 1] (standard or native little-endian format
+                   matching curve; out-of-range private keys are not checked).
     message      - Raw message bytes to hash and sign (may be NULL if message_size is 0).
     message_size - Length of message in bytes.
 
@@ -741,7 +748,8 @@ side-channel blinding (returns 0 if unset); when uECC_CONSTANT_TIME is nonzero, 
 required (if set, it still applies random blinding for DPA resistance).
 
 Inputs:
-    private_key  - Your private key (in standard or native little-endian format matching curve).
+    private_key  - Your private key in [1, n - 1] (standard or native little-endian format
+                   matching curve; out-of-range private keys are not checked).
     message      - Raw message bytes to hash and sign (may be NULL if message_size is 0).
     message_size - Length of message in bytes.
 
