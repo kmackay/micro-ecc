@@ -81,6 +81,14 @@ native width (see types.h). */
     #define uECC_CONSTANT_TIME 0
 #endif
 
+/* uECC_CACHE_SAFE - If nonzero, eliminates secret-dependent memory-access and pointer-swapping
+   patterns that can leak via data caches on cached CPUs (disables Weierstrass/X25519 pointer
+   XOR swaps in favor of fixed-address word-level conditional swaps, and avoids secret-dependent
+   buffer swapping in uECC_vli_mmod() under uECC_CONSTANT_TIME=1).
+   Defaults to 1 on desktop targets (x86-64 and ARM64) and 0 on embedded/other targets (see
+   optimization-levels.inc). Define as 1 to opt in on cached embedded cores (e.g. Cortex-A/R,
+   Cortex-M7/M55/M85, cached MIPS/RISC-V, 32-bit x86), or as 0 to opt out on desktop. */
+
 #if defined(uECC_VLI_NATIVE_LITTLE_ENDIAN) && uECC_VLI_NATIVE_LITTLE_ENDIAN
     #error "uECC_VLI_NATIVE_LITTLE_ENDIAN is no longer supported; Weierstrass APIs always use big-endian byte order."
 #endif

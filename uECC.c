@@ -1386,7 +1386,9 @@ uECC_VLI_API void uECC_vli_mmod(uECC_word_t *result,
                                 wordcount_t num_words) {
     uECC_word_t mod_multiple[2 * uECC_MAX_WORDS];
     uECC_word_t tmp[2 * uECC_MAX_WORDS];
+#if !(uECC_CONSTANT_TIME && uECC_CACHE_SAFE)
     uECC_word_t *v[2];
+#endif
     uECC_word_t index;
     bitcount_t mod_bits;
     bitcount_t shift;
@@ -1400,8 +1402,10 @@ uECC_VLI_API void uECC_vli_mmod(uECC_word_t *result,
         return;
     }
 #endif
+#if !(uECC_CONSTANT_TIME && uECC_CACHE_SAFE)
     v[0] = tmp;
     v[1] = product;
+#endif
     mod_bits = uECC_vli_numBits(mod, num_words);
 #if uECC_ENABLE_VLI_API
     if (mod_bits == 0) {
@@ -1425,6 +1429,32 @@ uECC_VLI_API void uECC_vli_mmod(uECC_word_t *result,
         uECC_vli_set(mod_multiple + word_shift, mod, count);
     }
 
+#if uECC_CONSTANT_TIME && uECC_CACHE_SAFE
+    for (; shift >= 0; --shift) {
+        uECC_word_t borrow = 0;
+        uECC_word_t mask;
+        wordcount_t i;
+        for (i = 0; i < num_words * 2; ++i) {
+            uECC_word_t a = product[i];
+            uECC_word_t b = mod_multiple[i];
+            uECC_word_t diff1 = (uECC_word_t)(a - b);
+            uECC_word_t diff2 = (uECC_word_t)(diff1 - borrow);
+            borrow = (uECC_word_t)((uECC_word_t)uECC_WORD_LT(a, b) |
+                                   (uECC_word_t)uECC_WORD_LT(diff1, borrow));
+            tmp[i] = diff2;
+        }
+        /* Masked in-place select (all-1s iff borrow == 0) avoids secret-dependent buffer swaps. */
+        mask = (uECC_word_t)(borrow - (uECC_word_t)1u);
+        uECC_BARRIER_G(mask);
+        for (i = 0; i < num_words * 2; ++i) {
+            product[i] ^= (uECC_word_t)((product[i] ^ tmp[i]) & mask);
+        }
+        uECC_vli_rshift1(mod_multiple, num_words);
+        mod_multiple[num_words - 1] |= mod_multiple[num_words] << (uECC_WORD_BITS - 1);
+        uECC_vli_rshift1(mod_multiple + num_words, num_words);
+    }
+    uECC_vli_set(result, product, num_words);
+#else
     for (index = 1; shift >= 0; --shift) {
         uECC_word_t borrow = 0;
         wordcount_t i;
@@ -1451,6 +1481,7 @@ uECC_VLI_API void uECC_vli_mmod(uECC_word_t *result,
         uECC_vli_rshift1(mod_multiple + num_words, num_words);
     }
     uECC_vli_set(result, v[index], num_words);
+#endif
 }
 #endif /* uECC_ENABLE_VLI_API || L0 || (uECC_HAS_ECDSA && uECC_MODN_GENERIC) */
 

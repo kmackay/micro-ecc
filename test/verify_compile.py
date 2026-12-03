@@ -478,11 +478,14 @@ def build_jobs(avail, quick=False):
     add("clean_p18_sha256_L6", "pic18", cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_OPTIMIZATION_LEVEL=6"], "clean")
     add("clean_m4_sha_c3", "arm_m4", cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_OPTIMIZATION_LEVEL=2"], "clean")
     add("clean_x64_sha256_c3", "x64_gcc", cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_SHA_COMPACT=3"], "clean")
-    # Confirm uECC_PTR_SWAP=0 / 1 explicit overrides compile cleanly on MCUs and cached CPUs
-    add("clean_m4_ptrswap0_p256", "arm_m4", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1", "-DuECC_PTR_SWAP=0"], "clean")
-    add("clean_m4_ptrswap0_x25519", "arm_m4", cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=4", "-DuECC_CONSTANT_TIME=1", "-DuECC_PTR_SWAP=0"], "clean")
-    add("clean_x64_ptrswap1_p256", "x64_gcc", cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1", "-DuECC_PTR_SWAP=1"], "clean")
-    add("clean_gen1_ptrswap0_all5", "gen_w1", cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1", "-DuECC_PTR_SWAP=0"], "clean")
+    # Confirm uECC_CACHE_SAFE=0 / 1 and uECC_PTR_SWAP=0 / 1 overrides compile cleanly
+    add("clean_m4_cachesafe1_p256", "arm_m4", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1", "-DuECC_CACHE_SAFE=1", "-DuECC_ENABLE_VLI_API=1"], "clean")
+    add("clean_m4_cachesafe1_x25519", "arm_m4", cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=4", "-DuECC_CONSTANT_TIME=1", "-DuECC_CACHE_SAFE=1"], "clean")
+    add("clean_rv32_cachesafe1_vli", "rv32", cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1", "-DuECC_CACHE_SAFE=1", "-DuECC_ENABLE_VLI_API=1"], "clean")
+    add("clean_x64_cachesafe0_p256", "x64_gcc", cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1", "-DuECC_CACHE_SAFE=0", "-DuECC_ENABLE_VLI_API=1"], "clean")
+    add("clean_x64_cachesafe0_x25519", "x64_gcc", cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1", "-DuECC_CACHE_SAFE=0"], "clean")
+    add("clean_x64_clang_cachesafe1_vli", "x64_clang", cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1", "-DuECC_CACHE_SAFE=1", "-DuECC_ENABLE_VLI_API=1"], "clean")
+    add("clean_gen1_cachesafe1_all5", "gen_w1", cdefs(ALL5) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1", "-DuECC_CACHE_SAFE=1", "-DuECC_ENABLE_VLI_API=1"], "clean")
 
     # H6 regression: CT=1 must never emit variable-time compiler multiply helpers
     # on secret data paths (Cortex-M0+ __aeabi_lmul/__muldi3, MSP430 -mhwmult=none

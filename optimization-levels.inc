@@ -607,34 +607,27 @@
     #error "uECC_MULT_WINDOW must be 0, 3, or 4"
 #endif
 
-/* ARM M-profile detection (Cortex-M0/M0+/M3/M4/M23/M33; excludes Cortex-A/R and ARM7/9/11). */
-#if defined(__ARM_ARCH_PROFILE)
-    #define uECC_IS_ARM_M_PROFILE (__ARM_ARCH_PROFILE == 'M')
-#elif defined(__ARM_ARCH_6M__) || defined(__ARM_ARCH_7M__) || defined(__ARM_ARCH_7EM__) || \
-      defined(__ARM_ARCH_8M_BASE__) || defined(__ARM_ARCH_8M_MAIN__) || \
-      defined(__ARM_ARCH_8_1M_MAIN__)
-    #define uECC_IS_ARM_M_PROFILE 1
-#else
-    #define uECC_IS_ARM_M_PROFILE 0
+/* uECC_CACHE_SAFE - Eliminates secret-dependent memory-access and pointer-swapping
+   patterns that can leak via data caches on cached CPUs:
+   - Disables pointer XOR swaps in Weierstrass Co-Z ladder / regularize_k() (uECC_PTR_SWAP=0)
+     and X25519 Montgomery ladder (uECC_X25519_PTR_SWAP=0), using fixed-address word-level
+     conditional swaps instead.
+   - Replaces secret-dependent v[index] buffer swapping in uECC_vli_mmod() under
+     uECC_CONSTANT_TIME=1 with fixed-address masked conditional copy.
+   Defaults to 1 on desktop architectures (x86-64 and ARM64) and 0 on embedded/other targets.
+   Define -DuECC_CACHE_SAFE=1 to opt in on cached embedded/SoC cores (e.g. Cortex-A/R,
+   Cortex-M7/M55/M85, cached MIPS/RISC-V, 32-bit x86), or -DuECC_CACHE_SAFE=0 to opt out. */
+#ifndef uECC_CACHE_SAFE
+    #define uECC_CACHE_SAFE \
+        ((uECC_PLATFORM == uECC_x86_64) || (uECC_PLATFORM == uECC_arm64))
 #endif
-
-/* Cacheless embedded MCUs where constant-time pointer XOR swaps cannot leak via data caches.
-   On ARM, only M-profile Thumb/Thumb-2 cores are included; Cortex-A/R and ARM7/9/11 are
-   treated as cached. Users targeting cached M-profile cores (e.g. Cortex-M7/M55/M85) can
-   override -DuECC_PTR_SWAP=0 to disable pointer swaps in both Weierstrass and X25519. */
-#define uECC_IS_CACHELESS_MCU \
-    ((uECC_PLATFORM == uECC_avr) || (uECC_PLATFORM == uECC_msp430) || \
-     (uECC_PLATFORM == uECC_pic18) || (uECC_PLATFORM == uECC_pic24) || \
-     (uECC_PLATFORM == uECC_dspic33a) || \
-     (((uECC_PLATFORM == uECC_arm_thumb) || (uECC_PLATFORM == uECC_arm_thumb2)) && \
-      uECC_IS_ARM_M_PROFILE))
 
 /* uECC_PTR_SWAP - Uses constant-time pointer XOR swaps in the Weierstrass Co-Z Montgomery
    ladder (uECC_MULT_WINDOW == 0) and regularize_k() instead of word-level conditional swaps,
-   and gates the default for uECC_X25519_PTR_SWAP. Enabled by default only on cacheless MCUs;
-   always 0 by default on cached CPUs (x86-64, x86, ARM64, ARM Cortex-A/R, MIPS, RISC-V, C). */
+   and gates the default for uECC_X25519_PTR_SWAP. Defaults to !uECC_CACHE_SAFE (0 on
+   x86-64/ARM64, 1 on embedded targets). */
 #ifndef uECC_PTR_SWAP
-    #define uECC_PTR_SWAP uECC_IS_CACHELESS_MCU
+    #define uECC_PTR_SWAP (!uECC_CACHE_SAFE)
 #endif
 
 /* uECC_SECP256K1_GLV - If enabled (defined as nonzero) and uECC_SUPPORTS_secp256k1 is enabled,
@@ -1017,8 +1010,8 @@
 
 /* uECC_X25519_PTR_SWAP - Uses constant-time pointer XOR swaps in the X25519 Montgomery
    ladder instead of copying 32-byte field elements with fe25519_cswap(). Enabled by default
-   only when uECC_PTR_SWAP is nonzero (cacheless MCUs; never by default on cached CPUs like
-   x86-64/ARM64/ARM Cortex-A & R/MIPS/RISC-V). */
+   only when uECC_PTR_SWAP is nonzero (defaults to 0 when uECC_CACHE_SAFE=1, i.e. x86-64
+   and ARM64). */
 #ifndef uECC_X25519_PTR_SWAP
     #if !uECC_PTR_SWAP
         #define uECC_X25519_PTR_SWAP 0

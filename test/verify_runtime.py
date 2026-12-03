@@ -1279,10 +1279,11 @@ def build_jobs(avail, quick=False):
     add("rt_m4_noumaal_bp_L6", "arm_m4", ["-DuECC_OPTIMIZATION_LEVEL=6", "-DuECC_ARM_USE_UMAAL=0"], ("brainpoolP256r1", "brainpoolP384r1"))
     add("rt_msp_large_bp_L2", "msp430_mpy32_large", ["-DuECC_OPTIMIZATION_LEVEL=2"], ("brainpoolP256r1", "brainpoolP384r1"))
     add("rt_p18_loop2_0_L2", "pic18", ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_PIC18_LOOP2=0"], ("secp256r1",))
-    add("rt_m4_ptrswap0_L2", "arm_m4", ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1", "-DuECC_PTR_SWAP=0"], ALL5)
-    add("rt_m4_ptrswap0_x25519_L4", "arm_m4", ["-DuECC_OPTIMIZATION_LEVEL=4", "-DuECC_CONSTANT_TIME=1", "-DuECC_SUPPORTS_x25519=1", "-DuECC_PTR_SWAP=0"], ())
+    add("rt_m4_cachesafe1_L2", "arm_m4", ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1", "-DuECC_CACHE_SAFE=1", "-DuECC_ENABLE_VLI_API=1"], ALL5)
+    add("rt_m4_cachesafe1_x25519_L4", "arm_m4", ["-DuECC_OPTIMIZATION_LEVEL=4", "-DuECC_CONSTANT_TIME=1", "-DuECC_SUPPORTS_x25519=1", "-DuECC_CACHE_SAFE=1"], ())
     if pair_host:
-        add("rt_host_ptrswap1_L2", pair_host, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1", "-DuECC_PTR_SWAP=1"], ALL5)
+        add("rt_host_cachesafe0_L2", pair_host, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1", "-DuECC_CACHE_SAFE=0", "-DuECC_ENABLE_VLI_API=1"], ALL5)
+        add("rt_host_cachesafe0_x25519_L2", pair_host, ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1", "-DuECC_SUPPORTS_x25519=1", "-DuECC_CACHE_SAFE=0"], ())
     # H8 regression: non-GNU volatile CT barrier fallback (!uECC_HAVE_GNU_ASM) on host C/C++
     for a in ("x64_gcc", "x64_clang", "x64_gxx"):
         add(f"rt_{a}_nongnu_ct1_L6", a, [
@@ -1523,6 +1524,19 @@ def main():
             vli_c25519 + ("-DuECC_PLATFORM=0", "-DuECC_WORD_SIZE=1", "-DuECC_CONSTANT_TIME=1"),
             "_vli_c25519_w1_ct1",
         ))
+        # M9 regression: uECC_vli_mmod() under CT=1 with uECC_CACHE_SAFE=1 and =0 across word sizes
+        for cs in (0, 1):
+            upstream_jobs.append((
+                "test_vli_api.c", 2,
+                vli_all8 + ("-DuECC_CONSTANT_TIME=1", f"-DuECC_CACHE_SAFE={cs}"),
+                f"_vli_ct1_cs{cs}",
+            ))
+        for ws in (1, 2, 4):
+            upstream_jobs.append((
+                "test_vli_api.c", 2,
+                vli_all8 + ("-DuECC_PLATFORM=0", f"-DuECC_WORD_SIZE={ws}", "-DuECC_CONSTANT_TIME=1", "-DuECC_CACHE_SAFE=1"),
+                f"_vli_w{ws}_ct1_cs1",
+            ))
         # M3 regression: ECDSA r = x_R mod n reduction and post-reduction r == 0 rejection
         # across all 8 Weierstrass curves under RECOVER_PUBKEY=0 (default) and =1, CT=0/1,
         # windowed/Co-Z mult, verify_finish / verify_check_jacobian, and 1/2/4-byte word sizes.
