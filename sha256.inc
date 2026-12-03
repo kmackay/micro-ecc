@@ -256,7 +256,7 @@ uECC_NOINLINE void uECC_SHA256_HashContext_init(uECC_SHA256_HashContext *ctx) {
     ctx->uECC.finish_hash = &uECC_sha256_hc_finish;
     ctx->uECC.block_size = uECC_SHA256_BLOCK_SIZE;
     ctx->uECC.result_size = uECC_SHA256_RESULT_SIZE;
-    ctx->uECC.tmp = ctx->tmp;
+    ctx->uECC.tmp = ctx->tmp; /* Self-pointer: struct must not be copied/moved after init. */
     uECC_sha256_builtin_init(uECC_SHA256_CTX_PTR(&ctx->uECC));
 }
 

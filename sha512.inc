@@ -662,7 +662,7 @@ uECC_NOINLINE void uECC_SHA512_HashContext_init(uECC_SHA512_HashContext *ctx) {
     ctx->uECC.finish_hash = &uECC_sha512_hc_finish;
     ctx->uECC.block_size = uECC_SHA512_BLOCK_SIZE;
     ctx->uECC.result_size = uECC_SHA512_RESULT_SIZE;
-    ctx->uECC.tmp = ctx->tmp;
+    ctx->uECC.tmp = ctx->tmp; /* Self-pointer: struct must not be copied/moved after init. */
     uECC_sha512_builtin_init(uECC_SHA512_CTX_PTR(&ctx->uECC));
 }
 

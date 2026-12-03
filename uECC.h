@@ -199,8 +199,11 @@ the same endianness. */
 
 /* uECC_RFC6979_CONFORMANT - If enabled (defined as nonzero, the default),
    uECC_sign_deterministic() follows RFC 6979 strictly (using int2octets(x),
-   bits2octets(H(m)), and big-endian bits2int(T)). Define as 0 to restore the
-   legacy non-conformant behavior from earlier versions of micro-ecc. */
+   bits2octets(H(m)), and big-endian bits2int(T)). Define as 0 only for legacy
+   backwards compatibility with earlier versions of micro-ecc; in legacy mode,
+   generated nonces depend on host endianness / uECC_WORD_SIZE and secp160r1
+   absorbs only 20 of the 21 private-key bytes (keys differing only in the
+   final byte reuse nonces). New code should leave this set to 1. */
 #ifndef uECC_RFC6979_CONFORMANT
     #define uECC_RFC6979_CONFORMANT 1
 #endif
@@ -531,7 +534,9 @@ typedef struct uECC_SHA256_HashContext {
 } uECC_SHA256_HashContext;
 
 /* Initialize a built-in SHA-256 uECC_HashContext (ready for uECC_sign_deterministic()
-   or direct init_hash / update_hash / finish_hash calls). */
+   or direct init_hash / update_hash / finish_hash calls).
+   Note: stores an internal self-pointer (ctx->uECC.tmp = ctx->tmp); do not copy or
+   move an initialized uECC_SHA256_HashContext by value without re-initializing it. */
 void uECC_SHA256_HashContext_init(uECC_SHA256_HashContext *ctx);
 #endif /* uECC_SUPPORTS_SHA256 */
 
@@ -547,7 +552,9 @@ typedef struct uECC_SHA512_HashContext {
 } uECC_SHA512_HashContext;
 
 /* Initialize a built-in SHA-512 uECC_HashContext (ready for uECC_sign_deterministic()
-   or direct init_hash / update_hash / finish_hash calls). */
+   or direct init_hash / update_hash / finish_hash calls).
+   Note: stores an internal self-pointer (ctx->uECC.tmp = ctx->tmp); do not copy or
+   move an initialized uECC_SHA512_HashContext by value without re-initializing it. */
 void uECC_SHA512_HashContext_init(uECC_SHA512_HashContext *ctx);
 #endif /* uECC_SUPPORTS_SHA512 */
 
@@ -570,7 +577,10 @@ Inputs:
                    private keys are not checked.
     message_hash - The hash of the message to sign.
     hash_size    - The size of message_hash in bytes.
-    hash_context - A hash context to use.
+    hash_context - A valid, non-NULL hash context with non-NULL init_hash, update_hash,
+                   finish_hash, and tmp pointers, 0 < result_size <= block_size, and tmp
+                   pointing to at least (2 * result_size + block_size) bytes (these fields
+                   are not validated at runtime).
 
 Outputs:
     signature - Will be filled in with the signature value.
@@ -586,8 +596,9 @@ int uECC_sign_deterministic(const uint8_t *private_key,
 
 #if uECC_SUPPORT_RECOVER_PUBKEY
 /* uECC_sign_deterministic_recoverable() function.
-Same as uECC_sign_deterministic(), but also outputs the 2-bit ECDSA recovery ID (0..3)
-(see uECC_sign_recoverable() for bit definitions).
+Same as uECC_sign_deterministic() (same private_key and hash_context preconditions),
+but also outputs the 2-bit ECDSA recovery ID (0..3) (see uECC_sign_recoverable() for
+bit definitions).
 
 Outputs:
     signature   - Will be filled in with the signature value.
