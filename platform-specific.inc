@@ -25,32 +25,99 @@ static int default_RNG(uint8_t *dest, unsigned size) {
 }
 #define default_RNG_defined 1
 
-#elif defined(unix) || defined(__linux__) || defined(__unix__) || defined(__unix) || \
-    (defined(__APPLE__) && defined(__MACH__)) || defined(uECC_POSIX)
+#elif (defined(uECC_POSIX) && uECC_POSIX) || \
+    (!defined(uECC_POSIX) && (defined(unix) || defined(__linux__) || defined(__unix__) || \
+     defined(__unix) || (defined(__APPLE__) && defined(__MACH__))))
 
-/* Some POSIX-like system with /dev/urandom or /dev/random. */
-#include <sys/types.h>
-#include <fcntl.h>
-#include <unistd.h>
+/* POSIX-like OS CSPRNG: prefer arc4random_buf() (Apple/BSD/Android) or getrandom() (Linux,
+   with EINTR retry and ENOSYS fallback to /dev/urandom), otherwise read /dev/urandom with
+   EINTR retry and close-on-exec. Never falls back to blocking /dev/random. */
+#if (defined(__APPLE__) && defined(__MACH__) && (!defined(_POSIX_C_SOURCE) || defined(_DARWIN_C_SOURCE))) || \
+    ((defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || \
+      defined(__DragonFly__) || defined(__ANDROID__)) && \
+     !defined(_POSIX_C_SOURCE) && !defined(_XOPEN_SOURCE))
 
-#ifndef O_CLOEXEC
-    #define O_CLOEXEC 0
-#endif
+#include <stdlib.h>
 
 static int default_RNG(uint8_t *dest, unsigned size) {
-    int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (fd == -1) {
-        fd = open("/dev/random", O_RDONLY | O_CLOEXEC);
-        if (fd == -1) {
-            return 0;
-        }
-    }
+    arc4random_buf(dest, size);
+    return 1;
+}
 
+#else
+
+#include <errno.h>
+#include <fcntl.h>
+#include <sys/types.h>
+#include <unistd.h>
+
+#ifndef uECC_POSIX_USE_GETRANDOM
+    #if defined(__linux__)
+        #if defined(__GLIBC__) && ((__GLIBC__ > 2) || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25))
+            #define uECC_POSIX_USE_GETRANDOM 1
+        #elif defined(__has_include)
+            #if __has_include(<sys/random.h>)
+                #define uECC_POSIX_USE_GETRANDOM 1
+            #endif
+        #endif
+    #endif
+#endif
+
+#if defined(uECC_POSIX_USE_GETRANDOM) && uECC_POSIX_USE_GETRANDOM
+#include <sys/random.h>
+#endif
+
+#ifndef uECC_POSIX_USE_GETENTROPY
+    #if defined(__APPLE__) && defined(__MACH__)
+        #if defined(__has_include)
+            #if __has_include(<sys/random.h>)
+                #include <sys/random.h>
+                #define uECC_POSIX_USE_GETENTROPY 1
+            #endif
+        #endif
+    #endif
+#endif
+
+#if !(defined(uECC_POSIX_USE_GETENTROPY) && uECC_POSIX_USE_GETENTROPY)
+static int default_RNG_urandom(uint8_t *dest, unsigned size) {
+    int fd;
     char *ptr = (char *)dest;
     size_t left = size;
+
+    if (left == 0) {
+        return 1;
+    }
+
+    do {
+#ifdef O_CLOEXEC
+        fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+#else
+        fd = open("/dev/urandom", O_RDONLY);
+#endif
+    } while (fd == -1 && errno == EINTR);
+    if (fd == -1) {
+        return 0;
+    }
+
+#if !defined(O_CLOEXEC) && defined(FD_CLOEXEC)
+    {
+        int flags = fcntl(fd, F_GETFD);
+        if (flags != -1) {
+            (void)fcntl(fd, F_SETFD, flags | FD_CLOEXEC);
+        }
+    }
+#endif
+
     while (left > 0) {
         ssize_t bytes_read = read(fd, ptr, left);
-        if (bytes_read <= 0) { /* read failed or EOF */
+        if (bytes_read < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            close(fd);
+            return 0;
+        }
+        if (bytes_read == 0) { /* unexpected EOF */
             close(fd);
             return 0;
         }
@@ -61,6 +128,51 @@ static int default_RNG(uint8_t *dest, unsigned size) {
     close(fd);
     return 1;
 }
+#endif /* !uECC_POSIX_USE_GETENTROPY */
+
+static int default_RNG(uint8_t *dest, unsigned size) {
+#if defined(uECC_POSIX_USE_GETENTROPY) && uECC_POSIX_USE_GETENTROPY
+    uint8_t *ptr = dest;
+    size_t left = size;
+    while (left > 0) {
+        size_t chunk = (left > 256u) ? 256u : left;
+        if (getentropy(ptr, chunk) != 0) {
+            return 0;
+        }
+        ptr += chunk;
+        left -= chunk;
+    }
+    return 1;
+#elif defined(uECC_POSIX_USE_GETRANDOM) && uECC_POSIX_USE_GETRANDOM
+    uint8_t *ptr = dest;
+    size_t left = size;
+    while (left > 0) {
+        ssize_t n = getrandom(ptr, left, 0);
+        if (n < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            if (errno == ENOSYS) {
+                return default_RNG_urandom(ptr, (unsigned)left);
+            }
+            return 0;
+        }
+        if (n == 0) {
+            return 0;
+        }
+        ptr += n;
+        left -= (size_t)n;
+    }
+    return 1;
+#else
+    return default_RNG_urandom(dest, size);
+#endif
+}
+
+#undef uECC_POSIX_USE_GETRANDOM
+#undef uECC_POSIX_USE_GETENTROPY
+
+#endif /* arc4random_buf vs getrandom/getentropy/urandom */
 #define default_RNG_defined 1
 
 #elif defined(RIOT_VERSION)

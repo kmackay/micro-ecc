@@ -263,8 +263,9 @@ to Z = 1 (without failing) if no RNG is set or if the RNG fails.
 
 A correct RNG function is set by default when building for Windows, Linux, macOS, other Unix
 systems, RIOT OS, or Nordic nRF52 (with nrf_crypto_rng). If you are building on another
-POSIX-compliant system that supports /dev/random or /dev/urandom, you can define uECC_POSIX
-to use the predefined RNG. For other embedded platforms there is no predefined RNG function;
+POSIX-compliant system that supports /dev/urandom, you can define uECC_POSIX (to 1)
+to use the predefined RNG, or define uECC_POSIX=0 on Unix to disable it. For other embedded
+platforms there is no predefined RNG function;
 you must provide your own.
 */
 typedef int (*uECC_RNG_Function)(uint8_t *dest, unsigned size);

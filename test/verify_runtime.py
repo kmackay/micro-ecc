@@ -1444,6 +1444,8 @@ def main():
             upstream_jobs.append(("test_rng_requirement.c", L, rng_req_flags + ("-DuECC_CONSTANT_TIME=1",), "_rng_ct1"))
         upstream_jobs.append(("test_rng_requirement.c", 2, rng_req_flags + ("-DuECC_RFC6979_CONFORMANT=0",), "_rng_ct0_rfc0"))
         upstream_jobs.append(("test_rng_requirement.c", 2, rng_req_flags + ("-DuECC_CONSTANT_TIME=1", "-DuECC_RFC6979_CONFORMANT=0"), "_rng_ct1_rfc0"))
+        upstream_jobs.append(("test_rng_requirement.c", 2, rng_req_flags + ("-DuECC_POSIX=0",), "_rng_posix0"))
+        upstream_jobs.append(("test_rng_requirement.c", 2, rng_req_flags + ("-DuECC_POSIX_USE_GETRANDOM=0",), "_rng_urandom"))
         hash_flags = tuple(cdefs(ALL8) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1"])
         hash_rec_flags = tuple(cdefs(ALL8) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1"])
         hash_le_rec_flags = tuple(cdefs(ALL8) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_VLI_NATIVE_LITTLE_ENDIAN=1"])

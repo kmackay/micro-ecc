@@ -452,6 +452,23 @@ static int test_weierstrass_curve(uECC_Curve c, const char *name) {
 #endif /* TEST_HAS_WEIERSTRASS */
 
 int main(void) {
+#if defined(uECC_POSIX) && !uECC_POSIX
+    /* M10 regression: -DuECC_POSIX=0 must disable the POSIX default RNG. */
+    CHECK(uECC_get_rng() == 0);
+#elif (defined(uECC_POSIX) && uECC_POSIX) || \
+    (!defined(uECC_POSIX) && (defined(unix) || defined(__linux__) || defined(__unix__) || \
+     defined(__unix) || (defined(__APPLE__) && defined(__MACH__))))
+    /* M10 regression: POSIX default RNG must be installed, handle size==0, and yield fresh bytes. */
+    {
+        uECC_RNG_Function def_rng = uECC_get_rng();
+        uint8_t r1[32], r2[32];
+        CHECK(def_rng != 0);
+        CHECK(def_rng(r1, 0u) == 1);
+        CHECK(def_rng(r1, 32u) == 1);
+        CHECK(def_rng(r2, 32u) == 1);
+        CHECK(memcmp(r1, r2, 32u) != 0);
+    }
+#endif
 #if uECC_SUPPORTS_secp160r1
     if (test_weierstrass_curve(uECC_secp160r1(), "secp160r1")) return 1;
 #endif
