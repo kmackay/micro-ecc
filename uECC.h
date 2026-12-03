@@ -256,6 +256,10 @@ uECC_compute_public_key(), uECC_sign_deterministic*(), uECC_sign*_sha*(), and
 uECC_point_mult() — to blind projective Z and ECDSA k inversions; these functions fail closed
 if no RNG is set. When uECC_CONSTANT_TIME is nonzero, an RNG is optional for those functions
 and, if set, still applies random blinding for additional power/EM (DPA) resistance.
+X25519 and Ed25519 non-keygen secret operations (uECC_x25519_public_key(),
+uECC_x25519_shared_secret(), uECC_ed25519_public_key(), and uECC_ed25519*_sign*()) also
+opportunistically randomize projective Z when an RNG is set for DPA resistance, falling back
+to Z = 1 (without failing) if no RNG is set or if the RNG fails.
 
 A correct RNG function is set by default when building for Windows, Linux, macOS, other Unix
 systems, RIOT OS, or Nordic nRF52 (with nrf_crypto_rng). If you are building on another

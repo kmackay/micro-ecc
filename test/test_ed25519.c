@@ -549,6 +549,98 @@ static int test_random_roundtrips(void) {
     return 1;
 }
 
+static unsigned g_ed25519_rng_calls = 0;
+static uint32_t g_ed25519_prng = 0x243F6A88u;
+
+static int ed25519_zero_rng(uint8_t *dest, unsigned size) {
+    g_ed25519_rng_calls++;
+    memset(dest, 0x00, size);
+    return 1;
+}
+
+static int ed25519_ff_rng(uint8_t *dest, unsigned size) {
+    g_ed25519_rng_calls++;
+    memset(dest, 0xFF, size);
+    return 1;
+}
+
+static int ed25519_fail_rng(uint8_t *dest, unsigned size) {
+    g_ed25519_rng_calls++;
+    memset(dest, 0xA5, size);
+    return 0;
+}
+
+static int ed25519_det_rng(uint8_t *dest, unsigned size) {
+    unsigned i;
+    g_ed25519_rng_calls++;
+    for (i = 0; i < size; ++i) {
+        g_ed25519_prng = g_ed25519_prng * 1664525u + 1013904223u;
+        dest[i] = (uint8_t)(g_ed25519_prng >> 24);
+    }
+    return 1;
+}
+
+static int test_z_randomization(void) {
+    /* RFC 8032 Section 7.1 Test 3 */
+    static const uint8_t sk[32] = {
+        0xc5,0xaa,0x8d,0xf4,0x3f,0x9f,0x83,0x7b,0xed,0xb7,0x44,0x2f,0x31,0xdc,0xb7,0xb1,
+        0x66,0xd3,0x85,0x35,0x07,0x6f,0x09,0x4b,0x85,0xce,0x3a,0x2e,0x0b,0x44,0x58,0xf7
+    };
+    static const uint8_t pk_ref[32] = {
+        0xfc,0x51,0xcd,0x8e,0x62,0x18,0xa1,0xa3,0x8d,0xa4,0x7e,0xd0,0x02,0x30,0xf0,0x58,
+        0x08,0x16,0xed,0x13,0xba,0x33,0x03,0xac,0x5d,0xeb,0x91,0x15,0x48,0x90,0x80,0x25
+    };
+    static const uint8_t msg[2] = { 0xaf, 0x82 };
+    static const uint8_t sig_ref[64] = {
+        0x62,0x91,0xd6,0x57,0xde,0xec,0x24,0x02,0x48,0x27,0xe6,0x9c,0x3a,0xbe,0x01,0xa3,
+        0x0c,0xe5,0x48,0xa2,0x84,0x74,0x3a,0x44,0x5e,0x36,0x80,0xd7,0xdb,0x5a,0xc3,0xac,
+        0x18,0xff,0x9b,0x53,0x8d,0x16,0xf2,0x90,0xae,0x67,0xf7,0x60,0x98,0x4d,0xc6,0x59,
+        0x4a,0x7c,0x15,0xe9,0x71,0x6e,0xd2,0x8d,0xc0,0x27,0xbe,0xce,0xea,0x1e,0xc4,0x0a
+    };
+    const uECC_RNG_Function rngs[5] = {
+        0, ed25519_fail_rng, ed25519_zero_rng, ed25519_ff_rng, ed25519_det_rng
+    };
+    uECC_RNG_Function saved = uECC_get_rng();
+    uint8_t pk[32], sig[64];
+    unsigned r;
+    int ok = 1;
+
+    for (r = 0; r < 5u && ok; ++r) {
+        uECC_set_rng(rngs[r]);
+
+        g_ed25519_rng_calls = 0;
+        uECC_ed25519_public_key(sk, pk);
+        if ((r != 0u && g_ed25519_rng_calls != 1u) || !check_bytes("z_rand pk", pk, pk_ref, 32)) {
+            ok = 0;
+            break;
+        }
+
+        g_ed25519_rng_calls = 0;
+        uECC_ed25519_sign(sk, msg, sizeof(msg), sig);
+        if ((r != 0u && g_ed25519_rng_calls != 2u) || !check_bytes("z_rand sign", sig, sig_ref, 64)) {
+            ok = 0;
+            break;
+        }
+
+        g_ed25519_rng_calls = 0;
+        uECC_ed25519_sign_with_public_key(sk, pk_ref, msg, sizeof(msg), sig);
+        if ((r != 0u && g_ed25519_rng_calls != 1u) || !check_bytes("z_rand sign_pk", sig, sig_ref, 64)) {
+            ok = 0;
+            break;
+        }
+
+        g_ed25519_rng_calls = 0;
+        if (!uECC_ed25519_verify(pk_ref, msg, sizeof(msg), sig) || g_ed25519_rng_calls != 0u) {
+            printf("FAIL z_rand verify (calls=%u)\n", g_ed25519_rng_calls);
+            ok = 0;
+            break;
+        }
+    }
+
+    uECC_set_rng(saved);
+    return ok;
+}
+
 int main(void) {
     printf("Testing Ed25519...\n");
     if (!test_rfc8032_pure()) return 1;
@@ -558,6 +650,7 @@ int main(void) {
     if (!test_edge_and_negative_cases()) return 1;
     if (!test_torsion_and_small_order()) return 1;
     if (!test_random_roundtrips()) return 1;
+    if (!test_z_randomization()) return 1;
 #if uECC_SUPPORTS_x25519
     if (!test_ed25519_to_x25519()) return 1;
 #endif

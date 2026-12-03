@@ -463,12 +463,10 @@ uECC_NOINLINE static void ed25519_scalarmult_base_bin(uECC_word_t *X,
 
     ed25519_load_niels_rom(B_niels, ed25519_B_odd);
 
-    /* Identity (0 : 1 : 1 : 0). */
+    /* Identity (0 : z : z : 0) with random projective Z if an RNG is set. */
     uECC_vli_clear(X, uECC_X25519_WORDS);
-    uECC_vli_clear(Y, uECC_X25519_WORDS);
-    Y[0] = 1u;
-    uECC_vli_clear(Z, uECC_X25519_WORDS);
-    Z[0] = 1u;
+    (void)fe25519_random_z(Z);
+    uECC_vli_set(Y, Z, uECC_X25519_WORDS);
     uECC_vli_clear(T, uECC_X25519_WORDS);
 
     for (i = 254; i >= 0; --i) {

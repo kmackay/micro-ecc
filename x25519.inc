@@ -46,6 +46,21 @@ static void fe25519_from_bytes(uECC_word_t *out, const uint8_t in[32]) {
     out[uECC_X25519_WORDS - 1] &= (uECC_word_t)(HIGH_BIT_SET - 1u);
 }
 
+/* Fill z with a random nonzero element in [1, 2^254 - 1] < p if g_rng_function is set
+   (returns 1), otherwise set z = 1 and return 0.
+   Bit-masking guarantees 1 <= z < 2^254 < p without rejection sampling (constant time). */
+uECC_NOINLINE static int fe25519_random_z(uECC_word_t *z) {
+    if (!g_rng_function || !g_rng_function((uint8_t *)z, 32u)) {
+        uECC_vli_clear(z, uECC_X25519_WORDS);
+        z[0] = 1u;
+        return 0;
+    }
+    z[0] |= (uECC_word_t)1u;
+    z[uECC_X25519_WORDS - 1] &=
+        (uECC_word_t)(((uECC_word_t)HIGH_BIT_SET >> 1) - (uECC_word_t)1u);
+    return 1;
+}
+
 static void fe25519_to_bytes(uint8_t out[32], const uECC_word_t *in) {
     wordcount_t i;
 #if (uECC_WORD_SIZE == 1)
@@ -2079,7 +2094,8 @@ static void fe25519_pow250m1(uECC_word_t *out250,
 #if uECC_X25519_USE_SAFEGCD
 
 #if uECC_PUB_INV_DISTINCT && uECC_SUPPORTS_ed25519
-/* pub == 0: strictly constant-time inversion for unblinded secret Z (X25519 / Ed25519 sign).
+/* pub == 0: strictly constant-time inversion for secret Z (X25519 / Ed25519 sign; may be
+             unblinded if no RNG is set).
    pub != 0: variable-time inversion for public inputs (Ed25519 verify / pubkey conversion). */
 uECC_NOINLINE static void fe25519_inv_internal(uECC_word_t *out,
                                                const uECC_word_t *z,
@@ -2223,18 +2239,18 @@ uECC_NOINLINE static void x25519_scalarmult(uint8_t out[32],
         uECC_vli_set(X3_PTR, x1, uECC_X25519_WORDS);
     }
 
-    uECC_vli_clear(Z3_PTR, uECC_X25519_WORDS);
-    Z3_PTR[0] = 1u;
+    if (fe25519_random_z(Z3_PTR)) {
+        fe25519_mul(X3_PTR, X3_PTR, Z3_PTR);
+    }
 
 #if uECC_X25519_CLAMP_TAIL
-    /* Bit 254 is always 1 (clamped): R0 = (x1, 1) in (X3, Z3) and R1 = 2*P in (X2, Z2),
+    /* Bit 254 is always 1 (clamped): R0 = (x1*z, z) in (X3, Z3) and R1 = 2*P in (X2, Z2),
        matching the state after iteration t = 254 with swap = 1. */
     x25519_double_step(X2_PTR, Z2_PTR, X3_PTR, Z3_PTR, tmp0, tmp1);
     swap = 1u;
     for (t = 253; t >= 3; --t) {
 #else
-    uECC_vli_clear(X2_PTR, uECC_X25519_WORDS);
-    X2_PTR[0] = 1u;
+    uECC_vli_set(X2_PTR, Z3_PTR, uECC_X25519_WORDS);
     uECC_vli_clear(Z2_PTR, uECC_X25519_WORDS);
     swap = 0u;
     for (t = 254; t >= 0; --t) {
@@ -2463,12 +2479,10 @@ static void ed25519_scalarmult_base_comb(uECC_word_t *X,
     m[32] |= 0x08u; /* bit 259 = 1 */
 #endif
 
-    /* Identity point (0 : 1 : 1 : 0). */
+    /* Identity point (0 : z : z : 0) with random projective Z if an RNG is set. */
     uECC_vli_clear(X, uECC_X25519_WORDS);
-    uECC_vli_clear(Y, uECC_X25519_WORDS);
-    Y[0] = 1u;
-    uECC_vli_clear(Z, uECC_X25519_WORDS);
-    Z[0] = 1u;
+    (void)fe25519_random_z(Z);
+    uECC_vli_set(Y, Z, uECC_X25519_WORDS);
     uECC_vli_clear(T, uECC_X25519_WORDS);
 
     for (j = b - 1; j >= 0; --j) {

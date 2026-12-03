@@ -29,11 +29,42 @@ static int det_rng(uint8_t *dest, unsigned size) {
     return 1;
 }
 
+#if uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1 || uECC_SUPPORTS_secp224r1 || \
+    uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp256k1 || uECC_SUPPORTS_secp384r1 || \
+    uECC_SUPPORTS_brainpoolP256r1 || uECC_SUPPORTS_brainpoolP384r1
 static int fail_rng(uint8_t *dest, unsigned size) {
     (void)dest;
     (void)size;
     return 0;
 }
+#endif
+
+static unsigned g_rng_calls = 0;
+
+static int count_det_rng(uint8_t *dest, unsigned size) {
+    g_rng_calls++;
+    return det_rng(dest, size);
+}
+
+#if uECC_SUPPORTS_x25519 || (uECC_SUPPORTS_ed25519 && uECC_ED25519_BUILTIN_SHA512)
+static int zero_rng(uint8_t *dest, unsigned size) {
+    g_rng_calls++;
+    memset(dest, 0x00, size);
+    return 1;
+}
+
+static int ff_rng(uint8_t *dest, unsigned size) {
+    g_rng_calls++;
+    memset(dest, 0xFF, size);
+    return 1;
+}
+
+static int partial_fail_rng(uint8_t *dest, unsigned size) {
+    g_rng_calls++;
+    memset(dest, 0xAA, size);
+    return 0;
+}
+#endif
 
 #define CHECK(cond) do { \
     if (!(cond)) { \
@@ -107,6 +138,34 @@ static void ch_finish(const uECC_HashContext *base, uint8_t *out) {
 #endif
 
 #if TEST_HAS_WEIERSTRASS
+/* Even bytes (< 0x80) guarantee bit 0 == 0 so secp160r1's 161-bit order n (0x01_0000...)
+   also accepts the masked value on the first try across all word sizes and endiannesses. */
+static int fill_02_rng(uint8_t *dest, unsigned size) {
+    g_rng_calls++;
+    memset(dest, 0x02, size);
+    return 1;
+}
+
+static int fill_54_rng(uint8_t *dest, unsigned size) {
+    g_rng_calls++;
+    memset(dest, 0x54, size);
+    return 1;
+}
+
+#if uECC_ENABLE_VLI_API
+static uint8_t g_fixed_z[TEST_MAX_WORDS * 8];
+static unsigned g_fixed_z_len = 0;
+
+static int fixed_z_rng(uint8_t *dest, unsigned size) {
+    unsigned i;
+    g_rng_calls++;
+    for (i = 0; i < size; ++i) {
+        dest[i] = (i < g_fixed_z_len) ? g_fixed_z[i] : 0u;
+    }
+    return 1;
+}
+#endif
+
 static int test_weierstrass_curve(uECC_Curve c, const char *name) {
     uint8_t priv1[64], priv2[64], pub1[128], pub2[128], pub_chk[128];
     uint8_t sec_ref[64], sec_chk[64], sig[128], sig_ref[128];
@@ -300,6 +359,92 @@ static int test_weierstrass_curve(uECC_Curve c, const char *name) {
     CHECK(!uECC_sign_deterministic(priv1, hash, 32u, &hctx.uECC, sig, c));
 #endif
 
+    /* 4. Verify Z-randomization invariance and RNG invocation across contrasting Z values
+          (including Brainpool and P-256 Montgomery-domain curves). */
+    {
+        const uECC_RNG_Function z_rngs[3] = { fill_02_rng, fill_54_rng, count_det_rng };
+        unsigned r;
+        for (r = 0; r < 3u; ++r) {
+            uECC_set_rng(z_rngs[r]);
+            g_rng_calls = 0;
+            memset(pub_chk, 0, sizeof(pub_chk));
+            CHECK(uECC_compute_public_key(priv1, pub_chk, c));
+            CHECK(g_rng_calls >= 1u);
+            CHECK(memcmp(pub1, pub_chk, (size_t)pub_sz) == 0);
+
+            g_rng_calls = 0;
+            memset(sec_chk, 0, sizeof(sec_chk));
+            CHECK(uECC_shared_secret(pub2, priv1, sec_chk, c));
+            CHECK(g_rng_calls >= 1u);
+            CHECK(memcmp(sec_ref, sec_chk, (size_t)sec_sz) == 0);
+#if uECC_SUPPORTS_ECDSA
+            g_rng_calls = 0;
+            memset(sig, 0, sizeof(sig));
+            CHECK(uECC_sign_deterministic(priv1, hash, 32u, &hctx.uECC, sig, c));
+            CHECK(g_rng_calls >= 2u); /* Z blinding + k blinding */
+            CHECK(memcmp(sig_ref, sig, (size_t)pub_sz) == 0);
+#endif
+        }
+#if uECC_ENABLE_VLI_API
+        {
+            wordcount_t nw = (wordcount_t)uECC_curve_num_words(c);
+            wordcount_t nnw = (wordcount_t)uECC_curve_num_n_words(c);
+            const uECC_word_t *p = uECC_curve_p(c);
+            uECC_word_t z_val[TEST_MAX_WORDS], tmp_w[TEST_MAX_WORDS];
+            uECC_word_t sc[TEST_MAX_WORDS], pt_ref[2 * TEST_MAX_WORDS], pt_chk[2 * TEST_MAX_WORDS];
+            unsigned t;
+            uECC_vli_clear(sc, nnw);
+            sc[0] = 5u;
+            uECC_set_rng(det_rng);
+            uECC_point_mult(pt_ref, uECC_curve_G(c), sc, c);
+            CHECK(uECC_valid_point(pt_ref, c));
+
+            /* Boundary Z values: 1, p - 1, (p - 1) / 2, and (-p) mod 2^(W*nw) (= R mod p for
+               Montgomery curves: Brainpool P256r1/P384r1 and secp256r1). */
+            for (t = 0; t < 4u; ++t) {
+                uECC_vli_clear(z_val, nw);
+                if (t == 0u) {
+                    z_val[0] = 1u;
+                } else if (t == 1u) {
+                    uECC_vli_clear(tmp_w, nw);
+                    tmp_w[0] = 1u;
+                    uECC_vli_sub(z_val, p, tmp_w, nw);
+                } else if (t == 2u) {
+                    uECC_vli_set(z_val, p, nw);
+                    uECC_vli_rshift1(z_val, nw);
+                } else {
+                    uECC_vli_clear(tmp_w, nw);
+                    uECC_vli_sub(z_val, tmp_w, p, nw);
+                    if (uECC_vli_isZero(z_val, nw) || uECC_vli_cmp(p, z_val, nw) != 1) {
+                        continue;
+                    }
+                }
+                g_fixed_z_len = (unsigned)nw * (unsigned)sizeof(uECC_word_t);
+                memcpy(g_fixed_z, z_val, g_fixed_z_len);
+                uECC_set_rng(fixed_z_rng);
+
+                g_rng_calls = 0;
+                memset(pub_chk, 0, sizeof(pub_chk));
+                CHECK(uECC_compute_public_key(priv1, pub_chk, c));
+                CHECK(g_rng_calls >= 1u);
+                CHECK(memcmp(pub1, pub_chk, (size_t)pub_sz) == 0);
+
+                g_rng_calls = 0;
+                memset(sec_chk, 0, sizeof(sec_chk));
+                CHECK(uECC_shared_secret(pub2, priv1, sec_chk, c));
+                CHECK(g_rng_calls >= 1u);
+                CHECK(memcmp(sec_ref, sec_chk, (size_t)sec_sz) == 0);
+
+                g_rng_calls = 0;
+                memset(pt_chk, 0, sizeof(pt_chk));
+                uECC_point_mult(pt_chk, uECC_curve_G(c), sc, c);
+                CHECK(g_rng_calls >= 1u);
+                CHECK(uECC_vli_equal(pt_ref, pt_chk, (wordcount_t)(2 * nw)));
+            }
+        }
+#endif
+    }
+
     /* Restore working RNG for any subsequent tests. */
     uECC_set_rng(det_rng);
     return 0;
@@ -334,10 +479,22 @@ int main(void) {
 
 #if uECC_SUPPORTS_x25519
     {
-        uint8_t sk1[32], pk1[32], sk2[32], pk2[32], ss1[32], ss2[32];
+        static const uint8_t u_zero[32] = {0};
+        static const uint8_t u_p[32] = {
+            0xed,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,
+            0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0x7f
+        };
+        static const uint8_t u_p9[32] = {
+            0xf6,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,
+            0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0x7f
+        };
+        const uECC_RNG_Function rngs[4] = { partial_fail_rng, zero_rng, ff_rng, count_det_rng };
+        uint8_t sk1[32], pk1[32], sk2[32], pk2[32], ss1[32], ss2[32], chk[32];
+        unsigned r;
         memset(sk1, 0x11, 32);
         memset(sk2, 0x22, 32);
-        /* X25519 public_key and shared_secret never require an RNG (even at CT=0). */
+        /* X25519 public_key and shared_secret never require an RNG (even at CT=0),
+           falling back to Z = 1 if unset or if the RNG fails. */
         uECC_set_rng(0);
         CHECK(!uECC_x25519_make_key(pk1, sk1));
         uECC_x25519_public_key(sk1, pk1);
@@ -345,26 +502,102 @@ int main(void) {
         CHECK(uECC_x25519_shared_secret(pk2, sk1, ss1));
         CHECK(uECC_x25519_shared_secret(pk1, sk2, ss2));
         CHECK(memcmp(ss1, ss2, 32) == 0);
+        CHECK(!uECC_x25519_shared_secret(u_zero, sk1, chk));
+        CHECK(memcmp(chk, u_zero, 32) == 0);
+        CHECK(!uECC_x25519_shared_secret(u_p, sk1, chk));
+        CHECK(memcmp(chk, u_zero, 32) == 0);
+        CHECK(uECC_x25519_shared_secret(u_p9, sk1, chk));
+        CHECK(memcmp(chk, pk1, 32) == 0);
+
+        /* Opportunistic projective Z randomization: RNG is invoked when set and outputs match
+           NULL-RNG results across failing, all-0x00 (z=1), all-0xFF (z=2^254-1), and PRNG. */
+        for (r = 0; r < 4u; ++r) {
+            uECC_set_rng(rngs[r]);
+            if (r == 0u) {
+                CHECK(!uECC_x25519_make_key(chk, sk1));
+                memset(sk1, 0x11, 32);
+            }
+            g_rng_calls = 0;
+            uECC_x25519_public_key(sk1, chk);
+            CHECK(g_rng_calls == 1u);
+            CHECK(memcmp(chk, pk1, 32) == 0);
+
+            g_rng_calls = 0;
+            CHECK(uECC_x25519_shared_secret(pk2, sk1, chk));
+            CHECK(g_rng_calls == 1u);
+            CHECK(memcmp(chk, ss1, 32) == 0);
+
+            g_rng_calls = 0;
+            CHECK(!uECC_x25519_shared_secret(u_zero, sk1, chk));
+            CHECK(g_rng_calls == 1u);
+            CHECK(memcmp(chk, u_zero, 32) == 0);
+
+            g_rng_calls = 0;
+            CHECK(!uECC_x25519_shared_secret(u_p, sk1, chk));
+            CHECK(g_rng_calls == 1u);
+            CHECK(memcmp(chk, u_zero, 32) == 0);
+
+            g_rng_calls = 0;
+            CHECK(uECC_x25519_shared_secret(u_p9, sk1, chk));
+            CHECK(g_rng_calls == 1u);
+            CHECK(memcmp(chk, pk1, 32) == 0);
+        }
+        uECC_set_rng(det_rng);
     }
 #endif
 
 #if uECC_SUPPORTS_ed25519 && uECC_ED25519_BUILTIN_SHA512
     {
-        uint8_t sk[32], pk[32], sig[64];
+        const uECC_RNG_Function rngs[4] = { partial_fail_rng, zero_rng, ff_rng, count_det_rng };
+        uint8_t sk[32], pk[32], pk_chk[32], sig[64], sig_chk[64];
         const uint8_t msg[4] = {'t', 'e', 's', 't'};
+        unsigned r;
         memset(sk, 0x33, 32);
-        /* Ed25519 public_key, sign, and verify never require an RNG (even at CT=0). */
+        /* Ed25519 public_key, sign, and verify never require an RNG (even at CT=0),
+           falling back to Z = 1 if unset or if the RNG fails. */
         uECC_set_rng(0);
         CHECK(!uECC_ed25519_make_key(pk, sk));
         uECC_ed25519_public_key(sk, pk);
         uECC_ed25519_sign(sk, msg, sizeof(msg), sig);
         CHECK(uECC_ed25519_verify(pk, msg, sizeof(msg), sig));
+        uECC_ed25519_sign_with_public_key(sk, pk, msg, sizeof(msg), sig_chk);
+        CHECK(memcmp(sig_chk, sig, 64) == 0);
+
+        /* Opportunistic projective Z randomization across failing, all-0x00, all-0xFF, and PRNG. */
+        for (r = 0; r < 4u; ++r) {
+            uECC_set_rng(rngs[r]);
+            if (r == 0u) {
+                CHECK(!uECC_ed25519_make_key(pk_chk, sk));
+                memset(sk, 0x33, 32);
+            }
+            g_rng_calls = 0;
+            uECC_ed25519_public_key(sk, pk_chk);
+            CHECK(g_rng_calls == 1u);
+            CHECK(memcmp(pk_chk, pk, 32) == 0);
+
+            g_rng_calls = 0;
+            uECC_ed25519_sign(sk, msg, sizeof(msg), sig_chk);
+            CHECK(g_rng_calls == 2u); /* A = [a]B and R = [r]B */
+            CHECK(memcmp(sig_chk, sig, 64) == 0);
+
+            g_rng_calls = 0;
+            uECC_ed25519_sign_with_public_key(sk, pk, msg, sizeof(msg), sig_chk);
+            CHECK(g_rng_calls == 1u); /* R = [r]B only */
+            CHECK(memcmp(sig_chk, sig, 64) == 0);
+
+            /* Public verification must not consume RNG. */
+            g_rng_calls = 0;
+            CHECK(uECC_ed25519_verify(pk, msg, sizeof(msg), sig_chk));
+            CHECK(g_rng_calls == 0u);
+        }
 #if uECC_SUPPORTS_x25519
         {
             uint8_t xpk[32];
+            uECC_set_rng(0);
             CHECK(uECC_ed25519_public_key_to_x25519(pk, xpk));
         }
 #endif
+        uECC_set_rng(det_rng);
     }
 #endif
 
