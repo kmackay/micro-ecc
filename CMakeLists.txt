@@ -96,11 +96,18 @@ target_compile_definitions(micro-ecc PUBLIC
     uECC_SUPPORTS_SHA512=$<BOOL:${UECC_SUPPORTS_SHA512}>
 )
 
+set(_uecc_tri_values "AUTO" "ON" "OFF" "1" "0" "TRUE" "FALSE" "YES" "NO")
 string(TOUPPER "${UECC_SECP256K1_GLV}" _uecc_glv_upper)
+if(NOT _uecc_glv_upper IN_LIST _uecc_tri_values)
+    message(FATAL_ERROR "UECC_SECP256K1_GLV must be AUTO, ON/1, or OFF/0 (got '${UECC_SECP256K1_GLV}')")
+endif()
 if(NOT _uecc_glv_upper STREQUAL "AUTO")
     target_compile_definitions(micro-ecc PRIVATE uECC_SECP256K1_GLV=$<BOOL:${UECC_SECP256K1_GLV}>)
 endif()
 string(TOUPPER "${UECC_SECP256K1_GLV_ECDH}" _uecc_glv_ecdh_upper)
+if(NOT _uecc_glv_ecdh_upper IN_LIST _uecc_tri_values)
+    message(FATAL_ERROR "UECC_SECP256K1_GLV_ECDH must be AUTO, ON/1, or OFF/0 (got '${UECC_SECP256K1_GLV_ECDH}')")
+endif()
 if(NOT _uecc_glv_ecdh_upper STREQUAL "AUTO")
     target_compile_definitions(micro-ecc PRIVATE uECC_SECP256K1_GLV_ECDH=$<BOOL:${UECC_SECP256K1_GLV_ECDH}>)
 endif()

@@ -26,7 +26,7 @@
         /* 32-bit MIPS with HI/LO and MADDU/MUL (MIPS32r1-r5, e.g. PIC32MX/MZ/MK/MM), not MIPS16;
            older MIPS I-IV and MIPS32r6 (__mips_isa_rev >= 6) use the generic C code */
         #define uECC_PLATFORM uECC_mips
-    #elif defined(__aarch64__)
+    #elif defined(__aarch64__) || defined(_M_ARM64) || defined(_M_ARM64EC)
         #define uECC_PLATFORM uECC_arm64
     #elif defined(__i386__) || defined(_M_IX86) || defined(_X86_) || defined(__I86__)
         #define uECC_PLATFORM uECC_x86
@@ -122,8 +122,7 @@
 #endif
 
 #ifndef SUPPORTS_INT128
-    #if defined(__SIZEOF_INT128__) || \
-        (defined(__clang__) && ((__clang_major__ * 100 + __clang_minor__) >= 302))
+    #if defined(__SIZEOF_INT128__)
         #define SUPPORTS_INT128 1
     #else
         #define SUPPORTS_INT128 0
