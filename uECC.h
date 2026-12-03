@@ -66,9 +66,10 @@ native width (see types.h). */
    uECC_CONSTANT_TIME=1 emits a compile-time #error).
    Hardware multiplier caveat: uECC_CONSTANT_TIME=1 assumes fixed-latency multiply instructions
    on the target core (true on Cortex-M0/M0+/M4/M7/M33, AVR, MSP430, PIC18, PIC24/dsPIC,
-   dsPIC33A, MIPS32 with uECC's M4K padding, x86-64, and fixed-latency RISC-V M cores). Cores
-   with operand-dependent early-out hardware multipliers — specifically ARM Cortex-M3
-   (UMULL/UMLAL/SMULL/SMLAL, 3-5 cycles), legacy ARMv4T/v5TE, and area-optimized RISC-V cores
+   dsPIC33A, MIPS32 fixed-latency or PIC32 fast-MDU cores with uECC's M4K padding, x86-64, and
+   fixed-latency RISC-V M cores). Cores with operand-dependent early-out hardware multipliers —
+   specifically ARM Cortex-M3 (UMULL/UMLAL/SMULL/SMLAL, 3-5 cycles), legacy ARMv4T/v5TE,
+   area-optimized MIPS32 cores with an iterative multi-cycle MDU, and area-optimized RISC-V cores
    without Zkt / fixed-latency M — can exhibit microarchitectural multiply timing variation even
    with uECC_CONSTANT_TIME=1.
    Defaults to 0, where low-level Weierstrass primitives (modular addition/subtraction,

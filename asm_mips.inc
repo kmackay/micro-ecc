@@ -14,7 +14,10 @@
    MPLAB's simulator, of all PIC32M cores) takes 1 cycle for MULT/MADD with a 16-bit rt operand
    and 2 for a 32-bit one (repeat rate likewise), so a dependent MFHI/MFLO or MDU instruction
    right after it would stall depending on the data. Every MADDU here is followed by at least two
-   other instructions before the next MDU access, so its timing doesn't depend on the operands.
+   other instructions before the next MDU access, so its timing doesn't depend on the operands on
+   fixed-latency MIPS32 cores and PIC32 fast-MDU cores (M4K / microAptiv fast MDU). Area-optimized
+   MIPS32 cores synthesized with an iterative multi-cycle early-out MDU are not covered by the
+   2-instruction spacing and may still exhibit operand-dependent multiply stalls.
 
    num_words <= 0 does nothing (or returns 0); modAdd and modSub also require
    num_words <= uECC_MAX_WORDS (returning early otherwise). */
