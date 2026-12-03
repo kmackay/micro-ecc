@@ -915,7 +915,7 @@ in RFC 8032 little-endian format.
 #if !uECC_ED25519_BUILTIN_SHA512
 /* External SHA-512 hooks required when uECC_ED25519_BUILTIN_SHA512 is 0.
    ctx points to a uint64_t-aligned buffer of at least uECC_SHA512_CTX_SIZE bytes.
-   uECC_sha512_update() must safely handle data == NULL when data_size == 0. */
+   uECC_sha512_update() is only called with data_size > 0. */
 void uECC_sha512_init(void *ctx);
 void uECC_sha512_update(void *ctx, const uint8_t *data, size_t data_size);
 void uECC_sha512_final(void *ctx, uint8_t digest[64]);

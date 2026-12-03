@@ -777,7 +777,9 @@ uECC_NOINLINE static void ed25519_sign_internal(const uint8_t *private_key,
     ed25519_update_dom2(&sha, phflag, context, context_size);
 #endif
     ed25519_sha512_update(&sha, az + 32, 32u);
-    ed25519_sha512_update(&sha, message, message_size);
+    if (message_size > 0u) {
+        ed25519_sha512_update(&sha, message, message_size);
+    }
     ed25519_sha512_final(&sha, hram);
     sc25519_reduce64(r_bytes, hram);
 
@@ -791,7 +793,9 @@ uECC_NOINLINE static void ed25519_sign_internal(const uint8_t *private_key,
 #endif
     ed25519_sha512_update(&sha, R_bytes, 32u);
     ed25519_sha512_update(&sha, A_bytes, 32u);
-    ed25519_sha512_update(&sha, message, message_size);
+    if (message_size > 0u) {
+        ed25519_sha512_update(&sha, message, message_size);
+    }
     ed25519_sha512_final(&sha, hram);
     sc25519_reduce64(k_bytes, hram);
 
@@ -860,7 +864,9 @@ uECC_NOINLINE static int ed25519_verify_internal(const uint8_t *public_key,
 #endif
     ed25519_sha512_update(&sha, signature, 32u);
     ed25519_sha512_update(&sha, public_key, 32u);
-    ed25519_sha512_update(&sha, message, message_size);
+    if (message_size > 0u) {
+        ed25519_sha512_update(&sha, message, message_size);
+    }
     ed25519_sha512_final(&sha, hram);
     sc25519_reduce64(k_bytes, hram);
 

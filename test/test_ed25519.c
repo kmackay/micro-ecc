@@ -6,9 +6,38 @@
 #include "uECC.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #if uECC_SUPPORTS_ed25519
+
+#if !uECC_ED25519_BUILTIN_SHA512
+#if !uECC_SUPPORTS_SHA512
+#error "test_ed25519.c with uECC_ED25519_BUILTIN_SHA512=0 requires uECC_SUPPORTS_SHA512=1"
+#endif
+typedef char test_ext_sha512_size_check[
+    (uECC_SHA512_CTX_SIZE >= sizeof(uECC_SHA512_HashContext)) ? 1 : -1];
+
+void uECC_sha512_init(void *ctx) {
+    uECC_SHA512_HashContext_init((uECC_SHA512_HashContext *)ctx);
+}
+
+void uECC_sha512_update(void *ctx, const uint8_t *data, size_t data_size) {
+    uECC_SHA512_HashContext *hc = (uECC_SHA512_HashContext *)ctx;
+    /* L2 regression: Ed25519 must never pass NULL or 0-length slices to uECC_sha512_update(). */
+    if (data == NULL || data_size == 0u) {
+        printf("FAIL: uECC_sha512_update called with data=%p data_size=%lu\n",
+               (const void *)data, (unsigned long)data_size);
+        exit(1);
+    }
+    hc->uECC.update_hash(&hc->uECC, data, (unsigned)data_size);
+}
+
+void uECC_sha512_final(void *ctx, uint8_t digest[64]) {
+    uECC_SHA512_HashContext *hc = (uECC_SHA512_HashContext *)ctx;
+    hc->uECC.finish_hash(&hc->uECC, digest);
+}
+#endif
 
 static int check_bytes(const char *label,
                        const uint8_t *got,

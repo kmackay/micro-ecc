@@ -1409,6 +1409,11 @@ def main():
             upstream_jobs.append(("test_ed25519.c", L, ed_only_flags, "_ed25519_only"))
             upstream_jobs.append(("test_ed25519.c", L, ed_full_flags, "_ed25519_full"))
         upstream_jobs.append(("test_ed25519.c", 6, ed_only_flags + ("-DuECC_SAFEGCD_VT=1",), "_ed25519_vt"))
+        upstream_jobs.append((
+            "test_ed25519.c", 4,
+            ed_full_flags + ("-DuECC_ED25519_BUILTIN_SHA512=0", "-DuECC_SUPPORTS_SHA512=1", "-DuECC_SHA512_CTX_SIZE=576"),
+            "_ed25519_extsha",
+        ))
         rng_req_flags = tuple(cdefs(ALL8) + [
             "-DuECC_SUPPORT_RECOVER_PUBKEY=1", "-DuECC_SUPPORTS_SHA256=1", "-DuECC_SUPPORTS_SHA512=1",
             "-DuECC_ENABLE_VLI_API=1", "-DuECC_SUPPORTS_x25519=1", "-DuECC_SUPPORTS_ed25519=1",
