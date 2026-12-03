@@ -530,9 +530,15 @@ int main(void) {
            NULL-RNG results across failing, all-0x00 (z=1), all-0xFF (z=2^254-1), and PRNG. */
         for (r = 0; r < 4u; ++r) {
             uECC_set_rng(rngs[r]);
-            if (r == 0u) {
+            if (r <= 1u) {
+                /* Failing RNG (r==0) and broken all-zero RNG (r==1) must both fail make_key. */
                 CHECK(!uECC_x25519_make_key(chk, sk1));
                 memset(sk1, 0x11, 32);
+            } else {
+                uint8_t gen_sk[32], gen_pk[32];
+                CHECK(uECC_x25519_make_key(gen_pk, gen_sk));
+                uECC_x25519_public_key(gen_sk, chk);
+                CHECK(memcmp(gen_pk, chk, 32) == 0);
             }
             g_rng_calls = 0;
             uECC_x25519_public_key(sk1, chk);
@@ -583,9 +589,15 @@ int main(void) {
         /* Opportunistic projective Z randomization across failing, all-0x00, all-0xFF, and PRNG. */
         for (r = 0; r < 4u; ++r) {
             uECC_set_rng(rngs[r]);
-            if (r == 0u) {
+            if (r <= 1u) {
+                /* Failing RNG (r==0) and broken all-zero RNG (r==1) must both fail make_key. */
                 CHECK(!uECC_ed25519_make_key(pk_chk, sk));
                 memset(sk, 0x33, 32);
+            } else {
+                uint8_t gen_sk[32], gen_pk[32];
+                CHECK(uECC_ed25519_make_key(gen_pk, gen_sk));
+                uECC_ed25519_public_key(gen_sk, pk_chk);
+                CHECK(memcmp(gen_pk, pk_chk, 32) == 0);
             }
             g_rng_calls = 0;
             uECC_ed25519_public_key(sk, pk_chk);

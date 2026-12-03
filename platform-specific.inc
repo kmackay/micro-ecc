@@ -179,6 +179,8 @@ static int default_RNG(uint8_t *dest, unsigned size) {
 
 #include <random.h>
 
+/* Note: RIOT builds must enable a cryptographic PRNG module (e.g. prng_sha256prng or hwrng);
+   non-cryptographic default PRNGs are NOT secure for key generation or signing. */
 static int default_RNG(uint8_t *dest, unsigned size) {
     random_bytes(dest, size);
     return 1;

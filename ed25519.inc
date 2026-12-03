@@ -895,7 +895,7 @@ void uECC_ed25519_public_key(const uint8_t *private_key, uint8_t *public_key) {
 }
 
 int uECC_ed25519_make_key(uint8_t *public_key, uint8_t *private_key) {
-    if (!g_rng_function || !g_rng_function(private_key, 32u)) {
+    if (!c25519_gen_random_key(private_key)) {
         return 0;
     }
     uECC_ed25519_public_key(private_key, public_key);

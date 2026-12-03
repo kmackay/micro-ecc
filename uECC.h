@@ -246,7 +246,9 @@ opportunistically randomize projective Z when an RNG is set for DPA resistance, 
 to Z = 1 (without failing) if no RNG is set or if the RNG fails.
 
 A correct RNG function is set by default when building for Windows, Linux, macOS, other Unix
-systems, RIOT OS, or Nordic nRF52 (with nrf_crypto_rng). If you are building on another
+systems, RIOT OS (note: RIOT's random_bytes() must be backed by a cryptographic PRNG module
+such as prng_sha256prng or hwrng rather than a non-cryptographic default PRNG), or Nordic nRF52
+(with nrf_crypto_rng). If you are building on another
 POSIX-compliant system that supports /dev/urandom, you can define uECC_POSIX (to 1)
 to use the predefined RNG, or define uECC_POSIX=0 on Unix to disable it. For other embedded
 platforms there is no predefined RNG function;
@@ -262,6 +264,9 @@ On platforms where there is no predefined RNG function (eg embedded platforms), 
 be called before key-generation or randomized signing functions — and, when
 uECC_CONSTANT_TIME is 0, before any Weierstrass secret-key operation (uECC_shared_secret(),
 uECC_compute_public_key(), uECC_sign_deterministic*(), uECC_sign*_sha*(), uECC_point_mult()).
+
+Thread safety: uECC_set_rng() updates a non-atomic global function pointer and should be called
+once during initialization before concurrent cryptographic operations begin.
 
 On PIC18 with XC8, the RNG function should not have local variables of its own (it can call
 another function that does the work): XC8 v3.10 can place the local variables of a function that
@@ -875,7 +880,8 @@ Outputs:
     public_key  - Will be filled in with the 32-byte public key.
     private_key - Will be filled in with 32 random bytes.
 
-Returns 1 if the key pair was generated successfully, 0 if an error occurred.
+Returns 1 if the key pair was generated successfully, 0 if no RNG is set, if the RNG fails,
+or if the RNG outputs all-zero bytes.
 */
 int uECC_x25519_make_key(uint8_t *public_key, uint8_t *private_key);
 
@@ -935,7 +941,8 @@ Outputs:
     public_key  - Will be filled in with the 32-byte public key.
     private_key - Will be filled in with 32 random seed bytes.
 
-Returns 1 if the key pair was generated successfully, 0 if an error occurred.
+Returns 1 if the key pair was generated successfully, 0 if no RNG is set, if the RNG fails,
+or if the RNG outputs all-zero bytes.
 */
 int uECC_ed25519_make_key(uint8_t *public_key, uint8_t *private_key);
 

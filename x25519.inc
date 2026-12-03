@@ -2554,6 +2554,20 @@ uECC_NOINLINE static void x25519_scalarmult_base(uint8_t out[32], const uint8_t 
 #endif /* uECC_SUPPORTS_x25519 */
 #endif /* uECC_X25519_COMB */
 
+/* Generate 32 random bytes for an X25519 or Ed25519 private key, failing closed if no RNG
+   is set, if the RNG fails, or if a broken RNG outputs all zeros. */
+static int c25519_gen_random_key(uint8_t *private_key) {
+    uint8_t nz = 0;
+    unsigned i;
+    if (!g_rng_function || !g_rng_function(private_key, 32u)) {
+        return 0;
+    }
+    for (i = 0; i < 32u; ++i) {
+        nz |= private_key[i];
+    }
+    return nz != 0;
+}
+
 #if uECC_SUPPORTS_x25519
 /* ---- Public X25519 API ---- */
 
@@ -2566,7 +2580,7 @@ void uECC_x25519_public_key(const uint8_t *private_key, uint8_t *public_key) {
 }
 
 int uECC_x25519_make_key(uint8_t *public_key, uint8_t *private_key) {
-    if (!g_rng_function || !g_rng_function(private_key, 32)) {
+    if (!c25519_gen_random_key(private_key)) {
         return 0;
     }
 #if uECC_X25519_COMB

@@ -1,5 +1,8 @@
 #include <uECC.h>
 
+// WARNING: DEMO ONLY — NOT CRYPTOGRAPHICALLY SECURE!
+// Reading an unconnected ADC pin produces biased, low-entropy, and externally influenceable bits.
+// Do NOT copy this RNG into production code; use a hardware TRNG / CSPRNG instead.
 static int RNG(uint8_t *dest, unsigned size) {
   // Use the least-significant bits from the ADC for an unconnected pin (or connected to a source of
   // random noise). This can take a long time to generate random data if the result of analogRead(0)
@@ -23,7 +26,6 @@ static int RNG(uint8_t *dest, unsigned size) {
     ++dest;
     --size;
   }
-  // NOTE: it would be a good idea to hash the resulting random data using SHA-256 or similar.
   return 1;
 }
 
@@ -34,15 +36,15 @@ void setup() {
 }
 
 void loop() {
-  const struct uECC_Curve_t * curve = uECC_secp160r1();
-  uint8_t private1[21];
-  uint8_t private2[21];
+  const struct uECC_Curve_t * curve = uECC_secp256r1();
+  uint8_t private1[32];
+  uint8_t private2[32];
 
-  uint8_t public1[40];
-  uint8_t public2[40];
+  uint8_t public1[64];
+  uint8_t public2[64];
 
-  uint8_t secret1[20];
-  uint8_t secret2[20];
+  uint8_t secret1[32];
+  uint8_t secret2[32];
 
   unsigned long a = millis();
   if (!uECC_make_key(public1, private1, curve)) {
@@ -78,7 +80,7 @@ void loop() {
     return;
   }
 
-  if (memcmp(secret1, secret2, 20) != 0) {
+  if (memcmp(secret1, secret2, sizeof(secret1)) != 0) {
     Serial.print("Shared secrets are not identical!\n");
   } else {
     Serial.print("Shared secrets are identical\n");
