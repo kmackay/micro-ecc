@@ -2230,8 +2230,9 @@ static void XYcZ_addC(uECC_word_t * X1,
 
 /* Constant-time selection for the scalar multiplication. The compiler must not turn a
    secret-dependent choice into a branch or an indexed load, so bits are extracted with
-   shifts and masks (no '!', comparisons or array indexing), and the mask passes through an
-   empty asm statement so the optimizer cannot see that it is 0 or all ones. */
+   shifts and masks (no '!', comparisons or array indexing), and the mask passes through a
+   compiler barrier (uECC_BARRIER_G / uECC_BARRIER_R) so the optimizer cannot see that it is 0
+   or all ones. */
 
 /* Returns bit 'bit' of vli (0 or 1). */
 static uECC_word_t vli_bit(const uECC_word_t *vli, bitcount_t bit) {
@@ -2241,7 +2242,8 @@ static uECC_word_t vli_bit(const uECC_word_t *vli, bitcount_t bit) {
 #if !uECC_MULT_WINDOW
 #if uECC_PTR_SWAP
 /* Sets *out0 = (condition ? val0 : val1) and *out1 to the other one. condition must be 0
-   or 1. Used on cacheless MCUs where pointer XOR swaps cannot leak via data caches. */
+   or 1. Used when uECC_PTR_SWAP is enabled (default on embedded targets, where uECC_CACHE_SAFE
+   is 0). */
 static void select_ptr(uECC_word_t condition,
                        uECC_word_t *val0,
                        uECC_word_t *val1,
@@ -5255,7 +5257,7 @@ static void glv_load_const(uECC_word_t *dst, const uECC_word_t *src, wordcount_t
 #if uECC_USE_SECP256K1_GLV_ECDH
 /* ---- Constant-time GLV variable-base scalar multiplication for secp256k1 ---- */
 
-/* Returns all-ones if bit == 1, 0 if bit == 0. The empty asm hides that bit is 0 or 1 so
+/* Returns all-ones if bit == 1, 0 if bit == 0. uECC_BARRIER_R hides that bit is 0 or 1 so
    compilers cannot turn the negation into a branch or skip instruction (e.g. AVR sbrs). */
 static uECC_word_t ct_bit_mask(uECC_word_t bit) {
     uECC_BARRIER_R(bit);

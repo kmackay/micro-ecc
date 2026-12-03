@@ -43,7 +43,7 @@ UPSTREAM_C_TESTS = [
 
 # Compact, word-aligned functional test body that fits even 8 KB RAM targets (AVR/PIC18).
 # Tests all enabled curves: make_key, compute_public_key, valid_public_key, shared_secret
-# (both sides + known P-256 vector when LE=0), sign, verify (valid + tampered hash rejected),
+# (both sides + known P-256 vector), sign, verify (valid + tampered hash rejected),
 # compress/decompress, and public VLI API when uECC_ENABLE_VLI_API=1.
 TEST_BODY = r"""
 static uint32_t g_prng = 0x13579BDFUL;

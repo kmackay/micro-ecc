@@ -1080,7 +1080,7 @@ uECC_NOINLINE static void fe25519_cswap(uint32_t *a, uint32_t *b, uint32_t swap)
 }
 #define asm_fe25519_cswap 1
 #undef uECC_T1_CSWAP_PAIR
-#endif /* !uECC_X25519_PTR_SWAP || uECC_X25519_COMB */
+#endif /* (uECC_SUPPORTS_x25519 && !uECC_X25519_PTR_SWAP) || uECC_X25519_COMB || uECC_SUPPORTS_ed25519 */
 
 /* Thumb-1 fe25519_mul121665: 121665 = 0x1DB41 = 2^16 + 0xDB41, zero __aeabi_lmul. */
 #define uECC_T1_M121_WORD \

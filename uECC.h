@@ -60,8 +60,8 @@ native width (see types.h). */
 /* uECC_CONSTANT_TIME - If enabled (defined as nonzero), all operations on secret data
    (uECC_shared_secret, uECC_make_key, uECC_compute_public_key, and the secret inputs of
    uECC_sign* — including deterministic, recoverable, and SHA wrappers — plus uECC_x25519*
-   and uECC_ed25519*_sign / key derivation) execute in constant time on supported embedded
-   architectures (ARM, AVR, MSP430, PIC18, PIC24/dsPIC, dsPIC33A, MIPS32, RISC-V RV32IM/RV64IM),
+   and uECC_ed25519*_sign / key derivation) execute in constant time on supported architectures
+   (x86-64, ARM64, ARM, AVR, MSP430, PIC18, PIC24/dsPIC, dsPIC33A, MIPS32, RISC-V RV32IM/RV64IM),
    without requiring an RNG for blinding. Requires uECC_OPTIMIZATION_LEVEL >= 1 (level 0 with
    uECC_CONSTANT_TIME=1 emits a compile-time #error).
    Hardware multiplier caveat: uECC_CONSTANT_TIME=1 assumes fixed-latency multiply instructions
@@ -143,7 +143,8 @@ native width (see types.h). */
     #define uECC_SHA512_CTX_SIZE 216
 #endif
 /* Optional RFC 8032 Ed25519ctx and Ed25519ph (prehashed) functions
-   (uECC_ed25519ctx_sign/verify and uECC_ed25519ph_sign/verify). Disabled by default. */
+   (uECC_ed25519ctx_sign[_with_public_key]/verify and uECC_ed25519ph_sign[_with_public_key]/verify).
+   Disabled by default. */
 #ifndef uECC_SUPPORT_ED25519_CONTEXT
     #define uECC_SUPPORT_ED25519_CONTEXT 0
 #endif
@@ -391,7 +392,7 @@ int uECC_decompress(const uint8_t *compressed, uint8_t *public_key, uECC_Curve c
 /* uECC_valid_public_key() function.
 Check to see if a public key is valid (not infinity, 0 <= x, y < p, and y^2 == x^3 + a*x + b).
 
-Note that uECC_shared_secret(), uECC_verify(), and uECC_decompress() also validate public keys
+Note that uECC_shared_secret(), uECC_verify*(), and uECC_decompress() also validate public keys
 internally; uECC_valid_public_key() can be used for explicit upfront validation.
 
 Inputs:

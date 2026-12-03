@@ -364,7 +364,7 @@ uECC_NOINLINE static void fe25519_cswap(uECC_word_t *a,
     );
 }
 #define asm_fe25519_cswap 1
-#endif /* !uECC_X25519_PTR_SWAP || uECC_X25519_COMB */
+#endif /* (uECC_SUPPORTS_x25519 && !uECC_X25519_PTR_SWAP) || uECC_X25519_COMB || uECC_SUPPORTS_ed25519 */
 
 #undef uECC_PIC18_X25519_M121_STEP
 #undef uECC_PIC18_X25519_M9_STEP
@@ -703,7 +703,7 @@ uECC_NOINLINE static void fe25519_cswap(uint16_t *a, uint16_t *b, uint16_t swap)
 }
 #define asm_fe25519_cswap 1
 #undef uECC_PIC24_X25519_CSWAP_STEP
-#endif /* !uECC_X25519_PTR_SWAP || uECC_X25519_COMB */
+#endif /* (uECC_SUPPORTS_x25519 && !uECC_X25519_PTR_SWAP) || uECC_X25519_COMB || uECC_SUPPORTS_ed25519 */
 
 #endif /* uECC_X25519_ASM_HELPERS */
 
@@ -929,7 +929,7 @@ uECC_NOINLINE static void fe25519_cswap(uint32_t *a, uint32_t *b, uint32_t swap)
 }
 #define asm_fe25519_cswap 1
 #undef uECC_33A_X25519_CSWAP_STEP
-#endif /* !uECC_X25519_PTR_SWAP || uECC_X25519_COMB */
+#endif /* (uECC_SUPPORTS_x25519 && !uECC_X25519_PTR_SWAP) || uECC_X25519_COMB || uECC_SUPPORTS_ed25519 */
 
 #endif /* uECC_X25519_ASM_HELPERS */
 
@@ -1251,7 +1251,7 @@ uECC_NOINLINE static void fe25519_cswap(uint32_t *a, uint32_t *b, uint32_t swap)
 }
 #define asm_fe25519_cswap 1
 #undef uECC_MIPS_X25519_CSWAP_STEP
-#endif /* !uECC_X25519_PTR_SWAP || uECC_X25519_COMB */
+#endif /* (uECC_SUPPORTS_x25519 && !uECC_X25519_PTR_SWAP) || uECC_X25519_COMB || uECC_SUPPORTS_ed25519 */
 
 #endif /* uECC_X25519_ASM_HELPERS */
 
