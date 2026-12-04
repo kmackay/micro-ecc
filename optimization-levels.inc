@@ -578,6 +578,9 @@
 #ifndef uECC_MULT_WINDOW
     #if !uECC_HAS_WEIERSTRASS || (uECC_IS_ARM32_OR_THUMB2 && uECC_ONLY_SECP160R1)
         #define uECC_MULT_WINDOW 0
+    #elif (uECC_PLATFORM == uECC_x86_64) && (uECC_OPTIMIZATION_LEVEL >= 6) && \
+          (uECC_SUPPORTS_384 || uECC_ONLY_SECP256K1 || uECC_SUPPORTS_brainpoolP256r1)
+        #define uECC_MULT_WINDOW 5
     #elif (uECC_IS_ARM32_OR_THUMB2 && !uECC_ARM_USE_UMAAL && uECC_MULTI_CURVE) || \
           uECC_IS_GENERIC_C
         #if (uECC_OPTIMIZATION_LEVEL >= 6)
@@ -603,8 +606,8 @@
     #endif
 #endif
 
-#if uECC_MULT_WINDOW && (uECC_MULT_WINDOW != 3) && (uECC_MULT_WINDOW != 4)
-    #error "uECC_MULT_WINDOW must be 0, 3, or 4"
+#if uECC_MULT_WINDOW && (uECC_MULT_WINDOW != 3) && (uECC_MULT_WINDOW != 4) && (uECC_MULT_WINDOW != 5)
+    #error "uECC_MULT_WINDOW must be 0, 3, 4, or 5"
 #endif
 
 /* uECC_CACHE_SAFE - Eliminates secret-dependent memory-access and pointer-swapping
@@ -639,7 +642,9 @@
    Enabled automatically at level 6 when uECC_HAS_ECDSA is enabled and secp256k1 is the only
    enabled Weierstrass curve; opt-in (0) when multiple Weierstrass curves are enabled. */
 #ifndef uECC_SECP256K1_GLV
-    #define uECC_SECP256K1_GLV (uECC_HAS_ECDSA && uECC_ONLY_SECP256K1 && (uECC_OPTIMIZATION_LEVEL >= 6))
+    #define uECC_SECP256K1_GLV \
+        (uECC_HAS_ECDSA && (uECC_ONLY_SECP256K1 || ((uECC_PLATFORM == uECC_x86_64) && uECC_SUPPORTS_secp256k1)) && \
+         (uECC_OPTIMIZATION_LEVEL >= 6))
 #endif
 
 /* uECC_SECP256K1_GLV_ECDH - If enabled (nonzero) and uECC_SUPPORTS_secp256k1 and
@@ -649,7 +654,9 @@
    secp256k1 is the only enabled Weierstrass curve; opt-in (0) when multiple Weierstrass curves
    are enabled. */
 #ifndef uECC_SECP256K1_GLV_ECDH
-    #define uECC_SECP256K1_GLV_ECDH (uECC_ONLY_SECP256K1 && (uECC_OPTIMIZATION_LEVEL >= 6) && uECC_MULT_WINDOW)
+    #define uECC_SECP256K1_GLV_ECDH \
+        ((uECC_ONLY_SECP256K1 || ((uECC_PLATFORM == uECC_x86_64) && uECC_SUPPORTS_secp256k1)) && \
+         (uECC_OPTIMIZATION_LEVEL >= 6) && uECC_MULT_WINDOW)
 #endif
 
 /* uECC_VERIFY_METHOD - Selects the multi-scalar multiplication algorithm in uECC_verify():
@@ -696,7 +703,11 @@
    small-model ROM with uECC_CONSTANT_TIME=1, and on secp256k1-only GLV builds), and 5 at
    level 6 elsewhere. Values 6..8 are opt-in. */
 #ifndef uECC_VERIFY_G_WINDOW
-    #if (uECC_OPTIMIZATION_LEVEL >= 6) && \
+    #if (uECC_PLATFORM == uECC_x86_64) && (uECC_OPTIMIZATION_LEVEL >= 6)
+        #define uECC_VERIFY_G_WINDOW 8
+    #elif (uECC_PLATFORM == uECC_x86_64) && (uECC_OPTIMIZATION_LEVEL == 5)
+        #define uECC_VERIFY_G_WINDOW 6
+    #elif (uECC_OPTIMIZATION_LEVEL >= 6) && \
         !((uECC_PLATFORM == uECC_msp430) && (uECC_MSP430_HWMULT == 0) && uECC_MULTI_CURVE) && \
         !(uECC_SECP256K1_GLV && uECC_ONLY_SECP256K1)
         #define uECC_VERIFY_G_WINDOW 5
@@ -707,7 +718,9 @@
 /* uECC_VERIFY_Q_WINDOW - wMOF window width for Q with uECC_VERIFY_METHOD 3: 2^(W-2) - 1
    extra affine points {3, 5, ..., 2^(W-1) - 1} * Q are kept on the stack (3..5). */
 #ifndef uECC_VERIFY_Q_WINDOW
-    #if (uECC_PLATFORM == uECC_pic18) && uECC_SUPPORTS_384
+    #if (uECC_PLATFORM == uECC_x86_64) && (uECC_OPTIMIZATION_LEVEL >= 6)
+        #define uECC_VERIFY_Q_WINDOW 5
+    #elif (uECC_PLATFORM == uECC_pic18) && uECC_SUPPORTS_384
         /* Keep tabQ (96 B) inside a 256-byte PIC18 RAM bank (W=4 needs 288 B for secp384r1). */
         #define uECC_VERIFY_Q_WINDOW 3
     #else
@@ -732,6 +745,8 @@
         #else
             #define uECC_VERIFY_NO_FINAL_INV (uECC_OPTIMIZATION_LEVEL >= (uECC_MULTI_CURVE ? 4 : 6))
         #endif
+    #elif (uECC_PLATFORM == uECC_x86_64)
+        #define uECC_VERIFY_NO_FINAL_INV (uECC_OPTIMIZATION_LEVEL >= 4)
     #elif uECC_IS_ARM32_OR_THUMB2 || uECC_IS_ARM_THUMB || \
           (uECC_PLATFORM == uECC_avr) || uECC_IS_RISCV_ASM || uECC_IS_GENERIC_C
         #define uECC_VERIFY_NO_FINAL_INV (uECC_OPTIMIZATION_LEVEL >= 5)
@@ -1062,30 +1077,36 @@
         #define uECC_ED25519_VERIFY_WB 4
     #elif (uECC_OPTIMIZATION_LEVEL == 5)
         #define uECC_ED25519_VERIFY_WB 5
+    #elif (uECC_PLATFORM == uECC_x86_64) && (uECC_WORD_SIZE == 8)
+        #define uECC_ED25519_VERIFY_WB 8
     #else
         #define uECC_ED25519_VERIFY_WB 6
     #endif
 #endif
 #if (uECC_ED25519_VERIFY_WB != 2) && (uECC_ED25519_VERIFY_WB != 4) && \
-    (uECC_ED25519_VERIFY_WB != 5) && (uECC_ED25519_VERIFY_WB != 6)
-    #error "uECC_ED25519_VERIFY_WB must be 2, 4, 5, or 6"
+    (uECC_ED25519_VERIFY_WB != 5) && (uECC_ED25519_VERIFY_WB != 6) && \
+    !((uECC_WORD_SIZE == 8) && ((uECC_ED25519_VERIFY_WB == 7) || (uECC_ED25519_VERIFY_WB == 8)))
+    #error "uECC_ED25519_VERIFY_WB must be 2, 4, 5, or 6 (7 or 8 on 64-bit)"
 #endif
 
 /* uECC_ED25519_VERIFY_WA - Width of the on-stack odd-multiple cached table for -A
    used by Ed25519 signature verification (on-the-fly wMOF):
    2 = {-A} (128 B RAM, L0-L3), 3 = {-A, -3A} (256 B RAM, L4-L5),
-   4 = {-A, -3A, -5A, -7A} (512 B RAM, L6). */
+   4 = {-A, -3A, -5A, -7A} (512 B RAM, L6), 5 = {-A..-15A} (1 KB RAM, x86-64 L6). */
 #ifndef uECC_ED25519_VERIFY_WA
     #if (uECC_OPTIMIZATION_LEVEL <= 3)
         #define uECC_ED25519_VERIFY_WA 2
     #elif (uECC_OPTIMIZATION_LEVEL <= 5)
         #define uECC_ED25519_VERIFY_WA 3
+    #elif (uECC_PLATFORM == uECC_x86_64)
+        #define uECC_ED25519_VERIFY_WA 5
     #else
         #define uECC_ED25519_VERIFY_WA 4
     #endif
 #endif
-#if (uECC_ED25519_VERIFY_WA < 2) || (uECC_ED25519_VERIFY_WA > 4)
-    #error "uECC_ED25519_VERIFY_WA must be 2, 3, or 4"
+#if (uECC_ED25519_VERIFY_WA < 2) || (uECC_ED25519_VERIFY_WA > 5) || \
+    ((uECC_PLATFORM == uECC_pic18) && (uECC_ED25519_VERIFY_WA > 4))
+    #error "uECC_ED25519_VERIFY_WA must be 2, 3, 4, or 5 (2..4 on PIC18)"
 #endif
 
 /* uECC_SHA_COMPACT - Compactness mode for built-in SHA-256 and SHA-512:
@@ -1144,6 +1165,35 @@
     #define uECC_X64_ASM \
         ((uECC_PLATFORM == uECC_x86_64) && (uECC_WORD_SIZE == 8) && \
          uECC_HAVE_GNU_ASM && (uECC_OPTIMIZATION_LEVEL >= 1))
+#endif
+
+/* uECC_X64_RUNTIME_DISPATCH - Enables one-time CPUID/XGETBV dispatch on x86-64 (GCC >= 6
+   or Clang) so portable binaries automatically select BMI2+ADX, AVX2, AVX-512 IFMA, and
+   SHA-NI kernels at runtime. Default: L2+ when x86-64 GNU assembly is enabled. */
+#ifndef uECC_X64_RUNTIME_DISPATCH
+    #if (uECC_PLATFORM == uECC_x86_64) && (uECC_WORD_SIZE == 8) && uECC_HAVE_GNU_ASM && \
+        (uECC_OPTIMIZATION_LEVEL >= 2) && (uECC_X64_ASM || uECC_X25519_X64_ASM) && \
+        (defined(__clang__) || (defined(__GNUC__) && (__GNUC__ >= 6)))
+        #define uECC_X64_RUNTIME_DISPATCH 1
+    #else
+        #define uECC_X64_RUNTIME_DISPATCH 0
+    #endif
+#endif
+
+/* uECC_X64_SAFEGCD62 - Uses 62-bit signed-limb SafeGCD (asm_x64_safegcd.inc) in place of
+   30-bit s30 when uECC_SAFEGCD == 1 on x86-64 with GNU asm and __int128. */
+#ifndef uECC_X64_SAFEGCD62
+    #define uECC_X64_SAFEGCD62 \
+        ((uECC_PLATFORM == uECC_x86_64) && (uECC_WORD_SIZE == 8) && uECC_HAVE_GNU_ASM && \
+         SUPPORTS_INT128 && (uECC_X64_ASM || uECC_X25519_X64_ASM))
+#endif
+
+/* uECC_X64_DESKTOP_TABLES - Enables desktop-tier 0-doubling precomputed fixed-base tables
+   (w=7 Weierstrass, w=6 Ed25519/X25519 with 8-way zmm IFMA) on x86-64 at L6. Opt-out with 0. */
+#ifndef uECC_X64_DESKTOP_TABLES
+    #define uECC_X64_DESKTOP_TABLES \
+        ((uECC_PLATFORM == uECC_x86_64) && (uECC_WORD_SIZE == 8) && uECC_HAVE_GNU_ASM && \
+         (uECC_X64_ASM || uECC_X25519_X64_ASM) && (uECC_OPTIMIZATION_LEVEL >= 6))
 #endif
 
 /* ---- Compile-time diagnostics for broken or strictly-lossy option combinations ---- */

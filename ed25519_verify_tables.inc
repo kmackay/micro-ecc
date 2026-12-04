@@ -494,7 +494,9 @@ static const uECC_word_t ed25519_L_c[uECC_X25519_WORDS / 2] uECC_COMB_PROGMEM = 
 };
 
 /* Odd multiples {1, 3, ..., 2^(wB-1)-1} * B in affine Niels form (y+x, y-x, 2*d*x*y). */
-#if (uECC_ED25519_VERIFY_WB == 6)
+#if (uECC_ED25519_VERIFY_WB >= 7)
+/* Provided by x64_desktop_tables.inc */
+#elif (uECC_ED25519_VERIFY_WB == 6)
 static const uECC_word_t ed25519_B_odd[16 * 3 * uECC_X25519_WORDS] uECC_COMB_PROGMEM = {
     /* [0] = 1*B */
     0x2FBC93C6F58C3B85ull, 0xCF932DC6FB8C0E19ull, 0x270B4898643D42C2ull, 0x07CF9D3A33D4BA65ull,

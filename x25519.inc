@@ -139,7 +139,7 @@ uECC_NOINLINE static void fe25519_canonical(uECC_word_t *a) {
     }
 }
 
-#if uECC_X25519_COMB
+#if uECC_X25519_COMB && !uECC_X64_DESKTOP_TABLES
 #include "x25519_comb_tables.inc"
 #endif
 
@@ -195,6 +195,12 @@ uECC_NOINLINE static void fe25519_canonical(uECC_word_t *a) {
 #endif
 #ifndef asm_fe25519_comb_select
     #define asm_fe25519_comb_select 0
+#endif
+#ifndef asm_x25519_x64_ladder_adx
+    #define asm_x25519_x64_ladder_adx 0
+#endif
+#ifndef asm_x25519_x64_ifma
+    #define asm_x25519_x64_ifma 0
 #endif
 
 /* ---- Constant-time conditional swap ---- */
@@ -278,374 +284,7 @@ static void fe25519_cswap(uECC_word_t *a, uECC_word_t *b, uECC_word_t swap) {
    ============================================================================ */
 
 #if uECC_X25519_X64_ASM
-
-/* ---- Baseline x86-64 inline assembly F_{2^255-19} kernels (mulq/addq/adcq/cmovcq) ---- */
-
-static void fe25519_add(uint64_t *r, const uint64_t *a, const uint64_t *b) {
-    uint64_t r0 = a[0], r1 = a[1], r2 = a[2], r3 = a[3], c, k = 38u;
-    __asm__ volatile (
-        "addq %[b0], %[r0]\n\t"
-        "adcq %[b1], %[r1]\n\t"
-        "adcq %[b2], %[r2]\n\t"
-        "adcq %[b3], %[r3]\n\t"
-        "movq $0, %[c]\n\t"
-        "cmovcq %[k], %[c]\n\t"
-        "addq %[c], %[r0]\n\t"
-        "adcq $0, %[r1]\n\t"
-        "adcq $0, %[r2]\n\t"
-        "adcq $0, %[r3]\n\t"
-        "movq $0, %[c]\n\t"
-        "cmovcq %[k], %[c]\n\t"
-        "addq %[c], %[r0]\n\t"
-        : [r0] "+&r"(r0), [r1] "+&r"(r1), [r2] "+&r"(r2), [r3] "+&r"(r3), [c] "=&r"(c)
-        : [b0] "m"(b[0]), [b1] "m"(b[1]), [b2] "m"(b[2]), [b3] "m"(b[3]), [k] "r"(k)
-        : "cc"
-    );
-    r[0] = r0; r[1] = r1; r[2] = r2; r[3] = r3;
-}
-
-static void fe25519_sub(uint64_t *r, const uint64_t *a, const uint64_t *b) {
-    uint64_t r0 = a[0], r1 = a[1], r2 = a[2], r3 = a[3], c, k = 38u;
-    __asm__ volatile (
-        "subq %[b0], %[r0]\n\t"
-        "sbbq %[b1], %[r1]\n\t"
-        "sbbq %[b2], %[r2]\n\t"
-        "sbbq %[b3], %[r3]\n\t"
-        "movq $0, %[c]\n\t"
-        "cmovcq %[k], %[c]\n\t"
-        "subq %[c], %[r0]\n\t"
-        "sbbq $0, %[r1]\n\t"
-        "sbbq $0, %[r2]\n\t"
-        "sbbq $0, %[r3]\n\t"
-        "movq $0, %[c]\n\t"
-        "cmovcq %[k], %[c]\n\t"
-        "subq %[c], %[r0]\n\t"
-        : [r0] "+&r"(r0), [r1] "+&r"(r1), [r2] "+&r"(r2), [r3] "+&r"(r3), [c] "=&r"(c)
-        : [b0] "m"(b[0]), [b1] "m"(b[1]), [b2] "m"(b[2]), [b3] "m"(b[3]), [k] "r"(k)
-        : "cc"
-    );
-    r[0] = r0; r[1] = r1; r[2] = r2; r[3] = r3;
-}
-
-#if !asm_fe25519_mul
-uECC_NOINLINE static void fe25519_mul(uint64_t *r, const uint64_t *a, const uint64_t *b) {
-    uint64_t s0, t1, t2, t3, t4, t5, t6, t7, c0, c1;
-    __asm__ volatile (
-        "movq  0(%[a]), %%rax\n\t"
-        "mulq  0(%[b])\n\t"
-        "movq  %%rax, %[s0]\n\t"
-        "movq  %%rdx, %[t1]\n\t"
-        "movq  0(%[a]), %%rax\n\t"
-        "mulq  8(%[b])\n\t"
-        "xorq  %[t2], %[t2]\n\t"
-        "addq  %%rax, %[t1]\n\t"
-        "adcq  %%rdx, %[t2]\n\t"
-        "movq  0(%[a]), %%rax\n\t"
-        "mulq  16(%[b])\n\t"
-        "xorq  %[t3], %[t3]\n\t"
-        "addq  %%rax, %[t2]\n\t"
-        "adcq  %%rdx, %[t3]\n\t"
-        "movq  0(%[a]), %%rax\n\t"
-        "mulq  24(%[b])\n\t"
-        "xorq  %[t4], %[t4]\n\t"
-        "addq  %%rax, %[t3]\n\t"
-        "adcq  %%rdx, %[t4]\n\t"
-
-        "movq  8(%[a]), %%rax\n\t"
-        "mulq  0(%[b])\n\t"
-        "movq  %%rax, %[c0]\n\t"
-        "movq  %%rdx, %[c1]\n\t"
-        "movq  8(%[a]), %%rax\n\t"
-        "mulq  8(%[b])\n\t"
-        "xorq  %[t5], %[t5]\n\t"
-        "addq  %[c0], %[t1]\n\t"
-        "adcq  %%rax, %[c1]\n\t"
-        "adcq  %%rdx, %[t5]\n\t"
-        "movq  8(%[a]), %%rax\n\t"
-        "mulq  16(%[b])\n\t"
-        "xorq  %[c0], %[c0]\n\t"
-        "addq  %[c1], %[t2]\n\t"
-        "adcq  %%rax, %[t5]\n\t"
-        "adcq  %%rdx, %[c0]\n\t"
-        "movq  8(%[a]), %%rax\n\t"
-        "mulq  24(%[b])\n\t"
-        "xorq  %[c1], %[c1]\n\t"
-        "addq  %[t5], %[t3]\n\t"
-        "adcq  %%rax, %[c0]\n\t"
-        "adcq  %%rdx, %[c1]\n\t"
-        "addq  %[c0], %[t4]\n\t"
-        "adcq  $0, %[c1]\n\t"
-        "movq  %[c1], %[t5]\n\t"
-
-        "movq  16(%[a]), %%rax\n\t"
-        "mulq  0(%[b])\n\t"
-        "movq  %%rax, %[c0]\n\t"
-        "movq  %%rdx, %[c1]\n\t"
-        "movq  16(%[a]), %%rax\n\t"
-        "mulq  8(%[b])\n\t"
-        "xorq  %[t6], %[t6]\n\t"
-        "addq  %[c0], %[t2]\n\t"
-        "adcq  %%rax, %[c1]\n\t"
-        "adcq  %%rdx, %[t6]\n\t"
-        "movq  16(%[a]), %%rax\n\t"
-        "mulq  16(%[b])\n\t"
-        "xorq  %[c0], %[c0]\n\t"
-        "addq  %[c1], %[t3]\n\t"
-        "adcq  %%rax, %[t6]\n\t"
-        "adcq  %%rdx, %[c0]\n\t"
-        "movq  16(%[a]), %%rax\n\t"
-        "mulq  24(%[b])\n\t"
-        "xorq  %[c1], %[c1]\n\t"
-        "addq  %[t6], %[t4]\n\t"
-        "adcq  %%rax, %[c0]\n\t"
-        "adcq  %%rdx, %[c1]\n\t"
-        "addq  %[c0], %[t5]\n\t"
-        "adcq  $0, %[c1]\n\t"
-        "movq  %[c1], %[t6]\n\t"
-
-        "movq  24(%[a]), %%rax\n\t"
-        "mulq  0(%[b])\n\t"
-        "movq  %%rax, %[c0]\n\t"
-        "movq  %%rdx, %[c1]\n\t"
-        "movq  24(%[a]), %%rax\n\t"
-        "mulq  8(%[b])\n\t"
-        "xorq  %[t7], %[t7]\n\t"
-        "addq  %[c0], %[t3]\n\t"
-        "adcq  %%rax, %[c1]\n\t"
-        "adcq  %%rdx, %[t7]\n\t"
-        "movq  24(%[a]), %%rax\n\t"
-        "mulq  16(%[b])\n\t"
-        "xorq  %[c0], %[c0]\n\t"
-        "addq  %[c1], %[t4]\n\t"
-        "adcq  %%rax, %[t7]\n\t"
-        "adcq  %%rdx, %[c0]\n\t"
-        "movq  24(%[a]), %%rax\n\t"
-        "mulq  24(%[b])\n\t"
-        "xorq  %[c1], %[c1]\n\t"
-        "addq  %[t7], %[t5]\n\t"
-        "adcq  %%rax, %[c0]\n\t"
-        "adcq  %%rdx, %[c1]\n\t"
-        "addq  %[c0], %[t6]\n\t"
-        "adcq  $0, %[c1]\n\t"
-        "movq  %[c1], %[t7]\n\t"
-
-        /* Reduce mod 2^256 - 38: (s0, t1, t2, t3) += 38 * (t4, t5, t6, t7) -> (t4, t1, t2, t3) */
-        "movq  $38, %[c0]\n\t"
-        "movq  %[t4], %%rax\n\t"
-        "mulq  %[c0]\n\t"
-        "movq  %[s0], %[t4]\n\t"
-        "movq  %%rdx, %[c1]\n\t"
-        "addq  %%rax, %[t4]\n\t"
-        "adcq  $0, %[c1]\n\t"
-        "movq  %[t5], %%rax\n\t"
-        "mulq  %[c0]\n\t"
-        "xorq  %[t5], %[t5]\n\t"
-        "addq  %[c1], %[t1]\n\t"
-        "adcq  $0, %[t5]\n\t"
-        "addq  %%rax, %[t1]\n\t"
-        "adcq  %%rdx, %[t5]\n\t"
-        "movq  %[t6], %%rax\n\t"
-        "mulq  %[c0]\n\t"
-        "xorq  %[t6], %[t6]\n\t"
-        "addq  %[t5], %[t2]\n\t"
-        "adcq  $0, %[t6]\n\t"
-        "addq  %%rax, %[t2]\n\t"
-        "adcq  %%rdx, %[t6]\n\t"
-        "movq  %[t7], %%rax\n\t"
-        "mulq  %[c0]\n\t"
-        "addq  %[t6], %[t3]\n\t"
-        "adcq  $0, %%rdx\n\t"
-        "addq  %%rax, %[t3]\n\t"
-        "adcq  $0, %%rdx\n\t"
-
-        "imulq $38, %%rdx, %%rax\n\t"
-        "addq  %%rax, %[t4]\n\t"
-        "adcq  $0, %[t1]\n\t"
-        "adcq  $0, %[t2]\n\t"
-        "adcq  $0, %[t3]\n\t"
-        "movq  $0, %%rax\n\t"
-        "cmovcq %[c0], %%rax\n\t"
-        "addq  %%rax, %[t4]\n\t"
-        : [s0] "=&m"(s0), [t1] "=&r"(t1), [t2] "=&r"(t2), [t3] "=&r"(t3),
-          [t4] "=&r"(t4), [t5] "=&r"(t5), [t6] "=&r"(t6), [t7] "=&r"(t7),
-          [c0] "=&r"(c0), [c1] "=&r"(c1)
-        : [a] "r"(a), [b] "r"(b)
-        : "rax", "rdx", "cc", "memory"
-    );
-    r[0] = t4; r[1] = t1; r[2] = t2; r[3] = t3;
-}
-#endif /* !asm_fe25519_mul */
-
-#if !asm_fe25519_sq
-#if uECC_SQUARE_FUNC
-uECC_NOINLINE static void fe25519_sq(uint64_t *r, const uint64_t *a) {
-    uint64_t s0, t1, t2, t3, t4, t5, t6, t7, c0, c1;
-    __asm__ volatile (
-        "movq  0(%[a]), %%rax\n\t"
-        "mulq  8(%[a])\n\t"
-        "movq  %%rax, %[t1]\n\t"
-        "movq  %%rdx, %[t2]\n\t"
-        "movq  0(%[a]), %%rax\n\t"
-        "mulq  16(%[a])\n\t"
-        "xorq  %[t3], %[t3]\n\t"
-        "addq  %%rax, %[t2]\n\t"
-        "adcq  %%rdx, %[t3]\n\t"
-        "movq  0(%[a]), %%rax\n\t"
-        "mulq  24(%[a])\n\t"
-        "xorq  %[t4], %[t4]\n\t"
-        "addq  %%rax, %[t3]\n\t"
-        "adcq  %%rdx, %[t4]\n\t"
-
-        "movq  8(%[a]), %%rax\n\t"
-        "mulq  16(%[a])\n\t"
-        "movq  %%rax, %[c0]\n\t"
-        "movq  %%rdx, %[c1]\n\t"
-        "movq  8(%[a]), %%rax\n\t"
-        "mulq  24(%[a])\n\t"
-        "xorq  %[t5], %[t5]\n\t"
-        "addq  %[c0], %[t3]\n\t"
-        "adcq  %%rax, %[c1]\n\t"
-        "adcq  %%rdx, %[t5]\n\t"
-        "addq  %[c1], %[t4]\n\t"
-        "adcq  $0, %[t5]\n\t"
-
-        "movq  16(%[a]), %%rax\n\t"
-        "mulq  24(%[a])\n\t"
-        "xorq  %[t6], %[t6]\n\t"
-        "addq  %%rax, %[t5]\n\t"
-        "adcq  %%rdx, %[t6]\n\t"
-
-        "xorq  %[t7], %[t7]\n\t"
-        "addq  %[t1], %[t1]\n\t"
-        "adcq  %[t2], %[t2]\n\t"
-        "adcq  %[t3], %[t3]\n\t"
-        "adcq  %[t4], %[t4]\n\t"
-        "adcq  %[t5], %[t5]\n\t"
-        "adcq  %[t6], %[t6]\n\t"
-        "adcq  $0, %[t7]\n\t"
-
-        "movq  0(%[a]), %%rax\n\t"
-        "mulq  %%rax\n\t"
-        "movq  %%rax, %[s0]\n\t"
-        "movq  %%rdx, %[c0]\n\t"
-        "movq  8(%[a]), %%rax\n\t"
-        "mulq  %%rax\n\t"
-        "addq  %[c0], %[t1]\n\t"
-        "adcq  %%rax, %[t2]\n\t"
-        "adcq  %%rdx, %[t3]\n\t"
-        "movq  $0, %[c0]\n\t"
-        "adcq  $0, %[c0]\n\t"
-
-        "movq  16(%[a]), %%rax\n\t"
-        "mulq  %%rax\n\t"
-        "addq  %[c0], %[t4]\n\t"
-        "adcq  $0, %[t5]\n\t"
-        "adcq  $0, %[t6]\n\t"
-        "adcq  $0, %[t7]\n\t"
-        "addq  %%rax, %[t4]\n\t"
-        "adcq  %%rdx, %[t5]\n\t"
-        "movq  $0, %[c1]\n\t"
-        "adcq  $0, %[c1]\n\t"
-        "movq  24(%[a]), %%rax\n\t"
-        "mulq  %%rax\n\t"
-        "addq  %[c1], %[t6]\n\t"
-        "adcq  $0, %[t7]\n\t"
-        "addq  %%rax, %[t6]\n\t"
-        "adcq  %%rdx, %[t7]\n\t"
-
-        "movq  $38, %[c0]\n\t"
-        "movq  %[t4], %%rax\n\t"
-        "mulq  %[c0]\n\t"
-        "movq  %[s0], %[t4]\n\t"
-        "movq  %%rdx, %[c1]\n\t"
-        "addq  %%rax, %[t4]\n\t"
-        "adcq  $0, %[c1]\n\t"
-        "movq  %[t5], %%rax\n\t"
-        "mulq  %[c0]\n\t"
-        "xorq  %[t5], %[t5]\n\t"
-        "addq  %[c1], %[t1]\n\t"
-        "adcq  $0, %[t5]\n\t"
-        "addq  %%rax, %[t1]\n\t"
-        "adcq  %%rdx, %[t5]\n\t"
-        "movq  %[t6], %%rax\n\t"
-        "mulq  %[c0]\n\t"
-        "xorq  %[t6], %[t6]\n\t"
-        "addq  %[t5], %[t2]\n\t"
-        "adcq  $0, %[t6]\n\t"
-        "addq  %%rax, %[t2]\n\t"
-        "adcq  %%rdx, %[t6]\n\t"
-        "movq  %[t7], %%rax\n\t"
-        "mulq  %[c0]\n\t"
-        "addq  %[t6], %[t3]\n\t"
-        "adcq  $0, %%rdx\n\t"
-        "addq  %%rax, %[t3]\n\t"
-        "adcq  $0, %%rdx\n\t"
-
-        "imulq $38, %%rdx, %%rax\n\t"
-        "addq  %%rax, %[t4]\n\t"
-        "adcq  $0, %[t1]\n\t"
-        "adcq  $0, %[t2]\n\t"
-        "adcq  $0, %[t3]\n\t"
-        "movq  $0, %%rax\n\t"
-        "cmovcq %[c0], %%rax\n\t"
-        "addq  %%rax, %[t4]\n\t"
-        : [s0] "=&m"(s0), [t1] "=&r"(t1), [t2] "=&r"(t2), [t3] "=&r"(t3),
-          [t4] "=&r"(t4), [t5] "=&r"(t5), [t6] "=&r"(t6), [t7] "=&r"(t7),
-          [c0] "=&r"(c0), [c1] "=&r"(c1)
-        : [a] "r"(a)
-        : "rax", "rdx", "cc", "memory"
-    );
-    r[0] = t4; r[1] = t1; r[2] = t2; r[3] = t3;
-}
-#else
-uECC_NOINLINE static void fe25519_sq(uint64_t *r, const uint64_t *a) {
-    fe25519_mul(r, a, a);
-}
-#endif
-#endif /* !asm_fe25519_sq */
-
-#if uECC_SUPPORTS_x25519
-static void fe25519_mul_small(uint64_t *r, const uint64_t *a, uint64_t k) {
-    uint64_t t0, t1, t2, t3;
-    __asm__ volatile (
-        "movq  0(%[a]), %%rax\n\t"
-        "mulq  %[k]\n\t"
-        "movq  %%rax, %[t0]\n\t"
-        "movq  %%rdx, %[t1]\n\t"
-        "movq  8(%[a]), %%rax\n\t"
-        "mulq  %[k]\n\t"
-        "xorq  %[t2], %[t2]\n\t"
-        "addq  %%rax, %[t1]\n\t"
-        "adcq  %%rdx, %[t2]\n\t"
-        "movq  16(%[a]), %%rax\n\t"
-        "mulq  %[k]\n\t"
-        "xorq  %[t3], %[t3]\n\t"
-        "addq  %%rax, %[t2]\n\t"
-        "adcq  %%rdx, %[t3]\n\t"
-        "movq  24(%[a]), %%rax\n\t"
-        "mulq  %[k]\n\t"
-        "addq  %%rax, %[t3]\n\t"
-        "adcq  $0, %%rdx\n\t"
-        "imulq $38, %%rdx, %%rax\n\t"
-        "addq  %%rax, %[t0]\n\t"
-        "adcq  $0, %[t1]\n\t"
-        "adcq  $0, %[t2]\n\t"
-        "adcq  $0, %[t3]\n\t"
-        "movq  $0, %%rax\n\t"
-        "movq  $38, %%rdx\n\t"
-        "cmovcq %%rdx, %%rax\n\t"
-        "addq  %%rax, %[t0]\n\t"
-        : [t0] "=&r"(t0), [t1] "=&r"(t1), [t2] "=&r"(t2), [t3] "=&r"(t3)
-        : [a] "r"(a), [k] "r"(k)
-        : "rax", "rdx", "cc", "memory"
-    );
-    r[0] = t0; r[1] = t1; r[2] = t2; r[3] = t3;
-}
-
-#define fe25519_mul121665(r, a) fe25519_mul_small((r), (a), 121665ull)
-#define fe25519_mul9(r, a)      fe25519_mul_small((r), (a), 9ull)
-#endif /* uECC_SUPPORTS_x25519 */
-
+/* Provided by asm_x25519_x64.inc. */
 #elif (uECC_WORD_SIZE == 8) && SUPPORTS_INT128 && (uECC_OPTIMIZATION_LEVEL >= 1)
 
 /* ---- Fast unrolled 4x64 uECC_dword_t kernels for 64-bit targets (ARM64 / RV64 / x86-64 C fallback) ---- */
@@ -2230,14 +1869,49 @@ uECC_NOINLINE static void x25519_scalarmult(uint8_t out[32],
 
 #if !uECC_X25519_COMB
     if (base_is_9) {
+#if asm_x25519_x64_ifma || asm_x25519_x64_ladder_adx
+        uECC_vli_clear(x1, uECC_X25519_WORDS);
+        x1[0] = 9u;
+        uECC_vli_set(X3_PTR, x1, uECC_X25519_WORDS);
+#else
         uECC_vli_clear(X3_PTR, uECC_X25519_WORDS);
         X3_PTR[0] = 9u;
+#endif
     } else
 #endif
     {
         fe25519_from_bytes(x1, u_bytes);
         uECC_vli_set(X3_PTR, x1, uECC_X25519_WORDS);
     }
+
+#if asm_x25519_x64_ifma
+    if (uECC_X64_HAS_IFMA()) {
+        (void)fe25519_random_z(Z3_PTR);
+        x64_x25519_ladder_ifma(X2_PTR, Z2_PTR, x1, Z3_PTR, k);
+        fe25519_inv(tmp0, Z2_PTR);
+        fe25519_mul(X2_PTR, X2_PTR, tmp0);
+        fe25519_canonical(X2_PTR);
+        fe25519_to_bytes(out, X2_PTR);
+        return;
+    }
+#endif
+#if asm_x25519_x64_ladder_adx
+    if (uECC_X64_HAS_ADX()) {
+        (void)fe25519_random_z(Z3_PTR);
+        x64_x25519_ladder_adx(X2_PTR, Z2_PTR, x1, Z3_PTR, k,
+#if !uECC_X25519_COMB
+                              base_is_9
+#else
+                              0
+#endif
+        );
+        fe25519_inv(tmp0, Z2_PTR);
+        fe25519_mul(X2_PTR, X2_PTR, tmp0);
+        fe25519_canonical(X2_PTR);
+        fe25519_to_bytes(out, X2_PTR);
+        return;
+    }
+#endif
 
     if (fe25519_random_z(Z3_PTR)) {
         fe25519_mul(X3_PTR, X3_PTR, Z3_PTR);
@@ -2320,7 +1994,7 @@ uECC_NOINLINE static void x25519_scalarmult(uint8_t out[32],
 
 #if uECC_X25519_COMB
 
-#if !asm_fe25519_comb_select
+#if !asm_fe25519_comb_select && !uECC_X64_DESKTOP_TABLES
 static uECC_word_t fe25519_ct_eq_mask(uint8_t a, uint8_t b) {
     uint8_t d = (uint8_t)(a ^ b);
     d |= (uint8_t)(d >> 4);
@@ -2388,7 +2062,7 @@ uECC_NOINLINE static void fe25519_comb_select(uECC_word_t *niels_out,
 
 #if uECC_X25519_COMB || uECC_SUPPORTS_ed25519
 /* Extended twisted Edwards doubling (a = -1): 3M + 4S (4M + 4S when need_T). */
-uECC_NOINLINE static void ed25519_ge_dbl(uECC_word_t *X,
+uECC_MAYBE_UNUSED uECC_NOINLINE static void ed25519_ge_dbl(uECC_word_t *X,
                                          uECC_word_t *Y,
                                          uECC_word_t *Z,
                                          uECC_word_t *T,
@@ -2444,6 +2118,22 @@ uECC_NOINLINE static void ed25519_ge_add_niels(uECC_word_t *X,
 #endif /* uECC_X25519_COMB || uECC_SUPPORTS_ed25519 */
 
 #if uECC_X25519_COMB
+#if uECC_X64_DESKTOP_TABLES
+#include "asm_x25519_x64_desktop.inc"
+#endif
+#ifndef asm_ed25519_scalarmult_base_desktop
+    #define asm_ed25519_scalarmult_base_desktop 0
+#endif
+
+#if asm_ed25519_scalarmult_base_desktop
+static void ed25519_scalarmult_base_comb(uECC_word_t *X,
+                                         uECC_word_t *Y,
+                                         uECC_word_t *Z,
+                                         const uint8_t scalar[32],
+                                         int need_X) {
+    x64_ed25519_scalarmult_base_desktop(X, Y, Z, scalar, need_X);
+}
+#else
 /* Constant-time fixed-base Ed25519 scalar multiplication: (X:Y:Z) = [scalar]B
    for any 255-bit scalar 0 <= scalar < 2^255 when uECC_SUPPORTS_ed25519 is enabled,
    or any even 255-bit scalar (clamped X25519 scalars) otherwise. */
@@ -2479,6 +2169,14 @@ static void ed25519_scalarmult_base_comb(uECC_word_t *X,
     m[32] |= 0x08u; /* bit 259 = 1 */
 #endif
 
+#if asm_x25519_x64_ifma
+    if (uECC_X64_HAS_IFMA()) {
+        (void)fe25519_random_z(Z);
+        x64_ed25519_scalarmult_base_comb_ifma(X, Y, Z, Z, scalar,
+                                              x25519_comb_table, x25519_comb_neg_B);
+        return;
+    }
+#endif
     /* Identity point (0 : z : z : 0) with random projective Z if an RNG is set. */
     uECC_vli_clear(X, uECC_X25519_WORDS);
     (void)fe25519_random_z(Z);
@@ -2527,6 +2225,7 @@ static void ed25519_scalarmult_base_comb(uECC_word_t *X,
 #endif
     ed25519_ge_add_niels(X, Y, Z, T, niels, t0, t1, t2, 0, need_X);
 }
+#endif /* asm_ed25519_scalarmult_base_desktop */
 
 #if uECC_SUPPORTS_x25519
 uECC_NOINLINE static void x25519_scalarmult_base(uint8_t out[32], const uint8_t scalar[32]) {

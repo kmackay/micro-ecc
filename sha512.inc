@@ -443,6 +443,7 @@ static uint64_t sha512_read_u64_rom(const uint64_t *p) {
 #endif
 }
 
+#if !asm_sha512_compress
 #if (uECC_SHA_COMPACT == 3)
 /* 32-bit-split 64-bit rotate/shift by public FIPS 180-4 constant n (avoids libgcc
    64-bit variable-shift helpers and eliminates 10 inlined 64-bit rotates). */
@@ -494,6 +495,8 @@ static uint64_t sha512_load_be64(const uint8_t *p) {
 }
 #endif
 
+#endif /* !asm_sha512_compress */
+
 uECC_NOINLINE static void sha512_store_be64(uint8_t *p, uint64_t v) {
     unsigned i;
     for (i = 8u; i-- > 0u; ) {
@@ -502,6 +505,11 @@ uECC_NOINLINE static void sha512_store_be64(uint8_t *p, uint64_t v) {
     }
 }
 
+#if asm_sha512_compress
+static void sha512_compress(uint64_t state[8], const uint8_t block[128]) {
+    x64_sha512_compress(state, block, sha512_K);
+}
+#else
 uECC_NOINLINE static void sha512_compress(uint64_t state[8], const uint8_t block[128]) {
     uint64_t w[16];
 #if (uECC_SHA_COMPACT == 3)
@@ -579,6 +587,7 @@ uECC_NOINLINE static void sha512_compress(uint64_t state[8], const uint8_t block
     state[4] += e; state[5] += f; state[6] += g; state[7] += h;
 #endif
 }
+#endif /* asm_sha512_compress */
 
 uECC_NOINLINE static void uECC_sha512_builtin_init(uECC_sha512_builtin_ctx *ctx) {
     unsigned i;

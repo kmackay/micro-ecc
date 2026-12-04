@@ -440,7 +440,7 @@ def build_jobs(avail, quick=False):
     add("err_xcomb_7", host_err_target, cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_X25519_COMB=7"], "error")
     add("err_xcomb_neg", host_err_target, cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_X25519_COMB=-1"], "error")
     add("err_ed_wb3", host_err_target, cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_ED25519_VERIFY_WB=3"], "error")
-    add("err_ed_wa5", host_err_target, cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_ED25519_VERIFY_WA=5"], "error")
+    add("err_ed_wa6", host_err_target, cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_ED25519_VERIFY_WA=6"], "error")
     add("err_sha_compact_4", host_err_target, cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_SHA_COMPACT=4"], "error")
     add("err_sha_compact_neg", host_err_target, cdefs(("secp256r1",)) + ["-DuECC_SUPPORTS_SHA256=1", "-DuECC_SHA_COMPACT=-1"], "error")
     add("err_sha_ctx_0", host_err_target, cdefs(()) + ["-DuECC_SUPPORTS_ed25519=1", "-DuECC_ED25519_BUILTIN_SHA512=0", "-DuECC_SHA512_CTX_SIZE=0"], "error")
@@ -636,7 +636,9 @@ def check_h12_earlyclobber():
     errs = []
 
     # 1. Static inline-ASM operand audit on asm_msp430.inc, asm_riscv32.inc, asm_riscv64.inc.
-    for fn in ("asm_msp430.inc", "asm_riscv32.inc", "asm_riscv64.inc"):
+    for fn in ("asm_msp430.inc", "asm_riscv32.inc", "asm_riscv64.inc",
+               "asm_x64_desktop.inc", "asm_x25519_x64_desktop.inc",
+               "asm_x25519_x64_ifma.inc", "asm_x64_simd.inc", "asm_x64_sha.inc"):
         raw = open(os.path.join(REPO_ROOT, fn), encoding="utf-8").read()
         txt = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), raw, flags=re.S)
         for m in re.finditer(r"__asm__\s*(?:volatile\s*)?\(", txt):
@@ -672,6 +674,9 @@ def check_h12_earlyclobber():
                 continue
             asm_tmpl, outs, ins = parts[0], parts[1].strip(), parts[2].strip()
             if not ins or not re.search(r'"\+[^"&]*"', outs):
+                continue
+            # Single-instruction asm blocks (e.g. vpmadd52luq) read all inputs before writing outputs.
+            if "\\n" not in asm_tmpl and ";" not in asm_tmpl:
                 continue
             # MSP430 register-pinned r12..r15 computed-jump blocks read [sk] on instruction 1
             # before modifying any output, and macro wrappers have empty inputs ("\\").

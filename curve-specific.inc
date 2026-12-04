@@ -420,6 +420,7 @@ uECC_MAYBE_UNUSED static void vli_field_inv_pub(uECC_word_t *z, uECC_Curve curve
     uECC_SUPPORTS_secp224r1 || uECC_SUPPORTS_secp256r1 || uECC_SUPPORTS_secp384r1)) || \
     uECC_SUPPORTS_secp256k1
 /* a = a / 2 mod p (a < p, p odd), constant time. */
+#if !asm_modHalf
 #if uECC_MODHALF_SINGLE_PASS && ((uECC_WORD_SIZE < 8) || SUPPORTS_INT128)
 static void vli_modHalf(uECC_word_t *a,
                         uECC_word_t *scratch,
@@ -463,6 +464,7 @@ static void vli_modHalf(uECC_word_t *a,
     a[num_words - 1] |= carry << (uECC_WORD_BITS - 1);
 }
 #endif
+#endif /* !asm_modHalf */
 #endif
 
 #if uECC_SUPPORTS_secp160r1 || uECC_SUPPORTS_secp192r1 || \
@@ -479,6 +481,18 @@ static void double_jacobian_default(uECC_word_t * X1,
     wordcount_t num_words = uECC_CURVE_NUM_WORDS(curve);
     const uECC_word_t *p = curve->p;
 
+#if asm_double_jacobian_secp256r1
+    if (uECC_IS_SECP256R1(curve)) {
+        x64_double_jacobian_p256(X1, Y1, Z1);
+        return;
+    }
+#endif
+#if asm_double_jacobian_secp384r1
+    if (uECC_IS_SECP384R1(curve)) {
+        x64_double_jacobian_p384(X1, Y1, Z1, curve->p);
+        return;
+    }
+#endif
     vli_field_square(t1, Z1, curve);           /* t1 = delta = z1^2 */
     vli_field_square(t2, Y1, curve);           /* t2 = gamma = y1^2 */
     uECC_vli_modAdd(Z1, Y1, Z1, p, num_words); /* z1 = y1 + z1 */
@@ -514,6 +528,18 @@ static void double_jacobian_default(uECC_word_t * X1,
     wordcount_t num_words = uECC_CURVE_NUM_WORDS(curve);
     const uECC_word_t *p = curve->p;
 
+#if asm_double_jacobian_secp256r1
+    if (uECC_IS_SECP256R1(curve)) {
+        x64_double_jacobian_p256(X1, Y1, Z1);
+        return;
+    }
+#endif
+#if asm_double_jacobian_secp384r1
+    if (uECC_IS_SECP384R1(curve)) {
+        x64_double_jacobian_p384(X1, Y1, Z1, curve->p);
+        return;
+    }
+#endif
     vli_field_square(t4, Z1, curve);           /* t4 = z1^2 */
     uECC_vli_modAdd(t5, X1, t4, p, num_words); /* t5 = x1 + z1^2 */
     uECC_vli_modSub(t4, X1, t4, p, num_words); /* t4 = x1 - z1^2 */
@@ -544,6 +570,9 @@ static void double_jacobian_generic_a(uECC_word_t * X1,
                                       uECC_word_t * Y1,
                                       uECC_word_t * Z1,
                                       uECC_Curve curve) {
+#if asm_double_jacobian_n_brainpool
+    x64_double_jacobian_n_brainpool(X1, Y1, Z1, 1, curve);
+#else
     uECC_word_t t1[uECC_MAX_WORDS];
     uECC_word_t t2[uECC_MAX_WORDS];
     uECC_word_t t3[uECC_MAX_WORDS];
@@ -586,6 +615,7 @@ static void double_jacobian_generic_a(uECC_word_t * X1,
     uECC_vli_modAdd(t2, t2, t2, p, num_words); /* t2 = 4*YYYY */
     uECC_vli_modAdd(t2, t2, t2, p, num_words); /* t2 = 8*YYYY */
     uECC_vli_modSub(Y1, Y1, t2, p, num_words); /* Y3 = M * (S - X3) - 8*YYYY */
+#endif
 }
 
 #endif /* uECC_SUPPORTS_BRAINPOOL */
@@ -2166,6 +2196,10 @@ static void double_jacobian_secp256k1(uECC_word_t * X1,
                                       uECC_word_t * Y1,
                                       uECC_word_t * Z1,
                                       uECC_Curve curve) {
+#if asm_double_jacobian_secp256k1
+    (void)curve;
+    x64_double_jacobian_k256(X1, Y1, Z1);
+#else
     /* t1 = X, t2 = Y, t3 = Z */
     uECC_word_t t4[num_words_secp256k1];
     uECC_word_t t5[num_words_secp256k1];
@@ -2188,6 +2222,7 @@ static void double_jacobian_secp256k1(uECC_word_t * X1,
     uECC_vli_modSub(t4, t4, X1, curve->p, num_words_secp256k1); /* t4 = A - x3 */
     vli_field_mult(Y1, Y1, t4, curve);                   /* t2 = B * (A - x3) */
     uECC_vli_modSub(Y1, Y1, t5, curve->p, num_words_secp256k1); /* t2 = B * (A - x3) - y1^4 = y3 */
+#endif
 }
 
 #if uECC_MMOD_COMPACT && !uECC_ASM_MMOD && (uECC_WORD_SIZE == 4)

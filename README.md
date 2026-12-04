@@ -81,7 +81,7 @@ Code size (`KB`, with `%` growth relative to **L1**) and overall speedup (geomet
 | **MIPS32 (PIC32, XC32)** | 17.5 KB<br>(880 B RAM) | 18.5 KB (`+6%`)<br>**1.7x** faster | 21.3 KB (`+22%`)<br>**3.2x** faster | 24.4 KB (`+40%`)<br>**4.0x** faster | 26.9 KB (`+54%`)<br>**4.6x** faster | 31.6 KB (`+81%`)<br>**5.3x** faster | 880 -> 1,512 B |
 | **RISC-V (RV32IMAC)** | 8.9 KB<br>(756 B RAM) | 10.1 KB (`+13%`)<br>**1.6x** faster | 11.6 KB (`+30%`)<br>**2.6x** faster | 14.3 KB (`+60%`)<br>**3.2x** faster | 16.2 KB (`+81%`)<br>**3.7x** faster | 19.0 KB (`+113%`)<br>**4.3x** faster | 756 -> 1,296 B |
 | **RISC-V (RV64IMAC)** | 8.9 KB<br>(920 B RAM) | 9.9 KB (`+11%`)<br>**1.3x** faster | 11.5 KB (`+29%`)<br>**2.2x** faster | 13.7 KB (`+54%`)<br>**2.8x** faster | 15.6 KB (`+75%`)<br>**3.1x** faster | 18.5 KB (`+108%`)<br>**3.6x** faster | 920 -> 1,320 B |
-| **x86-64 (`gcc -O2`)** | 18.4 KB<br>(1,096 B RAM) | 19.8 KB (`+8%`)<br>**1.1x** faster | 22.5 KB (`+23%`)<br>**1.8x** faster | 24.2 KB (`+32%`)<br>**2.2x** faster | 26.4 KB (`+44%`)<br>**2.6x** faster | 29.0 KB (`+58%`)<br>**2.7x** faster | 1,096 -> 1,744 B |
+| **x86-64 (`gcc -O2`)** | 18.3 KB<br>(1,088 B RAM) | 26.4 KB (`+44%`)<br>**1.2x** faster | 31.2 KB (`+70%`)<br>**2.1x** faster | 34.6 KB (`+89%`)<br>**2.6x** faster | 36.2 KB (`+98%`)<br>**3.1x** faster | 188.0 KB (`+925%`)<br>**3.7x** faster | 1,088 -> 2,092 B |
 
 <details>
 <summary>All 5 Curves Enabled (<code>secp160r1</code>, <code>secp192r1</code>, <code>secp224r1</code>, <code>secp256r1</code>, <code>secp256k1</code>) — Size &amp; Speed vs. L1</summary>
@@ -100,7 +100,7 @@ Code size (`KB`, with `%` growth relative to **L1**) and overall speedup (geomet
 | **MIPS32 (PIC32, XC32)** | 21.9 KB | 26.4 KB (`+20%`)<br>**1.7x** | 31.3 KB (`+43%`)<br>**3.1x** | 37.4 KB (`+70%`)<br>**3.8x** | 45.7 KB (`+108%`)<br>**4.5x** | 51.8 KB (`+136%`)<br>**5.0x** | 896 -> 1,712 B |
 | **RISC-V (RV32IMAC)** | 14.1 KB | 15.4 KB (`+9%`)<br>**1.5x** | 19.8 KB (`+40%`)<br>**2.6x** | 24.8 KB (`+76%`)<br>**3.2x** | 31.1 KB (`+120%`)<br>**3.7x** | 32.8 KB (`+132%`)<br>**4.0x** | 800 -> 1,344 B |
 | **RISC-V (RV64IMAC)** | 13.9 KB | 14.6 KB (`+5%`)<br>**1.2x** | 19.9 KB (`+43%`)<br>**2.1x** | 25.3 KB (`+82%`)<br>**2.7x** | 31.9 KB (`+130%`)<br>**3.1x** | 33.9 KB (`+144%`)<br>**3.3x** | 1,032 -> 1,448 B |
-| **x86-64 (`gcc -O2`)** | 26.0 KB | 29.1 KB (`+12%`)<br>**1.1x** | 33.7 KB (`+29%`)<br>**1.9x** | 37.4 KB (`+44%`)<br>**2.3x** | 46.0 KB (`+77%`)<br>**2.7x** | 47.3 KB (`+82%`)<br>**2.7x** | 1,960 -> 2,712 B |
+| **x86-64 (`gcc -O2`)** | 25.3 KB | 40.8 KB (`+61%`)<br>**1.3x** | 51.3 KB (`+103%`)<br>**2.2x** | 56.2 KB (`+122%`)<br>**2.7x** | 67.0 KB (`+165%`)<br>**3.3x** | 654.8 KB (`+2485%`)<br>**4.0x** | 1,960 -> 3,388 B |
 
 *Note:* `KB` = `bytes / 1024`. On 16-bit PIC (XC16), code size is reported in 24-bit instruction-byte units from the linker map.
 

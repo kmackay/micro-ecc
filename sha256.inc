@@ -48,6 +48,7 @@ static uint32_t sha256_read_u32_msp430(const uint32_t *p) {
     #define sha256_read_u32_rom(p) (*(p))
 #endif
 
+#if !asm_sha256_compress
 #if (uECC_SHA_COMPACT == 1) || (uECC_SHA_COMPACT == 2)
 /* Rotate-right (is_shr == 0) or logical shift-right (is_shr == 1) by public
    FIPS 180-4 constant n. Stepping by whole bytes first avoids up to 25 1-bit
@@ -84,6 +85,8 @@ static uint32_t sha256_load_be32(const uint8_t *p) {
            ((uint32_t)p[2] << 8)  |  (uint32_t)p[3];
 }
 
+#endif /* !asm_sha256_compress */
+
 uECC_NOINLINE static void sha256_store_be32(uint8_t *p, uint32_t v) {
     p[0] = (uint8_t)(v >> 24);
     p[1] = (uint8_t)(v >> 16);
@@ -91,6 +94,11 @@ uECC_NOINLINE static void sha256_store_be32(uint8_t *p, uint32_t v) {
     p[3] = (uint8_t)v;
 }
 
+#if asm_sha256_compress
+static void sha256_compress(uint32_t state[8], const uint8_t block[64]) {
+    x64_sha256_compress(state, block, sha256_K);
+}
+#else
 uECC_NOINLINE static void sha256_compress(uint32_t state[8], const uint8_t block[64]) {
     uint32_t W[16];
 #if (uECC_SHA_COMPACT != 0)
@@ -171,6 +179,7 @@ uECC_NOINLINE static void sha256_compress(uint32_t state[8], const uint8_t block
     state[4] += e; state[5] += f; state[6] += g; state[7] += h;
 #endif
 }
+#endif /* asm_sha256_compress */
 
 typedef uECC_SHA256_State uECC_sha256_builtin_ctx;
 

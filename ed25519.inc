@@ -543,10 +543,14 @@ static int8_t ed25519_wmof_next(const uint8_t k[32], int *pos, uint8_t w) {
         uint8_t m = (uint8_t)(1u << b);
         x &= (uint8_t)(((unsigned)m << 1) - 1u);
         if (x) {
+#if (uECC_PLATFORM == uECC_x86_64) && uECC_HAVE_GNU_ASM
+            b = (uint8_t)(31 - __builtin_clz((unsigned)x));
+#else
             while (!(x & m)) {
                 m >>= 1;
                 --b;
             }
+#endif
             break;
         }
         if (bi == 0) {
@@ -614,6 +618,16 @@ uECC_NOINLINE static void ed25519_double_scalarmult_vartime(uECC_word_t *X,
     int spos = 256, kpos = 256, i;
     int8_t sd, kd;
 
+#if asm_x25519_x64_ifma
+    if (uECC_X64_HAS_IFMA()) {
+        x64_ed25519_double_scalarmult_ifma(X, Y, Z, s, k, Ax, Ay, At,
+                                           ed25519_B_odd,
+                                           (uint8_t)uECC_ED25519_VERIFY_WB,
+                                           (uint8_t)uECC_ED25519_VERIFY_WA,
+                                           ed25519_wmof_next);
+        return;
+    }
+#endif
     ed25519_load_rom(d2, ed25519_2d);
 
     /* tabA[0] = -A = (-Ax, Ay, 1, -At) in cached form (Y+X, Y-X, 2*Z, 2*d*T). */
