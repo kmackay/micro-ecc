@@ -230,6 +230,9 @@ def func(name, comment, body, clobbers, c2=None, signed=False):
     # noinline + explicit r28 binding: GCC 15+ LRA fails to reload a "y"
     # constraint when upper LD_REGS (r16..r27) are clobbered; binding
     # result to r28:r29 explicitly works on both old reload and LRA.
+    # The binding must be an in-out ("+r") operand: GCC 16 silently drops
+    # the r28 binding of an input-only "r" operand (Y is never loaded) and
+    # fails to allocate registers when r26/r27 are clobbered as well.
     emit("__attribute__((noinline))")
     emit(f"static void vli_mmod_fast_{name}(uint8_t *result, uint8_t *product) {{")
     emit('    register uint8_t *y_ptr __asm__("r28") = result;')
@@ -243,10 +246,10 @@ def func(name, comment, body, clobbers, c2=None, signed=False):
             emit(f'        "{item} \\n\\t"')
     if c2 is not None:
         emit(f'        "mov %[c2], {c2} \\n\\t"')
-        emit('        : [c2] "=r" (c2)')
+        emit('        : [c2] "=r" (c2), "+r" (y_ptr)')
     else:
-        emit("        :")
-    emit('        : "r" (y_ptr), "z" (product)')
+        emit('        : "+r" (y_ptr)')
+    emit('        : "z" (product)')
     emit("        : " + ", ".join(f'"{c}"' for c in clobbers) + ', "cc", "memory"')
     emit("    );")
     if c2 is not None:
