@@ -607,6 +607,10 @@ static const void *uECC_comb_subtable(const void *base,
     #include "asm_riscv64.inc"
 #endif
 
+#if uECC_IS_RISCV_NOMUL_ASM
+    #include "asm_riscv_nomul.inc"
+#endif
+
 #if (uECC_PLATFORM == uECC_x86_64) && uECC_HAVE_GNU_ASM && (uECC_WORD_SIZE == 8) && \
     (uECC_X64_ASM || uECC_X25519_X64_ASM || uECC_X64_SAFEGCD62 || \
      uECC_X64_DESKTOP_TABLES || uECC_USE_X64_P256_POINT_ASM || \
@@ -934,6 +938,9 @@ static int8_t wmof_next_le(const uint8_t *k, bitcount_t *pos, uint8_t w, wordcou
 #endif
 #ifndef uECC_MUL_WORD_LO
     #define uECC_MUL_WORD_LO(a, b) ((uECC_word_t)((0u + (a)) * (b))) /* low word */
+#endif
+#ifndef uECC_MUL_U32_TO_U64
+    #define uECC_MUL_U32_TO_U64(a, b) ((uint64_t)(uint32_t)(a) * (uint32_t)(b))
 #endif
 /* (a < b) as 0 or 1 for words a, b (the platform asm may define it without a branch). */
 #ifndef uECC_WORD_LT
@@ -1308,10 +1315,10 @@ uECC_MULADD_QUAL void muladd(uECC_word_t a,
     uint64_t b0 = b & 0xffffffffull;
     uint64_t b1 = b >> 32;
 
-    uint64_t i0 = a0 * b0;
-    uint64_t i1 = a0 * b1;
-    uint64_t i2 = a1 * b0;
-    uint64_t i3 = a1 * b1;
+    uint64_t i0 = uECC_MUL_U32_TO_U64(a0, b0);
+    uint64_t i1 = uECC_MUL_U32_TO_U64(a0, b1);
+    uint64_t i2 = uECC_MUL_U32_TO_U64(a1, b0);
+    uint64_t i3 = uECC_MUL_U32_TO_U64(a1, b1);
 
     uint64_t p0, p1, lo, c0, hi1, c1, hi, c2;
 
@@ -1446,10 +1453,10 @@ uECC_MULADD_QUAL void mul2add(uECC_word_t a,
     uint64_t b0 = b & 0xffffffffull;
     uint64_t b1 = b >> 32;
 
-    uint64_t i0 = a0 * b0;
-    uint64_t i1 = a0 * b1;
-    uint64_t i2 = a1 * b0;
-    uint64_t i3 = a1 * b1;
+    uint64_t i0 = uECC_MUL_U32_TO_U64(a0, b0);
+    uint64_t i1 = uECC_MUL_U32_TO_U64(a0, b1);
+    uint64_t i2 = uECC_MUL_U32_TO_U64(a1, b0);
+    uint64_t i3 = uECC_MUL_U32_TO_U64(a1, b1);
 
     uint64_t p0, p1, lo, c0, hi1, c1, hi, c2;
 
@@ -1887,7 +1894,7 @@ static void uECC_vli_mont_mult(uECC_word_t *result,
         uECC_dword_t p;
 
         for (j = 0; j < num_words; ++j) {
-            p = (uECC_dword_t)ai * right[j] + t[j] + c;
+            p = uECC_MUL_WORD(ai, right[j]) + t[j] + c;
             t[j] = (uint64_t)p;
             c = (uint64_t)(p >> 64);
         }
@@ -1895,11 +1902,11 @@ static void uECC_vli_mont_mult(uECC_word_t *result,
         t[num_words] = (uint64_t)p;
         top = (uint64_t)(p >> 64);
 
-        q = t[0] * m0inv;
-        p = (uECC_dword_t)q * mod[0] + t[0];
+        q = uECC_MUL_WORD_LO(t[0], m0inv);
+        p = uECC_MUL_WORD(q, mod[0]) + t[0];
         c = (uint64_t)(p >> 64);
         for (j = 1; j < num_words; ++j) {
-            p = (uECC_dword_t)q * mod[j] + t[j] + c;
+            p = uECC_MUL_WORD(q, mod[j]) + t[j] + c;
             t[j - 1] = (uint64_t)p;
             c = (uint64_t)(p >> 64);
         }
@@ -1939,7 +1946,7 @@ static uECC_mont_inv_t vli_mont_m0inv(const uECC_word_t *mod) {
         return (uint64_t)1;
     }
     for (i = 0; i < 5; ++i) {
-        inv *= (uint64_t)2 - m0 * inv;
+        inv = uECC_MUL_WORD_LO(inv, (uint64_t)2 - uECC_MUL_WORD_LO(m0, inv));
     }
     return (uint64_t)0 - inv;
 #elif (uECC_WORD_SIZE == 4)
@@ -1950,7 +1957,7 @@ static uECC_mont_inv_t vli_mont_m0inv(const uECC_word_t *mod) {
         return (uint32_t)1u;
     }
     for (i = 0; i < 4; ++i) {
-        inv *= (uint32_t)2u - m0 * inv;
+        inv = uECC_MUL_WORD_LO(inv, (uint32_t)2u - uECC_MUL_WORD_LO(m0, inv));
     }
     return (uint32_t)0u - inv;
 #elif (uECC_WORD_SIZE == 2)
@@ -1973,7 +1980,7 @@ static uECC_mont_inv_t vli_mont_m0inv(const uECC_word_t *mod) {
         return (uECC_mont_inv_t)1u;
     }
     for (i = 0; i < 3; ++i) {
-        inv = (uint16_t)((0u + inv) * (uint16_t)(2u - (0u + m0) * inv));
+        inv = uECC_MUL_WORD_LO(inv, (uint16_t)(2u - uECC_MUL_WORD_LO(m0, inv)));
     }
     return (uECC_mont_inv_t)(uint16_t)(0u - inv);
 #endif

@@ -107,7 +107,21 @@ uECC_INLINE uECC_word_t fe25519_bit_mask(uECC_word_t b) {
     return (uECC_word_t)((uECC_word_t)0 - b);
 }
 #define FE25519_BIT_MASK(b) fe25519_bit_mask((uECC_word_t)(b))
+#if uECC_IS_RISCV_NOMUL_ASM
+/* Barrier-hardened x * 38 = (x << 5) + (x << 2) + (x << 1) so -Oz cannot
+   reassociate shifts back into a variable-time __mulsi3/__muldi3 call. */
+uECC_INLINE uECC_word_t fe25519_mul38_small_ct(uECC_word_t x) {
+    uECC_word_t s5 = (uECC_word_t)(x << 5);
+    uECC_word_t t;
+    uECC_BARRIER_R(s5);
+    t = (uECC_word_t)(s5 + (uECC_word_t)(x << 2));
+    uECC_BARRIER_R(t);
+    return (uECC_word_t)(t + (uECC_word_t)(x << 1));
+}
+#define FE25519_MUL38_SMALL(x) fe25519_mul38_small_ct((uECC_word_t)(x))
+#else
 #define FE25519_MUL38_SMALL(x) ((uECC_word_t)(((x) << 5) + ((x) << 2) + ((x) << 1)))
+#endif
 
 uECC_NOINLINE static void fe25519_canonical(uECC_word_t *a) {
 #if uECC_LOW_RAM_CT
@@ -402,6 +416,24 @@ uECC_MAYBE_UNUSED uECC_NOINLINE static void fe25519_sub(uint64_t *r, const uint6
 
 #endif /* !asm_fe25519_sub */
 
+#if uECC_IS_RISCV_NOMUL_ASM
+/* Exact 64-bit x * 38 -> 128-bit product without __multi3 synthesis at -O1..-Oz. */
+uECC_INLINE uECC_dword_t fe25519_mul38_wide_ct(uint64_t x) {
+    uint64_t s1 = x << 1, s2 = x << 2, s5 = x << 5;
+    uint64_t t1, lo, hi;
+    uECC_BARRIER_R(s5);
+    t1 = s5 + s2;
+    uECC_BARRIER_R(t1);
+    lo = t1 + s1;
+    hi = (x >> 59) + (x >> 62) + (x >> 63) +
+         (uint64_t)(t1 < s5) + (uint64_t)(lo < t1);
+    return ((uECC_dword_t)hi << 64) | (uECC_dword_t)lo;
+}
+#define FE25519_MUL38_WIDE(x) fe25519_mul38_wide_ct((uint64_t)(x))
+#else
+#define FE25519_MUL38_WIDE(x) ((uECC_dword_t)(x) * 38u)
+#endif
+
 #if !asm_fe25519_mul
 uECC_NOINLINE static void fe25519_mul(uint64_t *r, const uint64_t *a, const uint64_t *b) {
     uint64_t a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3];
@@ -409,37 +441,37 @@ uECC_NOINLINE static void fe25519_mul(uint64_t *r, const uint64_t *a, const uint
     uint64_t p0, p1, p2, p3, p4, p5, p6, p7;
     uECC_dword_t t;
 
-    t = (uECC_dword_t)a0 * b0;                   p0 = (uint64_t)t;
-    t = (t >> 64) + (uECC_dword_t)a1 * b0;       p1 = (uint64_t)t;
-    t = (t >> 64) + (uECC_dword_t)a2 * b0;       p2 = (uint64_t)t;
-    t = (t >> 64) + (uECC_dword_t)a3 * b0;       p3 = (uint64_t)t; p4 = (uint64_t)(t >> 64);
+    t = uECC_MUL_WORD(a0, b0);                     p0 = (uint64_t)t;
+    t = (t >> 64) + uECC_MUL_WORD(a1, b0);         p1 = (uint64_t)t;
+    t = (t >> 64) + uECC_MUL_WORD(a2, b0);         p2 = (uint64_t)t;
+    t = (t >> 64) + uECC_MUL_WORD(a3, b0);         p3 = (uint64_t)t; p4 = (uint64_t)(t >> 64);
 
-    t = (uECC_dword_t)p1 + (uECC_dword_t)a0 * b1; p1 = (uint64_t)t;
-    t = (t >> 64) + p2 + (uECC_dword_t)a1 * b1;   p2 = (uint64_t)t;
-    t = (t >> 64) + p3 + (uECC_dword_t)a2 * b1;   p3 = (uint64_t)t;
-    t = (t >> 64) + p4 + (uECC_dword_t)a3 * b1;   p4 = (uint64_t)t; p5 = (uint64_t)(t >> 64);
+    t = (uECC_dword_t)p1 + uECC_MUL_WORD(a0, b1);  p1 = (uint64_t)t;
+    t = (t >> 64) + p2 + uECC_MUL_WORD(a1, b1);    p2 = (uint64_t)t;
+    t = (t >> 64) + p3 + uECC_MUL_WORD(a2, b1);    p3 = (uint64_t)t;
+    t = (t >> 64) + p4 + uECC_MUL_WORD(a3, b1);    p4 = (uint64_t)t; p5 = (uint64_t)(t >> 64);
 
-    t = (uECC_dword_t)p2 + (uECC_dword_t)a0 * b2; p2 = (uint64_t)t;
-    t = (t >> 64) + p3 + (uECC_dword_t)a1 * b2;   p3 = (uint64_t)t;
-    t = (t >> 64) + p4 + (uECC_dword_t)a2 * b2;   p4 = (uint64_t)t;
-    t = (t >> 64) + p5 + (uECC_dword_t)a3 * b2;   p5 = (uint64_t)t; p6 = (uint64_t)(t >> 64);
+    t = (uECC_dword_t)p2 + uECC_MUL_WORD(a0, b2);  p2 = (uint64_t)t;
+    t = (t >> 64) + p3 + uECC_MUL_WORD(a1, b2);    p3 = (uint64_t)t;
+    t = (t >> 64) + p4 + uECC_MUL_WORD(a2, b2);    p4 = (uint64_t)t;
+    t = (t >> 64) + p5 + uECC_MUL_WORD(a3, b2);    p5 = (uint64_t)t; p6 = (uint64_t)(t >> 64);
 
-    t = (uECC_dword_t)p3 + (uECC_dword_t)a0 * b3; p3 = (uint64_t)t;
-    t = (t >> 64) + p4 + (uECC_dword_t)a1 * b3;   p4 = (uint64_t)t;
-    t = (t >> 64) + p5 + (uECC_dword_t)a2 * b3;   p5 = (uint64_t)t;
-    t = (t >> 64) + p6 + (uECC_dword_t)a3 * b3;   p6 = (uint64_t)t; p7 = (uint64_t)(t >> 64);
+    t = (uECC_dword_t)p3 + uECC_MUL_WORD(a0, b3);  p3 = (uint64_t)t;
+    t = (t >> 64) + p4 + uECC_MUL_WORD(a1, b3);    p4 = (uint64_t)t;
+    t = (t >> 64) + p5 + uECC_MUL_WORD(a2, b3);    p5 = (uint64_t)t;
+    t = (t >> 64) + p6 + uECC_MUL_WORD(a3, b3);    p6 = (uint64_t)t; p7 = (uint64_t)(t >> 64);
 
-    t = (uECC_dword_t)p0 + (uECC_dword_t)p4 * 38u; p0 = (uint64_t)t;
-    t = (t >> 64) + p1 + (uECC_dword_t)p5 * 38u;   p1 = (uint64_t)t;
-    t = (t >> 64) + p2 + (uECC_dword_t)p6 * 38u;   p2 = (uint64_t)t;
-    t = (t >> 64) + p3 + (uECC_dword_t)p7 * 38u;   p3 = (uint64_t)t;
+    t = (uECC_dword_t)p0 + FE25519_MUL38_WIDE(p4); p0 = (uint64_t)t;
+    t = (t >> 64) + p1 + FE25519_MUL38_WIDE(p5);   p1 = (uint64_t)t;
+    t = (t >> 64) + p2 + FE25519_MUL38_WIDE(p6);   p2 = (uint64_t)t;
+    t = (t >> 64) + p3 + FE25519_MUL38_WIDE(p7);   p3 = (uint64_t)t;
 
-    t = (uECC_dword_t)p0 + (uint64_t)(t >> 64) * 38u; p0 = (uint64_t)t;
+    t = (uECC_dword_t)p0 + FE25519_MUL38_SMALL((uint64_t)(t >> 64)); p0 = (uint64_t)t;
     t = (t >> 64) + p1; p1 = (uint64_t)t;
     t = (t >> 64) + p2; p2 = (uint64_t)t;
     t = (t >> 64) + p3; p3 = (uint64_t)t;
 
-    r[0] = p0 + (uint64_t)(t >> 64) * 38u;
+    r[0] = p0 + FE25519_MUL38_SMALL((uint64_t)(t >> 64));
     r[1] = p1;
     r[2] = p2;
     r[3] = p3;
@@ -455,14 +487,14 @@ uECC_MAYBE_UNUSED uECC_NOINLINE static void fe25519_sq(uint64_t *r, const uint64
     uECC_dword_t t;
 
     /* Off-diagonal products */
-    t = (uECC_dword_t)a0 * a1;                 p1 = (uint64_t)t;
-    t = (t >> 64) + (uECC_dword_t)a0 * a2;     p2 = (uint64_t)t;
-    t = (t >> 64) + (uECC_dword_t)a0 * a3;     p3 = (uint64_t)t; p4 = (uint64_t)(t >> 64);
+    t = uECC_MUL_WORD(a0, a1);                     p1 = (uint64_t)t;
+    t = (t >> 64) + uECC_MUL_WORD(a0, a2);         p2 = (uint64_t)t;
+    t = (t >> 64) + uECC_MUL_WORD(a0, a3);         p3 = (uint64_t)t; p4 = (uint64_t)(t >> 64);
 
-    t = (uECC_dword_t)p3 + (uECC_dword_t)a1 * a2; p3 = (uint64_t)t;
-    t = (t >> 64) + p4 + (uECC_dword_t)a1 * a3;   p4 = (uint64_t)t; p5 = (uint64_t)(t >> 64);
+    t = (uECC_dword_t)p3 + uECC_MUL_WORD(a1, a2);  p3 = (uint64_t)t;
+    t = (t >> 64) + p4 + uECC_MUL_WORD(a1, a3);    p4 = (uint64_t)t; p5 = (uint64_t)(t >> 64);
 
-    t = (uECC_dword_t)p5 + (uECC_dword_t)a2 * a3; p5 = (uint64_t)t; p6 = (uint64_t)(t >> 64);
+    t = (uECC_dword_t)p5 + uECC_MUL_WORD(a2, a3);  p5 = (uint64_t)t; p6 = (uint64_t)(t >> 64);
 
     /* Double off-diagonal terms */
     p7 = p6 >> 63;
@@ -474,27 +506,27 @@ uECC_MAYBE_UNUSED uECC_NOINLINE static void fe25519_sq(uint64_t *r, const uint64
     p1 = p1 << 1;
 
     /* Add diagonal squares */
-    t = (uECC_dword_t)a0 * a0;                    p0 = (uint64_t)t;
-    t = (t >> 64) + p1;                           p1 = (uint64_t)t;
-    t = (t >> 64) + p2 + (uECC_dword_t)a1 * a1;   p2 = (uint64_t)t;
-    t = (t >> 64) + p3;                           p3 = (uint64_t)t;
-    t = (t >> 64) + p4 + (uECC_dword_t)a2 * a2;   p4 = (uint64_t)t;
-    t = (t >> 64) + p5;                           p5 = (uint64_t)t;
-    t = (t >> 64) + p6 + (uECC_dword_t)a3 * a3;   p6 = (uint64_t)t;
+    t = uECC_MUL_WORD(a0, a0);                     p0 = (uint64_t)t;
+    t = (t >> 64) + p1;                            p1 = (uint64_t)t;
+    t = (t >> 64) + p2 + uECC_MUL_WORD(a1, a1);    p2 = (uint64_t)t;
+    t = (t >> 64) + p3;                            p3 = (uint64_t)t;
+    t = (t >> 64) + p4 + uECC_MUL_WORD(a2, a2);    p4 = (uint64_t)t;
+    t = (t >> 64) + p5;                            p5 = (uint64_t)t;
+    t = (t >> 64) + p6 + uECC_MUL_WORD(a3, a3);    p6 = (uint64_t)t;
     p7 += (uint64_t)(t >> 64);
 
     /* Reduce mod 2^256 - 38 */
-    t = (uECC_dword_t)p0 + (uECC_dword_t)p4 * 38u; p0 = (uint64_t)t;
-    t = (t >> 64) + p1 + (uECC_dword_t)p5 * 38u;   p1 = (uint64_t)t;
-    t = (t >> 64) + p2 + (uECC_dword_t)p6 * 38u;   p2 = (uint64_t)t;
-    t = (t >> 64) + p3 + (uECC_dword_t)p7 * 38u;   p3 = (uint64_t)t;
+    t = (uECC_dword_t)p0 + FE25519_MUL38_WIDE(p4); p0 = (uint64_t)t;
+    t = (t >> 64) + p1 + FE25519_MUL38_WIDE(p5);   p1 = (uint64_t)t;
+    t = (t >> 64) + p2 + FE25519_MUL38_WIDE(p6);   p2 = (uint64_t)t;
+    t = (t >> 64) + p3 + FE25519_MUL38_WIDE(p7);   p3 = (uint64_t)t;
 
-    t = (uECC_dword_t)p0 + (uint64_t)(t >> 64) * 38u; p0 = (uint64_t)t;
+    t = (uECC_dword_t)p0 + FE25519_MUL38_SMALL((uint64_t)(t >> 64)); p0 = (uint64_t)t;
     t = (t >> 64) + p1; p1 = (uint64_t)t;
     t = (t >> 64) + p2; p2 = (uint64_t)t;
     t = (t >> 64) + p3; p3 = (uint64_t)t;
 
-    r[0] = p0 + (uint64_t)(t >> 64) * 38u;
+    r[0] = p0 + FE25519_MUL38_SMALL((uint64_t)(t >> 64));
     r[1] = p1;
     r[2] = p2;
     r[3] = p3;
@@ -510,15 +542,15 @@ uECC_MAYBE_UNUSED uECC_NOINLINE static void fe25519_sq(uint64_t *r, const uint64
 uECC_MAYBE_UNUSED uECC_NOINLINE static void fe25519_mul_small(uint64_t *r, const uint64_t *a, uint32_t k) {
     uECC_dword_t t;
     uint64_t r0, r1, r2, r3;
-    t = (uECC_dword_t)a[0] * k;          r0 = (uint64_t)t;
-    t = (t >> 64) + (uECC_dword_t)a[1] * k; r1 = (uint64_t)t;
-    t = (t >> 64) + (uECC_dword_t)a[2] * k; r2 = (uint64_t)t;
-    t = (t >> 64) + (uECC_dword_t)a[3] * k; r3 = (uint64_t)t;
-    t = (uECC_dword_t)r0 + (uint64_t)(t >> 64) * 38u; r0 = (uint64_t)t;
+    t = uECC_MUL_WORD(a[0], (uint64_t)k);            r0 = (uint64_t)t;
+    t = (t >> 64) + uECC_MUL_WORD(a[1], (uint64_t)k); r1 = (uint64_t)t;
+    t = (t >> 64) + uECC_MUL_WORD(a[2], (uint64_t)k); r2 = (uint64_t)t;
+    t = (t >> 64) + uECC_MUL_WORD(a[3], (uint64_t)k); r3 = (uint64_t)t;
+    t = (uECC_dword_t)r0 + FE25519_MUL38_SMALL((uint64_t)(t >> 64)); r0 = (uint64_t)t;
     t = (t >> 64) + r1; r1 = (uint64_t)t;
     t = (t >> 64) + r2; r2 = (uint64_t)t;
     t = (t >> 64) + r3; r3 = (uint64_t)t;
-    r[0] = r0 + (uint64_t)(t >> 64) * 38u;
+    r[0] = r0 + FE25519_MUL38_SMALL((uint64_t)(t >> 64));
     r[1] = r1;
     r[2] = r2;
     r[3] = r3;
@@ -1514,8 +1546,8 @@ uECC_MAYBE_UNUSED uECC_NOINLINE static void fe25519_mul121665(uECC_word_t *r, co
     uint64_t carry = 0;
     for (i = 0; i < 4; ++i) {
         uint64_t v = a[i];
-        uint64_t p_lo = (uint64_t)(uint32_t)v * 121665ull;
-        uint64_t p_hi = (v >> 32) * 121665ull;
+        uint64_t p_lo = uECC_MUL_U32_TO_U64(v, 121665u);
+        uint64_t p_hi = uECC_MUL_U32_TO_U64(v >> 32, 121665u);
         uint64_t mul_lo = p_lo + (p_hi << 32);
         uint64_t mul_hi = (p_hi >> 32) + (uint64_t)uECC_WORD_LT(mul_lo, p_lo);
         uint64_t sum = mul_lo + carry;

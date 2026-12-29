@@ -106,6 +106,14 @@
     ((uECC_PLATFORM == uECC_riscv64) && uECC_HAVE_GNU_ASM && (uECC_WORD_SIZE == 8) && \
      uECC_RISCV64_HAVE_M)
 #define uECC_IS_RISCV_ASM (uECC_IS_RISCV32_ASM || uECC_IS_RISCV64_ASM)
+#if defined(__riscv) && !defined(__riscv_mul) && uECC_HAVE_GNU_ASM && \
+    (uECC_OPTIMIZATION_LEVEL >= 1) && \
+    (((uECC_PLATFORM == uECC_riscv32) && (__riscv_xlen == 32)) || \
+     ((uECC_PLATFORM == uECC_riscv64) && (__riscv_xlen == 64)))
+    #define uECC_IS_RISCV_NOMUL_ASM 1
+#else
+    #define uECC_IS_RISCV_NOMUL_ASM 0
+#endif
 #define uECC_IS_GENERIC_C \
     ((uECC_PLATFORM == uECC_arch_other) || (uECC_PLATFORM == uECC_x86) || \
      (uECC_PLATFORM == uECC_x86_64) || (uECC_PLATFORM == uECC_arm64) || \
@@ -2173,8 +2181,8 @@
 #endif
 #if uECC_CONSTANT_TIME && \
     ((uECC_PLATFORM == uECC_riscv32) || (uECC_PLATFORM == uECC_riscv64)) && \
-    !defined(__riscv_mul)
-    #error "uECC_CONSTANT_TIME=1 on RISC-V requires the M extension (__riscv_mul); M-less RV32I/RV32E/RV64I cores lower C multiplies to variable-time runtime helpers"
+    !defined(__riscv_mul) && !uECC_IS_RISCV_NOMUL_ASM
+    #error "uECC_CONSTANT_TIME=1 on M-less RISC-V (RV32I/RV32E/RV64I) requires GNU/Clang inline assembly for constant-time software multiplication"
 #endif
 #if (uECC_PLATFORM == uECC_msp430) && uECC_CONSTANT_TIME && uECC_USE_P256_MONT && \
     !uECC_ASM_MMOD && !uECC_USE_MCU_WEIER_FUSED

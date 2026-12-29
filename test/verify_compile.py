@@ -702,7 +702,7 @@ def check_h12_earlyclobber():
 
     # 1a. Early-clobber (&) audit on multi-instruction blocks with inputs.
     for fn in ("asm_msp430.inc", "asm_riscv32.inc", "asm_riscv64.inc",
-               "asm_riscv_rvv.inc", "asm_x64_desktop.inc",
+               "asm_riscv_nomul.inc", "asm_riscv_rvv.inc", "asm_x64_desktop.inc",
                "asm_x25519_x64_desktop.inc", "asm_x25519_x64_ifma.inc",
                "asm_x64_simd.inc", "asm_x64_sha.inc", "asm_x64_safegcd.inc",
                "asm_mips_weier_fused.inc", "asm_pic24.inc", "asm_dspic33a.inc"):
@@ -989,26 +989,55 @@ def check_ct_codegen(tc, max_workers=8):
         for opt in opts:
             tasks.append((_check_m0, (opt,)))
 
-    # 2b. M-less RISC-V (RV32I/RV32EC/RV64I) must reject CT=1 with #error and compile cleanly with CT=0;
+    # 2b. M-less RISC-V (RV32I/RV32EC/RV64I) uses CT software multiply (asm_riscv_nomul.inc):
+    #     must compile cleanly with CT=1 and CT=0 across -O0/-Os/-O2/-Oz with zero runtime
+    #     __mul* calls in any secret-data arithmetic function (while rejecting L0+CT=1).
     #     RV32EMC (16-reg with M) must compile cleanly with CT=1 and emit no runtime multiply calls.
     rv_nomul_targets = [
         ("rv32i",  ["--target=riscv32-unknown-elf", "-march=rv32i",  "-mabi=ilp32",  "-ffreestanding"]),
         ("rv32ec", ["--target=riscv32-unknown-elf", "-march=rv32ec", "-mabi=ilp32e", "-ffreestanding"]),
         ("rv64i",  ["--target=riscv64-unknown-elf", "-march=rv64i",  "-mabi=lp64",   "-ffreestanding"]),
     ]
+    rv_nomul_secret_mul_prefixes = (
+        "uECC_vli_mult", "vli_mult_schoolbook", "vli_square_schoolbook",
+        "uECC_vli_square", "uECC_vli_mont_", "vli_mont_mac", "vli_mont_m0inv",
+        "vli_mmod_fast_secp256k1", "mmod_fold_secp256k1",
+        "fe25519_", "sc25519_", "s30_update_", "s30_setup", "s14_update_", "s14_setup",
+        "uECC_rv32_mul", "uECC_rv64_mul", "uECC_rv_mul",
+    )
     for name, tflags in rv_nomul_targets:
         if not target_supported(tflags):
             continue
         def _check_rv_nomul(name, tflags):
             tag = f"ct_clang_{name}_nomul"
-            r_err = subprocess.run(
+            r_l0 = subprocess.run(
                 [clang, *tflags, "-Os", "-c", "-I", REPO_ROOT,
-                 "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1",
+                 "-DuECC_OPTIMIZATION_LEVEL=0", "-DuECC_CONSTANT_TIME=1",
                  *cdefs(("secp256r1",)), src_uecc, "-o", os.devnull],
                 capture_output=True, text=True,
             )
-            if r_err.returncode == 0:
-                return tag, "expected #error for CT=1 on M-less RISC-V, but compiled"
+            if r_l0.returncode == 0:
+                return tag, "expected #error for L0+CT=1 on M-less RISC-V, but compiled"
+            for L, opt in ((2, "-Os"), (6, "-O0"), (6, "-Os"), (6, "-O2"), (6, "-Oz")):
+                r_ct = subprocess.run(
+                    [clang, *tflags, opt, "-Wall", "-Wextra", "-S", "-I", REPO_ROOT,
+                     f"-DuECC_OPTIMIZATION_LEVEL={L}", "-DuECC_CONSTANT_TIME=1",
+                     "-DuECC_ENABLE_VLI_API=1", *all_curves, src_uecc, "-o", "-"],
+                    capture_output=True, text=True,
+                )
+                if r_ct.returncode != 0:
+                    return tag, f"CT=1 L{L} {opt} COMPILE FAIL: {(r_ct.stderr or r_ct.stdout)[:300]}"
+                w = filter_warnings(r_ct.stderr)
+                if w:
+                    return tag, f"CT=1 L{L} {opt} WARNING: {' | '.join(w[:4])}"
+                cur_fn = None
+                for ln in r_ct.stdout.splitlines():
+                    m = re.match(r"^([A-Za-z_.$][A-Za-z0-9_.$]*):", ln)
+                    if m and not m.group(1).startswith(".L"):
+                        cur_fn = m.group(1)
+                    elif cur_fn and re.search(r"\b(call|tail|jal)\b.*\b__mul\w+", ln):
+                        if any(cur_fn.startswith(p) for p in rv_nomul_secret_mul_prefixes):
+                            return tag, f"CT=1 L{L} {opt} {cur_fn} emitted runtime multiply: {ln.strip()}"
             r_ok = subprocess.run(
                 [clang, *tflags, "-Os", "-Wall", "-Wextra", "-c", "-I", REPO_ROOT,
                  "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=0",

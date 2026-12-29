@@ -124,7 +124,7 @@ All `asm_*.inc`, `curve-specific.inc`, `modinv.inc`, and `uECC.c` checks are dec
 
 All compilers emit `#error` for invalid, contradictory, or insecure settings (verified across **86 explicit error cases / 251 total checks** in `test/verify_compile.py`):
 - **Boolean & enum range checks:** All 39+ boolean flags (including `uECC_CONSTANT_TIME`, `uECC_BRANCHLESS_CARRY`, `uECC_ARM_USE_UMAAL`, `SUPPORTS_INT128`, `uECC_X64_USE_ADX`, `uECC_PIC18_LOOP2`, `uECC_MODN_RDE`, `uECC_MODN_COPY`, and all feature/backend switches) must be `0` or `1`; `uECC_VLI_NATIVE_LITTLE_ENDIAN` nonzero is rejected; `uECC_PLATFORM` must be `0..14`; `uECC_WORD_SIZE` in `{1,2,4,8}`; `uECC_OPTIMIZATION_LEVEL` in `0..6`; `uECC_NUM_CURVES >= 1`; `uECC_RNG_MAX_TRIES > 0`; `uECC_MAX_WORDS >= uECC_REQUIRED_MAX_WORDS`; `uECC_ASM_MMOD` & `uECC_SAFEGCD` in `0..2`; `uECC_FIXED_BASE_COMB` in `0..3`; `uECC_COMB_TEETH` in `{4,5}` (removed `t4T4` and `t5T1` rejected); `uECC_COMB_SELECT_FAST` in `{0,2}`; `uECC_MULT_WINDOW` in `{0,4,5}`; `uECC_VERIFY_METHOD` in `{0,3}`; `uECC_VERIFY_G_WINDOW` in `4..8`; `uECC_VERIFY_Q_WINDOW` in `3..5`; `uECC_MODN_MULT` in `{0,2}`; `uECC_X25519_COMB` in `{0,1,2,3,6}`; `uECC_ED25519_VERIFY_WB` in `{2,4,5,6}` (plus `8` on 64-bit); `uECC_ED25519_VERIFY_WA` in `2..4`; `uECC_SHA_COMPACT` in `0..3`; `uECC_SHA512_CTX_SIZE > 0` with external SHA-512; and `uECC_MSP430_HWMULT` in `{0,16,32}` (must not exceed `<msp430.h>` hardware capability, and `uECC_MSP430_MPY_BASE` must be non-negative and even).
-- **Constant-time & cache-safety violations:** With `uECC_CONSTANT_TIME=1`: `uECC_OPTIMIZATION_LEVEL=0`, `uECC_MMOD_COMPACT=1`, `uECC_BRANCHLESS_CARRY=0`, `uECC_SAFEGCD=0` (with Weierstrass or `uECC_ENABLE_VLI_API=1`), `uECC_SAFEGCD=1` on Thumb-1 / MSP430 / PIC24 (`int64_t` 30-bit limbs are variable-time on 16-bit / Thumb-1 targets), `uECC_P256_MONTGOMERY=1` without assembly reduction (`!uECC_ASM_MMOD && !uECC_MCU_WEIER_FUSED`) on MSP430, and `uECC_SHA_COMPACT=0` or `3` with built-in SHA-512 on MSP430. With `uECC_CACHE_SAFE=1`: `uECC_PTR_SWAP=1` or `uECC_X25519_PTR_SWAP=1`.
+- **Constant-time & cache-safety violations:** With `uECC_CONSTANT_TIME=1`: `uECC_OPTIMIZATION_LEVEL=0`, `uECC_MMOD_COMPACT=1`, `uECC_BRANCHLESS_CARRY=0`, `uECC_SAFEGCD=0` (with Weierstrass or `uECC_ENABLE_VLI_API=1`), `uECC_SAFEGCD=1` on Thumb-1 / MSP430 / PIC24 (`int64_t` 30-bit limbs are variable-time on 16-bit / Thumb-1 targets), `uECC_P256_MONTGOMERY=1` without assembly reduction (`!uECC_ASM_MMOD && !uECC_MCU_WEIER_FUSED`) on MSP430, `uECC_SHA_COMPACT=0` or `3` with built-in SHA-512 on MSP430, and M-less RISC-V without GNU/Clang inline assembly (`!defined(__riscv_mul) && !uECC_IS_RISCV_NOMUL_ASM`). With `uECC_CACHE_SAFE=1`: `uECC_PTR_SWAP=1` or `uECC_X25519_PTR_SWAP=1`.
 - **Incompatible / platform-unsupported combinations:** `uECC_SUPPORTS_ECDSA=0` with `uECC_SUPPORT_RECOVER_PUBKEY=1` or `uECC_SUPPORT_NORMALIZE_SIGNATURE=1`; `uECC_USE_MONT_REDC=0` with Brainpool Montgomery or `uECC_UNIFIED_MONT_L1=1`; `secp256r1` with `uECC_COMB_TEETH=5` or `uECC_VERIFY_METHOD=3` (without comb reuse) while `uECC_P256_MONTGOMERY=0`; `uECC_SAFEGCD=1` on AVR/PIC18; `uECC_X25519_USE_SAFEGCD=1` with `uECC_SAFEGCD=0`; `uECC_SAFEGCD_VT=1` on standalone X25519; `uECC_SECP256K1_GLV=1` with `uECC_VERIFY_METHOD=0`; `uECC_SECP256K1_GLV_ECDH=1` with `uECC_MULT_WINDOW=0`; platform-specific backend macros (`uECC_X64_*`, `uECC_X25519_X64_*`, `uECC_ARM64_*`, `uECC_ARM_NEON`, `uECC_RVV`, `uECC_RV_CT_MODADDSUB`, `uECC_RV_SAFEGCD_ASM`, `uECC_RV_BITMANIP`, `uECC_ARM_USE_UMAAL`) forced on unsupported targets/ISAs or at `L0`; and PIC18 256-byte RAM bank overflows (`uECC_MULT_WINDOW=5`, `uECC_MULT_WINDOW=4` with 384-bit curves, or `uECC_VERIFY_Q_WINDOW=5` / `>= 4` on 384-bit curves).
 
 Non-MSVC builds additionally emit `#warning` for empirically verified **strictly-lossy** combinations (**51 warning checks** in `test/verify_compile.py`):
@@ -529,7 +529,7 @@ All measurements below were captured with `uECC_CONSTANT_TIME=0` (code = `.text`
 | **L5** | 31,476 B | `+16.6%` | 1,072 B | 2.51M | 819K | 861K | 3.11M | **5.30x** |
 | **L6** | 40,776 B | `+29.5%` | 1,444 B | 2.46M | 797K | 837K | 2.87M | **5.51x** |
 
- * Requires the M extension (`__riscv_mul`) and 32 registers (RV32EM and M-less RV32I/RV32E cores fall back to portable C; M-less cores require `uECC_CONSTANT_TIME=0`); does not require `-fomit-frame-pointer`. Automatically leverages `Zba`/`Zbb` and `RVV` when enabled by `-march`.
+ * Full assembly kernels require the M extension (`__riscv_mul`) and 32 registers (RV32EM falls back to portable C with hardware multiply; M-less RV32I/RV32E cores fall back to portable C with constant-time software-multiply inline assembly `asm_riscv_nomul.inc` at `L >= 1` on GCC/Clang); does not require `-fomit-frame-pointer`. Automatically leverages `Zba`/`Zbb` and `RVV` when enabled by `-march`.
 
 ### RISC-V (RV64IMAC)
 
@@ -559,7 +559,7 @@ All measurements below were captured with `uECC_CONSTANT_TIME=0` (code = `.text`
 | **L5** | 33,706 B | `+15.7%` | 1,256 B | 900K | 319K | 338K | 1.17M | **6.31x** |
 | **L6** | 35,648 B | `+5.8%` | 1,608 B | 900K | 319K | 338K | 1.11M | **6.39x** |
 
- * Uses 64-bit limbs (`uECC_WORD_SIZE=8`) with `mul`/`mulhu` (`__riscv_mul`; M-less RV64I falls back to portable C and requires `uECC_CONSTANT_TIME=0`) and does not require `-fomit-frame-pointer`.
+ * Uses 64-bit limbs (`uECC_WORD_SIZE=8`) with `mul`/`mulhu` (`__riscv_mul`; M-less RV64I falls back to portable C with constant-time software-multiply inline assembly `asm_riscv_nomul.inc` at `L >= 1` on GCC/Clang) and does not require `-fomit-frame-pointer`.
 
 ### ARM64 (AArch64, `uECC_ARM64_ASM=1`)
 
@@ -623,7 +623,7 @@ All measurements below were captured with `uECC_CONSTANT_TIME=0` (code = `.text`
    * Pure baseline (`-DuECC_X64_RUNTIME_DISPATCH=0`, no ADX/IFMA): `secp256r1` `50.2 us / 11.6 us / 13.5 us / 51.8 us` (`181,141 B`, `2,904 B` RAM); `secp384r1` `174.1 us / 33.5 us / 36.7 us / 184.9 us`.
    * Static `BMI2+ADX` (`-mbmi2 -madx -DuECC_X64_RUNTIME_DISPATCH=0`): `secp256r1` `43.9 us / 10.4 us / 12.2 us / 45.0 us`; `secp384r1` `155.8 us / 30.6 us / 33.6 us / 164.7 us`; `secp256k1` (GLV) `32.6 us / 11.0 us / 12.8 us / 37.9 us`.
    * Static Ice Lake AVX-512 IFMA (`-march=icelake-client`): `secp256r1` `43.6 us / 8.7 us / 11.1 us / 45.2 us` (`211,667 B`); `secp384r1` `122.6 us / 18.6 us / 22.5 us / 133.9 us` (`443,811 B`).
- * Generic C platforms (`uECC_x86`, RV32EM and M-less `uECC_riscv32`, M-less `uECC_riscv64`, `uECC_arch_other`) share the generic C level ladder without `uECC_X64_ASM`/`uECC_ARM64_ASM` (`uECC_SAFEGCD=1` requires `uECC_WORD_SIZE >= 4`; M-less RISC-V rejects `uECC_CONSTANT_TIME=1` with `#error`).
+ * Generic C platforms (`uECC_x86`, RV32EM and M-less `uECC_riscv32`, M-less `uECC_riscv64`, `uECC_arch_other`) share the generic C level ladder without `uECC_X64_ASM`/`uECC_ARM64_ASM` (`uECC_SAFEGCD=1` requires `uECC_WORD_SIZE >= 4`; M-less RISC-V uses `asm_riscv_nomul.inc` on GCC/Clang at `L >= 1` and rejects `uECC_CONSTANT_TIME=1` only without GNU/Clang inline assembly).
 
 ---
 

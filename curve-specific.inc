@@ -3869,6 +3869,19 @@ static void omega_mult_secp256k1(uint32_t * result, const uint32_t * right) {
 /* Route 32x32->64 through uECC_MUL_WORD to avoid __aeabi_lmul on Thumb-1 and
    unpadded MIPS32 M4K multu when uECC_ASM_MMOD == 0. */
 #define MMOD_K256_MUL977(x)     uECC_MUL_WORD((x), (uint32_t)977u)
+#elif uECC_IS_RISCV_NOMUL_ASM
+/* 977 = 1024 - 32 - 16 + 1: barrier-hardened shift-add avoids __muldi3 at -O0..-Oz. */
+uECC_INLINE uint64_t mmod_k256_mul977_ct(uint64_t u) {
+    uint64_t s10 = u << 10;
+    uint64_t t;
+    uECC_BARRIER_R(s10);
+    t = s10 - (u << 5);
+    uECC_BARRIER_R(t);
+    t -= (u << 4);
+    uECC_BARRIER_R(t);
+    return t + u;
+}
+#define MMOD_K256_MUL977(x)     mmod_k256_mul977_ct((uint64_t)(x))
 #else
 #define MMOD_K256_MUL977(x)     ((uint64_t)(x) * 977u)
 #endif
@@ -3884,6 +3897,8 @@ static int32_t mmod_fold_secp256k1(uint32_t *r, int64_t c) {
     acc = (int64_t)r[0] + (int64_t)uECC_MUL_WORD(c_lo, (uint32_t)977u);
     r[0] = (uint32_t)acc;
     acc = (acc >> 32) + (int64_t)(int32_t)uECC_MUL_WORD_LO((uint32_t)c_hi, (uint32_t)977u);
+#elif uECC_IS_RISCV_NOMUL_ASM
+    acc = (int64_t)r[0] + (int64_t)mmod_k256_mul977_ct((uint64_t)c); r[0] = (uint32_t)acc; acc >>= 32;
 #else
     acc = (int64_t)r[0] + c * 977;                                r[0] = (uint32_t)acc; acc >>= 32;
 #endif

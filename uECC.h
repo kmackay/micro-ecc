@@ -50,8 +50,9 @@ Possible values for uECC_PLATFORM are defined below: */
  * 32-bit and 64-bit RISC-V with the M extension (RV32IM(C)/RV32IMAC, 32 registers, and
    RV64IM(C)/RV64IMAC) with a GNU-compatible compiler use uECC_riscv32 (uECC_WORD_SIZE == 4)
    and uECC_riscv64 (uECC_WORD_SIZE == 8) with inline assembly, automatically leveraging
-   Zba/Zbb bitmanip and RVV vector extensions when enabled (RV32E and M-less RV32I/RV64I
-   cores fall back to portable C).
+   Zba/Zbb bitmanip and RVV vector extensions when enabled. RV32EM cores fall back to
+   portable C with hardware multiply, and M-less RV32I/RV32E/RV64I cores fall back to
+   portable C paired with constant-time software-multiply inline assembly at level >= 1.
 
  * ARM64 (AArch64) with a GNU-compatible compiler uses uECC_arm64 (uECC_WORD_SIZE == 8)
    with native 64-bit inline assembly, 62-bit SafeGCD, SHA-256/512 asm (L3+), and
@@ -80,7 +81,7 @@ native width (see types.h). */
    the secret inputs of uECC_sign* — including deterministic, recoverable, and SHA wrappers —
    the scalar of uECC_point_mult, plus uECC_x25519* and uECC_ed25519*_sign / key derivation)
    execute in constant time on supported architectures (x86-64, ARM64, ARM, AVR, MSP430,
-   PIC18, PIC24/dsPIC, dsPIC33A, MIPS32, RISC-V RV32IM/RV64IM), without requiring an RNG for
+   PIC18, PIC24/dsPIC, dsPIC33A, MIPS32, RISC-V RV32/RV64), without requiring an RNG for
    blinding. Note that uECC_point_mult() treats its input point as public (only scalar is
    secret, matching uECC_shared_secret()). Requires uECC_OPTIMIZATION_LEVEL >= 1 (level 0
    with uECC_CONSTANT_TIME=1 emits a compile-time #error).
@@ -91,9 +92,9 @@ native width (see types.h). */
    specifically ARM Cortex-M3 (UMULL/UMLAL/SMULL/SMLAL, 3-5 cycles), legacy ARMv4T/v5TE,
    area-optimized MIPS32 cores with an iterative multi-cycle MDU, and area-optimized RISC-V cores
    without Zkt / fixed-latency M — can exhibit microarchitectural multiply timing variation even
-   with uECC_CONSTANT_TIME=1. M-less RISC-V cores (RV32I/RV32E/RV64I, without __riscv_mul) lower
-   multiplications to variable-time runtime helpers and emit a compile-time #error with
-   uECC_CONSTANT_TIME=1.
+   with uECC_CONSTANT_TIME=1. M-less RISC-V cores (RV32I/RV32E/RV64I, without __riscv_mul)
+   use branchless constant-time shift-and-add inline assembly on GCC/Clang at level >= 1
+   (non-GNU compilers without __riscv_mul emit a compile-time #error with uECC_CONSTANT_TIME=1).
    Defaults to 0, where low-level Weierstrass primitives (modular addition/subtraction,
    reduction, and modular inversion) may use faster/smaller variable-time implementations
    protected by mandatory RNG blinding (projective Z and ECDSA k blinding; secret Weierstrass

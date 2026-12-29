@@ -322,6 +322,13 @@ uECC_NOINLINE static int32_t s30_divsteps_var(int32_t eta, uint32_t f, uint32_t 
 }
 #endif /* uECC_SAFEGCD_VT */
 
+#ifndef S30_MAC
+    #define S30_MAC(acc, a, b) ((acc) += (int64_t)(a) * (b))
+#endif
+#ifndef S30_MUL_LO
+    #define S30_MUL_LO(a, b) ((uint32_t)((uint32_t)(a) * (uint32_t)(b)))
+#endif
+
 #if !asm_s30_update
 /* (d, e) = t * (d, e) / 2^30 mod modulus, keeping d and e in (-2 * modulus, modulus). */
 uECC_NOINLINE static void s30_update_de(int32_t *d,
@@ -344,20 +351,28 @@ uECC_NOINLINE static void s30_update_de(int32_t *d,
     me = (q & sd) + (r & se);
     di = d[0];
     ei = e[0];
-    cd = (int64_t)u * di + (int64_t)v * ei;
-    ce = (int64_t)q * di + (int64_t)r * ei;
+    cd = 0;
+    ce = 0;
+    S30_MAC(cd, u, di);
+    S30_MAC(cd, v, ei);
+    S30_MAC(ce, q, di);
+    S30_MAC(ce, r, ei);
     /* Adjust md and me so that the bottom 30 bits of the results are zero. */
-    md -= (int32_t)((mod_inv30 * (uint32_t)cd + (uint32_t)md) & S30_MASK);
-    me -= (int32_t)((mod_inv30 * (uint32_t)ce + (uint32_t)me) & S30_MASK);
-    cd += (int64_t)mod[0] * md;
-    ce += (int64_t)mod[0] * me;
+    md -= (int32_t)((S30_MUL_LO(mod_inv30, (uint32_t)cd) + (uint32_t)md) & S30_MASK);
+    me -= (int32_t)((S30_MUL_LO(mod_inv30, (uint32_t)ce) + (uint32_t)me) & S30_MASK);
+    S30_MAC(cd, mod[0], md);
+    S30_MAC(ce, mod[0], me);
     cd >>= 30;
     ce >>= 30;
     for (i = 1; i < len; ++i) {
         di = d[i];
         ei = e[i];
-        cd += (int64_t)u * di + (int64_t)v * ei + (int64_t)mod[i] * md;
-        ce += (int64_t)q * di + (int64_t)r * ei + (int64_t)mod[i] * me;
+        S30_MAC(cd, u, di);
+        S30_MAC(cd, v, ei);
+        S30_MAC(cd, mod[i], md);
+        S30_MAC(ce, q, di);
+        S30_MAC(ce, r, ei);
+        S30_MAC(ce, mod[i], me);
         d[i - 1] = (int32_t)cd & S30_MASK;
         e[i - 1] = (int32_t)ce & S30_MASK;
         cd >>= 30;
@@ -375,15 +390,21 @@ uECC_NOINLINE static void s30_update_fg(int32_t *f, int32_t *g, const s30_trans 
     wordcount_t i;
     fi = f[0];
     gi = g[0];
-    cf = (int64_t)u * fi + (int64_t)v * gi;
-    cg = (int64_t)q * fi + (int64_t)r * gi;
+    cf = 0;
+    cg = 0;
+    S30_MAC(cf, u, fi);
+    S30_MAC(cf, v, gi);
+    S30_MAC(cg, q, fi);
+    S30_MAC(cg, r, gi);
     cf >>= 30;
     cg >>= 30;
     for (i = 1; i < len; ++i) {
         fi = f[i];
         gi = g[i];
-        cf += (int64_t)u * fi + (int64_t)v * gi;
-        cg += (int64_t)q * fi + (int64_t)r * gi;
+        S30_MAC(cf, u, fi);
+        S30_MAC(cf, v, gi);
+        S30_MAC(cg, q, fi);
+        S30_MAC(cg, r, gi);
         f[i - 1] = (int32_t)cf & S30_MASK;
         g[i - 1] = (int32_t)cg & S30_MASK;
         cf >>= 30;
@@ -447,10 +468,10 @@ static uint32_t s30_setup(int32_t *de,
     inv = (uint32_t)m[0] | ((uint32_t)m[1] << 30);
     {
         uint32_t m0 = inv;
-        inv *= 2 - m0 * inv;
-        inv *= 2 - m0 * inv;
-        inv *= 2 - m0 * inv;
-        inv *= 2 - m0 * inv;
+        inv = S30_MUL_LO(inv, (uint32_t)2u - S30_MUL_LO(m0, inv));
+        inv = S30_MUL_LO(inv, (uint32_t)2u - S30_MUL_LO(m0, inv));
+        inv = S30_MUL_LO(inv, (uint32_t)2u - S30_MUL_LO(m0, inv));
+        inv = S30_MUL_LO(inv, (uint32_t)2u - S30_MUL_LO(m0, inv));
     }
 #if uECC_SAFEGCD_MONT_DIRECT
     for (i = 0; i < len; ++i) {
@@ -1138,10 +1159,10 @@ static uint16_t s14_setup(s14_t *de,
         m0 |= (uint16_t)((uint16_t)VLI_BYTE(mod, 1) << 8);
     }
     inv = m0;
-    /* (0u + x): unsigned products, even where uint16_t promotes to int. */
-    inv = (uint16_t)((0u + inv) * (uint16_t)(2u - (0u + m0) * inv));
-    inv = (uint16_t)((0u + inv) * (uint16_t)(2u - (0u + m0) * inv));
-    inv = (uint16_t)((0u + inv) * (uint16_t)(2u - (0u + m0) * inv));
+    /* Route through S14_MUL_LO so M-less RISC-V / SW-mult targets stay runtime-mul free. */
+    inv = (uint16_t)S14_MUL_LO(inv, (uint16_t)(2u - (uint16_t)S14_MUL_LO(m0, inv)));
+    inv = (uint16_t)S14_MUL_LO(inv, (uint16_t)(2u - (uint16_t)S14_MUL_LO(m0, inv)));
+    inv = (uint16_t)S14_MUL_LO(inv, (uint16_t)(2u - (uint16_t)S14_MUL_LO(m0, inv)));
 #if uECC_SAFEGCD_MONT_DIRECT
     for (i = 0; i < len; ++i) {
         d[i] = 0;
