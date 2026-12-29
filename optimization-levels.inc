@@ -2171,6 +2171,11 @@
 #if (uECC_SAFEGCD == 0) && uECC_CONSTANT_TIME && (uECC_HAS_WEIERSTRASS || uECC_ENABLE_VLI_API)
     #error "uECC_SAFEGCD=0 (variable-time inversion) cannot be used with uECC_CONSTANT_TIME"
 #endif
+#if uECC_CONSTANT_TIME && \
+    ((uECC_PLATFORM == uECC_riscv32) || (uECC_PLATFORM == uECC_riscv64)) && \
+    !defined(__riscv_mul)
+    #error "uECC_CONSTANT_TIME=1 on RISC-V requires the M extension (__riscv_mul); M-less RV32I/RV32E/RV64I cores lower C multiplies to variable-time runtime helpers"
+#endif
 #if (uECC_PLATFORM == uECC_msp430) && uECC_CONSTANT_TIME && uECC_USE_P256_MONT && \
     !uECC_ASM_MMOD && !uECC_USE_MCU_WEIER_FUSED
     #error "uECC_P256_MONTGOMERY=1 without assembly reduction (uint64_t C fallback) is variable-time on MSP430; use uECC_ASM_MMOD=1, uECC_UNIFIED_MONT_L1=1, or uECC_P256_MONTGOMERY=0"

@@ -82,7 +82,9 @@ native width (see types.h). */
    specifically ARM Cortex-M3 (UMULL/UMLAL/SMULL/SMLAL, 3-5 cycles), legacy ARMv4T/v5TE,
    area-optimized MIPS32 cores with an iterative multi-cycle MDU, and area-optimized RISC-V cores
    without Zkt / fixed-latency M — can exhibit microarchitectural multiply timing variation even
-   with uECC_CONSTANT_TIME=1.
+   with uECC_CONSTANT_TIME=1. M-less RISC-V cores (RV32I/RV32E/RV64I, without __riscv_mul) lower
+   multiplications to variable-time runtime helpers and emit a compile-time #error with
+   uECC_CONSTANT_TIME=1.
    Defaults to 0, where low-level Weierstrass primitives (modular addition/subtraction,
    reduction, and modular inversion) may use faster/smaller variable-time implementations
    protected by mandatory RNG blinding (projective Z and ECDSA k blinding; secret Weierstrass

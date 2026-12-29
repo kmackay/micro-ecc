@@ -529,7 +529,7 @@ All measurements below were captured with `uECC_CONSTANT_TIME=0` (code = `.text`
 | **L5** | 31,476 B | `+16.6%` | 1,072 B | 2.51M | 819K | 861K | 3.11M | **5.30x** |
 | **L6** | 40,776 B | `+29.5%` | 1,444 B | 2.46M | 797K | 837K | 2.87M | **5.51x** |
 
- * Requires the M extension (`__riscv_mul`) and 32 registers (RV32E and M-less RV32I cores fall back to portable C); does not require `-fomit-frame-pointer`. Automatically leverages `Zba`/`Zbb` and `RVV` when enabled by `-march`.
+ * Requires the M extension (`__riscv_mul`) and 32 registers (RV32EM and M-less RV32I/RV32E cores fall back to portable C; M-less cores require `uECC_CONSTANT_TIME=0`); does not require `-fomit-frame-pointer`. Automatically leverages `Zba`/`Zbb` and `RVV` when enabled by `-march`.
 
 ### RISC-V (RV64IMAC)
 
@@ -559,7 +559,7 @@ All measurements below were captured with `uECC_CONSTANT_TIME=0` (code = `.text`
 | **L5** | 33,706 B | `+15.7%` | 1,256 B | 900K | 319K | 338K | 1.17M | **6.31x** |
 | **L6** | 35,648 B | `+5.8%` | 1,608 B | 900K | 319K | 338K | 1.11M | **6.39x** |
 
- * Uses 64-bit limbs (`uECC_WORD_SIZE=8`) with `mul`/`mulhu` (`__riscv_mul`; M-less RV64I falls back to portable C) and does not require `-fomit-frame-pointer`.
+ * Uses 64-bit limbs (`uECC_WORD_SIZE=8`) with `mul`/`mulhu` (`__riscv_mul`; M-less RV64I falls back to portable C and requires `uECC_CONSTANT_TIME=0`) and does not require `-fomit-frame-pointer`.
 
 ### ARM64 (AArch64, `uECC_ARM64_ASM=1`)
 
@@ -623,7 +623,7 @@ All measurements below were captured with `uECC_CONSTANT_TIME=0` (code = `.text`
    * Pure baseline (`-DuECC_X64_RUNTIME_DISPATCH=0`, no ADX/IFMA): `secp256r1` `50.2 us / 11.6 us / 13.5 us / 51.8 us` (`181,141 B`, `2,904 B` RAM); `secp384r1` `174.1 us / 33.5 us / 36.7 us / 184.9 us`.
    * Static `BMI2+ADX` (`-mbmi2 -madx -DuECC_X64_RUNTIME_DISPATCH=0`): `secp256r1` `43.9 us / 10.4 us / 12.2 us / 45.0 us`; `secp384r1` `155.8 us / 30.6 us / 33.6 us / 164.7 us`; `secp256k1` (GLV) `32.6 us / 11.0 us / 12.8 us / 37.9 us`.
    * Static Ice Lake AVX-512 IFMA (`-march=icelake-client`): `secp256r1` `43.6 us / 8.7 us / 11.1 us / 45.2 us` (`211,667 B`); `secp384r1` `122.6 us / 18.6 us / 22.5 us / 133.9 us` (`443,811 B`).
- * Generic C platforms (`uECC_x86`, M-less/RV32E `uECC_riscv32`, M-less `uECC_riscv64`, `uECC_arch_other`) share the generic C level ladder without `uECC_X64_ASM`/`uECC_ARM64_ASM` (`uECC_SAFEGCD=1` requires `uECC_WORD_SIZE >= 4`).
+ * Generic C platforms (`uECC_x86`, RV32EM and M-less `uECC_riscv32`, M-less `uECC_riscv64`, `uECC_arch_other`) share the generic C level ladder without `uECC_X64_ASM`/`uECC_ARM64_ASM` (`uECC_SAFEGCD=1` requires `uECC_WORD_SIZE >= 4`; M-less RISC-V rejects `uECC_CONSTANT_TIME=1` with `#error`).
 
 ---
 

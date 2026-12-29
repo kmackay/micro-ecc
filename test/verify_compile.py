@@ -489,6 +489,8 @@ def build_jobs(avail, quick=False):
     add("err_cachesafe_ptrswap", host_err_target, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CACHE_SAFE=1", "-DuECC_PTR_SWAP=1"], "error")
     add("err_cachesafe_xptrswap", host_err_target, cdefs(()) + ["-DuECC_SUPPORTS_x25519=1", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CACHE_SAFE=1", "-DuECC_X25519_PTR_SWAP=1"], "error")
     add("err_branchless_carry_ct1", host_err_target, cdefs(("secp256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_BRANCHLESS_CARRY=0", "-DuECC_CONSTANT_TIME=1"], "error")
+    add("err_rv32_nomul_ct1", host_err_target, cdefs(("secp256r1",)) + ["-DuECC_PLATFORM=13", "-DuECC_WORD_SIZE=4", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1"], "error")
+    add("err_rv64_nomul_ct1", host_err_target, cdefs(("secp256r1",)) + ["-DuECC_PLATFORM=14", "-DuECC_WORD_SIZE=8", "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1"], "error")
     add("err_use_mont_redc0", host_err_target, cdefs(("brainpoolP256r1",)) + ["-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_USE_MONT_REDC=0"], "error")
     add("err_bool_range_ct", host_err_target, cdefs(("secp256r1",)) + ["-DuECC_CONSTANT_TIME=2"], "error")
     add("err_bool_range_sq", host_err_target, cdefs(("secp256r1",)) + ["-DuECC_SQUARE_FUNC=2"], "error")
@@ -986,6 +988,60 @@ def check_ct_codegen(tc, max_workers=8):
             return tag, None
         for opt in opts:
             tasks.append((_check_m0, (opt,)))
+
+    # 2b. M-less RISC-V (RV32I/RV32EC/RV64I) must reject CT=1 with #error and compile cleanly with CT=0;
+    #     RV32EMC (16-reg with M) must compile cleanly with CT=1 and emit no runtime multiply calls.
+    rv_nomul_targets = [
+        ("rv32i",  ["--target=riscv32-unknown-elf", "-march=rv32i",  "-mabi=ilp32",  "-ffreestanding"]),
+        ("rv32ec", ["--target=riscv32-unknown-elf", "-march=rv32ec", "-mabi=ilp32e", "-ffreestanding"]),
+        ("rv64i",  ["--target=riscv64-unknown-elf", "-march=rv64i",  "-mabi=lp64",   "-ffreestanding"]),
+    ]
+    for name, tflags in rv_nomul_targets:
+        if not target_supported(tflags):
+            continue
+        def _check_rv_nomul(name, tflags):
+            tag = f"ct_clang_{name}_nomul"
+            r_err = subprocess.run(
+                [clang, *tflags, "-Os", "-c", "-I", REPO_ROOT,
+                 "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1",
+                 *cdefs(("secp256r1",)), src_uecc, "-o", os.devnull],
+                capture_output=True, text=True,
+            )
+            if r_err.returncode == 0:
+                return tag, "expected #error for CT=1 on M-less RISC-V, but compiled"
+            r_ok = subprocess.run(
+                [clang, *tflags, "-Os", "-Wall", "-Wextra", "-c", "-I", REPO_ROOT,
+                 "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=0",
+                 *cdefs(("secp256r1",)), src_uecc, "-o", os.devnull],
+                capture_output=True, text=True,
+            )
+            if r_ok.returncode != 0:
+                return tag, f"CT=0 COMPILE FAIL: {(r_ok.stderr or r_ok.stdout)[:300]}"
+            w = filter_warnings(r_ok.stderr)
+            if w:
+                return tag, f"CT=0 WARNING: {' | '.join(w[:4])}"
+            return tag, None
+        tasks.append((_check_rv_nomul, (name, tflags)))
+
+    rv32emc_flags = ["--target=riscv32-unknown-elf", "-march=rv32emc", "-mabi=ilp32e", "-ffreestanding"]
+    if target_supported(rv32emc_flags):
+        def _check_rv32emc(tflags):
+            tag = "ct_clang_rv32emc_ct1"
+            r = subprocess.run(
+                [clang, *tflags, "-Os", "-Wall", "-Wextra", "-S", "-I", REPO_ROOT,
+                 "-DuECC_OPTIMIZATION_LEVEL=2", "-DuECC_CONSTANT_TIME=1",
+                 *all_curves, src_uecc, "-o", "-"],
+                capture_output=True, text=True,
+            )
+            if r.returncode != 0:
+                return tag, f"COMPILE FAIL: {(r.stderr or r.stdout)[:300]}"
+            w = filter_warnings(r.stderr)
+            if w:
+                return tag, f"WARNING: {' | '.join(w[:4])}"
+            if "__mulsi3" in r.stdout or "__muldi3" in r.stdout:
+                return tag, "RV32EMC CT=1 emitted forbidden runtime multiply helper"
+            return tag, None
+        tasks.append((_check_rv32emc, (rv32emc_flags,)))
 
     # 3. ARM Cortex-M4 / M3 and RISC-V RV32 / RV64 Clang compile checks across -O1..-Oz.
     clang_targets = [
