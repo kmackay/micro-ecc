@@ -953,6 +953,7 @@ uECC_NOINLINE static void uECC_sha512_hash_message(const uint8_t *message,
 }
 
 #if uECC_SUPPORT_RECOVER_PUBKEY
+uECC_NOINLINE
 int uECC_sign_recoverable_sha512(const uint8_t *private_key,
                                  const uint8_t *message,
                                  size_t message_size,
@@ -960,6 +961,7 @@ int uECC_sign_recoverable_sha512(const uint8_t *private_key,
                                  uint8_t *recovery_id,
                                  uECC_Curve curve) {
 #else
+uECC_NOINLINE
 int uECC_sign_sha512(const uint8_t *private_key,
                      const uint8_t *message,
                      size_t message_size,
@@ -988,6 +990,7 @@ int uECC_sign_sha512(const uint8_t *private_key,
 }
 #endif
 
+uECC_NOINLINE
 int uECC_verify_sha512(const uint8_t *public_key,
                        const uint8_t *message,
                        size_t message_size,
@@ -999,6 +1002,7 @@ int uECC_verify_sha512(const uint8_t *public_key,
 }
 
 #if uECC_SUPPORT_RECOVER_PUBKEY
+uECC_NOINLINE
 int uECC_recover_public_key_sha512(const uint8_t *message,
                                    size_t message_size,
                                    const uint8_t *signature,
@@ -1011,6 +1015,7 @@ int uECC_recover_public_key_sha512(const uint8_t *message,
                                    signature, recovery_id, public_key, curve);
 }
 
+uECC_NOINLINE
 int uECC_verify_recoverable_sha512(const uint8_t *public_key,
                                    const uint8_t *message,
                                    size_t message_size,

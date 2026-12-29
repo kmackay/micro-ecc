@@ -3267,6 +3267,10 @@ static void hamburg_tangent_num(uECC_word_t *out,
    Handles all regularized scalars k in 1..n-1 (including 1, n-2, n-1) and xP == 0 in constant time.
    result may overlap point. */
 
+/* Marked uECC_NOINLINE so L3+ single-caller LTO builds do not inline the ladder's
+   ~5-word-array frame into uECC_shared_secret() (where it would stay live during
+   valid_point_internal()) or upward into callers. */
+uECC_NOINLINE
 static void EccPoint_mult(uECC_word_t * result,
                           const uECC_word_t * point,
                           const uECC_word_t * scalar,
@@ -5324,6 +5328,11 @@ static uECC_word_t EccPoint_compute_public_key(uECC_word_t *result,
 #define uECC_STORE_POINT(bytes_ptr, pt, curve) \
     uECC_STORE_POINT_XY((bytes_ptr), (pt), (pt) + uECC_CURVE_NUM_WORDS(curve), (curve))
 
+/* Public entry points are marked uECC_NOINLINE so embedded LTO builds (e.g. Arduino
+   avr-gcc -flto) do not inline large curve/stack frames into caller functions and pin
+   dead buffers on the stack across sibling calls. On x86-64/AArch64 L2+ uECC_NOINLINE
+   expands to empty, and non-LTO builds are unaffected. */
+uECC_NOINLINE
 int uECC_make_key(uint8_t *public_key,
                   uint8_t *private_key,
                   uECC_Curve curve_in) {
@@ -5834,6 +5843,7 @@ uECC_VLI_API int uECC_valid_point(const uECC_word_t *point, uECC_Curve curve_in)
 }
 #endif
 
+uECC_NOINLINE
 int uECC_valid_public_key(const uint8_t *public_key, uECC_Curve curve_in) {
     uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
     uECC_word_t _public[uECC_MAX_WORDS * 2];
@@ -5841,6 +5851,7 @@ int uECC_valid_public_key(const uint8_t *public_key, uECC_Curve curve_in) {
     return (int)VALID_POINT_LOADED(_public, curve);
 }
 
+uECC_NOINLINE
 int uECC_shared_secret(const uint8_t *public_key,
                        const uint8_t *private_key,
                        uint8_t *secret,
@@ -5879,6 +5890,7 @@ void uECC_compress(const uint8_t *public_key, uint8_t *compressed, uECC_Curve cu
     compressed[0] = (uint8_t)(2u + (public_key[uECC_CURVE_NUM_BYTES(curve) * 2 - 1] & 0x01u));
 }
 
+uECC_NOINLINE
 int uECC_decompress(const uint8_t *compressed, uint8_t *public_key, uECC_Curve curve_in) {
     uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
     uECC_word_t point[uECC_MAX_WORDS * 2];
@@ -5911,6 +5923,7 @@ int uECC_decompress(const uint8_t *compressed, uint8_t *public_key, uECC_Curve c
 }
 #endif /* uECC_SUPPORT_COMPRESSED_POINT */
 
+uECC_NOINLINE
 int uECC_compute_public_key(const uint8_t *private_key, uint8_t *public_key, uECC_Curve curve_in) {
     uECC_Curve curve = uECC_LOAD_CURVE(curve_in);
     uECC_word_t _private[uECC_MAX_WORDS];
@@ -6207,6 +6220,7 @@ int uECC_sign_with_k(const uint8_t *private_key,
                      const uint8_t *k,
                      uint8_t *signature,
                      uECC_Curve curve);
+uECC_NOINLINE
 int uECC_sign_with_k(const uint8_t *private_key,
                      const uint8_t *message_hash,
                      unsigned hash_size,
@@ -6222,6 +6236,7 @@ int uECC_sign_with_k(const uint8_t *private_key,
 }
 
 #if uECC_SUPPORT_RECOVER_PUBKEY
+uECC_NOINLINE
 int uECC_sign_recoverable(const uint8_t *private_key,
                           const uint8_t *message_hash,
                           unsigned hash_size,
@@ -6229,6 +6244,7 @@ int uECC_sign_recoverable(const uint8_t *private_key,
                           uint8_t *recovery_id,
                           uECC_Curve curve_in) {
 #else
+uECC_NOINLINE
 int uECC_sign(const uint8_t *private_key,
               const uint8_t *message_hash,
               unsigned hash_size,
@@ -6672,6 +6688,7 @@ static void rfc6979_bits2octets(uint8_t *octets,
 /* Deterministic signing per RFC 6979 Section 3.2.
    Layout of hash_context->tmp: <K> | <V> | (1 byte overlapped 0x00 or 0x01) / <HMAC pad> */
 #if uECC_SUPPORT_RECOVER_PUBKEY
+uECC_NOINLINE
 int uECC_sign_deterministic_recoverable(const uint8_t *private_key,
                                         const uint8_t *message_hash,
                                         unsigned hash_size,
@@ -6680,6 +6697,7 @@ int uECC_sign_deterministic_recoverable(const uint8_t *private_key,
                                         uint8_t *recovery_id,
                                         uECC_Curve curve_in) {
 #else
+uECC_NOINLINE
 int uECC_sign_deterministic(const uint8_t *private_key,
                             const uint8_t *message_hash,
                             unsigned hash_size,
@@ -6841,6 +6859,7 @@ int uECC_sign_deterministic(const uint8_t *private_key,
 
    Layout of hash_context->tmp: <K> | <V> | (1 byte overlapped 0x00 or 0x01) / <HMAC pad> */
 #if uECC_SUPPORT_RECOVER_PUBKEY
+uECC_NOINLINE
 int uECC_sign_deterministic_recoverable(const uint8_t *private_key,
                                         const uint8_t *message_hash,
                                         unsigned hash_size,
@@ -6849,6 +6868,7 @@ int uECC_sign_deterministic_recoverable(const uint8_t *private_key,
                                         uint8_t *recovery_id,
                                         uECC_Curve curve_in) {
 #else
+uECC_NOINLINE
 int uECC_sign_deterministic(const uint8_t *private_key,
                             const uint8_t *message_hash,
                             unsigned hash_size,
@@ -7031,6 +7051,7 @@ int uECC_sign_deterministic(const uint8_t *private_key,
 #endif
 
 #if uECC_SUPPORT_NORMALIZE_SIGNATURE
+uECC_NOINLINE
 int uECC_normalize_signature(uint8_t *signature,
                              uint8_t *recovery_id,
                              uECC_Curve curve_in) {
@@ -8583,6 +8604,7 @@ uECC_INLINE int verify_finish(uECC_word_t *rx,
 }
 #endif /* uECC_VERIFY_NO_FINAL_INV */
 
+uECC_NOINLINE
 int uECC_verify(const uint8_t *public_key,
                 const uint8_t *message_hash,
                 unsigned hash_size,
@@ -8673,6 +8695,7 @@ static int recover_R_point(uECC_word_t *R,
     return 1;
 }
 
+uECC_NOINLINE
 int uECC_recover_public_key(const uint8_t *message_hash,
                             unsigned hash_size,
                             const uint8_t *signature,
@@ -9934,6 +9957,7 @@ static int EccPoint_verify_halfsize(uECC_word_t *w,
 }
 #endif /* uECC_USE_VERIFY_RECOVERABLE_HALFSIZE */
 
+uECC_NOINLINE
 int uECC_verify_recoverable(const uint8_t *public_key,
                             const uint8_t *message_hash,
                             unsigned hash_size,
@@ -10165,6 +10189,7 @@ void uECC_vli_mmod_fast(uECC_word_t *result, uECC_word_t *product, uECC_Curve cu
 #endif
 }
 
+uECC_NOINLINE
 void uECC_point_add(uECC_word_t *result,
                     const uECC_word_t *P,
                     const uECC_word_t *Q,
@@ -10215,6 +10240,7 @@ void uECC_point_add(uECC_word_t *result,
 }
 
 #if uECC_MULT_WINDOW
+uECC_NOINLINE
 void uECC_point_mult(uECC_word_t *result,
                      const uECC_word_t *point,
                      const uECC_word_t *scalar,
@@ -10245,6 +10271,7 @@ void uECC_point_mult(uECC_word_t *result,
     EccPoint_mult_windowed(result, point, scalar, initial_Z, curve);
 }
 #else
+uECC_NOINLINE
 void uECC_point_mult(uECC_word_t *result,
                      const uECC_word_t *point,
                      const uECC_word_t *scalar,

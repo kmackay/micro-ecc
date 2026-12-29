@@ -3079,6 +3079,7 @@ uECC_NOINLINE static int ed25519_verify_internal(const uint8_t *public_key,
 
 /* ---- Public Ed25519 API ---- */
 
+uECC_NOINLINE
 void uECC_ed25519_public_key(const uint8_t *private_key, uint8_t *public_key) {
 #if uECC_LOW_RAM_CT
     uint8_t az[64];
@@ -3099,6 +3100,7 @@ void uECC_ed25519_public_key(const uint8_t *private_key, uint8_t *public_key) {
 #endif
 }
 
+uECC_NOINLINE
 int uECC_ed25519_make_key(uint8_t *public_key, uint8_t *private_key) {
     if (!c25519_gen_random_key(private_key)) {
         return 0;
@@ -3107,6 +3109,7 @@ int uECC_ed25519_make_key(uint8_t *public_key, uint8_t *private_key) {
     return 1;
 }
 
+uECC_NOINLINE
 int uECC_ed25519_valid_public_key(const uint8_t *public_key) {
     uECC_word_t X[uECC_X25519_WORDS], Y[uECC_X25519_WORDS];
     uECC_word_t Z[uECC_X25519_WORDS], T[uECC_X25519_WORDS];
@@ -3116,6 +3119,7 @@ int uECC_ed25519_valid_public_key(const uint8_t *public_key) {
     return !ed25519_ge_is_small_order(X, Y, Z);
 }
 
+uECC_NOINLINE
 void uECC_ed25519_sign(const uint8_t *private_key,
                        const uint8_t *message,
                        size_t message_size,
@@ -3127,6 +3131,7 @@ void uECC_ed25519_sign(const uint8_t *private_key,
 #endif
 }
 
+uECC_NOINLINE
 void uECC_ed25519_sign_with_public_key(const uint8_t *private_key,
                                        const uint8_t *public_key,
                                        const uint8_t *message,
@@ -3139,6 +3144,7 @@ void uECC_ed25519_sign_with_public_key(const uint8_t *private_key,
 #endif
 }
 
+uECC_NOINLINE
 int uECC_ed25519_verify(const uint8_t *public_key,
                         const uint8_t *message,
                         size_t message_size,
@@ -3151,6 +3157,7 @@ int uECC_ed25519_verify(const uint8_t *public_key,
 }
 
 #if uECC_SUPPORT_ED25519_CONTEXT
+uECC_NOINLINE
 void uECC_ed25519ctx_sign(const uint8_t *private_key,
                           const uint8_t *message,
                           size_t message_size,
@@ -3161,6 +3168,7 @@ void uECC_ed25519ctx_sign(const uint8_t *private_key,
                           0, context, context_size, signature);
 }
 
+uECC_NOINLINE
 void uECC_ed25519ctx_sign_with_public_key(const uint8_t *private_key,
                                           const uint8_t *public_key,
                                           const uint8_t *message,
@@ -3172,6 +3180,7 @@ void uECC_ed25519ctx_sign_with_public_key(const uint8_t *private_key,
                           0, context, context_size, signature);
 }
 
+uECC_NOINLINE
 int uECC_ed25519ctx_verify(const uint8_t *public_key,
                            const uint8_t *message,
                            size_t message_size,
@@ -3182,6 +3191,7 @@ int uECC_ed25519ctx_verify(const uint8_t *public_key,
                                    0, context, context_size, signature);
 }
 
+uECC_NOINLINE
 void uECC_ed25519ph_sign(const uint8_t *private_key,
                          const uint8_t *message_hash,
                          const uint8_t *context,
@@ -3191,6 +3201,7 @@ void uECC_ed25519ph_sign(const uint8_t *private_key,
                           1, context, context_size, signature);
 }
 
+uECC_NOINLINE
 void uECC_ed25519ph_sign_with_public_key(const uint8_t *private_key,
                                          const uint8_t *public_key,
                                          const uint8_t *message_hash,
@@ -3201,6 +3212,7 @@ void uECC_ed25519ph_sign_with_public_key(const uint8_t *private_key,
                           1, context, context_size, signature);
 }
 
+uECC_NOINLINE
 int uECC_ed25519ph_verify(const uint8_t *public_key,
                           const uint8_t *message_hash,
                           const uint8_t *context,
@@ -3214,6 +3226,7 @@ int uECC_ed25519ph_verify(const uint8_t *public_key,
 #if uECC_SUPPORTS_x25519
 /* ---- RFC 7748 Section 4.1 Ed25519 -> X25519 Key Conversion ---- */
 
+uECC_NOINLINE
 void uECC_ed25519_private_key_to_x25519(const uint8_t *ed25519_private_key,
                                         uint8_t *x25519_private_key) {
 #if uECC_LOW_RAM_CT
@@ -3771,6 +3784,7 @@ uECC_NOINLINE static int fe25519_jacobi(const uECC_word_t *in) {
 #endif /* fe25519_jacobi */
 #endif /* uECC_USE_ED25519_FAST_SUBGROUP */
 
+uECC_NOINLINE
 int uECC_ed25519_public_key_to_x25519(const uint8_t *ed25519_public_key,
                                       uint8_t *x25519_public_key) {
 #if uECC_USE_ED25519_FAST_SUBGROUP

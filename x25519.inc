@@ -2773,6 +2773,7 @@ static int c25519_gen_random_key(uint8_t *private_key) {
 #if uECC_SUPPORTS_x25519
 /* ---- Public X25519 API ---- */
 
+uECC_NOINLINE
 void uECC_x25519_public_key(const uint8_t *private_key, uint8_t *public_key) {
 #if uECC_X25519_COMB
     x25519_scalarmult_base(public_key, private_key);
@@ -2781,6 +2782,7 @@ void uECC_x25519_public_key(const uint8_t *private_key, uint8_t *public_key) {
 #endif
 }
 
+uECC_NOINLINE
 int uECC_x25519_make_key(uint8_t *public_key, uint8_t *private_key) {
     if (!c25519_gen_random_key(private_key)) {
         return 0;
@@ -2793,6 +2795,7 @@ int uECC_x25519_make_key(uint8_t *public_key, uint8_t *private_key) {
     return 1;
 }
 
+uECC_NOINLINE
 int uECC_x25519_shared_secret(const uint8_t *public_key,
                               const uint8_t *private_key,
                               uint8_t *secret) {
