@@ -6,6 +6,15 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* Library version (semantic versioning).
+   uECC_VERSION encodes MAJOR * 10000 + MINOR * 100 + PATCH for #if comparisons
+   (e.g. #if uECC_VERSION >= 20101). */
+#define uECC_VERSION_MAJOR 2
+#define uECC_VERSION_MINOR 1
+#define uECC_VERSION_PATCH 1
+#define uECC_VERSION_STRING "2.1.1"
+#define uECC_VERSION ((uECC_VERSION_MAJOR * 10000) + (uECC_VERSION_MINOR * 100) + uECC_VERSION_PATCH)
+
 /* Platform selection options.
 If uECC_PLATFORM is not defined, the code will try to guess it based on compiler macros.
 Possible values for uECC_PLATFORM are defined below: */

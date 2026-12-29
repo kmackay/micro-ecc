@@ -1083,6 +1083,28 @@ def check_ct_codegen(tc, max_workers=8):
     return errs
 
 
+def check_version_consistency():
+    """Verify uECC.h version macros are self-consistent and match library.properties."""
+    errs = []
+    hdr = open(os.path.join(REPO_ROOT, "uECC.h"), encoding="utf-8").read()
+    m_maj = re.search(r"^#define\s+uECC_VERSION_MAJOR\s+(\d+)\b", hdr, re.M)
+    m_min = re.search(r"^#define\s+uECC_VERSION_MINOR\s+(\d+)\b", hdr, re.M)
+    m_pat = re.search(r"^#define\s+uECC_VERSION_PATCH\s+(\d+)\b", hdr, re.M)
+    m_str = re.search(r'^#define\s+uECC_VERSION_STRING\s+"([^"]+)"', hdr, re.M)
+    m_num = re.search(r"^#define\s+uECC_VERSION\s+\(", hdr, re.M)
+    if not (m_maj and m_min and m_pat and m_str and m_num):
+        return [("version_macros", "Missing uECC_VERSION_* macro(s) in uECC.h")]
+    expected = f"{m_maj.group(1)}.{m_min.group(1)}.{m_pat.group(1)}"
+    if m_str.group(1) != expected:
+        errs.append(("version_string", f"uECC_VERSION_STRING={m_str.group(1)!r} != {expected!r}"))
+    lp = open(os.path.join(REPO_ROOT, "library.properties"), encoding="utf-8").read()
+    m_lp = re.search(r"^version=(.+)$", lp, re.M)
+    if not m_lp or m_lp.group(1).strip() != expected:
+        got = m_lp.group(1).strip() if m_lp else None
+        errs.append(("library_properties_version", f"library.properties version={got!r} != {expected!r}"))
+    return errs
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--list", action="store_true", help="List detected/skipped targets and exit")
@@ -1125,7 +1147,12 @@ def main():
         fails.append((tag, err))
         print(f"FAIL {tag}: {err}")
 
-    total = len(jobs) + 2
+    ver_errs = check_version_consistency()
+    for tag, err in ver_errs:
+        fails.append((tag, err))
+        print(f"FAIL {tag}: {err}")
+
+    total = len(jobs) + 3
     print(f"\nSUMMARY: {total - len(fails)}/{total} passed, {len(fails)} failed.")
     if fails:
         sys.exit(1)

@@ -1,5 +1,15 @@
 cmake_minimum_required(VERSION 3.14)
-project(micro-ecc LANGUAGES C)
+
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/uECC.h" _uecc_ver_lines
+     REGEX "^#define uECC_VERSION_(MAJOR|MINOR|PATCH) [0-9]+")
+foreach(_line IN LISTS _uecc_ver_lines)
+    if(_line MATCHES "^#define uECC_VERSION_(MAJOR|MINOR|PATCH) ([0-9]+)")
+        set(_uecc_ver_${CMAKE_MATCH_1} "${CMAKE_MATCH_2}")
+    endif()
+endforeach()
+project(micro-ecc
+        VERSION "${_uecc_ver_MAJOR}.${_uecc_ver_MINOR}.${_uecc_ver_PATCH}"
+        LANGUAGES C)
 
 if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
     set(UECC_IS_TOP_LEVEL ON)
