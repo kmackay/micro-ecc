@@ -269,6 +269,7 @@ static int make_curve_for_target(struct uECC_Curve_t *out_curve,
     return 1;
 }
 
+uECC_MAYBE_UNUSED
 static int test_curve_r_mod_n(const char *name, uECC_Curve base, int expect_x_eq_n_qr) {
     wordcount_t nw = base->num_words;
     wordcount_t nnw = (wordcount_t)BITS_TO_WORDS(base->num_n_bits);
@@ -613,7 +614,11 @@ int main(void) {
 #if uECC_SUPPORTS_secp224r1
     ok &= test_curve_r_mod_n("secp224r1", uECC_secp224r1(), 0);
 #endif
-#if uECC_SUPPORTS_secp256r1 && !(uECC_USE_P256_MONT && !uECC_USE_BRAINPOOL_MONT)
+/* On Harvard AVR, mont_load_const() reads curve->mont_G from Flash via pgm_read_byte(),
+   so curves using a PROGMEM mont_G cannot be tested with an SRAM-synthesized generator. */
+#define TEST_AVR_PROGMEM_MONT_G \
+    ((uECC_PLATFORM == uECC_avr) && uECC_USE_BRAINPOOL_MONT && !uECC_USE_UNIFIED_MONT)
+#if uECC_SUPPORTS_secp256r1 && !(uECC_USE_P256_MONT && (!uECC_USE_BRAINPOOL_MONT || TEST_AVR_PROGMEM_MONT_G))
     ok &= test_curve_r_mod_n("secp256r1", uECC_secp256r1(), 0);
 #endif
 #if uECC_SUPPORTS_secp256k1
@@ -622,10 +627,10 @@ int main(void) {
 #if uECC_SUPPORTS_secp384r1
     ok &= test_curve_r_mod_n("secp384r1", uECC_secp384r1(), 1);
 #endif
-#if uECC_SUPPORTS_brainpoolP256r1
+#if uECC_SUPPORTS_brainpoolP256r1 && !TEST_AVR_PROGMEM_MONT_G
     ok &= test_curve_r_mod_n("brainpoolP256r1", uECC_brainpoolP256r1(), 0);
 #endif
-#if uECC_SUPPORTS_brainpoolP384r1
+#if uECC_SUPPORTS_brainpoolP384r1 && !TEST_AVR_PROGMEM_MONT_G
     ok &= test_curve_r_mod_n("brainpoolP384r1", uECC_brainpoolP384r1(), 0);
 #endif
     if (!ok) {
