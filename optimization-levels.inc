@@ -2512,7 +2512,9 @@
             #define uECC_COMB_READ_WORD(p) uECC_comb_read_word(p)
         #endif
     #else
-        #define uECC_COMB_PROGMEM
+        #ifndef uECC_COMB_PROGMEM
+            #define uECC_COMB_PROGMEM
+        #endif
         #define uECC_COMB_READ_BYTE(p) (*(p))
         #define uECC_COMB_READ_WORD(p) (*(p))
     #endif

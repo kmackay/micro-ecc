@@ -86,6 +86,7 @@ All `asm_*.inc`, `curve-specific.inc`, `modinv.inc`, and `uECC.c` checks are dec
 | `uECC_COMB_TEETH` | `4`, `5` | Teeth per comb table: `4` = 8 pts/table (`512 B` per 256-bit table, `1–2` tables), `5` = 16 pts/table (`1024 B`, `2` or `4` tables). |
 | `uECC_RCB_COMB_ENDGAME` | `0`, `1` | Uses complete Renes-Costello-Batina (RCB) projective addition in the comb endgame instead of branchless doubling-collision fallback. Default: `1` at `L6` or when `uECC_FIXED_BASE_COMB >= 3`. |
 | `uECC_COMB_SELECT_FAST` | `0`, `2` | Constant-time comb table scan: `0` = portable C loop, `2` = inline assembly scan. |
+| `uECC_COMB_PROGMEM` | qualifier/attribute | Section/storage qualifier applied to precomputed comb, verify, SHA, and VM lookup tables (`PROGMEM` on AVR; empty by default elsewhere, overridable via `-DuECC_COMB_PROGMEM=...` on non-AVR targets to place tables in SRAM/TCM; see §4C). |
 | `uECC_COMPACT_TABLES` | `0`, `1` | Compact shared/compressed representation for multi-curve comb & verify ROM tables. Default: `L5` on x86-64/AArch64; `L1+` on all other targets; `0` at `L0`. |
 | `uECC_MULT_WINDOW` | `0`, `4`, `5` | Constant-time variable-base scalar mult (`uECC_shared_secret()`): `0` = Hamburg complete Co-Z Montgomery ladder, `4` = 4-bit signed window (`{3P..15P}`), `5` = 5-bit signed window (`{3P..31P}`). Kept `0` on ARM32/Thumb-2 `secp160r1`-only and PIC18 384-bit builds. |
 | `uECC_CACHE_SAFE` | `0`, `1` | Eliminates secret-dependent memory-access / pointer-swapping patterns for cached CPUs (`uECC_PTR_SWAP=0`, `uECC_X25519_PTR_SWAP=0`, fixed-address masked copy in `uECC_vli_mmod()`). Default: `1` on x86-64/ARM64, `0` on embedded targets (`#error` if `uECC_CACHE_SAFE=1` is combined with `uECC_PTR_SWAP=1` or `uECC_X25519_PTR_SWAP=1`). |
@@ -188,6 +189,17 @@ Measured delta on `secp256k1`-only **L6** (`uECC_MULT_WINDOW=4`, `uECC_VERIFY_ME
  * **MSP430 MPY32 `mc5` L6:** `40,628 B` (`CT=0`, `+8,524 B` headroom) / **`42,332 B`** (`CT=1`, `+6,820 B` headroom), peak RAM `930 B` (`CT=0`) / `930 B` (`CT=1`).
  * **MSP430 MPY16 `mc5` L6:** `44,976 B` (`CT=0`, `+4,176 B` headroom) / **`46,632 B`** (`CT=1`, `+2,520 B` headroom), peak RAM `928 B` (`CT=0`) / `930 B` (`CT=1`).
  * **MSP430 SW mult `mc5` L6:** `42,774 B` (`CT=0`, `+6,378 B` headroom) / **`46,450 B`** (`CT=1`, `+2,702 B` headroom), peak RAM `1,366 B` (`CT=0`) / `1,368 B` (`CT=1`). (`msp430_mpy16` and `msp430_sw` `mc5` `L6` stay at `uECC_VERIFY_G_WINDOW=4` so `CT=1` remains within 48 KB small-model ROM.)
+
+### 4C. XIP-Cached MCUs (RP2040/RP2350, ESP32)
+
+MCUs that execute from external QSPI Flash through a small XIP cache (e.g. RP2040/RP2350's 16 KB 2-way cache or ESP32's 16–32 KB cache) can experience set-associative cache thrashing at `L5`–`L6` when constant-time scans walk 4–6 KB precomputed comb tables alongside hot field-math code. For example, on a physical RP2350 (150 MHz), placing `L6` tables in SRAM cuts XIP misses by ~95% and speeds up KeyGen/Sign by **1.33x** on Hazard3 P-256, **1.83x** on Hazard3 Ed25519, and **1.22x** on Cortex-M33 Ed25519.
+
+Because XIP cache presence, SRAM budget, and linker section names cannot be reliably detected from compiler ISA macros alone, two opt-in mechanisms are supported:
+
+1. **Tables in SRAM via `uECC_COMB_PROGMEM`:** Override `uECC_COMB_PROGMEM` when compiling `uECC.c` on non-AVR targets to place all precomputed comb, verify, SHA, and VM tables into an SRAM section (trades ~4–10 KB static RAM at `L6` for near-zero table misses):
+   - RP2040 / RP2350 (Pico SDK / Arduino-Pico): `-DuECC_COMB_PROGMEM='__attribute__((section(".time_critical.uecc")))'`
+   - ESP32 (ESP-IDF / Arduino-ESP32): `-DuECC_COMB_PROGMEM='__attribute__((section(".dram0.data")))'`
+2. **Full `uECC.o` (code + tables) in SRAM via linker script:** On platforms with custom linker placement (e.g. Pico SDK `copy_to_ram` / `*uECC.c.o(.text* .rodata*)` in `.time_critical`, ESP-IDF `linker.lf` `noflash`, or STM32 ITCM/DTCM), placing the entire `uECC.o` object in SRAM requires no C macros and eliminates both XIP Flash misses and XIP cache replacement timing jitter (useful alongside `uECC_CONSTANT_TIME=1` on cores with pseudo-random XIP replacement such as RP2350).
 
 ---
 
