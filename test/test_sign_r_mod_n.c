@@ -84,6 +84,23 @@ static int test_det_rng(uint8_t *dest, unsigned size) {
     return 1;
 }
 
+#if (uECC_PLATFORM == uECC_pic18)
+/* On PIC18, uECC_secp*() returns a Flash pointer (or packed uECC_Curve_rom_t) that
+   uECC_LOAD_CURVE() unpacks into g_curve_ram; passing any pointer != &g_curve_ram to
+   public uECC_* APIs triggers load_curve() as if it were a ROM descriptor. Stage
+   RAM-synthesized custom curves into g_curve_ram and keep large curve structs static
+   to stay within XC8's 256-byte auto-variable bank limit. */
+#define TEST_CURVE_STORAGE static
+static uECC_Curve test_use_custom_curve(const struct uECC_Curve_t *c) {
+    memcpy(&g_curve_ram, c, sizeof(g_curve_ram));
+    g_curve_loaded = 0;
+    return &g_curve_ram;
+}
+#else
+#define TEST_CURVE_STORAGE
+#define test_use_custom_curve(c) (c)
+#endif
+
 /* Populate a mutable copy of base with generator G' = (Gx, Gy). */
 static void make_custom_curve(struct uECC_Curve_t *dst,
                               uECC_word_t *mont_G_buf,
@@ -91,7 +108,7 @@ static void make_custom_curve(struct uECC_Curve_t *dst,
                               const uECC_word_t *Gx,
                               const uECC_word_t *Gy) {
     wordcount_t nw = base->num_words;
-    *dst = *base;
+    memcpy(dst, base, sizeof(*dst));
 #if uECC_PACK_CURVE_PARAMS && (uECC_PLATFORM != uECC_pic18)
     {
         uECC_word_t *G_dst = mont_G_buf + 2 * uECC_MAX_WORDS;
@@ -254,14 +271,14 @@ static int make_curve_for_target(struct uECC_Curve_t *out_curve,
                                  const uECC_word_t *target_x,
                                  const uECC_word_t *target_y,
                                  const uECC_word_t *k_inv) {
-    struct uECC_Curve_t tmp_curve;
+    TEST_CURVE_STORAGE struct uECC_Curve_t tmp_curve;
     uECC_word_t tmp_mont_G[uECC_MAX_WORDS * 4];
     uECC_word_t g_prime[uECC_MAX_WORDS * 2];
     uECC_word_t tmp1[uECC_MAX_WORDS], tmp2[uECC_MAX_WORDS];
     wordcount_t nw = base->num_words;
 
     make_custom_curve(&tmp_curve, tmp_mont_G, base, target_x, target_y);
-    if (!EccPoint_mult_G(g_prime, k_inv, tmp1, tmp2, &tmp_curve) ||
+    if (!EccPoint_mult_G(g_prime, k_inv, tmp1, tmp2, test_use_custom_curve(&tmp_curve)) ||
         !VALID_POINT_LOADED(g_prime, base)) {
         return 0;
     }
@@ -271,11 +288,14 @@ static int make_curve_for_target(struct uECC_Curve_t *out_curve,
 
 uECC_MAYBE_UNUSED
 static int test_curve_r_mod_n(const char *name, uECC_Curve base, int expect_x_eq_n_qr) {
-    wordcount_t nw = base->num_words;
-    wordcount_t nnw = (wordcount_t)BITS_TO_WORDS(base->num_n_bits);
-    unsigned comp_sz = (unsigned)base->num_bytes;
-    unsigned priv_sz = (unsigned)BITS_TO_BYTES(base->num_n_bits);
-    unsigned pub_sz = 2u * comp_sz;
+#if (uECC_PLATFORM == uECC_pic18)
+    static struct uECC_Curve_t base_ram;
+#endif
+    wordcount_t nw;
+    wordcount_t nnw;
+    unsigned comp_sz;
+    unsigned priv_sz;
+    unsigned pub_sz;
 
     uECC_word_t priv_buf[uECC_MAX_WORDS];
 #if uECC_RFC6979_CONFORMANT && uECC_SUPPORTS_SHA256
@@ -302,18 +322,28 @@ static int test_curve_r_mod_n(const char *name, uECC_Curve base, int expect_x_eq
 #if uECC_RFC6979_CONFORMANT && uECC_SUPPORTS_SHA256
     uECC_word_t k1_w[uECC_MAX_WORDS], k2_w[uECC_MAX_WORDS], k1_inv[uECC_MAX_WORDS];
     uECC_word_t mont_G_det_buf[uECC_MAX_WORDS * 4];
-    struct uECC_Curve_t custom_det;
+    TEST_CURVE_STORAGE struct uECC_Curve_t custom_det;
     uECC_SHA256_HashContext hc;
 #endif
     uECC_word_t x_cand[uECC_MAX_WORDS], y_cand[uECC_MAX_WORDS];
     uECC_word_t r_got[uECC_MAX_WORDS], s_got[uECC_MAX_WORDS];
     uECC_word_t d_w[uECC_MAX_WORDS];
     uECC_word_t mont_G_buf[uECC_MAX_WORDS * 4];
-    struct uECC_Curve_t custom;
+    TEST_CURVE_STORAGE struct uECC_Curve_t custom;
     unsigned i;
 
     (void)rec;
     (void)sig2;
+
+#if (uECC_PLATFORM == uECC_pic18)
+    memcpy(&base_ram, uECC_LOAD_CURVE(base), sizeof(base_ram));
+    base = &base_ram;
+#endif
+    nw = base->num_words;
+    nnw = (wordcount_t)BITS_TO_WORDS(base->num_n_bits);
+    comp_sz = (unsigned)base->num_bytes;
+    priv_sz = (unsigned)BITS_TO_BYTES(base->num_n_bits);
+    pub_sz = 2u * comp_sz;
 
     /* Fixed non-trivial private key and deterministic hash. */
     uECC_vli_clear(priv_w, nnw);
@@ -365,12 +395,12 @@ static int test_curve_r_mod_n(const char *name, uECC_Curve base, int expect_x_eq
             printf("FAIL %s: make_curve_for_target failed for near-p\n", name);
             return 0;
         }
-        if (!uECC_compute_public_key(priv_bytes, pub, &custom) ||
-            !uECC_valid_public_key(pub, &custom)) {
+        if (!uECC_compute_public_key(priv_bytes, pub, test_use_custom_curve(&custom)) ||
+            !uECC_valid_public_key(pub, test_use_custom_curve(&custom))) {
             printf("FAIL %s: compute_public_key failed for near-p G'\n", name);
             return 0;
         }
-        if (!uECC_sign_with_k(priv_bytes, hash, comp_sz, k3_bytes, sig, &custom)) {
+        if (!uECC_sign_with_k(priv_bytes, hash, comp_sz, k3_bytes, sig, test_use_custom_curve(&custom))) {
             printf("FAIL %s: sign_with_k(k=3) failed for near-p G'\n", name);
             return 0;
         }
@@ -380,7 +410,7 @@ static int test_curve_r_mod_n(const char *name, uECC_Curve base, int expect_x_eq
             printf("FAIL %s: near-p x_R was unexpectedly modified\n", name);
             return 0;
         }
-        if (!uECC_verify(pub, hash, comp_sz, sig, &custom)) {
+        if (!uECC_verify(pub, hash, comp_sz, sig, test_use_custom_curve(&custom))) {
             printf("FAIL %s: verify failed for near-p G'\n", name);
             return 0;
         }
@@ -414,15 +444,15 @@ static int test_curve_r_mod_n(const char *name, uECC_Curve base, int expect_x_eq
                 printf("FAIL %s: make_curve_for_target failed for x_R=n+%u\n", name, d);
                 return 0;
             }
-            if (!uECC_compute_public_key(priv_bytes, pub, &custom) ||
-                !uECC_valid_public_key(pub, &custom)) {
+            if (!uECC_compute_public_key(priv_bytes, pub, test_use_custom_curve(&custom)) ||
+                !uECC_valid_public_key(pub, test_use_custom_curve(&custom))) {
                 printf("FAIL %s: compute_public_key failed for x_R=n+%u\n", name, d);
                 return 0;
             }
 
             /* 1a. uECC_sign_with_k(k = 3) => R = 3 * G' = (n + d, y), must emit r == d. */
             memset(sig, 0xCC, pub_sz);
-            if (!uECC_sign_with_k(priv_bytes, hash, comp_sz, k3_bytes, sig, &custom)) {
+            if (!uECC_sign_with_k(priv_bytes, hash, comp_sz, k3_bytes, sig, test_use_custom_curve(&custom))) {
                 printf("FAIL %s: sign_with_k(k=3) returned 0 for x_R=n+%u\n", name, d);
                 return 0;
             }
@@ -439,12 +469,12 @@ static int test_curve_r_mod_n(const char *name, uECC_Curve base, int expect_x_eq
                 printf("FAIL %s: sign_with_k(k=3) s mismatch after r reduction\n", name);
                 return 0;
             }
-            if (!uECC_verify(pub, hash, comp_sz, sig, &custom)) {
+            if (!uECC_verify(pub, hash, comp_sz, sig, test_use_custom_curve(&custom))) {
                 printf("FAIL %s: uECC_verify rejected reduced-r signature (k=3)\n", name);
                 return 0;
             }
             hash[0] ^= 1u;
-            if (uECC_verify(pub, hash, comp_sz, sig, &custom)) {
+            if (uECC_verify(pub, hash, comp_sz, sig, test_use_custom_curve(&custom))) {
                 printf("FAIL %s: uECC_verify accepted tampered hash\n", name);
                 return 0;
             }
@@ -456,7 +486,7 @@ static int test_curve_r_mod_n(const char *name, uECC_Curve base, int expect_x_eq
                 uint8_t recid = 0xFF;
                 uECC_vli_set(k_copy, k3_w, nnw);
                 if (!uECC_sign_with_k_internal(priv_bytes, hash, comp_sz, k_copy,
-                                               sig2, &recid, &custom)) {
+                                               sig2, &recid, test_use_custom_curve(&custom))) {
                     printf("FAIL %s: sign_with_k_internal recoverable failed\n", name);
                     return 0;
                 }
@@ -469,7 +499,7 @@ static int test_curve_r_mod_n(const char *name, uECC_Curve base, int expect_x_eq
                            name, (unsigned)(2u | parity), (unsigned)recid);
                     return 0;
                 }
-                if (!uECC_recover_public_key(hash, comp_sz, sig2, recid, rec, &custom) ||
+                if (!uECC_recover_public_key(hash, comp_sz, sig2, recid, rec, test_use_custom_curve(&custom)) ||
                     memcmp(rec, pub, pub_sz) != 0) {
                     printf("FAIL %s: recover_public_key mismatch for x_R=n+%u\n", name, d);
                     return 0;
@@ -484,12 +514,12 @@ static int test_curve_r_mod_n(const char *name, uECC_Curve base, int expect_x_eq
                 printf("FAIL %s: make_curve_for_target(k1_inv) failed\n", name);
                 return 0;
             }
-            if (!uECC_compute_public_key(priv_bytes, pub, &custom_det)) {
+            if (!uECC_compute_public_key(priv_bytes, pub, test_use_custom_curve(&custom_det))) {
                 printf("FAIL %s: compute_public_key failed for G_det\n", name);
                 return 0;
             }
             uECC_SHA256_HashContext_init(&hc);
-            if (!uECC_sign_deterministic(priv_bytes, hash, comp_sz, &hc.uECC, sig, &custom_det)) {
+            if (!uECC_sign_deterministic(priv_bytes, hash, comp_sz, &hc.uECC, sig, test_use_custom_curve(&custom_det))) {
                 printf("FAIL %s: sign_deterministic failed for x_R=n+%u\n", name, d);
                 return 0;
             }
@@ -499,12 +529,12 @@ static int test_curve_r_mod_n(const char *name, uECC_Curve base, int expect_x_eq
                 printf("FAIL %s: sign_deterministic did not reduce r = x_R - n\n", name);
                 return 0;
             }
-            if (!uECC_sign_with_k(priv_bytes, hash, comp_sz, k1_bytes, sig2, &custom_det) ||
+            if (!uECC_sign_with_k(priv_bytes, hash, comp_sz, k1_bytes, sig2, test_use_custom_curve(&custom_det)) ||
                 memcmp(sig, sig2, pub_sz) != 0) {
                 printf("FAIL %s: sign_deterministic != sign_with_k(k1)\n", name);
                 return 0;
             }
-            if (!uECC_verify(pub, hash, comp_sz, sig, &custom_det)) {
+            if (!uECC_verify(pub, hash, comp_sz, sig, test_use_custom_curve(&custom_det))) {
                 printf("FAIL %s: verify failed on sign_deterministic reduced-r sig\n", name);
                 return 0;
             }
@@ -513,13 +543,13 @@ static int test_curve_r_mod_n(const char *name, uECC_Curve base, int expect_x_eq
                 uint8_t recid = 0xFF;
                 uECC_SHA256_HashContext_init(&hc);
                 if (!uECC_sign_deterministic_recoverable(priv_bytes, hash, comp_sz,
-                                                         &hc.uECC, sig2, &recid, &custom_det) ||
+                                                         &hc.uECC, sig2, &recid, test_use_custom_curve(&custom_det)) ||
                     memcmp(sig, sig2, pub_sz) != 0 ||
                     recid != (uint8_t)(2u | parity)) {
                     printf("FAIL %s: sign_deterministic_recoverable mismatch\n", name);
                     return 0;
                 }
-                if (!uECC_recover_public_key(hash, comp_sz, sig2, recid, rec, &custom_det) ||
+                if (!uECC_recover_public_key(hash, comp_sz, sig2, recid, rec, test_use_custom_curve(&custom_det)) ||
                     memcmp(rec, pub, pub_sz) != 0) {
                     printf("FAIL %s: deterministic recover_public_key mismatch\n", name);
                     return 0;
@@ -541,7 +571,7 @@ static int test_curve_r_mod_n(const char *name, uECC_Curve base, int expect_x_eq
             }
 
             /* 2a. uECC_sign_with_k(k = 3) must return 0 (r = n mod n == 0). */
-            if (uECC_sign_with_k(priv_bytes, hash, comp_sz, k3_bytes, sig, &custom) != 0) {
+            if (uECC_sign_with_k(priv_bytes, hash, comp_sz, k3_bytes, sig, test_use_custom_curve(&custom)) != 0) {
                 printf("FAIL %s: sign_with_k accepted x_R == n (r == 0 mod n)\n", name);
                 return 0;
             }
@@ -553,21 +583,21 @@ static int test_curve_r_mod_n(const char *name, uECC_Curve base, int expect_x_eq
                 printf("FAIL %s: make_curve_for_target(k1_inv) failed for x == n\n", name);
                 return 0;
             }
-            if (!uECC_compute_public_key(priv_bytes, pub, &custom_det)) {
+            if (!uECC_compute_public_key(priv_bytes, pub, test_use_custom_curve(&custom_det))) {
                 printf("FAIL %s: compute_public_key failed for x==n G_det\n", name);
                 return 0;
             }
             uECC_SHA256_HashContext_init(&hc);
-            if (!uECC_sign_deterministic(priv_bytes, hash, comp_sz, &hc.uECC, sig, &custom_det)) {
+            if (!uECC_sign_deterministic(priv_bytes, hash, comp_sz, &hc.uECC, sig, test_use_custom_curve(&custom_det))) {
                 printf("FAIL %s: sign_deterministic failed to retry past x_R == n\n", name);
                 return 0;
             }
-            if (!uECC_sign_with_k(priv_bytes, hash, comp_sz, k2_bytes, sig2, &custom_det) ||
+            if (!uECC_sign_with_k(priv_bytes, hash, comp_sz, k2_bytes, sig2, test_use_custom_curve(&custom_det)) ||
                 memcmp(sig, sig2, pub_sz) != 0) {
                 printf("FAIL %s: sign_deterministic did not advance to k2 after x_R == n\n", name);
                 return 0;
             }
-            if (!uECC_verify(pub, hash, comp_sz, sig, &custom_det)) {
+            if (!uECC_verify(pub, hash, comp_sz, sig, test_use_custom_curve(&custom_det))) {
                 printf("FAIL %s: verify failed after x_R == n retry\n", name);
                 return 0;
             }
@@ -582,7 +612,7 @@ static int test_curve_r_mod_n(const char *name, uECC_Curve base, int expect_x_eq
             printf("FAIL %s: make_curve_for_target failed for x == 0\n", name);
             return 0;
         }
-        if (uECC_sign_with_k(priv_bytes, hash, comp_sz, k3_bytes, sig, &custom) != 0) {
+        if (uECC_sign_with_k(priv_bytes, hash, comp_sz, k3_bytes, sig, test_use_custom_curve(&custom)) != 0) {
             printf("FAIL %s: sign_with_k accepted x_R == 0\n", name);
             return 0;
         }
