@@ -395,8 +395,8 @@ static void vli_mmod_fast_secp160r1(uint8_t *result, uint8_t *product) {
         "ldd r24, Y+19 \n\t"
         "adc r24, r1 \n\t"
         "std Y+19, r24 \n\t"
-        :
-        : "r" (y_ptr), "z" (product)
+        : "+r" (y_ptr)
+        : "z" (product)
         : "r0", "r12", "r13", "r14", "r15", "r16", "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "r26", "r27", "cc", "memory"
     );
 }
@@ -833,8 +833,8 @@ static void vli_mmod_fast_secp192r1(uint8_t *result, uint8_t *product) {
         "ldd r24, Y+23 \n\t"
         "adc r24, r1 \n\t"
         "std Y+23, r24 \n\t"
-        :
-        : "r" (y_ptr), "z" (product)
+        : "+r" (y_ptr)
+        : "z" (product)
         : "r16", "r17", "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "r26", "r27", "cc", "memory"
     );
 }
@@ -1368,8 +1368,8 @@ static void vli_mmod_fast_secp224r1(uint8_t *result, uint8_t *product) {
         "ldd r24, Y+27 \n\t"
         "adc r24, r19 \n\t"
         "std Y+27, r24 \n\t"
-        :
-        : "r" (y_ptr), "z" (product)
+        : "+r" (y_ptr)
+        : "z" (product)
         : "r16", "r17", "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "r26", "r27", "cc", "memory"
     );
 }
@@ -2181,8 +2181,8 @@ static void vli_mmod_fast_secp256r1(uint8_t *result, uint8_t *product) {
         "ldd r24, Y+31 \n\t"
         "adc r24, r19 \n\t"
         "std Y+31, r24 \n\t"
-        :
-        : "r" (y_ptr), "z" (product)
+        : "+r" (y_ptr)
+        : "z" (product)
         : "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", "r16", "r17", "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "r26", "r27", "cc", "memory"
     );
 }
@@ -2737,8 +2737,8 @@ static void vli_mmod_fast_secp256r1(uint8_t *result, uint8_t *product) {
         "std Y+29, r15 \n\t"
         "std Y+30, r16 \n\t"
         "std Y+31, r17 \n\t"
-        :
-        : "r" (y_ptr), "z" (product)
+        : "+r" (y_ptr)
+        : "z" (product)
         : "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r13",
           "r14", "r15", "r16", "r17", "r18", "r19", "r20", "r21", "r22", "cc", "memory"
     );
@@ -3570,8 +3570,8 @@ static void vli_mmod_fast_secp256k1(uint8_t *result, uint8_t *product) {
         "ldd r24, Y+31 \n\t"
         "adc r24, r1 \n\t"
         "std Y+31, r24 \n\t"
-        :
-        : "r" (y_ptr), "z" (product)
+        : "+r" (y_ptr)
+        : "z" (product)
         : "r0", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", "r16", "r17", "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "r26", "r27", "cc", "memory"
     );
 }
